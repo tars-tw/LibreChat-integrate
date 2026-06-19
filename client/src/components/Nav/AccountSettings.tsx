@@ -4,8 +4,10 @@ import { useSetRecoilState } from 'recoil';
 import * as Menu from '@ariakit/react/menu';
 import { useNavigate } from 'react-router-dom';
 import { GearIcon, Avatar } from '@librechat/client';
+import { SystemRoles } from 'librechat-data-provider';
 import {
   Archive,
+  BrainCircuit,
   ChevronRight,
   CircleHelp,
   Files,
@@ -22,6 +24,7 @@ import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import { useEventSetupAccess } from '~/data-provider/Events';
 import { useGetStartupConfig } from '~/data-provider';
+import TarsAdminDialog from '~/components/Admin/Tars/TarsAdminDialog';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { openInNewTab, policyUrls } from '~/utils';
 import { settingsOpenAtom } from './Settings';
@@ -113,16 +116,11 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const setFilesDialogTrigger = useSetAtom(filesDialogTriggerAtom);
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const [showArchived, setShowArchived] = useState(false);
-  /** Asked once the menu has opened, and only where the deployment has events on. */
-  const [opened, setOpened] = useState(false);
-  const navigate = useNavigate();
-  const events = useEventSetupAccess(opened && startupConfig?.agentEventsEnabled === true);
-  const setsUpEvents =
-    startupConfig?.agentEventsEnabled === true &&
-    (events.data?.read === true || events.data?.manage === true || events.data?.use === true);
+  const [showTarsAdmin, setShowTarsAdmin] = useState(false);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
   /** The collapsed rail opens the menu beside it, toward the content. */
   const railSide = inlineSide(useDirection(), 'end');
+  const isTarsAdmin = user?.role === SystemRoles.ADMIN && user?.provider === 'tars';
 
   return (
     <Menu.MenuProvider
@@ -190,14 +188,10 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           <Files className="icon-md" aria-hidden="true" />
           {localize('com_nav_my_files')}
         </Menu.MenuItem>
-        {setsUpEvents && (
-          <Menu.MenuItem
-            onClick={() => navigate('/automations')}
-            className="select-item text-sm"
-            data-testid="nav-event-connections"
-          >
-            <Plug className="icon-md" aria-hidden="true" />
-            {localize('com_nav_event_connections')}
+        {isTarsAdmin && (
+          <Menu.MenuItem onClick={() => setShowTarsAdmin(true)} className="select-item text-sm">
+            <BrainCircuit className="icon-md" aria-hidden="true" />
+            {localize('com_nav_tars_admin')}
           </Menu.MenuItem>
         )}
         <Menu.MenuItem
@@ -218,6 +212,13 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
         <ArchivedChatsModal
           open={showArchived}
           onOpenChange={setShowArchived}
+          triggerRef={accountSettingsButtonRef}
+        />
+      )}
+      {showTarsAdmin && (
+        <TarsAdminDialog
+          open={showTarsAdmin}
+          onOpenChange={setShowTarsAdmin}
           triggerRef={accountSettingsButtonRef}
         />
       )}

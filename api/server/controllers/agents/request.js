@@ -132,7 +132,7 @@ const {
 const {
   acquireEventChildGenerationLease,
 } = require('~/server/services/Endpoints/agents/eventChildLease');
-const { titleTasks } = require('~/server/services/Endpoints/agents/titles');
+const { mirrorChatToTars } = require('~/server/services/Tars/mirror');
 const {
   GENERATION_PROTOCOL_HEADER,
   GENERATION_PROTOCOL_V2,
@@ -1616,6 +1616,18 @@ const ResumableAgentController = async (req, res, next, initializeClient, genera
     (isRegenerate && preallocatedResponseMessageId.endsWith('_'))
   ) {
     preallocatedResponseMessageId = crypto.randomUUID();
+  }
+  // Capture any existing pwc_tars conversation mapping BEFORE generation: the agent's
+  // per-turn conversation save overwrites custom fields like tarsConversationId, so the
+  // mirror can't read it reliably afterwards.
+  let existingTarsConversationId;
+  if (!isNewConvo && req.user?.tarsId) {
+    try {
+      const priorConvo = await getConvo(userId, conversationId);
+      existingTarsConversationId = priorConvo?.tarsConversationId ?? undefined;
+    } catch {
+      existingTarsConversationId = undefined;
+    }
   }
 
   let client = null;
@@ -3207,15 +3219,50 @@ const ResumableAgentController = async (req, res, next, initializeClient, genera
           }
         }
 
-        // Before the job completes and aborts its signal: a stopped or truncated turn (the same
-        // honest `unfinished` contract) stops a title still generating, and a `final` title
-        // starts from the finished reply. Neither waits for the title.
-        title?.finish({
-          timing: titleTiming,
-          stopped: terminalWasAborted || preemptIncomplete,
-          client,
-          ready: convoReady,
-        });
+        // Persist the selected pwc_tars domain on the conversation itself. The agent
+        // client's own convo save (already awaited above) doesn't carry domain_id, so
+        // merge it in here. Best-effort; skip temporary chats.
+        const selectedDomainId = req.body?.domain_id;
+        if (selectedDomainId && !req.body?.isTemporary) {
+          saveConvo(
+            reqCtx,
+            { conversationId, domain_id: selectedDomainId },
+            { context: 'api/server/controllers/agents/request.js - persist domain_id' },
+          ).catch((err) => logger.error('[AgentController] Failed to persist domain_id', err));
+        }
+
+        // Best-effort, non-blocking mirror of this turn into pwc_tars (LibreChat → pwc_tars).
+        // Agent responses live in `content` (array of parts); `text` is usually empty.
+        if (!responseIsUnfinished && !req.body?.isTemporary) {
+          const responseText =
+            response?.text ||
+            (Array.isArray(response?.content)
+              ? response.content
+                  .filter((part) => part?.type === 'text' && part.text)
+                  .map((part) => part.text)
+                  .join('\n')
+              : '');
+          mirrorChatToTars(req, {
+            conversationId,
+            existingTarsConversationId,
+            title: conversation?.title,
+            model: conversation?.model ?? req.body?.model,
+            domainId: selectedDomainId ?? conversation?.domain_id,
+            query: text,
+            response: responseText,
+          });
+        }
+
+        // If the user stopped this turn — or an empty preempt boundary truncated
+        // it, which persists under the same honest `unfinished` contract — cancel
+        // the title still being generated, which never reaches its save. A title
+        // that finished generating is kept, and is normally already persisted: the
+        // gate opened when the user-message write created its row.
+        if (terminalWasAborted || preemptIncomplete) {
+          titleAbortController.abort();
+        } else {
+          job.abortController.signal.removeEventListener('abort', abortTitleOnJobAbort);
+        }
 
         // Backstop for a turn whose user-message write never reported a conversation
         // (a deferred or skipped write): the row exists by now, so let any title
