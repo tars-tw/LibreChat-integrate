@@ -4,6 +4,7 @@ const {
   math,
   clearCloudFrontCookies,
   clearSessionHintCookie,
+  notifyTarsLogout,
 } = require('@librechat/api');
 const { logger, DEFAULT_REFRESH_TOKEN_EXPIRY } = require('@librechat/data-schemas');
 const { logoutUser } = require('~/server/services/AuthService');
@@ -87,6 +88,14 @@ const logoutController = async (req, res) => {
         logout = result;
       }
     }
+    const { status, message } = logout;
+
+    if (req.user?.provider === 'tars' && req.user?.tarsId && process.env.TARS_AUTH_URL) {
+      notifyTarsLogout(req.user.tarsId).catch((err) =>
+        logger.warn('[logoutController] pwc_tars logout notification failed:', err?.message),
+      );
+    }
+
     res.clearCookie('refreshToken');
     res.clearCookie('openid_access_token');
     res.clearCookie('openid_id_token');
