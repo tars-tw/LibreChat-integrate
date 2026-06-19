@@ -28,6 +28,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
 
   const { data: config } = useGetStartupConfig();
   const useUsernameLogin = config?.ldap?.username || config?.tarsAuth;
+  const tarsLdapEnabled = config?.tarsSso?.enabled === true && config?.tarsSso?.type === 'ldap';
   const validTheme = isDark(theme) ? 'dark' : 'light';
   const requireCaptcha = Boolean(startupConfig.turnstile?.siteKey);
   /** The `webauthn` token lets the browser offer a passkey inline in this field's autofill. */
@@ -117,18 +118,65 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
         </a>
       )}
 
-      {requireCaptcha && (
-        <div className="flex justify-center">
-          <Turnstile
-            siteKey={startupConfig.turnstile!.siteKey}
-            options={{
-              ...startupConfig.turnstile!.options,
-              theme: validTheme,
-            }}
-            onSuccess={setTurnstileToken}
-            onError={() => setTurnstileToken(null)}
-            onExpire={() => setTurnstileToken(null)}
-          />
+        {tarsLdapEnabled && (
+          <div className="mt-2 flex items-center">
+            <input
+              type="checkbox"
+              id="use_sso"
+              defaultChecked
+              aria-label={localize('com_auth_use_ldap_sso')}
+              {...register('use_sso')}
+              className="h-4 w-4 rounded border-border-light text-green-600 focus:ring-green-500"
+            />
+            <label htmlFor="use_sso" className="ml-2 text-sm text-text-secondary-alt">
+              {localize('com_auth_use_ldap_sso')}
+            </label>
+          </div>
+        )}
+
+        {requireCaptcha && (
+          <div className="my-4 flex justify-center">
+            <Turnstile
+              siteKey={startupConfig.turnstile!.siteKey}
+              options={{
+                ...startupConfig.turnstile!.options,
+                theme: validTheme,
+              }}
+              onSuccess={setTurnstileToken}
+              onError={() => setTurnstileToken(null)}
+              onExpire={() => setTurnstileToken(null)}
+            />
+          </div>
+        )}
+
+        <div className="mt-6">
+          <Button
+            aria-label={localize('com_auth_continue')}
+            data-testid="login-button"
+            type="submit"
+            disabled={(requireCaptcha && !turnstileToken) || isSubmitting}
+            variant="submit"
+            shape="soft"
+            size="auth"
+            className="w-full"
+          >
+            {isSubmitting ? <Spinner /> : localize('com_auth_continue')}
+          </Button>
+        </div>
+      </form>
+      {showResendLink && (
+        <div className="border-status-success-border bg-status-success-subtle text-text-secondary mt-4 rounded-md border px-3 py-2 text-sm">
+          {localize('com_auth_email_verification_resend_prompt')}
+          <Button
+            type="button"
+            variant="hyperlink"
+            size="bare"
+            className="ms-2 inline"
+            onClick={handleResendEmail}
+            disabled={resendLinkMutation.isLoading}
+          >
+            {localize('com_auth_email_resend_link')}
+          </Button>
         </div>
       )}
 
