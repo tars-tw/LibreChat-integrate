@@ -2,8 +2,12 @@ import { memo, useRef } from 'react';
 import { useSetAtom } from 'jotai';
 import { useSetRecoilState } from 'recoil';
 import * as Menu from '@ariakit/react/menu';
-import { GearIcon, Avatar, TooltipAnchor, useMenuEscape } from '@librechat/client';
+import { useNavigate } from 'react-router-dom';
+import { GearIcon, Avatar } from '@librechat/client';
+import { SystemRoles } from 'librechat-data-provider';
 import {
+  Archive,
+  BrainCircuit,
   ChevronRight,
   CircleHelp,
   Files,
@@ -17,6 +21,7 @@ import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import { useGetStartupConfig } from '~/data-provider';
+import TarsAdminDialog from '~/components/Admin/Tars/TarsAdminDialog';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { openInNewTab, policyUrls } from '~/utils';
 import { openSettingsAtom } from './Settings';
@@ -110,16 +115,12 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const setShowFiles = useSetAtom(showFilesDialogAtom);
   const setFilesDialogTrigger = useSetAtom(filesDialogTriggerAtom);
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
+  const [showArchived, setShowArchived] = useState(false);
+  const [showTarsAdmin, setShowTarsAdmin] = useState(false);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
   /** The collapsed rail opens the menu beside it, toward the content. */
   const railSide = inlineSide(useDirection(), 'end');
-  const trimmedEmail = user?.email?.trim();
-  const accountName = user?.name?.trim() || user?.username?.trim() || localize('com_nav_user');
-  const accountEmail = trimmedEmail || localize('com_nav_user');
-  const menu = Menu.useMenuStore({
-    placement: collapsed ? `${railSide}-end` : 'top-start',
-  });
-  const handleEscape = useMenuEscape(menu);
+  const isTarsAdmin = user?.role === SystemRoles.ADMIN && user?.provider === 'tars';
 
   return (
     <Menu.MenuProvider store={menu}>
@@ -189,19 +190,24 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
             onShowShortcuts={() => setShowShortcutsDialog(true)}
           />
 
-          <Menu.MenuItem
-            onClick={() => {
-              /** The menu is gone by the time the dialog captures focus, so the
-               *  account button has to be named here or focus returns to the
-               *  document body when the dialog closes. */
-              setFilesDialogTrigger(accountSettingsButtonRef);
-              setShowFiles(true);
-            }}
-            className="select-item text-sm"
-            data-testid="nav-files"
-          >
-            <Files className="icon-md" aria-hidden="true" />
-            {localize('com_nav_my_files')}
+        <Menu.MenuItem
+          onClick={() => {
+            /** The menu is gone by the time the dialog captures focus, so the
+             *  account button has to be named here or focus returns to the
+             *  document body when the dialog closes. */
+            setFilesDialogTrigger(accountSettingsButtonRef);
+            setShowFiles(true);
+          }}
+          className="select-item text-sm"
+          data-testid="nav-files"
+        >
+          <Files className="icon-md" aria-hidden="true" />
+          {localize('com_nav_my_files')}
+        </Menu.MenuItem>
+        {isTarsAdmin && (
+          <Menu.MenuItem onClick={() => setShowTarsAdmin(true)} className="select-item text-sm">
+            <BrainCircuit className="icon-md" aria-hidden="true" />
+            {localize('com_nav_tars_admin')}
           </Menu.MenuItem>
           <Menu.MenuItem
             onClick={() => openSettings({ trigger: accountSettingsButtonRef.current })}
@@ -218,6 +224,20 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           </Menu.MenuItem>
         </Menu.MenuGroup>
       </Menu.Menu>
+      {showArchived && (
+        <ArchivedChatsModal
+          open={showArchived}
+          onOpenChange={setShowArchived}
+          triggerRef={accountSettingsButtonRef}
+        />
+      )}
+      {showTarsAdmin && (
+        <TarsAdminDialog
+          open={showTarsAdmin}
+          onOpenChange={setShowTarsAdmin}
+          triggerRef={accountSettingsButtonRef}
+        />
+      )}
     </Menu.MenuProvider>
   );
 }

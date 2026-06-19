@@ -19,8 +19,8 @@ export * from './pulls';
 export * from './integrations';
 /* Auth */
 export * from './auth';
-/** Not part of './auth', which the modules it uses import. */
-export * from './auth/background';
+/* pwc_tars integration */
+export * from './tars';
 /* API Keys */
 export * from './apiKeys';
 /* MCP */

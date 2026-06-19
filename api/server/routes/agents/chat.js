@@ -22,7 +22,8 @@ const { PermissionTypes, Permissions, PermissionBits } = require('librechat-data
 const {
   moderateText,
   // validateModel,
-  validateChatConvoAccess,
+  injectTarsDomain,
+  validateConvoAccess,
   buildEndpointOption,
   canAccessAgentFromBody,
 } = require('~/server/middleware');
@@ -87,14 +88,7 @@ router.use(checkAgentAccess);
 router.use(checkAgentResourceAccess);
 router.use(validateChatConvoAccess);
 router.use(guardSubagentThreadTurn);
-router.use(
-  createQueuedSessionMiddleware({
-    getKey: () => process.env.CREDS_KEY,
-    getQueuedOpenIDSession,
-    createOpenIDSessionTokenProvider,
-  }),
-);
-router.use(backgroundSignIn.attach);
+router.use(injectTarsDomain);
 router.use(buildEndpointOption);
 router.use(
   createOpenIDTokenRefresh({
