@@ -24,6 +24,7 @@ import ShareEntry from './ShareEntry';
 import ChatRoute from './ChatRoute';
 import Moved from './Moved';
 import Root from './Root';
+import LangflowView from '~/components/Langflow/LangflowView';
 
 const AuthLayout = () => (
   <AuthContextProvider>
@@ -268,60 +269,8 @@ export const router = createBrowserRouter(
                   lazy: loadSearch,
                 },
                 {
-                  path: 'a/:artifactId',
-                  lazy: loadArtifact,
-                },
-                {
-                  path: 'workspace/artifacts',
-                  lazy: loadLibrary,
-                },
-                {
-                  path: 'workspace/projects',
-                  lazy: loadProjectsView,
-                },
-                {
-                  path: 'workspace/projects/:projectId',
-                  lazy: loadProjectWorkspace,
-                },
-                {
-                  path: 'workspace/automations/activity',
-                  lazy: loadAutomations,
-                },
-                {
-                  path: 'workspace/marketplace',
-                  lazy: loadMarketplace,
-                },
-                {
-                  path: 'workspace/marketplace/l/:slug',
-                  lazy: loadMarketplace,
-                },
-                {
-                  path: 'workspace/marketplace/v2',
-                  element: <Moved to="/workspace/marketplace" />,
-                },
-                {
-                  path: 'workspace/marketplace/v2/l/:slug',
-                  element: <Moved to="/workspace/marketplace/l/:slug" />,
-                },
-                {
-                  path: 'workspace/marketplace/v2/review',
-                  element: <Moved to="/workspace/marketplace/review" />,
-                },
-                {
-                  path: 'workspace/marketplace/:category',
-                  lazy: loadMarketplace,
-                },
-                {
-                  path: 'settings/connections',
-                  element: <SettingsRedirect connections />,
-                },
-                {
-                  path: 'workspace/memories',
-                  element: <SettingsRedirect />,
-                },
-                {
-                  path: 'workspace/:section',
-                  lazy: loadWorkspace,
+                  path: 'langflow',
+                  element: <LangflowView />,
                 },
                 {
                   path: 'prompts',
