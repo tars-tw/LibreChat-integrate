@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import { useRecoilValue } from 'recoil';
-import { BarChart3, MessagesSquare } from 'lucide-react';
+import { BarChart3, MessagesSquare, Workflow } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getConfigDefaults } from 'librechat-data-provider';
 import { useUserKeyQuery } from 'librechat-data-provider/react-query';
@@ -94,11 +94,19 @@ export default function useUnifiedSidebarLinks() {
       Component: presentation === 'workspace' ? WorkspaceChats : ConversationsSection,
     };
 
+    const langflowLink: NavLink = {
+      title: 'com_ui_langflow',
+      label: '',
+      icon: Workflow,
+      id: 'langflow',
+      onClick: () => navigate('/langflow'),
+    };
+
     if (
       !insightsFeatureEnabled ||
       (!isInsightsRoute && !isInsightsAccessLoading && insightsAccess?.access !== true)
     ) {
-      return [conversationLink, ...sideNavLinks];
+      return [conversationLink, ...sideNavLinks, langflowLink];
     }
 
     const insightsLink: NavLink = {
@@ -118,7 +126,7 @@ export default function useUnifiedSidebarLinks() {
     const nextLinks = [...sideNavLinks];
     nextLinks.splice(mcpIndex >= 0 ? mcpIndex + 1 : nextLinks.length, 0, insightsLink);
 
-    return [conversationLink, ...nextLinks];
+    return [conversationLink, ...nextLinks, langflowLink];
   }, [
     insightsAccess?.access,
     insightsFeatureEnabled,
