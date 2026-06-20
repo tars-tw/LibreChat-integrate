@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
 import { useRecoilValue } from 'recoil';
-import { BarChart3, MessagesSquare } from 'lucide-react';
+import { BarChart3, MessagesSquare, Workflow } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useUserKeyQuery } from 'librechat-data-provider/react-query';
 import { getConfigDefaults, getEndpointField } from 'librechat-data-provider';
@@ -115,15 +115,19 @@ export default function useUnifiedSidebarLinks() {
         ]
       : [conversationLink];
 
-    /** An answer that grants nothing, or a 403 or 404, removes the section; any other failed
-     *  lookup keeps it, and Insights itself offers the retry. */
-    const status = (insightsAccessError as { response?: { status?: number } } | null)?.response
-      ?.status;
-    const refused =
-      !isInsightsAccessLoading &&
-      (isInsightsAccessError ? status === 403 || status === 404 : insightsAccess?.access !== true);
-    if (!insightsFeatureEnabled || refused) {
-      return [...leading, ...sideNavLinks];
+    const langflowLink: NavLink = {
+      title: 'com_ui_langflow',
+      label: '',
+      icon: Workflow,
+      id: 'langflow',
+      onClick: () => navigate('/langflow'),
+    };
+
+    if (
+      !insightsFeatureEnabled ||
+      (!isInsightsRoute && !isInsightsAccessLoading && insightsAccess?.access !== true)
+    ) {
+      return [conversationLink, ...sideNavLinks, langflowLink];
     }
 
     const insightsLink: NavLink = {
@@ -138,7 +142,7 @@ export default function useUnifiedSidebarLinks() {
     const nextLinks = [...sideNavLinks];
     nextLinks.splice(mcpIndex >= 0 ? mcpIndex + 1 : nextLinks.length, 0, insightsLink);
 
-    return [...leading, ...nextLinks];
+    return [conversationLink, ...nextLinks, langflowLink];
   }, [
     canUseProjects,
     insightsAccess?.access,

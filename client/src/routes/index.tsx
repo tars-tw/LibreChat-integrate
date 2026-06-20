@@ -24,6 +24,7 @@ import ShareEntry from './ShareEntry';
 import ChatRoute from './ChatRoute';
 import Moved from './Moved';
 import Root from './Root';
+import LangflowView from '~/components/Langflow/LangflowView';
 
 const AuthLayout = () => (
   <AuthContextProvider>
@@ -234,36 +235,8 @@ export const router = createBrowserRouter(
                   lazy: loadSearch,
                 },
                 {
-                  path: 'workspace/projects',
-                  lazy: loadProjectsView,
-                },
-                {
-                  path: 'workspace/projects/:projectId',
-                  lazy: loadProjectWorkspace,
-                },
-                {
-                  path: 'workspace/automations/activity',
-                  lazy: loadAutomations,
-                },
-                {
-                  path: 'workspace/marketplace',
-                  lazy: loadMarketplace,
-                },
-                {
-                  path: 'workspace/marketplace/:category',
-                  lazy: loadMarketplace,
-                },
-                {
-                  path: 'settings/connections',
-                  element: <SettingsRedirect connections />,
-                },
-                {
-                  path: 'workspace/memories',
-                  element: <SettingsRedirect />,
-                },
-                {
-                  path: 'workspace/:section',
-                  lazy: loadWorkspace,
+                  path: 'langflow',
+                  element: <LangflowView />,
                 },
                 {
                   path: 'prompts',
