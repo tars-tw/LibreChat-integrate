@@ -22,6 +22,7 @@ import WithRum from '~/lib/rum/WithRum';
 import ShareEntry from './ShareEntry';
 import ChatRoute from './ChatRoute';
 import Root from './Root';
+import LangflowView from '~/components/Langflow/LangflowView';
 
 const AuthLayout = () => (
   <AuthContextProvider>
@@ -208,8 +209,8 @@ export const router = createBrowserRouter(
                   lazy: loadSearch,
                 },
                 {
-                  path: 'workspace/:section',
-                  lazy: loadWorkspace,
+                  path: 'langflow',
+                  element: <LangflowView />,
                 },
                 {
                   path: 'prompts',
