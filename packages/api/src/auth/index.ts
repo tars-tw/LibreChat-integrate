@@ -1,5 +1,5 @@
 export * from './domain';
-export * from './authMethod';
+export { hostPortFromUrl } from './allowedAddresses';
 export * from './openid';
 export * from './saml';
 export * from './ldap';
