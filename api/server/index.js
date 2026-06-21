@@ -148,7 +148,7 @@ const optionalJwtAuth = require('./middleware/optionalJwtAuth');
 const initializeMCPs = require('./services/initializeMCPs');
 const { getAccessibleMCPServers } = require('./services/MCP');
 const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/subagentThreadStore');
-const { configureTitleStream } = require('./services/Endpoints/agents/titles');
+const { ensureLangflowProjectId } = require('./services/langflow/project');
 const configureSocialLogins = require('./socialLogins');
 const createSpaFallback = require('./utils/fallback');
 const {
@@ -294,6 +294,10 @@ const startServer = async () => {
   });
   await initializeFavorites(await loadCustomConfig(false, { storageSelection: true }));
   registerShutdownTask('favorites persistence', closeFavorites, { priority: -100 });
+  // Resolve the Langflow project id before the app config is first loaded, so the
+  // `${LANGFLOW_PROJECT_ID}` placeholder in the langflow MCP url interpolates from a single
+  // auto-discovered value (no project id kept in .env or librechat.yaml).
+  await ensureLangflowProjectId();
   const appConfig = await getAppConfig({ baseOnly: true });
   const { checks: readinessChecks, openIdReadiness } = createServerReadinessSettings(
     appConfig?.config,
