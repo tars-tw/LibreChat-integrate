@@ -9,6 +9,7 @@ import { hasPublishedPolicies } from '~/utils/policies';
 import { TranslationKeys, useLocalize } from '~/hooks';
 import Logo from '~/components/Brand/Logo';
 import LegalConsent from './LegalConsent';
+import TarsBrandPanel from './TarsBrandPanel';
 import { Banner } from '../Banners';
 import AuthShell from './Shell';
 import Footer from './Footer';
@@ -118,15 +119,57 @@ function AuthLayout({
     return null;
   };
 
-  const renderCard = () => {
-    /** Only a screen that needs a config it does not have is replaced: a background refetch that
-     *  fails keeps the form, and whatever the user typed, on screen. */
-    if (blocked) {
-      return (
-        <AuthStatus
-          icon={CloudOff}
-          title={localize('com_auth_error_server_unreachable')}
-          description={localize('com_auth_try_again_moment')}
+  const isTarsLogin = startupConfig?.tarsAuth === true && pathname.includes('login');
+
+  if (isTarsLogin) {
+    return (
+      <div className="relative flex min-h-screen bg-white">
+        <Banner />
+        <img
+          src="assets/logo.svg"
+          className="absolute left-3 top-3 z-10 h-8 w-auto object-contain"
+          alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'LibreChat' })}
+        />
+        <main className="flex w-full flex-col items-center justify-center px-6 py-10 md:w-3/5">
+          <div className="w-full max-w-md text-center">
+            <h1 className="font-serif text-5xl font-extrabold tracking-[0.1em] text-gray-900">
+              {localize('com_auth_tars_brand')}
+            </h1>
+            <h2 className="mt-3 text-xl font-normal text-gray-800">
+              {localize('com_auth_sign_in')}
+            </h2>
+            <p className="mb-6 mt-2 text-sm text-gray-500">{localize('com_auth_tars_subtitle')}</p>
+            <DisplayError />
+            {children}
+          </div>
+        </main>
+        <TarsBrandPanel />
+      </div>
+    );
+  }
+
+  return (
+    <div className="bg-surface-primary relative flex min-h-screen flex-col">
+      <Banner />
+      <BlinkAnimation active={isInitialLoading}>
+        <div className="mt-6 flex h-10 w-full items-center justify-center bg-cover px-4">
+          <Logo className="h-full w-full" titleFallback />
+        </div>
+      </BlinkAnimation>
+      <div className="absolute inset-s-0 bottom-0 md:m-4">
+        <ThemeSelector />
+      </div>
+
+      <main
+        className="flex grow flex-col items-center justify-start pt-(--auth-top) pb-16"
+        style={{ '--auth-top': offset } as CSSProperties}
+      >
+        <div
+          ref={cardRef}
+          className={cn(
+            'bg-surface-primary overflow-hidden px-6 py-4 sm:rounded-lg',
+            isTwoFactorSetup ? 'w-11/12 max-w-lg' : 'w-authPageWidth max-w-full sm:max-w-md',
+          )}
         >
           {onRetry && (
             <Button
