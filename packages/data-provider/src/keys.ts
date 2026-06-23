@@ -68,6 +68,7 @@ export enum QueryKeys {
   tarsDomainPrepareData = 'tarsDomainPrepareData',
   tarsKnowledgeBases = 'tarsKnowledgeBases',
   tarsModelOptions = 'tarsModelOptions',
+  tarsPrompts = 'tarsPrompts',
   files = 'files',
   filesPage = 'filesPage',
   fileCatalog = 'fileCatalog',
