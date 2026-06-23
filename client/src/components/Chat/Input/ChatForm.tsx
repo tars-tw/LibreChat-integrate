@@ -73,7 +73,7 @@ import ProjectLandingChip from '../ProjectLandingChip';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
 import useDictation from '~/hooks/Input/useDictation';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
-import PlaygroundChip from '../Playground/Bar';
+import { TarsPromptsButton } from './TarsPrompts';
 import TextareaHeader from './TextareaHeader';
 import { composerTextareaId } from '~/common';
 import AutoPlayAudio from './AutoPlayAudio';
@@ -391,7 +391,7 @@ const ChatForm = memo(function ChatForm({
    * same original cannot be acted on twice. */
   const isPasteActionPending = pastedTextEdit.isActionPending;
 
-  const { submitMessage, submitPrompt } = useSubmitMessage();
+  const { submitMessage, submitPrompt, insertPrompt } = useSubmitMessage();
   const codeWorkspace = useCodeWorkspace(conversation, addedConvo);
   const workspaceInSession =
     routed &&
@@ -949,6 +949,13 @@ const ChatForm = memo(function ChatForm({
       >
         <Bar
           index={index}
+          leadingSlot={
+            <TarsPromptsButton
+              domainId={conversation?.domain_id}
+              insertPrompt={insertPrompt}
+              disabled={disableInputs || isNotAppendable}
+            />
+          }
           disabled={disableInputs}
           agentId={conversation?.agent_id}
           /* The RAW endpoint, not the effective type above: the attach
@@ -1076,6 +1083,7 @@ function ChatFormWrapper({
       /** The attach picker resolves the upload route from it, and a Responses
        *  routing policy can send web-search turns to a different route. */
       conversation?.web_search,
+      conversation?.domain_id,
       hasMessages,
     ],
   );
