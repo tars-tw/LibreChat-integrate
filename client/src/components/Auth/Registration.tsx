@@ -9,9 +9,7 @@ import { ThemeContext, FieldMessage, Spinner, Button, isDark } from '@librechat/
 import type { TRegisterUser, TError } from 'librechat-data-provider';
 import type { TLoginLayoutContext } from '~/common';
 import { useLocalize, TranslationKeys } from '~/hooks';
-import SocialLoginRender from './SocialLoginRender';
-import { AUTH_EMAIL_MAX_LENGTH } from '~/utils';
-import AuthStatus, { AuthLink } from './Status';
+import TarsRegister from './TarsRegister';
 import { ErrorMessage } from './ErrorMessage';
 import LegalConsent from './LegalConsent';
 import AuthField from './AuthField';
@@ -92,27 +90,16 @@ const Registration: React.FC = () => {
     );
   };
 
-  if (startupConfigError || startupConfig == null) {
-    return null;
+  if (startupConfig?.tarsAuth === true) {
+    return <TarsRegister />;
   }
 
-  const back = <AuthLink href={loginPage()}>{localize('com_auth_back_to_sign_in')}</AuthLink>;
-
-  /** An invitation link still creates an account while open sign-up is off. */
-  if (startupConfig.registrationEnabled === false && !token) {
-    return (
-      <AuthStatus
-        icon={Lock}
-        title={localize('com_auth_registration_closed')}
-        description={localize('com_auth_registration_closed_description')}
-      >
-        <Button
-          type="button"
-          variant="submit"
-          shape="soft"
-          size="auth"
-          className="w-full"
-          onClick={() => navigate('/login')}
+  return (
+    <>
+      {registerUser.isSuccess && countdown > 0 && (
+        <div
+          className="border-status-success-border bg-status-success-subtle text-text-secondary rounded-md border px-3 py-2 text-sm tabular-nums"
+          role="alert"
         >
           {localize('com_auth_back_to_sign_in')}
         </Button>

@@ -8,7 +8,7 @@ import type { TAuthContext } from '~/common';
 import { useResendVerificationEmail } from '~/data-provider';
 import { validateEmail } from '~/utils';
 import { useLocalize } from '~/hooks';
-import AuthField from './AuthField';
+import TarsForgotPasswordModal from './TarsForgotPasswordModal';
 
 type TLoginFormProps = {
   onSubmit: (data: TLoginUser) => void | Promise<void>;
@@ -26,6 +26,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
     formState: { errors, isSubmitting },
   } = useForm<TLoginUser>();
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
+  const [forgotOpen, setForgotOpen] = useState<boolean>(false);
 
   const useUsernameLogin = startupConfig?.ldap?.username || startupConfig?.tarsAuth;
   const isTars = startupConfig?.tarsAuth === true;
@@ -239,42 +240,20 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
             {isSubmitting ? <Spinner /> : buttonLabel}
           </Button>
         </div>
+        {isTars && (
+          <div className="mt-3 text-right">
+            <button
+              type="button"
+              onClick={() => setForgotOpen(true)}
+              className="text-sm font-medium text-[#fd5108] hover:underline"
+            >
+              {localize('com_auth_password_forgot')}
+            </button>
+          </div>
+        )}
       </form>
-      {showResendLink && (
-        <div className="border-status-success-border bg-status-success-subtle text-text-secondary mt-4 rounded-md border px-3 py-2 text-sm">
-          {localize('com_auth_email_verification_resend_prompt')}
-          <Button
-            type="button"
-            variant="hyperlink"
-            size="bare"
-            className="ms-2 inline"
-            onClick={handleResendEmail}
-            disabled={resendLinkMutation.isLoading}
-          >
-            {localize('com_auth_email_resend_link')}
-          </Button>
-        </div>
-      )}
-
-      <div className="mt-2">
-        <Button
-          aria-label={localize('com_auth_continue')}
-          data-testid="login-button"
-          type="submit"
-          disabled={(requireCaptcha && !turnstileToken) || isSubmitting}
-          variant="submit"
-          shape="soft"
-          size="auth"
-          className="w-full"
-        >
-          {isSubmitting ? (
-            <Spinner aria-label={localize('com_ui_submitting')} />
-          ) : (
-            localize('com_auth_continue')
-          )}
-        </Button>
-      </div>
-    </form>
+      {isTars && <TarsForgotPasswordModal open={forgotOpen} onOpenChange={setForgotOpen} />}
+    </>
   );
 };
 
