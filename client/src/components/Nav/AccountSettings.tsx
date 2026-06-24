@@ -1,6 +1,7 @@
 import { memo, useRef } from 'react';
 import { useSetAtom } from 'jotai';
 import { useSetRecoilState } from 'recoil';
+import { useNavigate } from 'react-router-dom';
 import * as Menu from '@ariakit/react/menu';
 import { useNavigate } from 'react-router-dom';
 import { GearIcon, Avatar } from '@librechat/client';
@@ -11,6 +12,8 @@ import {
   ChevronRight,
   CircleHelp,
   Files,
+  Database,
+  FileText,
   Keyboard,
   LifeBuoy,
   LogOut,
@@ -109,6 +112,7 @@ function HelpSubmenu({
 function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const localize = useLocalize();
   const { user, logout } = useAuthContext();
+  const navigate = useNavigate();
   const { data: startupConfig } = useGetStartupConfig();
   const { privacyPolicyUrl, termsOfServiceUrl } = policyUrls(startupConfig);
   const openSettings = useSetAtom(openSettingsAtom);
@@ -209,20 +213,29 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
             <BrainCircuit className="icon-md" aria-hidden="true" />
             {localize('com_nav_tars_admin')}
           </Menu.MenuItem>
+        )}
+        {isTarsAdmin && (
           <Menu.MenuItem
-            onClick={() => openSettings({ trigger: accountSettingsButtonRef.current })}
+            onClick={() => navigate('/knowledge-bases')}
             className="select-item text-sm"
-            data-testid="nav-settings"
           >
-            <GearIcon className="icon-md" aria-hidden="true" />
-            {localize('com_nav_settings')}
+            <Database className="icon-md" aria-hidden="true" />
+            {localize('com_ui_tars_knowledge_bases')}
           </Menu.MenuItem>
-          <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
-          <Menu.MenuItem onClick={() => logout()} className="select-item text-sm">
-            <LogOut className="icon-md" aria-hidden="true" />
-            {localize('com_nav_log_out')}
-          </Menu.MenuItem>
-        </Menu.MenuGroup>
+        )}
+        <Menu.MenuItem
+          onClick={() => setShowSettings(true)}
+          className="select-item text-sm"
+          data-testid="nav-settings"
+        >
+          <GearIcon className="icon-md" aria-hidden="true" />
+          {localize('com_nav_settings')}
+        </Menu.MenuItem>
+        <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
+        <Menu.MenuItem onClick={() => logout()} className="select-item text-sm">
+          <LogOut className="icon-md" aria-hidden="true" />
+          {localize('com_nav_log_out')}
+        </Menu.MenuItem>
       </Menu.Menu>
       {showArchived && (
         <ArchivedChatsModal

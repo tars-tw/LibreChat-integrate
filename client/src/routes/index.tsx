@@ -103,7 +103,16 @@ const loadSearch = () =>
 /** Chooses between Marketplace v2 and the v1 page by the startup flag, so every
  *  `/workspace/marketplace` address has one owner. */
 const loadMarketplace = () =>
-  importWithRecovery(() => import('./MarketplaceV2')).then((m) => ({ Component: m.default }));
+  importWithRecovery(() => import('./Marketplace')).then((m) => ({ Component: m.default }));
+const loadKnowledgeBasesView = () =>
+  import('~/components/KnowledgeBases').then((m) => ({
+    Component: m.KnowledgeBasesView,
+  }));
+
+const loadKnowledgeBaseDetail = () =>
+  import('~/components/KnowledgeBases').then((m) => ({
+    Component: m.KnowledgeBaseDetail,
+  }));
 
 const baseEl = document.querySelector('base');
 const baseHref = baseEl?.getAttribute('href') || '/';
@@ -315,6 +324,14 @@ export const router = createBrowserRouter(
                 {
                   path: 'projects/:projectId',
                   element: <Moved to="/workspace/projects/:projectId" />,
+                },
+                {
+                  path: 'knowledge-bases',
+                  lazy: loadKnowledgeBasesView,
+                },
+                {
+                  path: 'knowledge-bases/:kbId',
+                  lazy: loadKnowledgeBaseDetail,
                 },
                 {
                   path: 'agents',
