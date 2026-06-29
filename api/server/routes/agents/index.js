@@ -67,6 +67,7 @@ const management = require('./management');
 const conversations = require('./conversations');
 const skills = require('./skills');
 const openai = require('./openai');
+const passthrough = require('./passthrough');
 const { v1 } = require('./v1');
 const chat = require('./chat');
 
@@ -133,6 +134,13 @@ router.use('/v1/conversations', conversations);
  * Mounted at /agents/v1 (full path: /api/agents/v1/chat/completions)
  */
 router.use('/v1', openai);
+
+/**
+ * OpenAI-compatible model-passthrough routes (API key auth handled in route file)
+ * Mounted at /agents/v1m (full path: /api/agents/v1m/chat/completions)
+ * `model` is a real `<provider>/<model>` pair, not an agent_id.
+ */
+router.use('/v1m', passthrough);
 
 router.use(requireJwtAuth);
 // Capture the short-lived trigger identity immediately after authentication. Downstream
