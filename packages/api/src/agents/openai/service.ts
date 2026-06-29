@@ -11,9 +11,41 @@ import type {
   ChatMessage,
   ToolCall,
 } from './types';
-import type { AssistantConfig } from '../../protection/assistant';
-import type { ServerToolResultFields } from './types';
-import type { DocumentBlock } from '~/types';
+import type {
+  ExternalChatMessage,
+  ExternalMessagePart,
+  ContentTraversalLimitError,
+  TextContentFragment,
+  FileContentInput,
+} from '~/protection';
+import type { InitializeAgentParams as CoreInitializeAgentParams } from '../initialize';
+import type { OpenAIStreamWriterConfig, EventHandler, ModelEndData } from './handlers';
+import type { LangfuseTraceContext } from '~/langfuse/identity';
+import type { MCPRuntimeRequestBody } from '~/mcp/request';
+import type { ToolExecuteOptions } from '../handlers';
+import {
+  extractMessageContent,
+  extractModelParameterContent,
+  getBlockedOpaqueFileField,
+  getContentTraversalFragments,
+  inspectContent,
+  isContentTraversalProtected,
+  isContentTraversalLimitError,
+} from '~/protection';
+import {
+  createOpenAIContentAggregator,
+  createOpenAIStreamTracker,
+  completeOpenAIToolCalls,
+  sendFinalChunk,
+  createChunk,
+  writeSSE,
+} from './handlers';
+import {
+  assertModelBoundContent,
+  hasModelBoundContentProtection,
+} from '~/middleware/modelBoundContent';
+import { contentFilterBlockResponse, isContentFilterError } from '~/middleware/contentFilter';
+import { contentFilterUninspectableResponse } from '~/protection/files';
 import { requiresAssistantProtection } from '../../protection/assistant';
 import { describeInvalidCodeDecision } from '~/code/decision';
 import { describeInvalidParameter } from '../remote/ranges';
@@ -38,6 +70,17 @@ interface Agent {
 }
 
 export type { ConvertedChatMessage } from './types';
+
+/**
+ * Message/reasoning delta payload emitted by `@librechat/agents`:
+ * `{ id, delta: { content: [{ type, text?, think? }] } }`.
+ */
+interface DeltaEventData {
+  id?: string;
+  delta?: {
+    content?: Array<{ type?: string; text?: string; think?: string }>;
+  };
+}
 
 /**
  * Convert OpenAI messages to LibreChat format
@@ -213,7 +256,7 @@ export function validateRequest(
   if (includeError) return { valid: false, error: includeError };
 
   if (!request.model || typeof request.model !== 'string') {
-    return { valid: false, error: 'model (agent_id) is required' };
+    return { valid: false, error: 'model is required' };
   }
 
   if (!request.messages || !Array.isArray(request.messages)) {
@@ -407,6 +450,470 @@ export function withChatCompletionOutputAdmission(
     if (rejectChatCompletionOutputProtection(res, req.config)) return;
     await controller(req, res);
   };
+}
+
+/**
+ * Main handler for OpenAI-compatible chat completions with agents.
+ *
+ * This function:
+ * 1. Validates the request
+ * 2. Looks up the agent by ID (model parameter)
+ * 3. Initializes the agent with tools
+ * 4. Runs the agent and streams/returns the response
+ *
+ * @param req - Express request object
+ * @param res - Express response object
+ * @param deps - Dependencies for the service
+ */
+export async function createAgentChatCompletion(
+  req: Request,
+  res: ServerResponse,
+  deps: ChatCompletionDependencies,
+): Promise<void> {
+  if (rejectChatCompletionOutputProtection(res, deps.appConfig)) return;
+
+  // Validate request
+  const validation = validateRequest(req.body);
+  if (isChatCompletionValidationFailure(validation)) {
+    sendErrorResponse(res, 400, validation.error);
+    return;
+  }
+
+  const request = validation.request;
+  const agentId = request.model;
+  const requestedStreaming = request.stream === true;
+  const filters = deps.appConfig?.filters;
+  const legacyPii = deps.appConfig?.messageFilter?.pii;
+  const submittedMessages: readonly ExternalChatMessage[] = request.messages.map((message) => ({
+    ...message,
+    content: Array.isArray(message.content)
+      ? message.content.map<ExternalMessagePart>((part) => ({ ...part }))
+      : (message.content ?? undefined),
+  }));
+
+  if (inspectSubmittedRequest(res, request, submittedMessages, filters, legacyPii)) {
+    return;
+  }
+
+  // Look up the agent
+  const agent = await deps.getAgent({ id: agentId });
+  if (!agent) {
+    sendErrorResponse(
+      res,
+      404,
+      `Agent not found: ${agentId}`,
+      'invalid_request_error',
+      'model_not_found',
+    );
+    return;
+  }
+
+  // Generate IDs
+  const requestId = `chatcmpl-${nanoid()}`;
+  const conversationId = request.conversation_id ?? nanoid();
+  let mcpParentMessageId: string | null | undefined;
+  if (typeof request.parent_message_id === 'string' && request.parent_message_id.trim() !== '') {
+    mcpParentMessageId = request.parent_message_id;
+  } else if (request.conversation_id == null) {
+    mcpParentMessageId = null;
+  }
+  const mcpRequestBody = createMCPRuntimeRequestBody({
+    messageId: requestId,
+    conversationId,
+    parentMessageId: mcpParentMessageId,
+  });
+  const created = Math.floor(Date.now() / 1000);
+
+  // Build response context
+  const context: OpenAIResponseContext = {
+    created,
+    requestId,
+    model: agentId,
+  };
+
+  // Set up abort controller
+  const abortController = new AbortController();
+
+  // Handle client disconnect
+  req.on('close', () => {
+    abortController.abort();
+  });
+
+  try {
+    // Build allowed providers set (empty = all allowed)
+    const allowedProviders = new Set<string>();
+
+    /**
+     * Derive `codeEnvAvailable` from the caller-supplied `appConfig` so
+     * `agent.tools: ['execute_code']` still produces `bash_tool` +
+     * `read_file` in the initialized agent's `toolDefinitions` (Phase 8
+     * removed the legacy `execute_code` tool definition, so the
+     * capability flag is the sole gate). Uses the
+     * `AgentCapabilities.execute_code` enum value rather than a string
+     * literal so an enum rename propagates here automatically. Falls
+     * back to `undefined` when the caller doesn't provide `appConfig` —
+     * matching the "explicit opt-in" semantics the in-repo controllers
+     * use.
+     */
+    const agentsConfig = (deps.appConfig?.endpoints as Record<string, unknown> | undefined)?.agents;
+    const capabilityEnabled = (capability: AgentCapabilities): boolean | undefined =>
+      agentsConfig != null && typeof agentsConfig === 'object'
+        ? ((agentsConfig as { capabilities?: string[] }).capabilities ?? []).includes(capability)
+        : undefined;
+    const capabilityAllowsCodeEnv = capabilityEnabled(AgentCapabilities.execute_code);
+    /** Paired with the role grant when the embedder wires `getRoleByName`;
+     *  `initializeAgent` rebuilds `bash_tool`, `read_file` and the workspace
+     *  file tools from this flag, so a denied role would otherwise keep the
+     *  code environment's file handlers. */
+    const codeEnvAvailable =
+      capabilityAllowsCodeEnv === true && deps.getRoleByName != null
+        ? (await resolveToolRoleGrants({ req, getRoleByName: deps.getRoleByName })).runCode
+        : capabilityAllowsCodeEnv;
+    const capabilityAllowsFileSearch = capabilityEnabled(AgentCapabilities.file_search);
+    /** The same pairing for the other gated tool, read only by the resend-file
+     *  priming inside `initializeAgent`. The grant resolution is memoized on the
+     *  request, so pairing both flags costs one role read. */
+    const fileSearchAvailable =
+      capabilityAllowsFileSearch === true && deps.getRoleByName != null
+        ? (await resolveToolRoleGrants({ req, getRoleByName: deps.getRoleByName })).fileSearch
+        : capabilityAllowsFileSearch;
+    /** Wired whenever the embedder supplies `getRoleByName`, independent of
+     *  `appConfig`: provider-native web search is a model parameter with no
+     *  capability of its own, so the role grant is its only gate. */
+    const { getRoleByName } = deps;
+    const resolveWebSearchGrant =
+      getRoleByName != null
+        ? async () => (await resolveToolRoleGrants({ req, getRoleByName })).webSearch
+        : undefined;
+    /** Mirror `codeEnvAvailable` for the stateful-session gate so this route
+     *  also carries each agent's trusted stateful endpoint/profile selection
+     *  into tool loading and prewarming. */
+    const statefulSessionsAvailable = capabilityEnabled(AgentCapabilities.stateful_code_sessions);
+    const allowedStatefulCodeEnvironments =
+      agentsConfig != null && typeof agentsConfig === 'object'
+        ? (
+            agentsConfig as {
+              statefulCodeSessions?: {
+                allowedEnvironments?: readonly StatefulCodeEnvironment[];
+              };
+            }
+          ).statefulCodeSessions?.allowedEnvironments
+        : undefined;
+    /** Same gate as the in-repo controllers: without it, agents that opted
+     *  tools in via tool_options.run_in_background silently lose the
+     *  background param + poll tool on this route. */
+    const backgroundToolsAvailable = capabilityEnabled(AgentCapabilities.run_in_background);
+    /** Same gate for the injected `intent` label param. */
+    const toolIntentsAvailable = capabilityEnabled(AgentCapabilities.tool_intents);
+    const loadTools: InitializeAgentParams['loadTools'] = deps.loadAgentTools
+      ? async (params) => {
+          const result = await deps.loadAgentTools!({
+            req,
+            res,
+            ...params,
+            requestBody: mcpRequestBody,
+          });
+          return result as Awaited<ReturnType<NonNullable<CoreInitializeAgentParams['loadTools']>>>;
+        }
+      : undefined;
+
+    // Initialize the agent first to check for disableStreaming
+    const initializedAgent = await deps.initializeAgent({
+      req,
+      res,
+      agent,
+      conversationId,
+      parentMessageId: request.parent_message_id,
+      requestBody: mcpRequestBody,
+      loadTools,
+      endpointOption: {
+        endpoint: agent.provider,
+        model_parameters: agent.model_parameters ?? {},
+      },
+      allowedProviders,
+      isInitialAgent: true,
+      codeEnvAvailable,
+      fileSearchAvailable,
+      resolveWebSearchGrant,
+      resolveLinkedInstructions: deps.resolveLinkedInstructions,
+      recordLinkedPromptUsage: deps.recordLinkedPromptUsage,
+      statefulSessionsAvailable,
+      allowedStatefulCodeEnvironments,
+      backgroundToolsAvailable,
+      toolIntentsAvailable,
+      signal: abortController.signal,
+    });
+
+    const modelBoundAgents = collectReachableAgents([initializedAgent]);
+    const modelBoundFiles: InitializedFile[] = [];
+    for (const modelBoundAgent of modelBoundAgents) {
+      modelBoundFiles.push(
+        ...(modelBoundAgent.attachments ?? []),
+        ...(modelBoundAgent.requestAttachments ?? []),
+        ...(modelBoundAgent.agentContextAttachments ?? []),
+      );
+    }
+    assertModelBoundContent({
+      onTraversalFailure: deps.onTraversalFailure,
+      filters,
+      legacyPii,
+      submittedMessages,
+      agents: modelBoundAgents,
+      files: [...modelBoundFiles, ...getDynamicToolContexts(modelBoundAgents)],
+    });
+
+    // Determine if streaming is enabled (check both request and agent config)
+    const streamingDisabled = !!(initializedAgent.model_parameters as Record<string, unknown>)
+      ?.disableStreaming;
+    const isStreaming = requestedStreaming && !streamingDisabled;
+
+    // Create tracker for streaming or aggregator for non-streaming
+    const tracker = isStreaming ? createOpenAIStreamTracker() : null;
+    const aggregator = isStreaming ? null : createOpenAIContentAggregator();
+
+    // Set up response headers for streaming
+    if (isStreaming) {
+      setupStreamingResponse(res);
+
+      // Send initial chunk with role
+      const initialChunk = createChunk(context, { role: 'assistant' });
+      writeSSE(res, initialChunk);
+    }
+
+    // Create handler config (only used for streaming)
+    const handlerConfig: OpenAIStreamWriterConfig | null =
+      isStreaming && tracker
+        ? {
+            writer: res,
+            context,
+            tracker,
+          }
+        : null;
+
+    // Stream text/reasoning as SSE chunks when streaming, otherwise accumulate
+    // into the aggregator for the final JSON response.
+    const streamText = (text: string): void => {
+      if (!text) {
+        return;
+      }
+      if (isStreaming && tracker) {
+        tracker.addText();
+        writeSSE(res, createChunk(context, { content: text }));
+      } else if (aggregator) {
+        aggregator.addText(text);
+      }
+    };
+
+    const streamReasoning = (text: string): void => {
+      if (!text) {
+        return;
+      }
+      if (isStreaming && tracker) {
+        tracker.addReasoning();
+        writeSSE(res, createChunk(context, { reasoning: text }));
+      } else if (aggregator) {
+        aggregator.addReasoning(text);
+      }
+    };
+
+    const onDelta = (handler: (data: DeltaEventData) => void): EventHandler => ({
+      handle: (_event, data) => handler(data as DeltaEventData),
+    });
+
+    const eventHandlers: Record<string, EventHandler> = {
+      on_message_delta: onDelta((data) => {
+        const content = data?.delta?.content;
+        if (!Array.isArray(content)) {
+          return;
+        }
+        for (const part of content) {
+          if (part.type === 'text' && part.text) {
+            streamText(part.text);
+          }
+        }
+      }),
+      on_reasoning_delta: onDelta((data) => {
+        const content = data?.delta?.content;
+        if (!Array.isArray(content)) {
+          return;
+        }
+        for (const part of content) {
+          const text = part.think || part.text;
+          if (text) {
+            streamReasoning(text);
+          }
+        }
+      }),
+      on_chat_model_end: {
+        handle: (_event, data) => {
+          const usage = (data as ModelEndData)?.output?.usage_metadata;
+          if (!usage) {
+            return;
+          }
+          const target = isStreaming ? tracker : aggregator;
+          if (target) {
+            target.usage.promptTokens += usage.input_tokens ?? 0;
+            target.usage.completionTokens += usage.output_tokens ?? 0;
+          }
+        },
+      },
+    };
+
+    const target = tracker ?? aggregator!;
+
+    // Convert messages to internal format and fold leading system prompts into agent instructions
+    const { messages, instructions } = mergeLeadingSystemMessages(
+      convertMessages(request.messages),
+      initializedAgent.instructions,
+    );
+    const runAgent =
+      instructions === initializedAgent.instructions
+        ? initializedAgent
+        : { ...initializedAgent, instructions };
+
+    // Create and run the agent
+    if (deps.createRun) {
+      const reqUser = (req as unknown as { user?: Parameters<typeof createSafeUser>[0] }).user;
+      const userId = reqUser?.id ?? 'api-user';
+      /**
+       * Propagate the full safe user (id + role), matching the in-repo agent
+       * controllers (responses.js / openai.js). The runtime MCP permission
+       * check reads `configurable.user`; passing only `user_id` would make
+       * every MCP tool call fail closed for an authenticated caller. When the
+       * host app didn't attach a user, this falls back to a bare id, which
+       * correctly leaves MCP gated.
+       */
+      const safeUser: Record<string, unknown> = { ...createSafeUser(reqUser), id: userId };
+      const run = await deps.createRun({
+        ...target.toolExecution,
+        sdkModelHost: deps.sdkModelHost,
+        modelCallbacks: createApiModelCallbacks({
+          appConfig: deps.appConfig,
+          onTraversalFailure: deps.onTraversalFailure,
+          resolvedFiles: modelBoundFiles,
+        }),
+        agents: [runAgent],
+        messages,
+        runId: requestId,
+        signal: abortController.signal,
+        customHandlers: eventHandlers,
+        requestBody: mcpRequestBody,
+        user: safeUser,
+        traceContext: { endpoint: EModelEndpoint.agents },
+        tenantId: typeof reqUser?.tenantId === 'string' ? reqUser.tenantId : undefined,
+        appConfig: selectCreateRunAppConfig(deps.appConfig),
+      });
+
+      if (run) {
+        await completeOpenAIToolCalls(
+          {
+            finish: () => target.finishToolCalls?.(),
+            abort: () => target.abortToolCalls?.(),
+          },
+          () =>
+            run.processStream(
+              { messages },
+              {
+                runName: 'AgentRun',
+                configurable: {
+                  thread_id: conversationId,
+                  user_id: userId,
+                  user: safeUser,
+                  requestBody: mcpRequestBody,
+                  /** Same per-agent channel the in-repo controllers thread via
+                   *  `loadTools`: without it, the executor's PTC path cannot
+                   *  strip host-injected `intent` params from the schemas the
+                   *  sandbox bridge advertises on this route. */
+                  ...(initializedAgent.intentToolNames?.length
+                    ? { intentToolNames: initializedAgent.intentToolNames }
+                    : {}),
+                },
+                recursionLimit: resolveRecursionLimit(
+                  agentsConfig as Partial<TAgentsEndpoint> | undefined,
+                  initializedAgent,
+                ),
+                signal: abortController.signal,
+                streamMode: 'values',
+                version: 'v2',
+              },
+              {},
+            ),
+        );
+      }
+    }
+
+    // Finalize response
+    if (isStreaming && handlerConfig) {
+      sendFinalChunk(handlerConfig, 'stop', undefined, true);
+      res.end();
+    } else if (aggregator) {
+      aggregator.finishToolCalls?.();
+      // Build and send non-streaming response
+      const usage: CompletionUsage = {
+        prompt_tokens: aggregator.usage.promptTokens,
+        completion_tokens: aggregator.usage.completionTokens,
+        total_tokens: aggregator.usage.promptTokens + aggregator.usage.completionTokens,
+        ...(aggregator.usage.reasoningTokens > 0 && {
+          completion_tokens_details: { reasoning_tokens: aggregator.usage.reasoningTokens },
+        }),
+      };
+      const response = buildNonStreamingResponse(
+        context,
+        aggregator.getText(),
+        aggregator.getReasoning(),
+        aggregator.toolCalls,
+        usage,
+        true,
+        aggregator.serverToolResults?.response(),
+      );
+      res.json(response);
+    }
+  } catch (error) {
+    if (isContentFilterError(error) && !res.headersSent) {
+      sendErrorResponse(
+        res,
+        error.statusCode,
+        error.body.message,
+        'invalid_request_error',
+        error.body.error,
+      );
+      return;
+    }
+    const errorMessage = getUserFacingProviderError(
+      error,
+      hasModelBoundContentProtection(filters, legacyPii),
+    );
+    // Check if we already started streaming (headers sent)
+    if (res.headersSent) {
+      // Headers already sent, try to send error in stream format
+      const errorChunk = createChunk(context, { content: `\n\nError: ${errorMessage}` }, 'stop');
+      writeSSE(res, errorChunk);
+      writeSSE(res, '[DONE]');
+      res.end();
+    } else {
+      const candidateStatus =
+        error != null && typeof error === 'object'
+          ? ((error as { status?: unknown; statusCode?: unknown }).status ??
+            (error as { statusCode?: unknown }).statusCode)
+          : undefined;
+      const statusCode =
+        typeof candidateStatus === 'number' &&
+        Number.isInteger(candidateStatus) &&
+        candidateStatus >= 400 &&
+        candidateStatus < 600
+          ? candidateStatus
+          : 500;
+      const errorType =
+        statusCode >= 400 && statusCode < 500 ? 'invalid_request_error' : 'server_error';
+      const errorCode =
+        error != null &&
+        typeof error === 'object' &&
+        typeof (error as { code?: unknown }).code === 'string'
+          ? (error as { code: string }).code
+          : null;
+      sendErrorResponse(res, statusCode, errorMessage, errorType, errorCode);
+    }
+  }
 }
 
 /**
