@@ -57,6 +57,7 @@ export enum QueryKeys {
   tarsDocumentChunks = 'tarsDocumentChunks',
   tarsModelOptions = 'tarsModelOptions',
   tarsPrompts = 'tarsPrompts',
+  tarsSysConfigs = 'tarsSysConfigs',
   files = 'files',
   filesPage = 'filesPage',
   fileCatalog = 'fileCatalog',
