@@ -30,6 +30,7 @@ import { assertStoredAddress, guardStoredRequest, isOpenAIHost } from '~/endpoin
 import { getModelCacheTokenConfigKey, isScopedTokenConfigKey } from '~/endpoints/keys';
 import { filterUnshadowedHeaders, mergeHeaders } from '~/utils/headers';
 import { createSSRFSafeAgents, validateEndpointURL } from '~/auth';
+import { getTarsProviderApiKey } from '~/tars';
 import { standardCache, tokenConfigCache } from '~/cache';
 
 type SSRFSafeAgents = ReturnType<typeof createSSRFSafeAgents>;
@@ -519,7 +520,10 @@ export async function fetchOpenAIModels(
   _models: string[] = [],
 ): Promise<string[]> {
   let models = _models.slice() ?? [];
-  const apiKey = resolveOpenAIApiKey(opts);
+  const apiKey =
+    opts.openAIApiKey ||
+    (await getTarsProviderApiKey(EModelEndpoint.openAI)) ||
+    process.env.OPENAI_API_KEY;
   const openaiBaseURL = 'https://api.openai.com/v1';
   let baseURL = openaiBaseURL;
   const reverseProxyUrl = opts.userBaseURL ?? process.env.OPENAI_REVERSE_PROXY;
@@ -590,17 +594,11 @@ export async function getOpenAIModels(opts: GetOpenAIModelsOptions = {}): Promis
     return splitAndTrim(process.env[key]);
   }
 
-  const userProvidesKey = isUserProvided(resolveOpenAIApiKey(opts));
-  if (!opts.strictDiscovery && userProvidesKey) return models;
-  const userProvidesURL = !opts.azure && isUserProvided(process.env.OPENAI_REVERSE_PROXY);
-  if (opts.strictDiscovery && (userProvidesKey || userProvidesURL)) {
-    const connection = await opts.getUserConnection?.();
-    const openAIApiKey = connection?.apiKey;
-    const userBaseURL = userProvidesURL ? connection?.baseURL : undefined;
-    if (!openAIApiKey || isUserProvided(openAIApiKey) || (userProvidesURL && !userBaseURL)) {
-      throw new Error('OpenAI model catalog unavailable');
-    }
-    opts = { ...opts, openAIApiKey, userBaseURL, skipCache: true, createTokenConfig: false };
+  if (
+    isUserProvided(resolveOpenAIApiKey(opts)) &&
+    !(await getTarsProviderApiKey(EModelEndpoint.openAI))
+  ) {
+    return models;
   }
 
   return await fetchOpenAIModels(opts, models);
@@ -623,7 +621,8 @@ export async function fetchAnthropicModels(
   _models: string[] = [],
 ): Promise<string[]> {
   let models = _models.slice() ?? [];
-  const apiKey = opts.apiKey ?? process.env.ANTHROPIC_API_KEY;
+  const apiKey =
+    (await getTarsProviderApiKey(EModelEndpoint.anthropic)) || process.env.ANTHROPIC_API_KEY;
   const anthropicBaseURL = 'https://api.anthropic.com/v1';
   let baseURL = anthropicBaseURL;
   const reverseProxyUrl = process.env.ANTHROPIC_REVERSE_PROXY;
@@ -691,13 +690,11 @@ export async function getAnthropicModels(
     return splitAndTrim(process.env.ANTHROPIC_MODELS);
   }
 
-  let apiKey: string | undefined;
-  if (isUserProvided(process.env.ANTHROPIC_API_KEY)) {
-    if (!opts.strictDiscovery) return models;
-    apiKey = await opts.getUserApiKey?.();
-    if (!apiKey || isUserProvided(apiKey)) {
-      throw new Error('Anthropic model catalog unavailable');
-    }
+  if (
+    isUserProvided(process.env.ANTHROPIC_API_KEY) &&
+    !(await getTarsProviderApiKey(EModelEndpoint.anthropic))
+  ) {
+    return models;
   }
 
   try {
