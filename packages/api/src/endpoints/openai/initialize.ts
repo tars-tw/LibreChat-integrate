@@ -22,12 +22,12 @@ import {
   isEnabled,
   mergeHeaders,
   isUserProvided,
-  constructAzureURL,
+  isNoUserKeyError,
   checkUserKeyExpiry,
   getAzureCredentials,
   sanitizeModelName,
 } from '~/utils';
-import { getAzureModelConfig, getOpenAIEndpointParameters } from './parameters';
+import { getTarsProviderApiKey, resolveTarsProviderKey } from '~/tars';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
@@ -121,7 +121,12 @@ export async function initializeOpenAI(
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
   const openAIConfig = appConfig?.endpoints?.[EModelEndpoint.openAI];
   const allConfig = appConfig?.endpoints?.all;
-  const { PROXY, OPENAI_API_KEY, AZURE_API_KEY } = process.env;
+  const { PROXY, AZURE_API_KEY } = process.env;
+  /** sys_config-managed key overrides env unless the admin opted into per-user keys. */
+  const OPENAI_API_KEY = await resolveTarsProviderKey(
+    process.env.OPENAI_API_KEY,
+    EModelEndpoint.openAI,
+  );
 
   const { key: expiresAt } = requestBody;
   const modelName = model_parameters?.model as string | undefined;
@@ -148,30 +153,31 @@ export async function initializeOpenAI(
    *  A mapped Azure group has its own key and address, so it never reads one. */
   const usesUserRecord = (userProvidesKey || userProvidesURL) && !mappedAzureConfig;
 
+  const isOpenAIProvider = endpoint === EModelEndpoint.openAI;
   let userValues: UserKeyValues | null = null;
-  if (usesUserRecord) {
-    if (expiresAt) {
-      checkUserKeyExpiry(expiresAt, endpoint);
-    }
-    userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
-    if (!userValues?.apiKey) {
-      throw new Error(
-        JSON.stringify({
-          type: ErrorTypes.NO_USER_KEY,
-        }),
-      );
+  if (expiresAt && (needsUserKey || needsUserURL)) {
+    checkUserKeyExpiry(expiresAt, endpoint);
+  }
+  if (needsUserKey || needsUserURL) {
+    try {
+      userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
+    } catch (error) {
+      /** A missing personal key is tolerated only where sys_config can supply
+       *  the openAI key below; Azure and user-provided-URL flows keep throwing. */
+      if (!isOpenAIProvider || userProvidesURL || !isNoUserKeyError(error)) {
+        throw error;
+      }
+      userValues = null;
     }
   }
 
   let apiKey = usesUserRecord
     ? userValues?.apiKey
     : credentials[endpoint as keyof typeof credentials];
-  let baseURL = configuredBaseURL;
-  if (mappedAzureConfig) {
-    baseURL = mappedAzureConfig.baseURL ?? getSharedAzureBaseURL();
-  } else if (userProvidesURL) {
-    baseURL = userValues?.baseURL;
+  if (isOpenAIProvider && userProvidesKey && !apiKey) {
+    apiKey = await getTarsProviderApiKey(EModelEndpoint.openAI);
   }
+  const baseURL = userProvidesURL ? userValues?.baseURL : configuredBaseURL;
 
   const clientOptions: OpenAIConfigOptions = {
     proxy: PROXY ?? undefined,
