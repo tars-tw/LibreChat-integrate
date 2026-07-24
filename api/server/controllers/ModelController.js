@@ -1,4 +1,4 @@
-const { createModelsService } = require('@librechat/api');
+const { createModelsService, reorderTarsWhitelistedModels } = require('@librechat/api');
 const {
   config,
   getAppConfig,
@@ -13,4 +13,5 @@ module.exports = createModelsService({
   loadConfigModels,
   loadAsyncEndpoints,
   defaultEndpointsConfig: config,
+  orderModels: reorderTarsWhitelistedModels,
 });
