@@ -1,5 +1,4 @@
-const { getUserKey, getUserKeyValues } = require('~/models');
-const { createModelsService } = require('@librechat/api');
+const { createModelsService, reorderTarsWhitelistedModels } = require('@librechat/api');
 const {
   config,
   getAppConfig,
@@ -14,5 +13,5 @@ module.exports = createModelsService({
   loadConfigModels,
   loadAsyncEndpoints,
   defaultEndpointsConfig: config,
-  credentials: { getUserKey, getUserKeyValues },
+  orderModels: reorderTarsWhitelistedModels,
 });

@@ -35,7 +35,8 @@ export interface ModelsServiceDeps {
   defaultEndpointsConfig: EndpointConfig;
   loadAsyncEndpoints: (config: AppConfig) => Promise<EndpointConfig>;
   loadDefaultEndpointModels?: typeof loadDefaultEndpointModels;
-  credentials?: CatalogCredentials;
+  /** Reorders the catalog served to clients (TARS: whitelisted models first, so the default is allowed). */
+  orderModels?: (models: TModelsConfig) => Promise<TModelsConfig>;
 }
 
 function hasEntry(catalog: TModelsConfig, key: string): boolean {
@@ -66,7 +67,8 @@ export function createModelsService(deps: ModelsServiceDeps): {
       deps.loadDefaultModels(req),
       deps.loadConfigModels(req),
     ]);
-    return { ...defaults, ...configured };
+    const merged = { ...defaults, ...configured };
+    return deps.orderModels ? deps.orderModels(merged) : merged;
   }
 
   async function resolveConfig(req: ServerRequest): Promise<AppConfig> {
@@ -169,7 +171,8 @@ export function createModelsService(deps: ModelsServiceDeps): {
       return { ok: false, status: 404, error: 'Endpoint not found' };
     }
     const loaded = await loadEndpointModels(req, config, endpoint);
-    return { ok: true, modelsConfig: { [endpoint]: loaded[endpoint] ?? [] } };
+    const scoped = { [endpoint]: loaded[endpoint] ?? [] };
+    return { ok: true, modelsConfig: deps.orderModels ? await deps.orderModels(scoped) : scoped };
   }
 
   /**
