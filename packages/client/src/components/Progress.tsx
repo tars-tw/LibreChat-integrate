@@ -4,25 +4,19 @@ import * as ProgressPrimitive from '@radix-ui/react-progress';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '~/utils';
 
-/** Fill tone for the indicator; the track stays neutral in every variant. */
+/** Fill tone for the indicator; the track keeps the brand tint in every variant. */
 const progressIndicatorVariants: (
   props?:
     | ({
         variant?: 'default' | 'warning' | 'error' | null | undefined;
       } & ClassProp)
     | undefined,
-) => string = cva(
-  'h-full w-full flex-1 transition-[transform,background-color] duration-theme-normal ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
-  {
-    variants: {
-      variant: {
-        default: 'bg-surface-inverted',
-        warning: 'bg-status-warning',
-        error: 'bg-status-error',
-      },
-    },
-    defaultVariants: {
-      variant: 'default',
+) => string = cva('h-full w-full flex-1 transition-all motion-reduce:transition-none', {
+  variants: {
+    variant: {
+      default: 'bg-surface-submit',
+      warning: 'bg-status-warning',
+      error: 'bg-status-error',
     },
   },
 );
@@ -39,7 +33,7 @@ const Progress: React.ForwardRefExoticComponent<
       ref={ref}
       value={value}
       className={cn(
-        'bg-surface-tertiary dir-rtl:-scale-x-100 relative h-2 w-full overflow-hidden rounded-full',
+        'bg-surface-submit/20 dir-rtl:-scale-x-100 relative h-2 w-full overflow-hidden rounded-full',
         className,
       )}
       {...props}
