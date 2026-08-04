@@ -18,9 +18,10 @@ export interface CustomMenuProps extends Ariakit.MenuButtonProps<'div'> {
   trigger?: Ariakit.MenuButtonProps['render'];
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
-  /** Extra classes for the popover panel. Given on the root menu, it reaches the
-   *  submenus opened from it too, so a host styles both panels with one opt-in. */
-  popoverClassName?: string;
+  /** Defaults to `right` for submenus, `left` for a root menu. */
+  placement?: Ariakit.MenuStoreProps['placement'];
+  /** Whether the popup may cover its anchor. Turn off for `bottom-*` placements. */
+  overlap?: boolean;
 }
 
 const PopoverClassContext = React.createContext<string | undefined>(undefined);
@@ -39,7 +40,8 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
     trigger,
     defaultOpen,
     onOpenChange,
-    popoverClassName,
+    placement,
+    overlap = true,
     ...props
   },
   ref,
@@ -54,7 +56,7 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
 
   const menuStore = Ariakit.useMenuStore({
     showTimeout: 100,
-    placement: inlineSide(direction, parent ? 'end' : 'start'),
+    placement: placement ?? inlineSide(direction, parent ? 'end' : 'start'),
     defaultOpen: defaultOpen,
     setOpen: onOpenChange,
   });
@@ -90,7 +92,7 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
         open={isOpen}
         hideOnEscape={handleEscape}
         portal
-        overlap
+        overlap={overlap}
         unmountOnHide
         gutter={parent ? -4 : 4}
         className={cn(

@@ -45,6 +45,7 @@ jest.mock('~/Providers', () => ({
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => mockStartupQuery ?? { data: { interface: mockInterfaceConfig } },
   useGetEndpointsQuery: () => ({ data: {} }),
+  useTarsDomainsQuery: () => ({ data: [] }),
 }));
 
 jest.mock('~/hooks', () => ({
