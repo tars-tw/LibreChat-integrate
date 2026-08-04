@@ -7,11 +7,11 @@ import {
   renderSearchResults,
   renderCustomGroups,
 } from './components';
-import { ModelSelectorProvider, useModelSelectorContext } from './ModelSelectorContext';
+import { useModelSelectorContext } from './ModelSelectorContext';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
-import { ModelSelectorChatProvider } from './ModelSelectorChatContext';
 import { getSelectedIcon, getDisplayValue } from './utils';
 import { activateCatalog } from '~/hooks/useCatalogWarmup';
+import { useTarsDomain } from '../Tars/domain';
 import { CustomMenu as Menu } from './CustomMenu';
 import { isModelSelectorShown } from './shown';
 import DialogManager from './DialogManager';
@@ -177,15 +177,16 @@ export function ModelSelectorContent({ field }: { field?: ModelSelectorField } =
 }
 
 export default function ModelSelector({ startupConfig }: ModelSelectorProps) {
+  const { domains, isGeneralDomain } = useTarsDomain();
+
+  /** A specialized brain pins its own model — only the general brain exposes the picker. */
+  if (domains.length > 0 && !isGeneralDomain) {
+    return null;
+  }
+
   if (!isModelSelectorShown(startupConfig)) {
     return null;
   }
 
-  return (
-    <ModelSelectorChatProvider>
-      <ModelSelectorProvider startupConfig={startupConfig}>
-        <ModelSelectorContent />
-      </ModelSelectorProvider>
-    </ModelSelectorChatProvider>
-  );
+  return <ModelSelectorContent />;
 }
