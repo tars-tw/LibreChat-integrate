@@ -8,7 +8,6 @@ import type { TAuthContext } from '~/common';
 import { useResendVerificationEmail } from '~/data-provider';
 import { validateEmail } from '~/utils';
 import { useLocalize } from '~/hooks';
-import TarsForgotPasswordModal from './TarsForgotPasswordModal';
 
 type TLoginFormProps = {
   onSubmit: (data: TLoginUser) => void | Promise<void>;
@@ -26,7 +25,6 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
     formState: { errors, isSubmitting },
   } = useForm<TLoginUser>();
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
-  const [forgotOpen, setForgotOpen] = useState<boolean>(false);
 
   const useUsernameLogin = startupConfig?.ldap?.username || startupConfig?.tarsAuth;
   const isTars = startupConfig?.tarsAuth === true;
@@ -179,7 +177,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
             {renderError('password')}
           </div>
         )}
-        {startupConfig.passwordResetEnabled && (
+        {!isTars && startupConfig.passwordResetEnabled && (
           <a
             href={withBasePath('/forgot-password')}
             className="text-accent-primary hover:text-accent-primary-hover hover:decoration-accent-primary-hover focus:text-accent-primary-hover focus:decoration-accent-primary-hover inline-flex p-1 text-sm font-medium underline decoration-transparent transition-colors duration-200"
@@ -239,19 +237,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
             {isSubmitting ? <Spinner /> : buttonLabel}
           </Button>
         </div>
-        {isTars && (
-          <div className="mt-3 text-right">
-            <button
-              type="button"
-              onClick={() => setForgotOpen(true)}
-              className="text-sm font-medium text-pwc-orange hover:underline"
-            >
-              {localize('com_auth_password_forgot')}
-            </button>
-          </div>
-        )}
       </form>
-      {isTars && <TarsForgotPasswordModal open={forgotOpen} onOpenChange={setForgotOpen} />}
     </>
   );
 };
