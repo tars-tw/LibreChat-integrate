@@ -14,6 +14,10 @@ export interface CustomMenuProps extends Ariakit.MenuButtonProps<'div'> {
   trigger?: Ariakit.MenuButtonProps['render'];
   defaultOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /** Defaults to `right` for submenus, `left` for a root menu. */
+  placement?: Ariakit.MenuStoreProps['placement'];
+  /** Whether the popup may cover its anchor. Turn off for `bottom-*` placements. */
+  overlap?: boolean;
 }
 
 export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(function CustomMenu(
@@ -29,6 +33,8 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
     trigger,
     defaultOpen,
     onOpenChange,
+    placement,
+    overlap = true,
     ...props
   },
   ref,
@@ -41,7 +47,7 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
 
   const menuStore = Ariakit.useMenuStore({
     showTimeout: 100,
-    placement: inlineSide(direction, parent ? 'end' : 'start'),
+    placement: placement ?? inlineSide(direction, parent ? 'end' : 'start'),
     defaultOpen: defaultOpen,
     setOpen: onOpenChange,
   });
@@ -75,7 +81,7 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
       <Ariakit.Menu
         open={isOpen}
         portal
-        overlap
+        overlap={overlap}
         unmountOnHide
         gutter={parent ? -4 : 4}
         className={cn(
