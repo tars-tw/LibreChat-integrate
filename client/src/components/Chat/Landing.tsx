@@ -12,7 +12,7 @@ import { useChatContext, useAgentsMapContext } from '~/Providers';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
 import { announceGreetingSettled } from './welcome';
-import { insertUserName } from '~/utils/name';
+import { useSelectedTarsDomain } from './Menus/Tars/domain';
 
 const containerClassName =
   'relative flex h-full items-center justify-center rounded-full bg-presentation text-text-primary';
@@ -46,7 +46,8 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
   const { user } = useAuthContext();
   const localize = useLocalize();
   const remScale = useRemScale();
-  const { isTemporary, lang } = useChatSettings();
+  const { isTemporary } = useChatSettings();
+  const { selectedName: domainName } = useSelectedTarsDomain();
 
   const [textHasMultipleLines, setTextHasMultipleLines] = useState(false);
   const [lineCount, setLineCount] = useState(1);
@@ -172,10 +173,9 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
     ? localize('com_ui_temporary')
     : (resolvedWelcome ?? defaultGreeting);
 
-  /** The space above the greeting never gets smaller than the header, which floats over it. The
-   *  pane's own trailing spacer balances this one, so with room to spare the greeting and the
-   *  composer sit centred. Over the centred composer the greeting overhangs its box by half its
-   *  height, which the space above has to hold too. */
+  /** The bound specialized brain titles the landing, ahead of any entity name. */
+  const headline = domainName || name;
+
   return (
     <>
       {centerFormOnLanding && (
@@ -221,31 +221,23 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
                   </TooltipAnchor>
                 )}
               </div>
-            )}
-            {name ? (
-              <div className="flex max-w-full min-w-0 flex-col items-center gap-0 p-2">
-                <SplitText
-                  key={`split-text-${name}`}
-                  as="h2"
-                  text={name}
-                  className={`${getTextSizeClass(name)} text-text-primary font-medium`}
-                  delay={50}
-                  textAlign="center"
-                  animationFrom={greetingAnimationFrom}
-                  animationTo={greetingAnimationTo}
-                  easing={easings.easeOutCubic}
-                  threshold={0}
-                  rootMargin="0px"
-                  onLineCountChange={handleLineCountChange}
-                  onLetterAnimationComplete={handleTitleSettled}
-                />
-              </div>
-            ) : (
+              {startupConfig?.showBirthdayIcon && (
+                <TooltipAnchor
+                  className="absolute inset-e-2 bottom-[1.6875rem]"
+                  description={localize('com_ui_happy_birthday')}
+                  aria-label={localize('com_ui_happy_birthday')}
+                >
+                  <BirthdayIcon />
+                </TooltipAnchor>
+              )}
+            </div>
+          )}
+          {headline ? (
+            <div className="flex flex-col items-center gap-0 p-2">
               <SplitText
-                key={`split-text-${greetingText}${user?.name ? '-user' : ''}`}
-                as="h2"
-                text={greetingText}
-                className={`${getTextSizeClass(greetingText)} text-text-primary font-medium`}
+                key={`split-text-${headline}`}
+                text={headline}
+                className={`${getTextSizeClass(headline)} text-text-primary font-medium`}
                 delay={50}
                 textAlign="center"
                 animationFrom={greetingAnimationFrom}
