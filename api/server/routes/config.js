@@ -9,6 +9,7 @@ const {
   isLangfuseFanoutEnabled,
   getBalanceConfig,
   getTarsSsoStatus,
+  getTarsSysConfigValue,
   getCloudFrontConfig,
   getArchiveFileKeys,
   getAppConfigOptionsFromUser,
@@ -61,6 +62,20 @@ const resolveTarsSso = async () => {
   tarsSsoCache = await getTarsSsoStatus();
   tarsSsoCacheAt = now;
   return tarsSsoCache;
+};
+
+/**
+ * Product version from the pwc_tars `sys_config` VERSION row. `getTarsSysConfigValue`
+ * owns the TTL cache and returns undefined when the integration is unconfigured or
+ * pwc_tars is unreachable, so the client falls back to the bundled `Constants.VERSION`.
+ */
+const resolveTarsVersion = async () => {
+  try {
+    return await getTarsSysConfigValue('VERSION');
+  } catch (err) {
+    logger.warn(`[config] Failed to resolve pwc_tars VERSION: ${err.message}`);
+    return undefined;
+  }
 };
 
 /**
@@ -222,14 +237,18 @@ function buildBuildInfoPayload(interfaceConfig) {
 router.get('/', async function (req, res) {
   try {
     if (!req.user) {
-      const baseConfig = await resolvePreLoginAppConfig(getAppConfig);
-      const tarsSso = await resolveTarsSso();
+      const [baseConfig, tarsSso, tarsVersion] = await Promise.all([
+        resolvePreLoginAppConfig(getAppConfig),
+        resolveTarsSso(),
+        resolveTarsVersion(),
+      ]);
 
       /** @type {Partial<TStartupConfig>} */
       const payload = {
         ...preLoginPayload,
         ...(req.query.context === 'share' ? publicSharePayload : {}),
         ...(tarsSso ? { tarsSso } : {}),
+        ...(tarsVersion ? { tarsVersion } : {}),
         socialLogins: baseConfig?.registration?.socialLogins ?? defaultSocialLogins,
         turnstile: baseConfig?.turnstileConfig,
         productTracking: req.productTracking,
@@ -251,14 +270,13 @@ router.get('/', async function (req, res) {
       return res.status(200).send(payload);
     }
 
-    const automations = resolveAutomationsAvailability(req, res);
-
-    const [appConfig, conversationListLimits] = await Promise.all([
+    const [appConfig, conversationListLimits, tarsVersion] = await Promise.all([
       getAppConfig({
         ...getAppConfigOptionsFromUser(req.user),
         failClosed: true,
       }),
       loadConversationListLimits(getAppConfig),
+      resolveTarsVersion(),
     ]);
     stampSettingsRevision({ user: req.user, config: appConfig, app: req.app }, res);
     /** Started now so it overlaps the Langfuse capability reads below. */
@@ -310,6 +328,10 @@ router.get('/', async function (req, res) {
       ...automations,
       productTracking: req.productTracking,
       rum: getRumConfig(appConfig?.config?.telemetry),
+      clientLimits: getClientLimits(appConfig?.config?.clientLimits),
+      fileUploadSseEnabled: isEnabled(process.env.FILE_UPLOAD_SSE_ENABLED),
+      endpointsDropParamsMap: endpointsDropParamsMap,
+      ...(tarsVersion ? { tarsVersion } : {}),
     };
 
     const buildInfo = buildBuildInfoPayload(appConfig?.interfaceConfig);
