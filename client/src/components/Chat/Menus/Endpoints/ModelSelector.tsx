@@ -177,10 +177,11 @@ export function ModelSelectorContent({ field }: { field?: ModelSelectorField } =
 }
 
 export default function ModelSelector({ startupConfig }: ModelSelectorProps) {
-  const { domains, isGeneralDomain } = useTarsDomain();
+  const { domains, isGeneralDomain, selectedAgentId } = useTarsDomain();
 
-  /** A specialized brain pins its own model — only the general brain exposes the picker. */
-  if (domains.length > 0 && !isGeneralDomain) {
+  /** A specialized brain and an agent both pin their own model — only a bare general
+   *  brain exposes the picker. */
+  if (domains.length > 0 && (!isGeneralDomain || selectedAgentId != null)) {
     return null;
   }
 
