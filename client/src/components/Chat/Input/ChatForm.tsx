@@ -78,6 +78,7 @@ import TextareaHeader from './TextareaHeader';
 import { composerTextareaId } from '~/common';
 import AutoPlayAudio from './AutoPlayAudio';
 import Actions from './Composer/Actions';
+import Disclaimer from '../Disclaimer';
 import Queue from './Composer/Queue';
 import Tray from './Composer/Tray';
 import Bar from './Composer/Bar';
@@ -830,21 +831,24 @@ const ChatForm = memo(function ChatForm({
         </>
       }
       hints={
-        <DraftHints
-          control={methods.control}
-          index={index}
-          enterToSend={enterToSend}
-          isSubmitting={isSubmitting}
-          duringRunActive={steering.duringRunActive}
-          canControlGeneration={steering.canControlGeneration}
-          duringRunAction={steering.effectiveAction}
-          /* A staged reasoning choice forces the message to queue, and the
+        <>
+          <Hints
+            index={index}
+            enterToSend={enterToSend}
+            hasText={(textValue?.trim() ?? '') !== ''}
+            isSubmitting={isSubmitting}
+            duringRunActive={steering.duringRunActive}
+            canControlGeneration={steering.canControlGeneration}
+            duringRunAction={steering.effectiveAction}
+            /* A staged reasoning choice forces the message to queue, and the
            send-now chord then queues too; do not advertise it. */
-          canSteer={steering.canSteer && steering.pendingReasoningOverride == null}
-          answerModeActive={answerMode.active}
-          uploadingCount={uploadingCount}
-          idleActions={idleActions}
-        />
+            canSteer={steering.canSteer && steering.pendingReasoningOverride == null}
+            answerModeActive={answerMode.active}
+            uploadingCount={uploadingCount}
+            idleActions={idleActions}
+          />
+          <Disclaimer />
+        </>
       }
     >
       <TextareaHeader addedConvo={addedConvo} setAddedConvo={setAddedConvo}>
