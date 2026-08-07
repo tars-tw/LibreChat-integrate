@@ -3,13 +3,7 @@ import debounce from 'lodash/debounce';
 import { EModelEndpoint, PermissionBits, isAgentsEndpoint } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { Endpoint, SelectedValues } from '~/common';
-import {
-  useAgentDefaultPermissionLevel,
-  useSelectorEffects,
-  useKeyDialog,
-  useEndpoints,
-  useLocalize,
-} from '~/hooks';
+import { useSelectorEffects, useKeyDialog, useEndpoints, useLocalize } from '~/hooks';
 import { useAgentsMapContext, useAssistantsMapContext, useLiveAnnouncer } from '~/Providers';
 import {
   useGetEndpointsQuery,
@@ -81,43 +75,13 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   /** A host that stores only an endpoint and a model has no use for a spec. */
   const modelSpecs = only ? NO_SPECS : configuredSpecs;
 
-  const permissionLevel = useAgentDefaultPermissionLevel();
   /**
-   * Always query the VIEW scope so this shares one cache entry (and one paginated walk)
-   * with `useAgentsMap` and `useMentions`. Asking for EDIT here spawned a second full
-   * fetch under its own key, holding a duplicate copy of the whole agent list. The
-   * marketplace's "my agents" framing is preserved by filtering on `isEditable`, which
-   * the list endpoint resolves from the same ACL read it already performs. Agents the
-   * user pinned stay in the list too, so a pinned shared agent can be picked here.
+   * The brain menu lists what the marketplace lists — every agent the user may view,
+   * not just the ones they may edit — since the marketplace row is gone from the menu.
+   * The VIEW scope also shares one cache entry (and one paginated walk) with
+   * `useAgentsMap` and `useMentions` instead of spawning a second full fetch.
    */
-  const agentsAllowed =
-    !!endpointsConfig?.[EModelEndpoint.agents] && (!only || only.includes(EModelEndpoint.agents));
-  const wantsEditableOnly = permissionLevel === PermissionBits.EDIT;
-  const needsPinnedAgents = wantsEditableOnly && agentsReady && agentsAllowed;
-  const { data: favoritesQueryData } = useGetFavoritesQuery({ enabled: needsPinnedAgents });
-  const favorites = needsPinnedAgents ? favoritesQueryData : undefined;
-  const pinnedAgentIdsKey = useMemo(() => {
-    if (!Array.isArray(favorites)) {
-      return '';
-    }
-    const ids = Array.from(
-      new Set(
-        favorites
-          .map((favorite) => favorite?.agentId)
-          .filter((agentId): agentId is string => !!agentId),
-      ),
-    ).sort();
-    return JSON.stringify(ids);
-  }, [favorites]);
-  const pinnedAgentIds = useMemo(
-    () => new Set<string>(pinnedAgentIdsKey ? (JSON.parse(pinnedAgentIdsKey) as string[]) : []),
-    [pinnedAgentIdsKey],
-  );
-  const selectAgents = useCallback(
-    (data: t.AgentListResponse) =>
-      filterSelectorAgents(data?.data, { editableOnly: wantsEditableOnly, pinnedAgentIds }),
-    [wantsEditableOnly, pinnedAgentIds],
-  );
+  const selectAgents = useCallback((data: t.AgentListResponse) => data?.data, []);
   const agentsQuery = useListAgentsQuery(
     { requiredPermission: PermissionBits.VIEW },
     { select: selectAgents, enabled: agentsReady },
