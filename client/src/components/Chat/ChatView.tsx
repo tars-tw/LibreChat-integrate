@@ -51,15 +51,19 @@ type ChatViewProps = {
  * places them; a deployment's own footer stays with the conversation that always showed it.
  */
 function renderFooter(placement: 'full' | 'composer' | 'band') {
+  /** The disclaimer sits under the composer (ChatForm), so footers never repeat it. */
   if (placement === 'band') {
-    return <Footer configuredOnly />;
+    return <Footer showDisclaimer={false} />;
   }
   if (placement === 'composer') {
     return (
-      <Footer className="text-text-muted hidden flex-wrap items-center justify-center gap-2 px-2 pb-2 text-center text-xs sm:flex" />
+      <Footer
+        showDisclaimer={false}
+        className="text-text-muted hidden flex-wrap items-center justify-center gap-2 px-2 pb-2 text-center text-xs sm:flex"
+      />
     );
   }
-  return <Footer />;
+  return <Footer showDisclaimer={false} />;
 }
 
 function warmMessages() {
