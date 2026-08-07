@@ -47,7 +47,8 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
   const localize = useLocalize();
   const remScale = useRemScale();
   const { isTemporary } = useChatSettings();
-  const { selectedName: domainName } = useSelectedTarsDomain();
+  const { selectedName: domainName, selectedDescription: domainDescription } =
+    useSelectedTarsDomain();
 
   const [textHasMultipleLines, setTextHasMultipleLines] = useState(false);
   const [lineCount, setLineCount] = useState(1);
@@ -92,12 +93,15 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
   /** Greeting mode drops the entity icon: the header selector already shows it. */
   const showIcon = isTemporary || (!awaitingConfig && !isGreetingHeading);
   const name = isTemporary || isGreetingHeading ? '' : (entity?.name ?? brandedSpecLabel);
-  const description = isTemporary
-    ? localize('com_ui_temporary_description')
-    : ((entity?.description || brandedSpecDescription || conversation?.greeting) ?? '');
-  const descriptionIsHTML = isHtmlDescription(description);
   const selectedAgent =
     isAgent && conversation?.agent_id != null ? agentsMap?.[conversation.agent_id] : undefined;
+  const entityDescription =
+    (entity?.description || brandedSpecDescription || conversation?.greeting) ?? '';
+  /** The brain titles the landing unless an agent is selected, so its blurb leads too. */
+  const description = isTemporary
+    ? localize('com_ui_temporary_description')
+    : (selectedAgent ? '' : (domainDescription ?? '')) || entityDescription;
+  const descriptionIsHTML = isHtmlDescription(description);
 
   const configuredWelcome = startupConfig?.interface?.customWelcome;
   /* A plain string is taken as written; a map with no usable entry counts as unset. */
