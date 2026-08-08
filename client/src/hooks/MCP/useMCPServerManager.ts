@@ -11,6 +11,8 @@ import {
   Permissions,
   ResourceType,
   PermissionTypes,
+  tarsMcpServerName,
+  isTarsMcpServerName,
 } from 'librechat-data-provider';
 import {
   useCancelMCPOAuthMutation,
@@ -54,9 +56,14 @@ import {
   mcpServerInitStatesAtom,
 } from '~/store/mcp';
 import { getMCPConnectionView, getMCPConnectKey, reconcileMCPConnectResult } from './connection';
-import { useGetStartupConfig, useMCPServersQuery, useMCPToolsQuery } from '~/data-provider';
-import { getMCPReinitializeErrorMessage, getMCPFailure } from './errors';
-import { compareMCPServerNames } from '~/components/MCP/mcpServerUtils';
+import { mcpServerInitStatesAtom, mcpConnectResultsAtom, getServerInitState } from '~/store/mcp';
+import {
+  useGetStartupConfig,
+  useMCPServersQuery,
+  useMCPToolsQuery,
+  useTarsMcpUserSettingsQuery,
+} from '~/data-provider';
+import { getMCPReinitializeErrorMessage } from './errors';
 import { openInNewTab } from '~/utils';
 
 export interface MCPServerDefinition {
@@ -140,10 +147,42 @@ export function useMCPServerManager({
 
   const contextRef = useRef({ servers: loadedServers, owner: ownerKey });
   contextRef.current = { servers: loadedServers, owner: ownerKey };
-  /** For copy only: the key stays the identifier in requests, storage and logs. */
-  const titleOf = useCallback(
-    (serverName: string) => contextRef.current.servers?.[serverName]?.title?.trim() || serverName,
-    [],
+  /**
+   * Per-user visibility for the injected pwc_tars gateway entries (`tars_*`).
+   * Enforcement is server-side and fail-closed (pwc_tars filters tools by
+   * user); this only hides entries the user hasn't enabled. Non-tars users see
+   * none, and a failed query falls back to showing everything.
+   */
+  const isTarsUser = user?.provider === 'tars';
+  const { data: tarsUserServers, isError: tarsSettingsFailed } = useTarsMcpUserSettingsQuery({
+    enabled: canUseMcp && isTarsUser,
+  });
+  const visibleTarsNames = useMemo(() => {
+    if (!isTarsUser || tarsSettingsFailed || tarsUserServers == null) {
+      return null;
+    }
+    const names = new Set<string>();
+    for (const server of tarsUserServers) {
+      if (server.user_enabled && server.code != null && server.code !== '') {
+        names.add(tarsMcpServerName(server.code));
+      }
+    }
+    return names;
+  }, [isTarsUser, tarsSettingsFailed, tarsUserServers]);
+  const isTarsServerVisible = useCallback(
+    (serverName: string): boolean => {
+      if (!isTarsMcpServerName(serverName)) {
+        return true;
+      }
+      if (!isTarsUser) {
+        return false;
+      }
+      if (visibleTarsNames == null) {
+        return true;
+      }
+      return visibleTarsNames.has(serverName);
+    },
+    [isTarsUser, visibleTarsNames],
   );
 
   // Fetch effective permissions for all MCP servers
@@ -159,8 +198,10 @@ export function useMCPServerManager({
     const definitions: MCPServerDefinition[] = [];
     if (loadedServers) {
       for (const [serverName, metadata] of Object.entries(loadedServers)) {
-        const { dbId, consumeOnly, requestScoped, support_contact, owner_contact, ...config } =
-          metadata;
+        if (!isTarsServerVisible(serverName)) {
+          continue;
+        }
+        const { dbId, consumeOnly, requestScoped, ...config } = metadata;
 
         // Get effective permissions from the permissions map using _id
         // Fall back to 1 (VIEW) for YAML-based servers without _id
@@ -187,7 +228,7 @@ export function useMCPServerManager({
       ),
     );
     return definitions;
-  }, [loadedServers, permissionsMap]);
+  }, [loadedServers, permissionsMap, isTarsServerVisible]);
 
   // Memoize filtered servers for useMCPSelect to prevent infinite loops
   const selectableServers = useMemo(
