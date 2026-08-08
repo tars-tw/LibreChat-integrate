@@ -79,6 +79,8 @@ export enum QueryKeys {
   tarsSysConfigs = 'tarsSysConfigs',
   tarsMcpServers = 'tarsMcpServers',
   tarsMcpUserSettings = 'tarsMcpUserSettings',
+  tarsMcpDomainServers = 'tarsMcpDomainServers',
+  tarsMcpLogs = 'tarsMcpLogs',
   files = 'files',
   filesPage = 'filesPage',
   fileCatalog = 'fileCatalog',
