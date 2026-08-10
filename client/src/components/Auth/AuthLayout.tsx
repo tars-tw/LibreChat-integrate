@@ -127,7 +127,7 @@ function AuthLayout({
         <img
           src="assets/logo.svg"
           className="absolute left-3 top-3 z-10 h-8 w-auto object-contain"
-          alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'LibreChat' })}
+          alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'TARS.ai' })}
         />
         <main className="flex w-full flex-col items-center justify-center px-6 py-10 md:w-3/5">
           <div className="w-full max-w-md text-center">
@@ -152,9 +152,13 @@ function AuthLayout({
   return (
     <div className="bg-surface-primary relative flex min-h-screen flex-col">
       <Banner />
-      <BlinkAnimation active={isInitialLoading}>
-        <div className="mt-6 flex h-10 w-full items-center justify-center bg-cover px-4">
-          <Logo className="h-full w-full" titleFallback />
+      <BlinkAnimation active={isFetching}>
+        <div className="mt-6 h-10 w-full bg-cover">
+          <img
+            src="assets/logo.svg"
+            className="h-full w-full object-contain"
+            alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'TARS.ai' })}
+          />
         </div>
       </BlinkAnimation>
       <div className="absolute inset-s-0 bottom-0 md:m-4">
