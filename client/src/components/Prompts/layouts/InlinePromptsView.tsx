@@ -1,10 +1,8 @@
 import { Button, Spinner } from '@librechat/client';
 import { useParams, useLocation, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
-import { useHasAccess, useAuthContext, useLocalize } from '~/hooks';
-import { NEW_PROMPT, promptHref } from '../utils/links';
-import { useGetRole } from '~/data-provider';
-import { isNotFoundError } from '~/utils';
+import TarsPromptForm from '../Tars/Form';
+import { useHasAccess } from '~/hooks';
 
 /**
  * The prompt deep link `/prompts/:promptId`. Beside the sidebar it opens the prompt in the
@@ -66,13 +64,9 @@ export default function InlinePromptsView({ workspace }: { workspace: boolean })
     return <Navigate to="/c/new" replace />;
   }
 
-  if (promptId === NEW_PROMPT && !hasCreateAccess) {
-    return <Navigate to={workspace ? '/workspace/prompts' : '/c/new'} replace />;
-  }
-
-  if (workspace) {
-    return <Navigate to={promptHref(true, promptId)} replace />;
-  }
-
-  return <Navigate to={`/c/new${promptHref(false, promptId)}`} replace />;
+  return (
+    <div className="bg-surface-primary-alt flex h-full w-full flex-col overflow-y-auto">
+      <TarsPromptForm promptId={promptId} />
+    </div>
+  );
 }
