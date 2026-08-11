@@ -37,6 +37,11 @@ jest.mock('~/Providers', () => ({
   useAgentsMapContext: () => mockAgentsMap,
 }));
 
+/** `Tars/domain` reaches the module directly, not the barrel, to stay out of its import cycle. */
+jest.mock('~/Providers/ChatContext', () => ({
+  useChatContext: () => ({ conversation: mockConversation }),
+}));
+
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => mockStartupQuery ?? { data: { interface: mockInterfaceConfig } },
   useGetEndpointsQuery: () => ({ data: {} }),
