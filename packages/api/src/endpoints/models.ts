@@ -30,8 +30,8 @@ import { assertStoredAddress, guardStoredRequest, isOpenAIHost } from '~/endpoin
 import { getModelCacheTokenConfigKey, isScopedTokenConfigKey } from '~/endpoints/keys';
 import { filterUnshadowedHeaders, mergeHeaders } from '~/utils/headers';
 import { createSSRFSafeAgents, validateEndpointURL } from '~/auth';
-import { getTarsProviderApiKey } from '~/tars';
 import { standardCache, tokenConfigCache } from '~/cache';
+import { getTarsProviderApiKey } from '~/tars';
 
 type SSRFSafeAgents = ReturnType<typeof createSSRFSafeAgents>;
 
