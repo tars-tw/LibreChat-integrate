@@ -7,13 +7,13 @@ import {
   renderSearchResults,
   renderCustomGroups,
 } from './components';
-import { useModelSelectorContext } from './ModelSelectorContext';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
+import { useModelSelectorContext } from './ModelSelectorContext';
 import { getSelectedIcon, getDisplayValue } from './utils';
 import { activateCatalog } from '~/hooks/useCatalogWarmup';
-import { useTarsDomain } from '../Tars/domain';
 import { CustomMenu as Menu } from './CustomMenu';
 import { isModelSelectorShown } from './shown';
+import { useTarsDomain } from '../Tars/domain';
 import DialogManager from './DialogManager';
 import { useLocalize } from '~/hooks';
 
