@@ -42,6 +42,12 @@ import {
   applyMCPDiscoveryAuthorizationState,
 } from './polling';
 import {
+  useGetStartupConfig,
+  useMCPServersQuery,
+  useMCPToolsQuery,
+  useTarsMcpUserSettingsQuery,
+} from '~/data-provider';
+import {
   useLocalize,
   useHasAccess,
   useMCPSelect,
@@ -57,12 +63,6 @@ import {
 } from '~/store/mcp';
 import { getMCPConnectionView, getMCPConnectKey, reconcileMCPConnectResult } from './connection';
 import { mcpServerInitStatesAtom, mcpConnectResultsAtom, getServerInitState } from '~/store/mcp';
-import {
-  useGetStartupConfig,
-  useMCPServersQuery,
-  useMCPToolsQuery,
-  useTarsMcpUserSettingsQuery,
-} from '~/data-provider';
 import { getMCPReinitializeErrorMessage } from './errors';
 import { openInNewTab } from '~/utils';
 
