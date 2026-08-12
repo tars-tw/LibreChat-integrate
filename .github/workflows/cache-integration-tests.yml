@@ -60,8 +60,36 @@ jobs:
       # lock contention and an unreachable Ubuntu mirror have each taken this
       # job down before a single test ran.
       - name: Install Redis tools
-        timeout-minutes: 8
-        uses: ./.github/actions/redis-binaries
+        timeout-minutes: 10
+        run: |
+          # The GitHub-hosted runner image preconfigures Microsoft's apt repos
+          # (azure-cli, packages.microsoft.com/ubuntu prod). They have nothing to
+          # do with redis, but they intermittently answer 403 Forbidden, and one
+          # unreachable repo fails the whole `apt-get update` with exit 100 —
+          # taking this job down for a reason unrelated to the change under test.
+          # Drop them first; both .list and deb822 .sources names are covered.
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* /etc/apt/sources.list.d/*azure-cli*
+
+          # Runner apt contention: apt-daily/unattended-upgrades hold
+          # /var/lib/apt/lists/lock at boot. Without a step timeout this hung
+          # until the job-level one fired, taking the whole leg with it.
+          sudo systemctl stop apt-daily.service apt-daily-upgrade.service \
+            unattended-upgrades.service 2>/dev/null || true
+          sudo systemctl kill --kill-who=all apt-daily.service \
+            apt-daily-upgrade.service 2>/dev/null || true
+
+          apt_with_lock_wait() {
+            for attempt in $(seq 1 30); do
+              if sudo apt-get -o DPkg::Lock::Timeout=60 "$@"; then
+                return 0
+              fi
+              echo "apt-get $1 could not take the lock (attempt ${attempt}/30), retrying"
+              sleep 10
+            done
+            return 1
+          }
+          apt_with_lock_wait update
+          apt_with_lock_wait install -y redis-server redis-tools
 
       - name: Start Single Redis Instance
         run: |
