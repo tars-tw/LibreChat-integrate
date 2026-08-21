@@ -38,6 +38,7 @@ import {
   completeOpenAIToolCalls,
   sendFinalChunk,
   createChunk,
+  GraphEvents,
   writeSSE,
 } from './handlers';
 import {
@@ -47,11 +48,78 @@ import {
 import { contentFilterBlockResponse, isContentFilterError } from '~/middleware/contentFilter';
 import { contentFilterUninspectableResponse } from '~/protection/files';
 import { requiresAssistantProtection } from '../../protection/assistant';
-import { describeInvalidCodeDecision } from '~/code/decision';
-import { describeInvalidParameter } from '../remote/ranges';
-import { readChatToolHistory } from './toolHistory';
-import { MAX_STORED_CHAT_INPUTS } from './limits';
-import { validateChatIncludes } from './results';
+import { resolveToolRoleGrants } from '../../tools/rolePermissions';
+import { createToolExecuteHandler } from '~/agents/handlers';
+import { createMCPRuntimeRequestBody } from '~/mcp/request';
+import { getUserFacingProviderError } from '../errors';
+import { collectReachableAgents } from '../traversal';
+import { resolveRecursionLimit } from '../config';
+import { getDynamicToolContexts } from '../hitl';
+import { createSafeUser } from '~/utils';
+import { createApiModelCallbacks } from '../policy';
+import { setupStreamingResponse } from '../sse';
+
+/**
+ * Dependencies for the chat completion service
+ */
+export interface ChatCompletionDependencies {
+  sdkModelHost?: SdkModelHost;
+  readonly onTraversalFailure?: LocatorTraversalReporter;
+  /** Get agent by ID */
+  getAgent: (params: { id: string }) => Promise<Agent | null>;
+  /** Initialize agent for use */
+  initializeAgent: (params: InitializeAgentParams) => Promise<InitializedAgent>;
+  /** Load agent tools */
+  loadAgentTools?: LoadToolsFn;
+  /** Get models config */
+  getModelsConfig?: (req: Request) => Promise<unknown>;
+  /** Validate agent model */
+  validateAgentModel?: (
+    params: unknown,
+  ) => Promise<{ isValid: boolean; error?: { message: string } }>;
+  /** Log violation */
+  logViolation?: (
+    req: Request,
+    res: ServerResponse,
+    type: string,
+    info: unknown,
+    score: number,
+  ) => Promise<void>;
+  /** Create agent run */
+  createRun?: CreateRunFn;
+  /**
+   * App config. Optional for basic chat, but required for source-aware content
+   * protection, tenant-scoped Langfuse fanout, and agents with `execute_code`
+   * in their tools. Filter policy and tenant Langfuse keys are forwarded to
+   * `createRun`, and the helper derives `codeEnvAvailable` from
+   * `appConfig?.endpoints?.agents?.capabilities` and forwards it into
+   * `deps.initializeAgent`. When `appConfig` is omitted, the resolved
+   * `codeEnvAvailable` is `undefined`, so `initializeAgent` skips the
+   * `execute_code` → `bash_tool` + `read_file` expansion entirely and
+   * code-requesting agents silently lose sandbox tools. Pass `appConfig`
+   * (even a minimal shape with just `endpoints.agents.capabilities`) to
+   * keep tenant tracing and code execution working.
+   */
+  appConfig?: AppConfig;
+  /**
+   * Supply to have `codeEnvAvailable` and `fileSearchAvailable` respect the
+   * caller's `RUN_CODE` / `FILE_SEARCH` grants as well as the deployment
+   * capabilities. Optional so existing embedders keep their current behavior;
+   * without it this route is gated by capability alone.
+   */
+  getRoleByName?: Parameters<typeof resolveToolRoleGrants>[0]['getRoleByName'];
+  /** Tool execute options for event-driven tool execution */
+  toolExecuteOptions?: ToolExecuteOptions;
+  /**
+   * Resolves an agent's `instructionsPrompt` link. Unlike `getRoleByName`,
+   * this has no default resolution path — the embedder must build it (a
+   * prompt service, cache, and logger) and supply it here for a linked agent
+   * to receive resolved instructions instead of falling back to empty.
+   */
+  resolveLinkedInstructions?: CoreInitializeAgentParams['resolveLinkedInstructions'];
+  /** Forwarded to `initializeAgent`; defaults to `true` when omitted. */
+  recordLinkedPromptUsage?: CoreInitializeAgentParams['recordLinkedPromptUsage'];
+}
 
 /**
  * Agent type from librechat-data-provider
@@ -760,6 +828,13 @@ export async function createAgentChatCompletion(
     };
 
     const target = tracker ?? aggregator!;
+    /** Deferred (lazy) tool loading still applies here: the graph emits this event
+     *  when a tool call names a tool the run has not materialized yet. */
+    if (deps.toolExecuteOptions) {
+      eventHandlers[GraphEvents.ON_TOOL_EXECUTE] = createToolExecuteHandler(
+        deps.toolExecuteOptions,
+      );
+    }
 
     // Convert messages to internal format and fold leading system prompts into agent instructions
     const { messages, instructions } = mergeLeadingSystemMessages(
