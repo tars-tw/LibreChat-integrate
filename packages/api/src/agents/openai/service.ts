@@ -69,6 +69,7 @@ import {
   completeOpenAIToolCalls,
   sendFinalChunk,
   createChunk,
+  GraphEvents,
   writeSSE,
 } from './handlers';
 import {
@@ -79,6 +80,7 @@ import { contentFilterBlockResponse, isContentFilterError } from '~/middleware/c
 import { contentFilterUninspectableResponse } from '~/protection/files';
 import { requiresAssistantProtection } from '../../protection/assistant';
 import { resolveToolRoleGrants } from '../../tools/rolePermissions';
+import { createToolExecuteHandler } from '~/agents/handlers';
 import { createMCPRuntimeRequestBody } from '~/mcp/request';
 import { getUserFacingProviderError } from '../errors';
 import { collectReachableAgents } from '../traversal';
@@ -1047,6 +1049,13 @@ export async function createAgentChatCompletion(
     };
 
     const target = tracker ?? aggregator!;
+    /** Deferred (lazy) tool loading still applies here: the graph emits this event
+     *  when a tool call names a tool the run has not materialized yet. */
+    if (deps.toolExecuteOptions) {
+      eventHandlers[GraphEvents.ON_TOOL_EXECUTE] = createToolExecuteHandler(
+        deps.toolExecuteOptions,
+      );
+    }
 
     // Convert messages to internal format and fold leading system prompts into agent instructions
     const { messages, instructions } = mergeLeadingSystemMessages(
