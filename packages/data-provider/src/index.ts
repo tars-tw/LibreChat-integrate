@@ -87,6 +87,7 @@ export * from './events/fields';
 export type { ProviderDescriptor } from './descriptor';
 export * from './types/queuedTurns';
 export * from './types/tars';
+export * from './tars';
 /* access permissions */
 export * from './accessPermissions';
 /* sharing scopes */
