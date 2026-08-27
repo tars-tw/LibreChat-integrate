@@ -25,6 +25,7 @@ const {
   moderateText,
   // validateModel,
   injectTarsDomain,
+  recordTarsChatContext,
   validateConvoAccess,
   buildEndpointOption,
   canAccessAgentFromBody,
@@ -94,13 +95,8 @@ router.use(validateChatConvoAccess);
 router.use(guardSubagentThreadTurn);
 router.use(injectTarsDomain);
 router.use(buildEndpointOption);
-router.use(
-  createOpenIDTokenRefresh({
-    getAccessibleMCPServers,
-    createOpenIDSessionTokenProvider,
-    getAgent: getAgentWithVersionCount,
-  }),
-);
+/** After `buildEndpointOption`: the resolved agent is what names the model. */
+router.use(recordTarsChatContext);
 
 const checkImageArea = createImageAreaGate({ getFiles, getMessages });
 
