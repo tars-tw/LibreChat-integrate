@@ -19,6 +19,7 @@ const {
   hostPortFromUrl,
   withTarsMcpConfig,
   tarsMcpInjectionFailed,
+  withTarsSqlAgentConfig,
 } = require('@librechat/api');
 const { setCachedTools } = require('./getCachedTools');
 const { loadAndFormatTools } = require('~/server/services/start/tools');
@@ -99,14 +100,16 @@ const loadBaseConfig = async (mode) => {
     adminIncluded: config.includedTools,
     directory: paths.structuredTools,
   });
-  const appConfig = await withTarsMcpConfig(
-    withLangflowAllowedAddress(
-      await AppService({
-        config: applySlackWorkspaceEnvironment(config, process.env),
-        paths,
-        systemTools,
-        expandCustomEndpoint,
-      }),
+  const appConfig = withTarsSqlAgentConfig(
+    await withTarsMcpConfig(
+      withLangflowAllowedAddress(
+        await AppService({
+          config: applySlackWorkspaceEnvironment(config, process.env),
+          paths,
+          systemTools,
+          expandCustomEndpoint,
+        }),
+      ),
     ),
   );
   scheduleTarsMcpRetry();
