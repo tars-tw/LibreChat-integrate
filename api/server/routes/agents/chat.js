@@ -23,6 +23,7 @@ const {
   moderateText,
   // validateModel,
   injectTarsDomain,
+  recordTarsChatContext,
   validateConvoAccess,
   buildEndpointOption,
   canAccessAgentFromBody,
@@ -90,6 +91,8 @@ router.use(validateChatConvoAccess);
 router.use(guardSubagentThreadTurn);
 router.use(injectTarsDomain);
 router.use(buildEndpointOption);
+/** After `buildEndpointOption`: the resolved agent is what names the model. */
+router.use(recordTarsChatContext);
 
 const controller = async (req, res, next) => {
   await AgentController(req, res, next, initializeClient, addTitle.generateTitle);
