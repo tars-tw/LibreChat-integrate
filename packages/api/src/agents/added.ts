@@ -222,6 +222,9 @@ export async function loadAddedAgent(
    *  defaults an explicit conversation toggle overrides, and downstream
    *  `createRun` gating (hitlCapable, non-subagent, admin filter) is uniform. */
   const tools: string[] = resolveEphemeralTools(ephemeralAgent, modelSpec);
+  if (ephemeralAgent?.sql_agent === true) {
+    tools.push(Tools.sql_agent);
+  }
 
   const serverToolKeys = await mapWithConcurrency(
     [...mcpServers],

@@ -117,6 +117,9 @@ export async function loadEphemeralAgent(
    *  equips `ask_user_question` when the request is HITL-capable, the agent is
    *  not a subagent, and the admin hasn't excluded it. */
   const tools: string[] = resolveEphemeralTools(ephemeralAgent, modelSpec);
+  if (ephemeralAgent?.sql_agent === true) {
+    tools.push(Tools.sql_agent);
+  }
 
   if (mcpServers.size > 0) {
     const serverToolKeys = await mapWithConcurrency(
