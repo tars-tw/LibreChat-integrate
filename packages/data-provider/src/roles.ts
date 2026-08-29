@@ -11,6 +11,7 @@ import {
   bookmarkPermissionsSchema,
   webSearchPermissionsSchema,
   sqlAgentPermissionsSchema,
+  chartAgentPermissionsSchema,
   fileSearchPermissionsSchema,
   multiConvoPermissionsSchema,
   mcpServersPermissionsSchema,
@@ -84,6 +85,9 @@ const defaultRolesSchema = z.object({
         [Permissions.USE]: z.boolean().default(true),
       }),
       [PermissionTypes.SQL_AGENT]: sqlAgentPermissionsSchema.extend({
+        [Permissions.USE]: z.boolean().default(true),
+      }),
+      [PermissionTypes.CHART_AGENT]: chartAgentPermissionsSchema.extend({
         [Permissions.USE]: z.boolean().default(true),
       }),
       [PermissionTypes.PEOPLE_PICKER]: peoplePickerPermissionsSchema.extend({
@@ -192,6 +196,9 @@ export const roleDefaults = defaultRolesSchema.parse({
       [PermissionTypes.SQL_AGENT]: {
         [Permissions.USE]: true,
       },
+      [PermissionTypes.CHART_AGENT]: {
+        [Permissions.USE]: true,
+      },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -266,6 +273,7 @@ export const roleDefaults = defaultRolesSchema.parse({
       [PermissionTypes.RUN_CODE]: {},
       [PermissionTypes.WEB_SEARCH]: {},
       [PermissionTypes.SQL_AGENT]: {},
+      [PermissionTypes.CHART_AGENT]: {},
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,

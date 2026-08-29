@@ -137,6 +137,8 @@ import { extractAgentContent, extractSkillContent } from '../protection/adapters
 import { selectCodeFileGenerations, planCodeSnapshotMounts } from '~/files/code/destinations';
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
+import { narrowScheduledMCPTools } from '~/schedules/authorization/execution';
+import { primeTarsMemory, buildTarsMemoryContext } from '~/tars/memory/prime';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
@@ -1331,6 +1333,11 @@ export async function initializeAgent(
     throw new Error('initializeAgent requires db methods to be passed');
   }
 
+  /** pwc_tars long-term memory for this conversation, loaded in parallel with
+   *  the rest of init. Fail-soft: resolves `null` unless TARS is configured,
+   *  the user is linked, and the conversation maps to a pwc_tars one. */
+  const tarsMemoryPromise = primeTarsMemory(req);
+
   /**
    * Computed up front, before the definition-content check below, because
    * that check needs it: a valid link means the stored inline `instructions`
@@ -1574,6 +1581,19 @@ export async function initializeAgent(
       ],
       appConfig?.filters,
     );
+  }
+
+  /** Active structured (csv/xlsx) memory files auto-equip the pwc_tars data
+   *  tools for this turn — before `loadTools`, so the definitions path, the
+   *  capability filter, and execution all see a consistent tool set. Applies
+   *  to ephemeral and saved agents alike: the memory belongs to the
+   *  conversation, not the agent. */
+  const tarsMemorySnapshot = await tarsMemoryPromise;
+  if (tarsMemorySnapshot != null && tarsMemorySnapshot.structuredDocuments.length > 0) {
+    const withDataTools = new Set(agent.tools ?? []);
+    withDataTools.add(Tools.data_query);
+    withDataTools.add(Tools.table_task);
+    agent.tools = [...withDataTools];
   }
 
   let currentFiles: Array<IMongoFile | TFile> | undefined;
@@ -2546,6 +2566,24 @@ export async function initializeAgent(
       logger.debug(
         `[allowedTools] Dropped ${dropped.length} unrecognized tool name(s) from ${perSkillExtras.size} skill(s)`,
       );
+    }
+  }
+
+  /** Long-term-memory context joins the system prompt via `toolContextMap`
+   *  (keys need not be tool names): extracted text of the non-structured
+   *  files, plus the structured-file listing the data tools refer to. Built
+   *  here rather than at prime time because its truncation budget is a share
+   *  of this agent's resolved context window. */
+  if (toolContextMap != null && tarsMemorySnapshot != null) {
+    const tarsMemoryContext = buildTarsMemoryContext(
+      tarsMemorySnapshot,
+      Number(agentMaxContextTokens) || undefined,
+    );
+    if (tarsMemoryContext.contextText) {
+      toolContextMap['tars_memory'] = tarsMemoryContext.contextText;
+    }
+    if (tarsMemoryContext.dataContextText) {
+      toolContextMap['tars_memory_data'] = tarsMemoryContext.dataContextText;
     }
   }
 
