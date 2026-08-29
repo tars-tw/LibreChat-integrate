@@ -120,6 +120,9 @@ export async function loadEphemeralAgent(
   if (ephemeralAgent?.sql_agent === true) {
     tools.push(Tools.sql_agent);
   }
+  if (ephemeralAgent?.chart_agent === true) {
+    tools.push(Tools.chart_agent);
+  }
 
   if (mcpServers.size > 0) {
     const serverToolKeys = await mapWithConcurrency(

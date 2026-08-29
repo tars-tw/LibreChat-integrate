@@ -27,6 +27,7 @@ import {
   useHasAccess,
 } from '~/hooks';
 import { PromptsAccordion } from '~/components/Prompts';
+import { useGetStartupConfig } from '~/data-provider';
 import { SkillsAccordion } from '~/components/Skills';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
 
@@ -46,6 +47,7 @@ const SchedulePanel = lazyWithRecovery(
 );
 const Parameters = lazyWithRecovery(() => import('~/components/SidePanel/Parameters/Panel'));
 const MemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/Memories/MemoryPanel'));
+const TarsMemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/TarsMemory/Panel'));
 
 export default function useSideNavLinks({
   hidePanel,
@@ -108,6 +110,8 @@ export default function useSideNavLinks({
 
   const { agentsConfig } = useGetAgentsConfig({ endpointsConfig });
   const { skillsEnabled } = useAgentCapabilities(agentsConfig?.capabilities);
+  const { data: startupConfig } = useGetStartupConfig();
+  const tarsMemoryEnabled = startupConfig?.tarsMemoryEnabled === true;
 
   const Links = useMemo(() => {
     const links: NavLink[] = [];
@@ -264,6 +268,7 @@ export default function useSideNavLinks({
     availableMCPServers,
     hasAccessToUseMCPSettings,
     hasAccessToCreateMCP,
+    tarsMemoryEnabled,
     includeHidePanel,
     hidePanel,
   ]);

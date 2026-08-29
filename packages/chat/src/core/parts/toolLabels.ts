@@ -22,6 +22,10 @@ export type ToolFriendlyNameKey =
   | 'com_ui_tool_name_edit_file'
   | 'com_ui_tool_name_delete_memory'
   | 'com_ui_skill'
+  | 'com_ui_tool_name_sql_agent'
+  | 'com_ui_tool_name_chart_agent'
+  | 'com_ui_tool_name_data_query'
+  | 'com_ui_tool_name_table_task'
   | 'com_ui_tool_name_read_file';
 
 let toolFriendlyNameKeys: Readonly<Record<string, ToolFriendlyNameKey>> | undefined;
@@ -35,6 +39,10 @@ export function getToolFriendlyNameKeys(): Readonly<Record<string, ToolFriendlyN
     bash_tool: 'com_ui_tool_name_code',
     [Constants.CHECK_BACKGROUND_TASK]: 'com_ui_background_tasks',
     web_search: 'com_ui_tool_name_web_search',
+    sql_agent: 'com_ui_tool_name_sql_agent',
+    chart_agent: 'com_ui_tool_name_chart_agent',
+    data_query: 'com_ui_tool_name_data_query',
+    table_task: 'com_ui_tool_name_table_task',
     image_gen_oai: 'com_ui_tool_name_image_gen',
     image_edit_oai: 'com_ui_tool_name_image_edit',
     gemini_image_gen: 'com_ui_tool_name_image_gen',
