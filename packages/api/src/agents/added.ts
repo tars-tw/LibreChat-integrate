@@ -399,6 +399,9 @@ export async function loadAddedAgent(
   if (ephemeralAgent?.sql_agent === true) {
     tools.push(Tools.sql_agent);
   }
+  if (ephemeralAgent?.chart_agent === true) {
+    tools.push(Tools.chart_agent);
+  }
 
   const serverToolKeys = await mapWithConcurrency(
     orderNames(appConfig, mcpServers),
