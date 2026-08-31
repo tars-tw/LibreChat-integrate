@@ -29,12 +29,10 @@ import {
   SystemRoles,
   ResourceType,
   EModelEndpoint,
-  LocalStorageKeys,
   PermissionBits,
   PermissionTypes,
   Permissions,
   removeCodeExecutionCaller,
-  resolveModelCatalogKey,
   resolveStatefulCodeEnvironment,
 } from 'librechat-data-provider';
 import type { Agent, AgentUpdateParams } from 'librechat-data-provider';
@@ -59,6 +57,8 @@ import {
   useGetAgentByIdQuery,
   useGetExpandedAgentByIdQuery,
   useUploadAgentAvatarMutation,
+  useListAgentsQuery,
+  useTarsAllowedModelsQuery,
 } from '~/data-provider';
 import {
   isRestrictedInstructionsPrompt,
@@ -66,15 +66,17 @@ import {
   instructionsPromptErrorKeys,
 } from './instructionsPromptUtils';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
-import { WorkspaceActions, useWorkspace } from '~/components/Workspace/presentation';
-import { useSelectAgent, useLocalize, useAuthContext, useHasAccess } from '~/hooks';
-import { schedulesEnabled } from '~/components/SidePanel/Schedules/enabled';
-import { allowsSecrets, isStoredAgent } from '~/components/Secrets/shown';
+import {
+  useSelectAgent,
+  useLocalize,
+  useAuthContext,
+  useHasAccess,
+  useEndpoints,
+} from '~/hooks';
+import { createProviderOption, getDefaultAgentFormValues } from '~/utils';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
-import { useSaveShortcut } from '~/components/Workspace/Page/guard';
-import { useModelCatalog } from '~/data-provider/Endpoints/models';
 import ResetApprovals from '~/components/Agents/ResetApprovals';
 import { canWriteAccountStorage } from '~/utils/storageOwner';
 import { Section } from '~/components/Workspace/Page/Section';
@@ -659,23 +661,6 @@ function AgentPanelBody({
     () => providerEndpoints.map((provider) => createProviderOption(provider)),
     [providerEndpoints],
   );
-  const modelsQuery = useModelCatalog(
-    { refetchOnMount: 'always' },
-    { eager: true, endpoints: providerEndpoints },
-  );
-  const isProviderReady = useCallback(
-    (provider: string) => {
-      const key = resolveModelCatalogKey(provider, modelsQuery.endpointQueries);
-      const query = modelsQuery.endpointQueries[key];
-      return (
-        providerEndpoints.includes(key) &&
-        query?.isFetchedAfterMount === true &&
-        query.isSuccess &&
-        !query.isFetching
-      );
-    },
-    [modelsQuery.endpointQueries, providerEndpoints],
-  );
   const basicAgentQuery = useGetAgentByIdQuery(current_agent_id);
 
   const { hasPermission, isLoading: permissionsLoading } = useResourcePermissions(
@@ -705,6 +690,50 @@ function AgentPanelBody({
 
   const agentQuery =
     hasEditorAccess && expandedAgentQuery.data ? expandedAgentQuery : basicAgentQuery;
+  const { data: agentsData } = useListAgentsQuery({
+    requiredPermission: PermissionBits.VIEW,
+  });
+
+  const agents = agentsData?.data;
+
+  const { mappedEndpoints: rawEndpoints } = useEndpoints({
+    agents,
+    assistantsMap: undefined,
+    startupConfig: undefined,
+    endpointsConfig: endpointsConfig ?? {},
+  });
+
+  const { data: tarsAllowedModels } = useTarsAllowedModelsQuery();
+
+  const tarsAllowedSet = useMemo(() => {
+    if (!tarsAllowedModels) {
+      return new Set<string>();
+    }
+
+    return new Set(tarsAllowedModels.map((name) => name.toLowerCase()));
+  }, [tarsAllowedModels]);
+
+  const modelsByProvider = useMemo(() => {
+    const result: Record<string, string[]> = {};
+
+    for (const endpoint of rawEndpoints ?? []) {
+      if (!endpoint.value || !endpoint.models) {
+        continue;
+      }
+
+      result[endpoint.value] = endpoint.models
+        .map((model) => {
+          if (typeof model === 'string') {
+            return model;
+          }
+
+          return model.name;
+        })
+        .filter((model) => model && tarsAllowedSet.has(model.toLowerCase()));
+    }
+
+    return result;
+  }, [rawEndpoints, tarsAllowedSet]);
 
   /** `instructionsPrompt` only ever arrives on the expanded query. A persisted,
    *  editable agent stays in a disabled loading (or error) state here until that
@@ -717,15 +746,6 @@ function AgentPanelBody({
     expandedAgentQuery.refetch();
   }, [expandedAgentQuery]);
 
-  const models = useMemo(() => {
-    const available: Record<string, string[] | undefined> = {};
-    for (const endpoint of providerEndpoints) {
-      if (isProviderReady(endpoint)) {
-        available[endpoint] = modelsQuery.data[endpoint];
-      }
-    }
-    return available;
-  }, [isProviderReady, modelsQuery.data, providerEndpoints]);
   const methods = useForm<AgentForm>({
     defaultValues: getBlankAgentFormValues(),
     mode: 'onChange',
@@ -741,17 +761,6 @@ function AgentPanelBody({
     resetField,
     formState: { dirtyFields, errors, isSubmitted },
   } = methods;
-  const providerOption = useWatch({ control, name: 'provider' });
-  const selectedProvider = String(
-    typeof providerOption === 'string' ? providerOption : (providerOption?.value ?? ''),
-  );
-  const selectedModelsQuery =
-    modelsQuery.endpointQueries[
-      resolveModelCatalogKey(selectedProvider, modelsQuery.endpointQueries)
-    ];
-  const modelsReady = !selectedProvider || isProviderReady(selectedProvider);
-  const modelsError =
-    selectedModelsQuery?.isFetchedAfterMount === true && selectedModelsQuery.isError;
   const submittedStartersRef = useRef<SubmittedStarters | null>(null);
   const submittedInstructionsRef = useRef<{
     agentId: string;
@@ -902,69 +911,6 @@ function AgentPanelBody({
     }
   }, [agentQuery.data, instructionsPromptStatus]);
 
-  useEffect(() => {
-    if (endpointsConfig == null) {
-      return;
-    }
-
-    const storedProvider = localStorage.getItem(LocalStorageKeys.LAST_AGENT_PROVIDER) ?? '';
-    const storedModel = localStorage.getItem(LocalStorageKeys.LAST_AGENT_MODEL) ?? '';
-    const storedKey = resolveModelCatalogKey(storedProvider, modelsQuery.endpointQueries);
-    // Only a successful mounted fetch can invalidate a remembered model.
-    if (providerEndpoints.includes(storedKey) && !isProviderReady(storedProvider)) {
-      return;
-    }
-    const storedSelection = getAvailableAgentSelection({
-      provider: storedProvider,
-      model: storedModel,
-      providers,
-      models,
-    });
-
-    if (canWriteAccountStorage()) {
-      if (storedSelection.provider !== storedProvider) {
-        localStorage.removeItem(LocalStorageKeys.LAST_AGENT_PROVIDER);
-        localStorage.removeItem(LocalStorageKeys.LAST_AGENT_MODEL);
-      } else if (storedSelection.model !== storedModel) {
-        localStorage.removeItem(LocalStorageKeys.LAST_AGENT_MODEL);
-      }
-    }
-
-    if (
-      current_agent_id ||
-      dirtyFields.provider === true ||
-      dirtyFields.model === true ||
-      (providerEndpoints.includes(
-        resolveModelCatalogKey(selectedProvider, modelsQuery.endpointQueries),
-      ) &&
-        !isProviderReady(selectedProvider))
-    ) {
-      return;
-    }
-
-    const initialSelection = getInitialAgentSelection(storedSelection, providerEndpoints, models);
-    const selectedModel = getValues('model') ?? '';
-
-    if (initialSelection.provider !== selectedProvider) {
-      setValue('provider', createProviderOption(initialSelection.provider));
-    }
-    if (initialSelection.model !== selectedModel) {
-      setValue('model', initialSelection.model);
-    }
-  }, [
-    current_agent_id,
-    dirtyFields.model,
-    dirtyFields.provider,
-    endpointsConfig,
-    getValues,
-    models,
-    modelsQuery.endpointQueries,
-    isProviderReady,
-    providerEndpoints,
-    providers,
-    selectedProvider,
-    setValue,
-  ]);
 
   /* Mutations */
   const update = useUpdateAgentMutation({
@@ -1176,18 +1122,15 @@ function AgentPanelBody({
         });
         return 'stopped';
       }
-      if (!isRemoteChoice(remote) && !isProviderReady(provider)) {
-        showToast({
+      if (!tarsAllowedModels) {
+        return showToast({
           message: localize('com_error_models_not_loaded'),
           status: 'error',
         });
         return 'stopped';
       }
-      if (
-        !isRemoteChoice(remote) &&
-        !(models[resolveModelCatalogKey(provider, models)] ?? []).includes(model)
-      ) {
-        showToast({
+      if (!(modelsByProvider[provider] ?? []).includes(model)) {
+        return showToast({
           message: localize('com_error_model_not_found'),
           status: 'error',
         });
@@ -1221,11 +1164,8 @@ function AgentPanelBody({
       endpointsConfig,
       handleAvatarUpload,
       instructionsPromptStatus,
-      models,
-      isProviderReady,
-      selectionReady,
-      setActivePanel,
-      setError,
+      modelsByProvider,
+      tarsAllowedModels,
       update,
       showToast,
       startupConfig,
@@ -1274,7 +1214,6 @@ function AgentPanelBody({
     (!isPersistedAgent ||
       user?.role === SystemRoles.ADMIN ||
       (!permissionsLoading && hasPermission(PermissionBits.SHARE)));
-
   const channelsSection =
     showChannels && user?.id ? (
       <Channels
@@ -1729,7 +1668,7 @@ function AgentPanelBody({
           )}
           {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.builder && (
             <AgentConfig
-              models={models}
+              modelsByProvider={modelsByProvider}
               providers={providers}
               instructionsPromptStatus={instructionsPromptStatus}
               onRetryInstructionsPrompt={retryInstructionsPrompt}
