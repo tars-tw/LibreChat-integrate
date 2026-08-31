@@ -8,41 +8,15 @@ import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import type { Agent, TAgentsEndpoint } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { useModelCatalog } from '~/data-provider/Endpoints/models';
-import type { AgentForm, AgentModelPanelProps } from '~/common';
+import type { AgentForm } from '~/common';
 import type { InstructionsPromptStatus } from './Instructions';
 
 // Mock toast context - define this after all mocks
 let mockShowToast: jest.Mock;
-type EndpointQuery = Pick<
-  ReturnType<typeof useModelCatalog>['endpointQueries'][string],
-  'isFetchedAfterMount' | 'isFetching' | 'isSuccess' | 'isError' | 'refetch'
->;
-const createEndpointQuery = (overrides: Partial<EndpointQuery> = {}): EndpointQuery => ({
-  isFetchedAfterMount: true,
-  isFetching: false,
-  isSuccess: true,
-  isError: false,
-  refetch: jest.fn(),
-  ...overrides,
-});
-const createModelsQuery = (
-  data: Record<string, string[]>,
-  status: Partial<EndpointQuery> = {},
-) => ({
-  data,
-  endpointQueries: Object.fromEntries(
-    Object.keys(data).map((endpoint) => [endpoint, createEndpointQuery(status)]),
-  ),
-});
-let mockModelsQuery = createModelsQuery({});
-const mockUseModelCatalog = jest.fn<
-  ReturnType<typeof createModelsQuery>,
-  Parameters<typeof useModelCatalog>
->(() => mockModelsQuery);
-let mockModelPanelProps: Pick<
-  AgentModelPanelProps,
-  'models' | 'modelsError' | 'modelsReady'
-> | null = null;
+type MockEndpoint = { value?: string; models?: Array<{ name: string; isGlobal?: boolean }> };
+let mockMappedEndpoints: MockEndpoint[] = [];
+let mockTarsAllowedModels: string[] | undefined;
+let mockAgentConfigProps: { modelsByProvider: Record<string, string[]> } | null = null;
 let mockFormDefaults: Partial<AgentForm> = {};
 let mockAgentConfigStatus: InstructionsPromptStatus | undefined;
 let mockAgentSelectAgentQueryData: Agent | undefined;
@@ -137,8 +111,6 @@ jest.mock('librechat-data-provider/react-query', () => ({
 
 jest.mock('~/utils', () => ({
   createProviderOption: jest.fn((provider: string) => ({ value: provider, label: provider })),
-  getAvailableAgentSelection: jest.requireActual('~/utils/agentModelSelection')
-    .getAvailableAgentSelection,
   getDefaultAgentFormValues: jest.fn(() => ({
     id: '',
     name: '',
@@ -160,6 +132,7 @@ jest.mock('~/hooks', () => ({
   useHasAccess: ({ permissionType }: { permissionType: string }) =>
     mockRolePermissions[permissionType] !== false,
   useAuthContext: () => ({ user: { id: 'user-123', role: mockUserRole } }),
+  useEndpoints: () => ({ mappedEndpoints: mockMappedEndpoints }),
 }));
 
 jest.mock('~/hooks/useResourcePermissions', () => ({
@@ -207,9 +180,11 @@ jest.mock('./Channels', () => ({
 jest.mock('./AgentConfig', () => ({
   __esModule: true,
   default: (props: {
+    modelsByProvider: Record<string, string[]>;
     instructionsPromptStatus?: InstructionsPromptStatus;
     channels?: React.ReactNode;
   }) => {
+    mockAgentConfigProps = props;
     mockAgentConfigStatus = props.instructionsPromptStatus;
     return (
       <div>
@@ -225,14 +200,6 @@ jest.mock('./AgentSelect', () => ({
   default: (props: { agentQuery: { data?: Agent } }) => {
     mockAgentSelectAgentQueryData = props.agentQuery?.data;
     return <div>{`Agent Select`}</div>;
-  },
-}));
-
-jest.mock('./ModelPanel', () => ({
-  __esModule: true,
-  default: (props: Pick<AgentModelPanelProps, 'models' | 'modelsError' | 'modelsReady'>) => {
-    mockModelPanelProps = props;
-    return <div>{`Model Panel`}</div>;
   },
 }));
 
@@ -298,6 +265,8 @@ jest.mock('~/data-provider', () => {
     useGetAgentByIdQuery: jest.fn(),
     useGetExpandedAgentByIdQuery: jest.fn(),
     useUpdateAgentMutation: actual.useUpdateAgentMutation,
+    useListAgentsQuery: () => ({ data: undefined }),
+    useTarsAllowedModelsQuery: () => ({ data: mockTarsAllowedModels }),
   };
 });
 
@@ -379,7 +348,7 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
     mockShowToast = jest.fn();
     mockFormSubmitHandler = null;
     capturedFormMethods = null;
-    mockModelPanelProps = null;
+    mockAgentConfigProps = null;
     mockAgentConfigStatus = undefined;
     mockAgentSelectAgentQueryData = undefined;
     mockUserRole = 'USER';
@@ -390,7 +359,8 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
     mockPersonalApprovalModesEnabled = true;
     jest.mocked(dataService.resetToolApprovalGrants).mockResolvedValue({ reset: true });
     mockFormDefaults = {};
-    mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
+    mockMappedEndpoints = [{ value: 'openai', models: [{ name: 'gpt-4' }] }];
+    mockTarsAllowedModels = ['gpt-4'];
     mockAgentPanelContext = {
       activePanel: 'builder',
       agentsConfig: { allowedProviders: [], channels: undefined },
@@ -497,91 +467,36 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
       expect(channels.parentElement).toHaveTextContent('Agent Config');
     });
 
-    it('restores saved defaults from the current model catalogue', async () => {
+    it('offers only whitelisted models to the builder', async () => {
       const { mockUseGetAgentByIdQuery } = setupMocks();
       mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = {
-        ...mockAgentPanelContext,
-        endpointsConfig: { custom: {} },
-        agent_id: undefined,
-      };
-      mockModelsQuery = createModelsQuery({ custom: ['cached-model'] }, { isFetching: true });
-      localStorage.setItem('lastAgentProvider', 'custom');
-      localStorage.setItem('lastAgentModel', 'current-model');
+      mockMappedEndpoints = [
+        { value: 'openai', models: [{ name: 'GPT-4' }, { name: 'o3' }] },
+        { value: 'anthropic', models: [{ name: 'claude-3' }] },
+      ];
+      mockTarsAllowedModels = ['gpt-4', 'claude-3'];
 
       const Wrapper = createWrapper();
-      const { rerender } = render(<AgentPanel />, { wrapper: Wrapper });
+      render(<AgentPanel />, { wrapper: Wrapper });
 
-      mockModelsQuery = createModelsQuery({ custom: ['current-model'] });
-      rerender(<AgentPanel />);
-
-      await waitFor(() => {
-        expect(capturedFormMethods?.getValues('provider')).toEqual({
-          value: 'custom',
-          label: 'custom',
-        });
-        expect(capturedFormMethods?.getValues('model')).toBe('current-model');
+      await waitFor(() => expect(mockAgentConfigProps).not.toBeNull());
+      expect(mockAgentConfigProps?.modelsByProvider).toEqual({
+        openai: ['GPT-4'],
+        anthropic: ['claude-3'],
       });
     });
 
-    it('clears unavailable saved defaults', async () => {
+    it('offers no models until the whitelist has loaded', async () => {
       const { mockUseGetAgentByIdQuery } = setupMocks();
       mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = {
-        ...mockAgentPanelContext,
-        endpointsConfig: { custom: {} },
-        agent_id: undefined,
-      };
-      mockModelsQuery = createModelsQuery({ custom: ['current-model'] });
-      localStorage.setItem('lastAgentProvider', 'custom');
-      localStorage.setItem('lastAgentModel', 'removed-model');
+      mockMappedEndpoints = [{ value: 'openai', models: [{ name: 'gpt-4' }] }];
+      mockTarsAllowedModels = undefined;
 
       const Wrapper = createWrapper();
       render(<AgentPanel />, { wrapper: Wrapper });
 
-      await waitFor(() => {
-        expect(capturedFormMethods?.getValues('provider')).toEqual({
-          value: 'custom',
-          label: 'custom',
-        });
-        expect(capturedFormMethods?.getValues('model')).toBe('');
-      });
-      expect(localStorage.getItem('lastAgentModel')).toBeNull();
-    });
-
-    it('withholds the seeded catalogue until the mounted fetch resolves', async () => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = { ...mockAgentPanelContext, activePanel: 'model' };
-      mockModelsQuery = createModelsQuery(
-        { openai: ['seeded-fallback-model'] },
-        { isFetchedAfterMount: false, isFetching: true },
-      );
-
-      const Wrapper = createWrapper();
-      render(<AgentPanel />, { wrapper: Wrapper });
-
-      await waitFor(() => expect(mockModelPanelProps).not.toBeNull());
-      expect(mockModelPanelProps?.models).toEqual({});
-      expect(mockModelPanelProps?.modelsReady).toBe(false);
-      expect(mockModelPanelProps?.modelsError).toBe(false);
-    });
-
-    it('withholds the seeded catalogue when the models request fails', async () => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = { ...mockAgentPanelContext, activePanel: 'model' };
-      mockModelsQuery = createModelsQuery(
-        { openai: ['seeded-fallback-model'] },
-        { isSuccess: false, isError: true },
-      );
-
-      const Wrapper = createWrapper();
-      render(<AgentPanel />, { wrapper: Wrapper });
-
-      await waitFor(() => expect(mockModelPanelProps).not.toBeNull());
-      expect(mockModelPanelProps?.models).toEqual({});
-      expect(mockModelPanelProps?.modelsError).toBe(true);
+      await waitFor(() => expect(mockAgentConfigProps).not.toBeNull());
+      expect(mockAgentConfigProps?.modelsByProvider).toEqual({ openai: [] });
     });
 
     it('eagerly requests only eligible builder endpoints', () => {
@@ -735,7 +650,6 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
         ...mockAgentPanelContext,
         endpointsConfig: { bedrock: {} },
       };
-      mockModelsQuery = createModelsQuery({ bedrock: ['current-model'] });
 
       const Wrapper = createWrapper();
       render(<AgentPanel />, { wrapper: Wrapper });
@@ -966,10 +880,7 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
       it('refuses to create an agent while the catalogue is unavailable', async () => {
         const { mockUseGetAgentByIdQuery } = setupMocks();
         mockAgentQuery(mockUseGetAgentByIdQuery, {});
-        mockModelsQuery = createModelsQuery(
-          { openai: ['gpt-4'] },
-          { isSuccess: false, isError: true },
-        );
+        mockTarsAllowedModels = undefined;
 
         await renderAndSubmitNewAgent();
 
@@ -1035,7 +946,8 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
       it('refuses to create an agent with a model the catalogue no longer offers', async () => {
         const { mockUseGetAgentByIdQuery } = setupMocks();
         mockAgentQuery(mockUseGetAgentByIdQuery, {});
-        mockModelsQuery = createModelsQuery({ openai: ['gpt-4o'] });
+        mockMappedEndpoints = [{ value: 'openai', models: [{ name: 'gpt-4o' }] }];
+        mockTarsAllowedModels = ['gpt-4o'];
 
         await renderAndSubmitNewAgent();
 
@@ -1049,7 +961,6 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
         const { mockUseGetAgentByIdQuery } = setupMocks();
         mockAgentQuery(mockUseGetAgentByIdQuery, {});
         (dataService.createAgent as jest.Mock).mockResolvedValue(createMockAgent());
-        mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
 
         await renderAndSubmitNewAgent();
 
