@@ -262,7 +262,13 @@ function AgentSelect({
       if (!agentExists) {
         loadedAgent.current = undefined;
         setCurrentAgentId(undefined);
-        return reset(getDefaultAgentFormValues(defaultStatefulCodeEnvironment));
+        const defaultValues = getDefaultAgentFormValues(defaultStatefulCodeEnvironment);
+
+        return reset({
+          ...defaultValues,
+          model: '',
+          provider: createProviderOption(''),
+        });
       }
 
       setCurrentAgentId(selectedId);
