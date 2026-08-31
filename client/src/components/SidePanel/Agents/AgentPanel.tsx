@@ -90,8 +90,6 @@ import { Panel, isEphemeralAgent } from '~/common';
 import AgentConfig from './AgentConfig';
 import AgentSelect from './AgentSelect';
 import AgentFooter from './AgentFooter';
-import Automations from './Automations';
-import ModelPanel from './ModelPanel';
 import Channels from './Channels';
 
 /* Helpers */
@@ -646,6 +644,16 @@ export default function AgentPanel() {
     enabled: isPersistedAgent && hasEditorAccess && !permissionsLoading,
   });
 
+  const getBlankAgentFormValues = () => {
+    const defaultValues = getDefaultAgentFormValues(defaultStatefulCodeEnvironment);
+
+    return {
+      ...defaultValues,
+      model: '',
+      provider: createProviderOption(''),
+    };
+  };
+
   const agentQuery =
     hasEditorAccess && expandedAgentQuery.data ? expandedAgentQuery : basicAgentQuery;
 
@@ -670,7 +678,7 @@ export default function AgentPanel() {
     return available;
   }, [isProviderReady, modelsQuery.data, providerEndpoints]);
   const methods = useForm<AgentForm>({
-    defaultValues: getDefaultAgentFormValues(defaultStatefulCodeEnvironment),
+    defaultValues: getBlankAgentFormValues(),
     mode: 'onChange',
   });
 
@@ -1525,7 +1533,14 @@ export default function AgentPanel() {
                   className="w-full justify-center"
                   data-icon-motion="off"
                   onClick={() => {
-                    reset(getDefaultAgentFormValues(defaultStatefulCodeEnvironment));
+                    const defaultValues = getDefaultAgentFormValues(defaultStatefulCodeEnvironment);
+
+                    reset({
+                      ...defaultValues,
+                      model: '',
+                      provider: createProviderOption(''),
+                    });
+
                     setCurrentAgentId(undefined);
                   }}
                   disabled={agentQuery.isInitialLoading}
@@ -1573,32 +1588,22 @@ export default function AgentPanel() {
               </div>
             </div>
           )}
-          <PanelTransition id={activePanel ?? Panel.builder} skipInitial>
-            {canEditAgent &&
-              selectionReady &&
-              !agentQuery.isInitialLoading &&
-              activePanel === Panel.model &&
-              modelPanel}
-            {canEditAgent &&
-              selectionReady &&
-              !agentQuery.isInitialLoading &&
-              activePanel === Panel.builder && (
-                <AgentConfig
-                  instructionsPromptStatus={instructionsPromptStatus}
-                  onRetryInstructionsPrompt={retryInstructionsPrompt}
-                  channels={channelsSection}
-                  events={eventsSection}
-                  providers={providers}
-                />
-              )}
-            {/* Without the editor the builder is not drawn, so a sharer still gets the section here. */}
-            {showNotAvailable && channelsSection}
-            {showNotAvailable && eventsSection}
-            {canEditAgent &&
-              selectionReady &&
-              !agentQuery.isInitialLoading &&
-              activePanel === Panel.advanced && <AdvancedPanel />}
-          </PanelTransition>
+          {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.builder && (
+            <AgentConfig
+              models={models}
+              providers={providers}
+              instructionsPromptStatus={instructionsPromptStatus}
+              onRetryInstructionsPrompt={retryInstructionsPrompt}
+              channels={channelsSection}
+            />
+          )}
+          {/* Without the editor the builder is not drawn, so a sharer still gets the section here. */}
+          {!canEditAgent && channelsSection}
+          {!canEditAgent && eventsSection}
+          {canEditAgent &&
+            selectionReady &&
+            !agentQuery.isInitialLoading &&
+            activePanel === Panel.advanced && <AdvancedPanel />}
         </div>
         {footer}
       </form>
