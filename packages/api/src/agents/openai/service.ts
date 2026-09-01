@@ -1,12 +1,54 @@
-import { ErrorTypes } from 'librechat-data-provider';
-import type { Response as ServerResponse, Request, RequestHandler } from 'express';
+import type { LocatorTraversalReporter } from '../../protection/diagnostics';
+import type { AssistantConfig } from '../../protection/assistant';
+import type { SdkModelHost } from '../remoteSdk/builder';
+import type { ServerToolResultFields } from './types';
+import { validateChatIncludes } from './results';
+/**
+ * OpenAI-compatible chat completions service for agents.
+ *
+ * This service provides an OpenAI v1/chat/completions compatible API for
+ * interacting with LibreChat agents. The agent_id is passed as the "model"
+ * parameter per OpenAI spec.
+ *
+ * Usage:
+ * ```typescript
+ * import { createAgentChatCompletion } from '@librechat/api';
+ *
+ * // In your Express route handler:
+ * app.post('/v1/chat/completions', async (req, res) => {
+ *   await createAgentChatCompletion(req, res, {
+ *     getAgent: db.getAgent,
+ *     // ... other dependencies
+ *   });
+ * });
+ * ```
+ */
+import { nanoid } from 'nanoid';
+import { AgentCapabilities, EModelEndpoint } from 'librechat-data-provider';
+import {
+  AIMessage,
+  HumanMessage,
+  SystemMessage,
+  ToolMessage,
+} from '@librechat/agents/langchain/messages';
 import type {
-  ChatCompletionChoice,
+  FiltersConfig,
+  MessageFilterConfig,
+  MessageFilterPiiConfig,
+  StatefulCodeEnvironment,
+  TAgentsEndpoint,
+} from 'librechat-data-provider';
+import type { ToolExecuteBatchRequest, ToolCallRequest, LCTool } from '@librechat/agents';
+import type { BaseMessage, MessageContent } from '@librechat/agents/langchain/messages';
+import type { Response as ServerResponse, Request } from 'express';
+import type {
+  ChatCompletionToolChoice,
   ChatCompletionResponse,
   ConvertedChatMessage,
   OpenAIResponseContext,
   ChatCompletionRequest,
   OpenAIErrorResponse,
+  ChatCompletionTool,
   CompletionUsage,
   ChatMessage,
   ToolCall,
@@ -24,6 +66,7 @@ import type { LangfuseTraceContext } from '~/langfuse/identity';
 import type { MCPRuntimeRequestBody } from '~/mcp/request';
 import type { ToolExecuteOptions } from '../handlers';
 import {
+  extractAgentContent,
   extractMessageContent,
   extractModelParameterContent,
   getBlockedOpaqueFileField,
@@ -137,7 +180,298 @@ interface Agent {
   [key: string]: unknown;
 }
 
-export type { ConvertedChatMessage } from './types';
+interface InitializedFile extends FileContentInput {
+  file_id?: string;
+}
+
+/**
+ * Initialized agent type - note: after initialization, tools become structured tool objects
+ */
+interface InitializedAgent {
+  id: string;
+  name?: string;
+  model?: string;
+  provider: string;
+  /** After initialization, tools are structured tool objects, not strings */
+  tools: unknown[];
+  instructions?: string;
+  model_parameters?: Record<string, unknown>;
+  tool_resources?: Record<string, unknown>;
+  tool_options?: Record<string, unknown>;
+  attachments: InitializedFile[];
+  requestAttachments?: InitializedFile[];
+  agentContextAttachments?: InitializedFile[];
+  toolContextMap: Record<string, unknown>;
+  dynamicToolContextMap?: Record<string, unknown>;
+  maxContextTokens: number;
+  userMCPAuthMap?: Record<string, Record<string, string>>;
+  subagentAgentConfigs?: InitializedAgent[];
+  /** Names of tools with the host-injected `intent` label param (see `agents/intent.ts`). */
+  intentToolNames?: string[];
+  recursion_limit?: number;
+  [key: string]: unknown;
+}
+
+/**
+ * Initialize agent params
+ */
+interface InitializeAgentParams {
+  req: Request;
+  res: ServerResponse;
+  /** Cancellation signal owned by this chat-completion request. */
+  signal?: CoreInitializeAgentParams['signal'];
+  agent: Agent;
+  conversationId?: string | null;
+  parentMessageId?: string | null;
+  requestBody?: MCPRuntimeRequestBody;
+  requestFiles?: unknown[];
+  loadTools?: NonNullable<CoreInitializeAgentParams['loadTools']>;
+  endpointOption?: Record<string, unknown>;
+  allowedProviders: Set<string>;
+  isInitialAgent?: boolean;
+  /**
+   * Whether the `execute_code` capability is enabled for the run.
+   * `initializeAgent` uses this to expand `agent.tools: ['execute_code']`
+   * into the `bash_tool` + `read_file` pair — if the caller's injected
+   * `initializeAgent` implementation consults this flag, agents configured
+   * for code execution will keep working post-Phase-8. Absent / `undefined`
+   * skips the expansion (same semantics as the in-repo controllers).
+   */
+  codeEnvAvailable?: boolean;
+  /**
+   * Whether `file_search` is available to this caller — the capability AND, when
+   * the embedder wires `getRoleByName`, the `FILE_SEARCH` grant. Read only when
+   * re-hydrating a conversation's prior-turn files; absent / `undefined` leaves
+   * that priming unconditional.
+   */
+  fileSearchAvailable?: boolean;
+  /**
+   * Resolves the `WEB_SEARCH` role grant. `initializeAgent` calls it only when an
+   * agent's built provider config turns native web search on, and strips that
+   * search when it resolves `false`.
+   */
+  resolveWebSearchGrant?: () => Promise<boolean>;
+  /**
+   * Resolves this agent's `instructionsPrompt` link (a linked native or Langfuse
+   * prompt group). `initializeAgent` calls it only when the agent carries a
+   * resolvable link; absent, a linked agent falls back to empty instructions
+   * with a warning, since there is no default resolution path.
+   */
+  resolveLinkedInstructions?: CoreInitializeAgentParams['resolveLinkedInstructions'];
+  /** Forwarded to `initializeAgent`; defaults to `true` when omitted. */
+  recordLinkedPromptUsage?: CoreInitializeAgentParams['recordLinkedPromptUsage'];
+  /**
+   * Whether the admin-level `stateful_code_sessions` capability is enabled.
+   * Threaded to `initializeAgent` alongside `codeEnvAvailable` so this
+   * OpenAI-compatible route resolves stateful sessions identically to the
+   * in-repo controllers; absent / `undefined` disables the feature.
+   */
+  statefulSessionsAvailable?: boolean;
+  /** Deployment allowlist carried explicitly because this route's Request has no req.config. */
+  allowedStatefulCodeEnvironments?: readonly StatefulCodeEnvironment[];
+  /**
+   * Whether the admin-level `run_in_background` capability is enabled.
+   * Gates `applyBackgroundToolCalls` in `initializeAgent` (the injected
+   * `run_in_background` param + the `check_background_task` poll tool);
+   * absent / `undefined` disables background tool calls on this route.
+   */
+  backgroundToolsAvailable?: boolean;
+  /**
+   * Whether the admin-level `tool_intents` capability is enabled. Gates
+   * `applyIntentLabels` in `initializeAgent` (the injected `intent` label
+   * param); absent / `undefined` disables intent labels on this route.
+   *
+   * Boundary: injection and the capability-off sanitize operate on the
+   * `toolDefinitions`/`toolRegistry` surfaces. A custom `LoadToolsFn` that
+   * returns only structured tool INSTANCES bypasses both — such loaders
+   * must provide definition/registry surfaces to participate in intent
+   * labels (matching how the in-repo tool loader behaves).
+   */
+  toolIntentsAvailable?: boolean;
+}
+
+/**
+ * Tool loading function type
+ */
+type LoadToolsFn = (params: {
+  req: Request;
+  res: ServerResponse;
+  provider: string;
+  agentId: string;
+  tools: string[];
+  model: string | null;
+  tool_options: unknown;
+  tool_resources: unknown;
+  requestBody?: MCPRuntimeRequestBody;
+}) => Promise<{
+  tools: unknown[];
+  toolContextMap: Record<string, unknown>;
+  userMCPAuthMap?: Record<string, Record<string, string>>;
+} | null>;
+
+/**
+ * Create run function type
+ */
+type CreateRunAppConfig = Pick<
+  AppConfig,
+  'endpoints' | 'filters' | 'langfuse' | 'interfaceConfig' | 'messageFilter'
+>;
+
+type CreateRunFn = (params: {
+  sdkModelHost?: SdkModelHost;
+  eagerToolExecution?: boolean;
+  modelCallbacks?: ReturnType<typeof createApiModelCallbacks>;
+  agents: unknown[];
+  messages: unknown[];
+  runId: string;
+  signal: AbortSignal;
+  customHandlers: Record<string, EventHandler>;
+  requestBody: Record<string, unknown>;
+  user: Record<string, unknown>;
+  traceContext?: LangfuseTraceContext;
+  tenantId?: string;
+  appConfig?: CreateRunAppConfig;
+  tokenCounter?: (message: unknown) => number;
+}) => Promise<{
+  Graph?: unknown;
+  processStream: (
+    input: { messages: unknown[] },
+    config: Record<string, unknown>,
+    options: Record<string, unknown>,
+  ) => Promise<void>;
+} | null>;
+
+/**
+ * App config type
+ */
+interface AppConfig extends AssistantConfig {
+  endpoints?: Record<string, unknown>;
+  filters?: FiltersConfig;
+  langfuse?: Record<string, unknown>;
+  /** Carries `retentionMode`, which keeps forced-temporary runs out of Langfuse. */
+  interfaceConfig?: Record<string, unknown>;
+  messageFilter?: MessageFilterConfig;
+  [key: string]: unknown;
+}
+
+function selectCreateRunAppConfig(
+  appConfig: AppConfig | undefined,
+): CreateRunAppConfig | undefined {
+  if (appConfig == null) {
+    return undefined;
+  }
+  return {
+    ...(appConfig.endpoints !== undefined && { endpoints: appConfig.endpoints }),
+    ...(appConfig.filters !== undefined && { filters: appConfig.filters }),
+    ...(appConfig.langfuse !== undefined && { langfuse: appConfig.langfuse }),
+    ...(appConfig.interfaceConfig?.retentionMode !== undefined && {
+      interfaceConfig: { retentionMode: appConfig.interfaceConfig.retentionMode },
+    }),
+    ...(appConfig.messageFilter !== undefined && { messageFilter: appConfig.messageFilter }),
+  };
+}
+
+function inspectSubmittedRequest(
+  res: ServerResponse,
+  request: ChatCompletionRequest,
+  messages: readonly ExternalChatMessage[],
+  filters: FiltersConfig | undefined,
+  legacyPii: MessageFilterPiiConfig | undefined,
+): boolean {
+  if (filters == null && legacyPii == null) {
+    return false;
+  }
+
+  const uninspectableField = getBlockedOpaqueFileField(filters, messages);
+  if (uninspectableField != null) {
+    const response = contentFilterUninspectableResponse(uninspectableField);
+    sendErrorResponse(res, 400, response.message, 'invalid_request_error', response.error);
+    return true;
+  }
+
+  const messageFragments: TextContentFragment[] = [];
+  const traversalErrors: ContentTraversalLimitError[] = [];
+  try {
+    for (const fragment of extractMessageContent(messages)) {
+      messageFragments.push(fragment);
+    }
+  } catch (error) {
+    if (!isContentTraversalLimitError(error)) {
+      throw error;
+    }
+    messageFragments.push(...getContentTraversalFragments(error));
+    traversalErrors.push(error);
+  }
+  try {
+    messageFragments.push(...extractModelParameterContent(request));
+  } catch (error) {
+    if (!isContentTraversalLimitError(error)) {
+      throw error;
+    }
+    messageFragments.push(...getContentTraversalFragments(error));
+    traversalErrors.push(error);
+  }
+  /** Caller-supplied tool schemas reach the model verbatim, so they are
+   *  inspected exactly like the agent's own definitions. */
+  if (request.tools != null && request.tools.length > 0) {
+    try {
+      messageFragments.push(...extractAgentContent({ toolDefinitions: request.tools }));
+    } catch (error) {
+      if (!isContentTraversalLimitError(error)) {
+        throw error;
+      }
+      messageFragments.push(...getContentTraversalFragments(error));
+      traversalErrors.push(error);
+    }
+  }
+
+  const finding = inspectContent(messageFragments, {
+    filters,
+    legacyPii,
+  });
+  if (finding != null) {
+    const isLegacyFilter = finding.detectorId === 'legacy-pattern';
+    const response = contentFilterBlockResponse(finding);
+    sendErrorResponse(
+      res,
+      400,
+      isLegacyFilter
+        ? `Message contains a ${finding.label}. Remove it and try again.`
+        : response.message,
+      'invalid_request_error',
+      isLegacyFilter ? 'message_filter_pii_block' : response.error,
+    );
+    return true;
+  }
+
+  const traversalError = traversalErrors.find((error) =>
+    isContentTraversalProtected({
+      error,
+      filters,
+      legacyPii,
+      roles: messages.map((message) => message.role),
+    }),
+  );
+  if (traversalError != null) {
+    sendErrorResponse(
+      res,
+      traversalError.statusCode,
+      traversalError.body.message,
+      'invalid_request_error',
+      traversalError.body.error,
+    );
+    return true;
+  }
+  return false;
+}
+
+export interface ConvertedChatMessage {
+  role: ChatMessage['role'];
+  content: string | unknown[];
+  name?: string;
+  tool_calls?: unknown[];
+  tool_call_id?: string;
+}
 
 /**
  * Message/reasoning delta payload emitted by `@librechat/agents`:
@@ -150,53 +484,82 @@ interface DeltaEventData {
   };
 }
 
+function normalizeContent(content: ChatMessage['content']): MessageContent {
+  if (typeof content === 'string') {
+    return content;
+  }
+  if (!content) {
+    return '';
+  }
+  return content.map((part) => ({ ...part }));
+}
+
 /**
- * Convert OpenAI messages to LibreChat format
+ * `function.arguments` is a JSON string on the wire but an object on
+ * `AIMessage`. A provider can emit a truncated or malformed string, which must
+ * not fail the whole request: the empty object keeps the tool call visible to
+ * the model with no arguments rather than dropping the turn.
  */
-export function convertMessages(
-  messages: ChatMessage[],
-  files?: ReadonlyMap<object, DocumentBlock>,
-): ConvertedChatMessage[] {
+function parseToolArguments(args: string | undefined): Record<string, unknown> {
+  if (!args) {
+    return {};
+  }
+  try {
+    const parsed: unknown = JSON.parse(args);
+    return parsed != null && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function toLangChainToolCall(toolCall: ToolCall): {
+  id: string;
+  name: string;
+  args: Record<string, unknown>;
+  type: 'tool_call';
+} {
+  return {
+    id: toolCall.id,
+    name: toolCall.function?.name ?? '',
+    args: parseToolArguments(toolCall.function?.arguments),
+    type: 'tool_call',
+  };
+}
+
+/** Sentinel that unwinds the graph once a client-side tool call is collected. */
+class ClientToolCallStop extends Error {}
+
+/**
+ * Convert OpenAI messages to the LangChain messages the graph runs on.
+ *
+ * These must be real `BaseMessage` instances: `@librechat/agents` reads
+ * `message.getType()` off the run input before LangGraph's state reducer
+ * coerces anything, so plain `{ role, content }` objects abort the run with
+ * `message.getType is not a function`. Building them here also carries
+ * `tool_calls` / `tool_call_id` across in LangChain's shape, which a bare
+ * role-tagged object would have lost.
+ */
+export function convertMessages(messages: ChatMessage[]): BaseMessage[] {
   return messages.map((msg) => {
-    let content: string | unknown[];
-    if (typeof msg.content === 'string') {
-      content = msg.content;
-    } else if (msg.content) {
-      content = msg.content.map((part) => {
-        if (part.type === 'file' && files?.has(part)) return files.get(part);
-        if (part.type === 'refusal' && msg.role === 'assistant') {
-          return { type: 'text', text: part.refusal };
-        }
-        if (part.type === 'text') {
-          return { type: 'text', text: part.text };
-        }
-        if (part.type === 'image_url') {
-          return { type: 'image_url', image_url: part.image_url };
-        }
-        return part;
-      });
-    } else {
-      content = '';
+    const content = normalizeContent(msg.content);
+    const name = msg.name ? { name: msg.name } : {};
+
+    if (msg.role === 'system') {
+      return new SystemMessage({ content, ...name });
     }
-
-    const toolCalls = Array.isArray(msg.tool_calls)
-      ? msg.tool_calls.map((call) => {
-          if (call == null || typeof call !== 'object') {
-            return call;
-          }
-          const sanitized = { ...(call as unknown as Record<string, unknown>) };
-          delete sanitized.mcpServerName;
-          return sanitized;
-        })
-      : msg.tool_calls;
-
-    return {
-      role: msg.role === 'developer' ? 'system' : msg.role,
-      content,
-      ...(msg.name && { name: msg.name }),
-      ...(toolCalls && { tool_calls: toolCalls }),
-      ...(msg.tool_call_id && { tool_call_id: msg.tool_call_id }),
-    };
+    if (msg.role === 'assistant') {
+      return new AIMessage({
+        content,
+        ...name,
+        ...(msg.tool_calls && { tool_calls: msg.tool_calls.map(toLangChainToolCall) }),
+      });
+    }
+    if (msg.role === 'tool') {
+      return new ToolMessage({ content, tool_call_id: msg.tool_call_id ?? '', ...name });
+    }
+    return new HumanMessage({ content, ...name });
   });
 }
 
@@ -311,10 +674,56 @@ export function isChatCompletionValidationFailure(
 /**
  * Validate the chat completion request
  */
-export function validateRequest(
-  body: unknown,
-  { admitsWorkspaceDecisions = false }: { admitsWorkspaceDecisions?: boolean } = {},
-): ChatCompletionValidationResult {
+/**
+ * The graph binds tools without a forcing option, so a caller that demands a
+ * tool call would silently get `'auto'` behavior. Reject instead of pretending.
+ */
+function validateToolChoice(toolChoice: unknown): string | null {
+  if (toolChoice === undefined || toolChoice === 'auto' || toolChoice === 'none') {
+    return null;
+  }
+  return "tool_choice must be 'auto' or 'none'; this endpoint cannot force a tool call";
+}
+
+function validateClientTools(tools: unknown): string | null {
+  if (tools === undefined) {
+    return null;
+  }
+  if (!Array.isArray(tools)) {
+    return 'tools must be an array';
+  }
+  for (let i = 0; i < tools.length; i++) {
+    const tool = tools[i] as { type?: unknown; function?: { name?: unknown } } | null;
+    if (tool == null || tool.type !== 'function') {
+      return `tools[${i}].type must be 'function'`;
+    }
+    if (typeof tool.function?.name !== 'string' || tool.function.name === '') {
+      return `tools[${i}].function.name is required`;
+    }
+  }
+  return null;
+}
+
+/**
+ * Caller tools become schema-only definitions: the graph binds them to the
+ * model and dispatches `ON_TOOL_EXECUTE` instead of invoking anything, which is
+ * where the run is stopped and the calls are handed back to the caller.
+ */
+export function toClientToolDefinitions(
+  tools: ChatCompletionTool[] | undefined,
+  toolChoice: ChatCompletionToolChoice | undefined,
+): LCTool[] {
+  if (toolChoice === 'none' || tools == null) {
+    return [];
+  }
+  return tools.map((tool) => ({
+    name: tool.function.name,
+    ...(tool.function.description != null && { description: tool.function.description }),
+    ...(tool.function.parameters != null && { parameters: tool.function.parameters }),
+  }));
+}
+
+export function validateRequest(body: unknown): ChatCompletionValidationResult {
   if (!body || typeof body !== 'object') {
     return { valid: false, error: 'Request body is required' };
   }
@@ -357,29 +766,8 @@ export function validateRequest(
         error: `messages[${i}].role must be one of: system, developer, user, assistant, tool`,
       };
     }
-    const validEmptyContent =
-      msg.role === 'assistant' &&
-      (msg.content === null ||
-        (msg.content === undefined && Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0));
-    if (typeof msg.content !== 'string' && !Array.isArray(msg.content) && !validEmptyContent) {
-      return {
-        valid: false,
-        error: `messages[${i}].content must be a string or an array of content parts`,
-      };
-    }
-    if (Array.isArray(msg.content)) {
-      for (const part of msg.content) {
-        if (
-          !part ||
-          typeof part !== 'object' ||
-          typeof part.type !== 'string' ||
-          (part.type === 'text' && typeof part.text !== 'string') ||
-          (part.type === 'refusal' &&
-            (msg.role !== 'assistant' || typeof part.refusal !== 'string'))
-        ) {
-          return { valid: false, error: `messages[${i}].content contains an invalid content part` };
-        }
-      }
+    if (msg.role === 'tool' && (!msg.tool_call_id || typeof msg.tool_call_id !== 'string')) {
+      return { valid: false, error: `messages[${i}].tool_call_id is required for role 'tool'` };
     }
     const toolCalls = msg.tool_calls;
     if (toolCalls === undefined) {
@@ -407,14 +795,15 @@ export function validateRequest(
     }
   }
 
-  const parameterError = describeInvalidParameter(request, {
-    limits: ['max_completion_tokens', 'max_tokens'],
-    effort: { name: 'reasoning_effort', value: request.reasoning_effort },
-  });
-  if (parameterError) return { valid: false, error: parameterError };
+  const toolChoiceError = validateToolChoice(request.tool_choice);
+  if (toolChoiceError) {
+    return { valid: false, error: toolChoiceError };
+  }
 
-  const history = readChatToolHistory(request.messages as ChatMessage[]);
-  if (typeof history === 'string') return { valid: false, error: history };
+  const toolsError = validateClientTools(request.tools);
+  if (toolsError) {
+    return { valid: false, error: toolsError };
+  }
 
   if (request.conversation_id !== undefined && typeof request.conversation_id !== 'string') {
     return { valid: false, error: 'conversation_id must be a string' };
@@ -607,6 +996,10 @@ export async function createAgentChatCompletion(
     abortController.abort();
   });
 
+  const clientToolDefinitions = toClientToolDefinitions(request.tools, request.tool_choice);
+  let clientToolCallStop = false;
+  let finalizeResponse: () => void = () => undefined;
+
   try {
     // Build allowed providers set (empty = all allowed)
     const allowedProviders = new Set<string>();
@@ -730,6 +1123,26 @@ export async function createAgentChatCompletion(
       files: [...modelBoundFiles, ...getDynamicToolContexts(modelBoundAgents)],
     });
 
+    /**
+     * Caller tools are only bound when the target agent brings none of its own:
+     * a non-empty `toolDefinitions` switches the whole run to event-driven
+     * dispatch, which would route the agent's own tools through the stop
+     * handler below and break them. `/v1m` always resolves a bare agent.
+     */
+    if (clientToolDefinitions.length > 0) {
+      const agentToolDefinitions = initializedAgent.toolDefinitions as LCTool[] | undefined;
+      if (initializedAgent.tools.length > 0 || (agentToolDefinitions?.length ?? 0) > 0) {
+        sendErrorResponse(
+          res,
+          400,
+          'tools are not supported for an agent that has tools of its own',
+          'invalid_request_error',
+        );
+        return;
+      }
+      initializedAgent.toolDefinitions = clientToolDefinitions;
+    }
+
     // Determine if streaming is enabled (check both request and agent config)
     const streamingDisabled = !!(initializedAgent.model_parameters as Record<string, unknown>)
       ?.disableStreaming;
@@ -757,6 +1170,69 @@ export async function createAgentChatCompletion(
             tracker,
           }
         : null;
+
+    finalizeResponse = (): void => {
+      if (isStreaming && handlerConfig) {
+        sendFinalChunk(handlerConfig, clientToolCallStop ? 'tool_calls' : 'stop', undefined, true);
+        res.end();
+        return;
+      }
+      if (!aggregator) {
+        return;
+      }
+      aggregator.finishToolCalls?.();
+      const usage: CompletionUsage = {
+        prompt_tokens: aggregator.usage.promptTokens,
+        completion_tokens: aggregator.usage.completionTokens,
+        total_tokens: aggregator.usage.promptTokens + aggregator.usage.completionTokens,
+        ...(aggregator.usage.reasoningTokens > 0 && {
+          completion_tokens_details: { reasoning_tokens: aggregator.usage.reasoningTokens },
+        }),
+      };
+      res.json(
+        buildNonStreamingResponse(
+          context,
+          aggregator.getText(),
+          aggregator.getReasoning(),
+          aggregator.toolCalls,
+          usage,
+          true,
+        ),
+      );
+    };
+
+    /**
+     * Client-side tool calls are taken from the dispatch batch the graph is
+     * about to hand out — the run is stopped there, so that batch is exactly
+     * what the caller must execute and send back.
+     */
+    let clientToolCallIndex = 0;
+    const recordClientToolCalls = (calls: readonly ToolCallRequest[]): void => {
+      for (const call of calls) {
+        if (typeof call?.name !== 'string' || call.name === '') {
+          continue;
+        }
+        const toolCall: ToolCall = {
+          id: call.id || `call_${nanoid()}`,
+          type: 'function',
+          function: { name: call.name, arguments: JSON.stringify(call.args ?? {}) },
+        };
+        const index = clientToolCallIndex++;
+        if (isStreaming && tracker) {
+          tracker.toolCalls.set(index, toolCall);
+          writeSSE(
+            res,
+            createChunk(context, {
+              tool_calls: [
+                { index, id: toolCall.id, type: 'function', function: toolCall.function },
+              ],
+            }),
+          );
+        } else if (aggregator) {
+          aggregator.toolCalls.set(index, toolCall);
+        }
+      }
+    };
 
     // Stream text/reasoning as SSE chunks when streaming, otherwise accumulate
     // into the aggregator for the final JSON response.
@@ -827,7 +1303,26 @@ export async function createAgentChatCompletion(
       },
     };
 
-    const target = tracker ?? aggregator!;
+    /**
+     * Client-side tools are schema-only, so the graph dispatches this event
+     * instead of invoking anything. Stopping here is what makes `/v1m` a pure
+     * passthrough: LibreChat hands the calls back and the caller executes them,
+     * exactly as an OpenAI client expects. Both the reject and the abort are
+     * needed — the reject unblocks the waiting ToolNode batch, the abort
+     * guarantees the graph cannot start another model turn.
+     */
+    if (clientToolDefinitions.length > 0) {
+      eventHandlers[GraphEvents.ON_TOOL_EXECUTE] = {
+        handle: (_event, data) => {
+          const batch = data as ToolExecuteBatchRequest;
+          clientToolCallStop = true;
+          recordClientToolCalls(batch.toolCalls);
+          batch.reject(new ClientToolCallStop());
+          abortController.abort();
+        },
+      };
+    }
+
     /** Deferred (lazy) tool loading still applies here: the graph emits this event
      *  when a tool call names a tool the run has not materialized yet. */
     if (deps.toolExecuteOptions) {
@@ -917,33 +1412,15 @@ export async function createAgentChatCompletion(
       }
     }
 
-    // Finalize response
-    if (isStreaming && handlerConfig) {
-      sendFinalChunk(handlerConfig, 'stop', undefined, true);
-      res.end();
-    } else if (aggregator) {
-      aggregator.finishToolCalls?.();
-      // Build and send non-streaming response
-      const usage: CompletionUsage = {
-        prompt_tokens: aggregator.usage.promptTokens,
-        completion_tokens: aggregator.usage.completionTokens,
-        total_tokens: aggregator.usage.promptTokens + aggregator.usage.completionTokens,
-        ...(aggregator.usage.reasoningTokens > 0 && {
-          completion_tokens_details: { reasoning_tokens: aggregator.usage.reasoningTokens },
-        }),
-      };
-      const response = buildNonStreamingResponse(
-        context,
-        aggregator.getText(),
-        aggregator.getReasoning(),
-        aggregator.toolCalls,
-        usage,
-        true,
-        aggregator.serverToolResults?.response(),
-      );
-      res.json(response);
-    }
+    finalizeResponse();
   } catch (error) {
+    /** A client-side tool call is a normal completion, not a failure: the run
+     *  was stopped on purpose once the model asked for a tool the caller owns,
+     *  so the collected calls are returned instead of an error. */
+    if (clientToolCallStop) {
+      finalizeResponse();
+      return;
+    }
     if (isContentFilterError(error) && !res.headersSent) {
       sendErrorResponse(
         res,
