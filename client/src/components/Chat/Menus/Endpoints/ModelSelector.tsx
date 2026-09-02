@@ -14,9 +14,8 @@ import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcut
 import { useModelSelectorContext } from './ModelSelectorContext';
 import { getSelectedIcon, getDisplayValue } from './utils';
 import { activateCatalog } from '~/hooks/useCatalogWarmup';
+import { useModelSelectorVisible } from './visibility';
 import { CustomMenu as Menu } from './CustomMenu';
-import { isModelSelectorShown } from './shown';
-import { useTarsDomain } from '../Tars/domain';
 import DialogManager from './DialogManager';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -26,28 +25,7 @@ function activateSelectorCatalogs(open: boolean) {
   activateCatalog('models');
   activateCatalog('agents');
 }
-
-/** How the selector presents itself as a field of a form, where the chat header's own
- *  identity (its shortcut, its test id, its hug-the-content width) does not apply. */
-export interface ModelSelectorField {
-  /** The trigger's id, so a label can point at it. */
-  id: string;
-  invalid?: boolean;
-  describedBy?: string;
-  /** The id of the visible label beside the field. The trigger is then named by that
-   *  label and its own current value, the way a form select is. */
-  labelledBy?: string;
-  /** Extra classes for the selector's popovers, the endpoint list and its submenus. */
-  popoverClassName?: string;
-}
-
-export function ModelSelectorContent({
-  field,
-  resolving = false,
-}: {
-  field?: ModelSelectorField;
-  resolving?: boolean;
-} = {}) {
+function ModelSelectorContent() {
   const localize = useLocalize();
   const lang = useLocale();
   const modelSelectorHint = useShortcutHint('openModelSelector', localize('com_ui_select_model'));
@@ -285,15 +263,9 @@ function ChatModelSelectorContent({ startupConfig }: ModelSelectorProps) {
 }
 
 export default function ModelSelector({ startupConfig }: ModelSelectorProps) {
-  const { domains, isGeneralDomain, selectedAgentId } = useTarsDomain();
+  const isVisible = useModelSelectorVisible(startupConfig);
 
-  /** A specialized brain and an agent both pin their own model — only a bare general
-   *  brain exposes the picker. */
-  if (domains.length > 0 && (!isGeneralDomain || selectedAgentId != null)) {
-    return null;
-  }
-
-  if (!isModelSelectorShown(startupConfig)) {
+  if (!isVisible) {
     return null;
   }
 

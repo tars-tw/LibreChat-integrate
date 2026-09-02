@@ -915,14 +915,12 @@ export function useShortcutActions(): ShortcutAction[] {
 
   const handleOpenAgents = useCallback(() => handleOpenPanel('agents'), [handleOpenPanel]);
   const handleOpenPrompts = useCallback(() => handleOpenPanel('prompts'), [handleOpenPanel]);
-  const handleOpenMemories = useCallback(() => {
-    if (!canUseMemories || !canReadMemories) {
-      return false;
-    }
-    openSettingsTab({ tab: SettingsTabValues.MEMORIES });
-    return true;
-  }, [canUseMemories, canReadMemories, openSettingsTab]);
-  const handleOpenParameters = useCallback(() => handleOpenPanel('parameters'), [handleOpenPanel]);
+  const handleOpenMemories = useCallback(() => handleOpenPanel('memories'), [handleOpenPanel]);
+  /** Parameters left the side panel for the header's model-picker cluster. */
+  const handleOpenParameters = useCallback(
+    () => clickElement('[data-testid="header-parameters-button"]'),
+    [],
+  );
   /* The file manager moved out of the side panel and into a dialog, so there is
      no `nav-panel-files` button left for `handleOpenPanel` to find. */
   const handleOpenFiles = useCallback(() => {
