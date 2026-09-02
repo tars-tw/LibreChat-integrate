@@ -11,9 +11,8 @@ import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcut
 import { useModelSelectorContext } from './ModelSelectorContext';
 import { getSelectedIcon, getDisplayValue } from './utils';
 import { activateCatalog } from '~/hooks/useCatalogWarmup';
+import { useModelSelectorVisible } from './visibility';
 import { CustomMenu as Menu } from './CustomMenu';
-import { isModelSelectorShown } from './shown';
-import { useTarsDomain } from '../Tars/domain';
 import DialogManager from './DialogManager';
 import { useLocalize } from '~/hooks';
 
@@ -23,7 +22,6 @@ function activateSelectorCatalogs(open: boolean) {
   activateCatalog('agents');
   activateCatalog('assistants');
 }
-
 function ModelSelectorContent() {
   const localize = useLocalize();
   const modelSelectorHint = useShortcutHint('openModelSelector', localize('com_ui_select_model'));
@@ -137,15 +135,9 @@ function ModelSelectorContent() {
 }
 
 export default function ModelSelector({ startupConfig }: ModelSelectorProps) {
-  const { domains, isGeneralDomain, selectedAgentId } = useTarsDomain();
+  const isVisible = useModelSelectorVisible(startupConfig);
 
-  /** A specialized brain and an agent both pin their own model — only a bare general
-   *  brain exposes the picker. */
-  if (domains.length > 0 && (!isGeneralDomain || selectedAgentId != null)) {
-    return null;
-  }
-
-  if (!isModelSelectorShown(startupConfig)) {
+  if (!isVisible) {
     return null;
   }
 

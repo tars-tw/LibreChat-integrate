@@ -1,6 +1,12 @@
 import { useMemo } from 'react';
 import { MCPIcon, OpenAIMinimalIcon } from '@librechat/client';
 import {
+  Permissions,
+  EModelEndpoint,
+  PermissionTypes,
+  isAssistantsEndpoint,
+} from 'librechat-data-provider';
+import {
   Bot,
   Brain,
   Bookmark,
@@ -8,16 +14,7 @@ import {
   ScrollText,
   CalendarClock,
   ArrowRightToLine,
-  SlidersHorizontal,
 } from 'lucide-react';
-import {
-  Permissions,
-  EModelEndpoint,
-  PermissionTypes,
-  isParamEndpoint,
-  isAgentsEndpoint,
-  isAssistantsEndpoint,
-} from 'librechat-data-provider';
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import {
@@ -45,7 +42,6 @@ const PanelSwitch = lazyWithRecovery(() => import('~/components/SidePanel/Builde
 const SchedulePanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Schedules/SchedulePanel'),
 );
-const Parameters = lazyWithRecovery(() => import('~/components/SidePanel/Parameters/Panel'));
 const MemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/Memories/MemoryPanel'));
 const TarsMemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/TarsMemory/Panel'));
 
@@ -53,7 +49,6 @@ export default function useSideNavLinks({
   hidePanel,
   keyProvided,
   endpoint,
-  endpointType,
   interfaceConfig,
   endpointsConfig,
   includeHidePanel = true,
@@ -61,7 +56,6 @@ export default function useSideNavLinks({
   hidePanel?: () => void;
   keyProvided: boolean;
   endpoint?: EModelEndpoint | null;
-  endpointType?: EModelEndpoint | null;
   interfaceConfig: Partial<TInterfaceConfig>;
   endpointsConfig: TEndpointsConfig;
   includeHidePanel?: boolean;
@@ -211,21 +205,6 @@ export default function useSideNavLinks({
     }
 
     if (
-      interfaceConfig.parameters === true &&
-      isParamEndpoint(endpoint ?? '', endpointType ?? '') === true &&
-      !isAgentsEndpoint(endpoint) &&
-      keyProvided
-    ) {
-      links.push({
-        title: 'com_sidepanel_parameters',
-        label: '',
-        icon: SlidersHorizontal,
-        id: 'parameters',
-        Component: Parameters,
-      });
-    }
-
-    if (
       (hasAccessToUseMCPSettings && availableMCPServers && availableMCPServers.length > 0) ||
       hasAccessToCreateMCP
     ) {
@@ -262,8 +241,6 @@ export default function useSideNavLinks({
     hasAccessToReadMemories,
     hasAccessToSchedules,
     interfaceConfig.schedules,
-    interfaceConfig.parameters,
-    endpointType,
     hasAccessToBookmarks,
     availableMCPServers,
     hasAccessToUseMCPSettings,
