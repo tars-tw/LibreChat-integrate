@@ -1,19 +1,13 @@
 import { useMemo } from 'react';
-import { MCPIcon } from '@librechat/client';
+import { useNavigate } from 'react-router-dom';
+import { MCPIcon, OpenAIMinimalIcon } from '@librechat/client';
+import { Bot, NotebookPen, ScrollText, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import {
   Permissions,
   EModelEndpoint,
   PermissionTypes,
   isAssistantsEndpoint,
 } from 'librechat-data-provider';
-import {
-  Bot,
-  Bookmark,
-  Workflow,
-  NotebookPen,
-  ScrollText,
-  ArrowRightToLine,
-} from 'lucide-react';
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import {
@@ -34,15 +28,10 @@ const MCPBuilderPanel = lazyWithRecovery(
 const AgentPanelSwitch = lazyWithRecovery(
   () => import('~/components/SidePanel/Agents/AgentPanelSwitch'),
 );
-const BookmarkPanel = lazyWithRecovery(
-  () => import('~/components/SidePanel/Bookmarks/BookmarkPanel'),
-);
 const PanelSwitch = lazyWithRecovery(() => import('~/components/SidePanel/Builder/PanelSwitch'));
 const SchedulePanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Schedules/SchedulePanel'),
 );
-const MemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/Memories/MemoryPanel'));
-const TarsMemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/TarsMemory/Panel'));
 
 export default function useSideNavLinks({
   hidePanel,
@@ -67,10 +56,6 @@ export default function useSideNavLinks({
   });
   const hasAccessToSkills = useHasAccess({
     permissionType: PermissionTypes.SKILLS,
-    permission: Permissions.USE,
-  });
-  const hasAccessToBookmarks = useHasAccess({
-    permissionType: PermissionTypes.BOOKMARKS,
     permission: Permissions.USE,
   });
   const hasAccessToAgents = useHasAccess({
@@ -124,13 +109,32 @@ export default function useSideNavLinks({
       });
     }
 
-    if (hasAccessToSkills && skillsEnabled) {
+    if (
+      isAssistantsEndpoint(endpoint) &&
+      ((endpoint === EModelEndpoint.assistants &&
+        endpointsConfig?.[EModelEndpoint.assistants] &&
+        endpointsConfig[EModelEndpoint.assistants].disableBuilder !== true) ||
+        (endpoint === EModelEndpoint.azureAssistants &&
+          endpointsConfig?.[EModelEndpoint.azureAssistants] &&
+          endpointsConfig[EModelEndpoint.azureAssistants].disableBuilder !== true)) &&
+      keyProvided
+    ) {
       links.push({
-        title: 'com_ui_skills',
+        title: 'com_sidepanel_assistant_builder',
         label: '',
-        icon: SectionIcons.skills,
-        id: 'skills',
-        Component: SkillsAccordion,
+        icon: OpenAIMinimalIcon,
+        id: EModelEndpoint.assistants,
+        Component: PanelSwitch,
+      });
+    }
+
+    if (hasAccessToPrompts) {
+      links.push({
+        title: 'com_ui_prompts',
+        label: '',
+        icon: NotebookPen,
+        id: 'prompts',
+        Component: PromptsAccordion,
       });
     }
 
@@ -150,23 +154,13 @@ export default function useSideNavLinks({
       });
     }
 
-    if (hasAccessToPrompts) {
+    if (hasAccessToSkills && skillsEnabled) {
       links.push({
-        title: 'com_ui_prompts',
+        title: 'com_ui_skills',
         label: '',
-        icon: SectionIcons.prompts,
-        id: 'prompts',
-        Component: PromptsPanel,
-      });
-    }
-
-    if (hasAccessToBookmarks) {
-      links.push({
-        title: 'com_sidepanel_conversation_tags',
-        label: '',
-        icon: Bookmark,
-        id: 'bookmarks',
-        Component: BookmarkPanel,
+        icon: ScrollText,
+        id: 'skills',
+        Component: SkillsAccordion,
       });
     }
 
@@ -208,7 +202,6 @@ export default function useSideNavLinks({
     hasAccessToEvents,
     eventsEnabled,
     interfaceConfig.schedules,
-    hasAccessToBookmarks,
     availableMCPServers,
     hasAccessToUseMCPSettings,
     hasAccessToCreateMCP,
