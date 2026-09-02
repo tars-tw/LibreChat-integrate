@@ -1,21 +1,19 @@
 import { useMemo } from 'react';
 import { MCPIcon } from '@librechat/client';
 import {
+  Permissions,
+  EModelEndpoint,
+  PermissionTypes,
+  isAssistantsEndpoint,
+} from 'librechat-data-provider';
+import {
   Bot,
   Bookmark,
   Workflow,
   NotebookPen,
   ScrollText,
   ArrowRightToLine,
-  SlidersHorizontal,
 } from 'lucide-react';
-import {
-  Permissions,
-  EModelEndpoint,
-  PermissionTypes,
-  isParamEndpoint,
-  isAgentsEndpoint,
-} from 'librechat-data-provider';
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import {
@@ -39,7 +37,10 @@ const AgentPanelSwitch = lazyWithRecovery(
 const BookmarkPanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Bookmarks/BookmarkPanel'),
 );
-const Parameters = lazyWithRecovery(() => import('~/components/SidePanel/Parameters/Panel'));
+const PanelSwitch = lazyWithRecovery(() => import('~/components/SidePanel/Builder/PanelSwitch'));
+const SchedulePanel = lazyWithRecovery(
+  () => import('~/components/SidePanel/Schedules/SchedulePanel'),
+);
 const MemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/Memories/MemoryPanel'));
 const TarsMemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/TarsMemory/Panel'));
 
@@ -47,7 +48,6 @@ export default function useSideNavLinks({
   hidePanel,
   keyProvided,
   endpoint,
-  endpointType,
   interfaceConfig,
   endpointsConfig,
   includeHidePanel = true,
@@ -56,7 +56,6 @@ export default function useSideNavLinks({
   hidePanel?: () => void;
   keyProvided: boolean;
   endpoint?: EModelEndpoint | null;
-  endpointType?: EModelEndpoint | null;
   interfaceConfig: Partial<TInterfaceConfig>;
   endpointsConfig: TEndpointsConfig;
   includeHidePanel?: boolean;
@@ -172,22 +171,6 @@ export default function useSideNavLinks({
     }
 
     if (
-      interfaceConfig.parameters === true &&
-      isParamEndpoint(endpoint ?? '', endpointType ?? '') === true &&
-      !isAgentsEndpoint(endpoint) &&
-      keyProvided
-    ) {
-      links.push({
-        title: 'com_sidepanel_parameters',
-        label: '',
-        icon: SlidersHorizontal,
-        id: 'parameters',
-        Component: Parameters,
-        bar: false,
-      });
-    }
-
-    if (
       (hasAccessToUseMCPSettings && availableMCPServers && availableMCPServers.length > 0) ||
       hasAccessToCreateMCP
     ) {
@@ -225,8 +208,6 @@ export default function useSideNavLinks({
     hasAccessToEvents,
     eventsEnabled,
     interfaceConfig.schedules,
-    interfaceConfig.parameters,
-    endpointType,
     hasAccessToBookmarks,
     availableMCPServers,
     hasAccessToUseMCPSettings,
