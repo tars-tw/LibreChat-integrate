@@ -1,18 +1,12 @@
 import { Button, Spinner } from '@librechat/client';
 import { useParams, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
+import TarsPromptList from '../Tars/List';
 import TarsPromptForm from '../Tars/Form';
 import { useHasAccess } from '~/hooks';
 
-/**
- * The prompt deep link `/prompts/:promptId`. Beside the sidebar it opens the prompt in the
- * editor dialog over a new chat, and on a workspace page inside the Prompts section instead. The
- * host says which.
- */
-export default function InlinePromptsView({ workspace }: { workspace: boolean }) {
-  const { promptId } = useParams();
-  const localize = useLocalize();
-  const { user, roles } = useAuthContext();
+export default function InlinePromptsView() {
+  const { promptId, domainId, knowledgeBaseId } = useParams();
 
   const hasAccess = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
@@ -57,8 +51,17 @@ export default function InlinePromptsView({ workspace }: { workspace: boolean })
   }
 
   return (
-    <div className="bg-surface-primary-alt flex h-full w-full flex-col overflow-y-auto">
-      <TarsPromptForm promptId={promptId} />
+    <div className="flex h-full w-full overflow-hidden bg-surface-primary-alt">
+      <div className="hidden h-full md:flex">
+        <TarsPromptList
+          domainId={domainId}
+          knowledgeBaseId={knowledgeBaseId}
+          activePromptId={promptId}
+        />
+      </div>
+      <div className="h-full min-w-0 flex-1 overflow-y-auto">
+        <TarsPromptForm promptId={promptId} domainId={domainId} knowledgeBaseId={knowledgeBaseId} />
+      </div>
     </div>
   );
 }
