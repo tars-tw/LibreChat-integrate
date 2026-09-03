@@ -416,9 +416,10 @@ export const router = createBrowserRouter(
                 },
                 {
                   path: 'prompts',
-                  element: <Navigate to="/c/new" replace={true} />,
+                  element: <Navigate to="/prompts/new" replace={true} />,
                 },
                 {
+                  /** TARS prompts are created/edited on this page; "new" is TarsPromptForm's create-mode sentinel. */
                   path: 'prompts/new',
                   lazy: loadInlinePromptsView,
                 },
