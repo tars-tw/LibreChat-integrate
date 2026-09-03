@@ -37,6 +37,7 @@ export { default as useIsActiveItem } from './useIsActiveItem';
 export { default as useLocalStorage } from './useLocalStorage';
 export { default as useDocumentTitle } from './useDocumentTitle';
 export { default as useIsTarsAdmin } from './useIsTarsAdmin';
+export { useTarsAdminAccess, useHasTarsRouteAccess } from './useTarsMenuAccess';
 export { default as useSpeechToText } from './Input/useSpeechToText';
 export { default as useLocalizedConfig } from './useLocalizedConfig';
 export { default as useResourcePermissions } from './useResourcePermissions';
