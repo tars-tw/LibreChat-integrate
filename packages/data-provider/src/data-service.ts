@@ -1,5 +1,5 @@
 import { isAxiosError } from 'axios';
-import type { AxiosResponse } from 'axios';
+import type { AxiosResponse, AxiosRequestConfig } from 'axios';
 import type {
   AgentChannel,
   ActivateAgentChannel,
@@ -1823,8 +1823,16 @@ export const uploadTarsKnowledgeBaseDocuments = (
   return request.postMultiPart(endpoints.tarsKnowledgeBaseDocuments(id), data);
 };
 
-export const uploadTarsMemoryFiles = (data: FormData): Promise<t.TTarsMemoryUploadResult> => {
-  return request.postMultiPart(endpoints.tarsMemoryUpload(), data);
+/**
+ * `onUploadProgress` reports the browser -> LibreChat leg only; LibreChat then
+ * re-posts the same bytes to pwc_tars, which parses and transcribes inline, so
+ * 100% means "handed over", not "done".
+ */
+export const uploadTarsMemoryFiles = (
+  data: FormData,
+  options?: AxiosRequestConfig,
+): Promise<t.TTarsMemoryUploadResult> => {
+  return request.postMultiPart(endpoints.tarsMemoryUpload(), data, options);
 };
 
 export const getTarsMemoryList = (tarsConversationId: string): Promise<t.TTarsMemoryList> => {
