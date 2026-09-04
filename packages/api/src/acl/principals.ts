@@ -214,6 +214,11 @@ interface PermissionPrincipalMethods extends PermissionPrincipalStorage {
   retryOptions: object[];
   includeOwners: boolean;
   logger: { error: (message: string, metadata: ReturnType<typeof getSafeErrorMetadata>) => void };
+  /**
+   * Resolves a principal from a non-Entra external directory (e.g. pwc_tars) to its local id,
+   * creating the local record when needed. `null` means the principal is unavailable.
+   */
+  resolveExternalPrincipal?: (principal: PermissionPrincipal) => Promise<string | null>;
 }
 
 interface PrincipalPlan {
@@ -307,7 +312,14 @@ export async function preparePermissionPrincipals(
       }
       return { id: stored.id };
     }
-    if (principal.source !== 'entra') throw new InvalidPrincipalError('Principal is unavailable');
+    if (principal.source !== 'entra') {
+      const externalId =
+        principal.source && principal.source !== 'local' && methods.resolveExternalPrincipal
+          ? await methods.resolveExternalPrincipal(principal)
+          : null;
+      if (externalId) return { id: externalId };
+      throw new InvalidPrincipalError('Principal is unavailable');
+    }
     let resolved: TPrincipal | null;
     try {
       resolved = await resolveDirectoryPrincipal(principal, authContext, createClient);
