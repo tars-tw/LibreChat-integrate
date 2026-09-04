@@ -16,7 +16,7 @@ import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import WorkspaceToggle from '~/components/Workspace/Toggle';
 import useNewChat from '~/hooks/Conversations/useNewChat';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
-import { routeViewId } from './constants';
+import { routeViewId, PANEL_FORCE_CLOSE_VIEW_IDS } from './constants';
 import { useLocalize } from '~/hooks';
 import './navigation.css';
 import { workspacePanel } from '~/components/Workspace/presentation';
@@ -180,6 +180,7 @@ function ExpandedPanel({
   const { active, setActive } = useActivePanel();
   const effectiveActive = resolveActivePanel(active, links);
   const viewId = routeViewId(location.pathname);
+  const isForcedClosedView = viewId != null && PANEL_FORCE_CLOSE_VIEW_IDS.has(viewId);
 
   const selectedPanel = workspace ? workspacePanel(location.pathname) : effectiveActive;
   const toggleLabel = expanded ? 'com_nav_close_sidebar' : 'com_nav_open_sidebar';
@@ -241,11 +242,7 @@ function ExpandedPanel({
           <NavIconButton
             key={link.id}
             link={link}
-            isActive={
-              link.id === 'insights'
-                ? viewId === 'insights'
-                : viewId !== 'insights' && link.id === effectiveActive
-            }
+            isActive={isForcedClosedView ? link.id === viewId : link.id === effectiveActive}
             expanded={expanded ?? true}
             setActive={setActive}
             onExpand={onExpand}

@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { MCPIcon, OpenAIMinimalIcon } from '@librechat/client';
 import { Bot, NotebookPen, ScrollText, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import {
@@ -22,9 +22,6 @@ import { SkillsAccordion } from '~/components/Skills';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
 
 /** No panel renders until its tab is opened, so none of them belongs in the boot bundle. */
-const MCPBuilderPanel = lazyWithRecovery(
-  () => import('~/components/SidePanel/MCPBuilder/MCPBuilderPanel'),
-);
 const AgentPanelSwitch = lazyWithRecovery(
   () => import('~/components/SidePanel/Agents/AgentPanelSwitch'),
 );
@@ -50,6 +47,8 @@ export default function useSideNavLinks({
   includeHidePanel?: boolean;
   workspace?: boolean;
 }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const hasAccessToPrompts = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
     permission: Permissions.USE,
@@ -175,7 +174,11 @@ export default function useSideNavLinks({
         label: '',
         icon: MCPIcon,
         id: 'mcp-builder',
-        Component: MCPBuilderPanel,
+        onClick: () => {
+          if (!location.pathname.startsWith('/mcp-settings')) {
+            navigate('/mcp-settings');
+          }
+        },
       });
     }
 
@@ -211,6 +214,8 @@ export default function useSideNavLinks({
     tarsMemoryEnabled,
     includeHidePanel,
     hidePanel,
+    navigate,
+    location.pathname,
   ]);
 
   return Links;
