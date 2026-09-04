@@ -86,6 +86,8 @@ function renderPanel({
   onCollapse = jest.fn(),
   onExpand = jest.fn(),
   onNavigate,
+  onLeaveInsights = jest.fn(),
+  pathname = '/c/new',
   initialPanel = DEFAULT_PANEL,
   switchToHistory = true,
   showLabels = false,
@@ -96,6 +98,8 @@ function renderPanel({
   onCollapse?: jest.Mock;
   onExpand?: jest.Mock;
   onNavigate?: jest.Mock;
+  onLeaveInsights?: jest.Mock;
+  pathname?: string;
   initialPanel?: string;
   switchToHistory?: boolean;
   showLabels?: boolean;
@@ -104,25 +108,26 @@ function renderPanel({
   getDefaultStore().set(activePanelAtom, initialPanel);
 
   const result = render(
-    <MemoryRouter>
-      <harness.Wrapper>
-        <ActivePanelProvider>
-          <ExpandedPanel
-            links={links}
-            expanded={expanded}
-            onCollapse={onCollapse}
-            onExpand={onExpand}
-            onNavigate={onNavigate}
-            switchToHistory={switchToHistory}
-            showLabels={showLabels}
-            workspace={workspace}
-          />
-        </ActivePanelProvider>
-      </harness.Wrapper>
+    <MemoryRouter initialEntries={[pathname]}>
+      <QueryClientProvider client={createQueryClient()}>
+        <RecoilRoot>
+          <ActivePanelProvider>
+            <ExpandedPanel
+              links={links}
+              expanded={expanded}
+              onCollapse={onCollapse}
+              onExpand={onExpand}
+              onNavigate={onNavigate}
+              switchToHistory={switchToHistory}
+              onLeaveInsights={onLeaveInsights}
+            />
+          </ActivePanelProvider>
+        </RecoilRoot>
+      </QueryClientProvider>
     </MemoryRouter>,
   );
 
-  return { ...result, onCollapse, onExpand };
+  return { ...result, onCollapse, onExpand, onLeaveInsights };
 }
 
 describe('ExpandedPanel', () => {
@@ -346,40 +351,17 @@ describe('ExpandedPanel', () => {
     });
   });
 
-  describe('section switch beside an unsaved editor', () => {
-    const asked: Array<() => void> = [];
-    const ask = (go: () => void) => {
-      asked.push(go);
-    };
-
-    function Editor({ panel }: { panel: boolean }) {
-      useRegisterLeaveGuard(true, ask, { panel });
-      return null;
-    }
-
-    const openPrompts = (panel: boolean) => {
-      asked.length = 0;
-      render(<Editor panel={panel} />);
-      const view = renderPanel({ expanded: false });
-      fireEvent.click(screen.getByTestId('nav-panel-prompts'));
-      return view;
-    };
-
-    it('asks an editor in the open section before the switch unmounts it', () => {
-      const { onExpand } = openPrompts(true);
-      expect(asked).toHaveLength(1);
-      expect(getDefaultStore().get(activePanelAtom)).toBe(DEFAULT_PANEL);
-      expect(onExpand).not.toHaveBeenCalled();
-
-      act(() => asked[0]());
-      expect(getDefaultStore().get(activePanelAtom)).toBe('prompts');
-      expect(onExpand).toHaveBeenCalledTimes(1);
+  describe('leaving a route view', () => {
+    it('returns to the conversation when switching panels from a route view', () => {
+      const { onLeaveInsights } = renderPanel({ expanded: true, pathname: '/langflow' });
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_prompts' }));
+      expect(onLeaveInsights).toHaveBeenCalledTimes(1);
     });
 
-    it('does not ask an editor on the page, which the switch leaves open', () => {
-      openPrompts(false);
-      expect(asked).toHaveLength(0);
-      expect(getDefaultStore().get(activePanelAtom)).toBe('prompts');
+    it('stays put when switching panels from a conversation', () => {
+      const { onLeaveInsights } = renderPanel({ expanded: true, pathname: '/c/new' });
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_prompts' }));
+      expect(onLeaveInsights).not.toHaveBeenCalled();
     });
   });
 

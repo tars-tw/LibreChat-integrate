@@ -7,16 +7,16 @@ import { Button, pxToRem, useRemScale, useMediaQuery } from '@librechat/client';
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from 'react';
 import type { ChatFormValues } from '~/common';
 import {
-  COLLAPSED_WIDTH,
-  LABELED_WIDTH,
+  EASING,
+  routeViewId,
   EXPANDED_MIN,
   TRANSITION_MS,
-  EASING,
-  MOBILE_DRAWER_TRANSITION,
   DRAWER_Z_INDEX,
+  COLLAPSED_WIDTH,
   MOBILE_DRAWER_ID,
   MOBILE_DRAWER_WIDTH,
   DRAWER_UNPAINTED,
+  MOBILE_DRAWER_TRANSITION,
 } from './constants';
 import useSidebarToggle, { desktopToggleInstantAtom } from '~/hooks/Nav/useSidebarToggle';
 import { isWorkspaceRoute, workspacePanel } from '~/components/Workspace/presentation';
@@ -111,20 +111,8 @@ function UnifiedSidebar({
   }, [configSettled, allowLayoutTransition]);
 
   const links = useUnifiedSidebarLinks();
-  const isInsightsRoute = isPagePath(location.pathname, INSIGHTS_PATH);
-  const isWorkspacePath = isWorkspaceRoute(location.pathname);
-  const workspaceActiveId =
-    presentation === 'workspace' ? workspacePanel(location.pathname) : undefined;
-  const routeActiveId = isInsightsRoute ? 'insights' : workspaceActiveId;
-  /** Like Insights, the marketplace is a full page with its own rail entry: the panel folds away
-   *  while it is open, and a panel entry leads back to the chat. */
-  const isMarketplaceRoute = isPagePath(location.pathname, MARKETPLACE_PATH);
-  const canResize =
-    !isInsightsRoute && !isMarketplaceRoute && !isWorkspacePath && presentation !== 'workspace';
-  const panelExpanded = expanded && canResize;
-  const railWidth = showLabels ? LABELED_WIDTH : COLLAPSED_WIDTH;
-  /** Stored widths describe the compact layout, so switching labels preserves panel space. */
-  const labelWidth = railWidth - COLLAPSED_WIDTH;
+  const viewId = routeViewId(location.pathname);
+  const panelExpanded = expanded && viewId !== 'insights';
 
   /** The aside's max width is a viewport percentage, so the announced range has to track
    *  the viewport rather than a render-time snapshot of it. */
@@ -197,11 +185,11 @@ function UnifiedSidebar({
   }, [navigate]);
 
   const handlePanelExpand = useCallback(() => {
-    if (isInsightsRoute || isMarketplaceRoute) {
+    if (viewId != null) {
       handleLeaveInsights();
     }
     handleExpand();
-  }, [handleExpand, handleLeaveInsights, isInsightsRoute, isMarketplaceRoute]);
+  }, [handleExpand, handleLeaveInsights, viewId]);
 
   const handleResizeStart = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {
@@ -472,7 +460,7 @@ function UnifiedSidebar({
             onNewChat={handleCollapse}
             switchToHistory={switchToHistory}
             onLeaveInsights={handleLeaveInsights}
-            routeActiveId={routeActiveId}
+            routeActiveId={viewId}
           />
           {/* Above the panel rather than inside it: the marketplace is a
               destination like the panels themselves, not a row of whichever
@@ -514,7 +502,7 @@ function UnifiedSidebar({
           <MobileShortcutTargets
             links={links}
             onLeaveInsights={handleLeaveInsights}
-            routeActiveId={routeActiveId}
+            routeActiveId={viewId}
           />
           <MobileBottomBar links={links} />
         </ActivePanelProvider>
