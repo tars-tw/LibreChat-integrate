@@ -16,7 +16,7 @@ import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import WorkspaceToggle from '~/components/Workspace/Toggle';
 import useNewChat from '~/hooks/Conversations/useNewChat';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
-import Credits from '~/components/Balance/Credits';
+import { routeViewId } from './constants';
 import { useLocalize } from '~/hooks';
 import './navigation.css';
 import { workspacePanel } from '~/components/Workspace/presentation';
@@ -179,7 +179,7 @@ function ExpandedPanel({
   const location = useLocation();
   const { active, setActive } = useActivePanel();
   const effectiveActive = resolveActivePanel(active, links);
-  const isInsightsRoute = location.pathname.startsWith('/insights');
+  const viewId = routeViewId(location.pathname);
 
   const selectedPanel = workspace ? workspacePanel(location.pathname) : effectiveActive;
   const toggleLabel = expanded ? 'com_nav_close_sidebar' : 'com_nav_open_sidebar';
@@ -243,16 +243,15 @@ function ExpandedPanel({
             link={link}
             isActive={
               link.id === 'insights'
-                ? isInsightsRoute
-                : !isInsightsRoute && link.id === selectedPanel
+                ? viewId === 'insights'
+                : viewId !== 'insights' && link.id === effectiveActive
             }
             expanded={expanded ?? true}
             setActive={setActive}
             onExpand={onExpand}
             onCollapse={onCollapse}
             onNavigate={onNavigate}
-            onLeaveInsights={isInsightsRoute ? onLeaveInsights : undefined}
-            showLabels={showLabels}
+            onLeaveInsights={viewId != null ? onLeaveInsights : undefined}
           />
         ))}
       </div>
