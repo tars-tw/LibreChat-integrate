@@ -299,6 +299,49 @@ const getAvailableRoles = async ({ resourceType }) => {
   return await db.findRolesByResourceType(resourceType);
 };
 
+/**
+ * Resolves a pwc_tars user principal (`source: 'tars'`, keyed by its pwc_tars account id
+ * in `idOnTheSource`) to a local user, creating it on first share.
+ * @param {import('librechat-data-provider').TPrincipal} principal
+ * @returns {Promise<string|null>}
+ */
+const resolveTarsPrincipal = async function (principal) {
+  if (principal.source !== 'tars' || principal.type !== PrincipalType.USER) {
+    return null;
+  }
+  if (!principal.idOnTheSource) {
+    return null;
+  }
+
+  let existingUser = await db.findUser({ tarsId: principal.idOnTheSource });
+
+  if (!existingUser && principal.email) {
+    existingUser = await db.findUser({ email: principal.email });
+  }
+
+  if (existingUser) {
+    if (!existingUser.tarsId) {
+      await db.updateUser(existingUser._id, {
+        tarsId: principal.idOnTheSource,
+        provider: 'tars',
+      });
+    }
+    return existingUser._id.toString();
+  }
+
+  const fallbackEmail = `${principal.name || principal.idOnTheSource}@tars.local`;
+  const userData = {
+    name: principal.name,
+    email: (principal.email || fallbackEmail).toLowerCase(),
+    emailVerified: false,
+    provider: 'tars',
+    tarsId: principal.idOnTheSource,
+  };
+
+  const userId = await db.createUser(userData, true, true);
+  return userId.toString();
+};
+
 const principalService = createPrincipalService({
   findPermissionUser: (...args) => db.findPermissionUser(...args),
   findPermissionGroup: (...args) => db.findPermissionGroup(...args),
@@ -309,6 +352,7 @@ const principalService = createPrincipalService({
     return isEnabled(process.env.ENTRA_ID_INCLUDE_OWNERS_AS_MEMBERS);
   },
   logger,
+  resolveExternalPrincipal: resolveTarsPrincipal,
 });
 const ensurePrincipalExists = principalService.ensureUser;
 const ensureGroupPrincipalExists = principalService.ensureGroup;
