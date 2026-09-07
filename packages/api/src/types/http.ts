@@ -24,6 +24,8 @@ export type RequestBody = {
   /** Server-assigned MCP tool owner; overwrite browser input at tool construction and invocation. */
   agentId?: string;
   messageId?: string;
+  /** The user message this turn answers (chat endpoints only; OpenAI-compatible routes carry `messages`). */
+  text?: string;
   fileTokenLimit?: number;
   conversationId?: string;
   parentMessageId?: string;

@@ -120,6 +120,7 @@ export * from './failures';
 export * from './categories';
 export * from './marketplace';
 export * from './reads';
+export * from './relevance';
 export * from './updates';
 export * from './mcpIdentity';
 export * from './restore';
