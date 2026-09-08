@@ -127,7 +127,7 @@ export const TABS: TabMeta[] = [
       { id: 'appearance', labelKey: 'com_ui_settings_section_appearance' },
       { id: 'layout', labelKey: 'com_ui_settings_section_layout' },
       { id: 'notifications', labelKey: 'com_ui_settings_section_notifications' },
-      { id: 'accessibility', labelKey: 'com_ui_settings_section_accessibility' },
+      // { id: 'accessibility', labelKey: 'com_ui_settings_section_accessibility' },
       { id: 'admin', labelKey: 'com_ui_settings_section_admin' },
     ],
   },
@@ -179,7 +179,7 @@ export const TABS: TabMeta[] = [
       { id: 'codeExecution', labelKey: 'com_ui_settings_section_code_execution' },
       { id: 'data', labelKey: 'com_ui_settings_section_data' },
       { id: 'apiKeys', labelKey: 'com_ui_settings_section_api_keys' },
-      { id: 'danger', labelKey: 'com_ui_settings_section_danger_zone', danger: true },
+      // { id: 'danger', labelKey: 'com_ui_settings_section_danger_zone', danger: true },
     ],
   },
   {
@@ -201,7 +201,7 @@ export const TABS: TabMeta[] = [
       { id: 'security', labelKey: 'com_ui_settings_section_security' },
       { id: 'connections', labelKey: 'com_ui_settings_section_connections' },
       { id: 'billing', labelKey: 'com_ui_settings_section_billing' },
-      { id: 'danger', labelKey: 'com_ui_settings_section_danger_zone', danger: true },
+      // { id: 'danger', labelKey: 'com_ui_settings_section_danger_zone', danger: true },
     ],
   },
   {
