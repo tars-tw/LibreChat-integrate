@@ -66,6 +66,7 @@ export enum QueryKeys {
   agentChannelManifest = 'agentChannelManifest',
   tarsDomains = 'tarsDomains',
   tarsDomainPrepareData = 'tarsDomainPrepareData',
+  tarsPluginTools = 'tarsPluginTools',
   tarsKnowledgeBases = 'tarsKnowledgeBases',
   tarsKnowledgeBaseDocuments = 'tarsKnowledgeBaseDocuments',
   tarsKnowledgeBaseModelBindings = 'tarsKnowledgeBaseModelBindings',
