@@ -1,5 +1,7 @@
 import { logger } from '@librechat/data-schemas';
 import {
+  tarsPluginNamesOf,
+  tarsPluginToolName,
   Constants,
   EModelEndpoint,
   isAgentsEndpoint,
@@ -378,6 +380,11 @@ export async function loadAddedAgent(
   }
   if (ephemeralAgent?.chart_agent === true) {
     tools.push(Tools.chart_agent);
+  }
+  /** pwc_tars plugin tools the user switched on; the brain's allowlist is
+   *  enforced downstream in the capability filter (`resolveTarsPluginToolNames`). */
+  for (const pluginName of tarsPluginNamesOf(ephemeralAgent?.tars_plugins)) {
+    tools.push(tarsPluginToolName(pluginName));
   }
 
   const serverToolKeys = await mapWithConcurrency(
