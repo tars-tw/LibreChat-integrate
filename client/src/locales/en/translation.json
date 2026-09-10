@@ -5527,7 +5527,7 @@
   "com_ui_tars_quota_info_fields_warning_title": "Warning Threshold",
   "com_ui_tars_quota_info_fields_warning_desc": "The usage percentage at which the system sends a warning notification (e.g. 80%).",
   "com_ui_tars_roles_usage_users_empty": "No users are using this role",
-  "com_ui_tars_roles_usage_groups_empty": "No groups are using this role'",
+  "com_ui_tars_roles_usage_groups_empty": "No groups are using this role",
   "com_ui_channels_read_only": "Managed by another account",
   "com_ui_channel_link_unavailable": "This connection is unavailable. You can still disconnect this account.",
   "com_ui_slack_workspaces_unavailable": "Connection unavailable",
