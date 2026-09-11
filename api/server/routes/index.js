@@ -49,6 +49,7 @@ const mcp = require('./mcp');
 const rum = require('./rum');
 const insights = require('./insights');
 const tars = require('./tars');
+const tarsAssets = require('./tars/assets');
 
 module.exports = {
   pullRequests,
@@ -56,6 +57,7 @@ module.exports = {
   rum,
   mcp,
   tars,
+  tarsAssets,
   auth,
   adminAuth,
   adminConfig,
