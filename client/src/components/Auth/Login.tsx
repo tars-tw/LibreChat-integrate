@@ -20,10 +20,7 @@ import { useResendVerificationEmail } from '~/data-provider';
 import SocialButton from '~/components/Auth/SocialButton';
 import { hasPublishedPolicies } from '~/utils/policies';
 import { useAuthContext } from '~/hooks/AuthContext';
-import AuthStatus, { AuthSkeleton } from './Status';
-import SocialLoginRender from './SocialLoginRender';
-import { withBasePath } from '~/utils/redirect';
-import { useAuthImage } from './image';
+import TarsLicenseUpload from './TarsLicenseUpload';
 import { useLocalize } from '~/hooks';
 import LoginForm from './LoginForm';
 import Footer from './Footer';
@@ -66,8 +63,8 @@ const oauthErrorKeys: Record<string, TranslationKeys> = {
 function Login() {
   const localize = useLocalize();
   const { showToast } = useToastContext();
-  const { error, setError, login } = useAuthContext();
-  const { startupConfig, isFetching } = useOutletContext<TLoginLayoutContext>();
+  const { error, setError, login, tarsLicenseStatus, setTarsLicenseStatus } = useAuthContext();
+  const { startupConfig } = useOutletContext<TLoginLayoutContext>();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -220,18 +217,31 @@ function Login() {
   };
 
   return (
-    <div className="flex w-full flex-col gap-5">
-      {notice()}
-      {startupConfig?.emailLoginEnabled === true && (
-        <LoginForm
-          onSubmit={(data) => {
-            submitted.current = data.email;
-            return login(data);
-          }}
-          startupConfig={startupConfig}
-          error={error}
-        />
+    <>
+      {error != null && tarsLicenseStatus == null && (
+        <ErrorMessage>{localize(getLoginError(error))}</ErrorMessage>
       )}
+      {startupConfig?.emailLoginEnabled === true &&
+        (startupConfig.tarsAuth === true ? (
+          <TarsLicenseUpload
+            forcedLicenseStatus={tarsLicenseStatus}
+            onUploaded={() => setTarsLicenseStatus(undefined)}
+          >
+            <LoginForm
+              onSubmit={login}
+              startupConfig={startupConfig}
+              error={error}
+              setError={setError}
+            />
+          </TarsLicenseUpload>
+        ) : (
+          <LoginForm
+            onSubmit={login}
+            startupConfig={startupConfig}
+            error={error}
+            setError={setError}
+          />
+        ))}
       {startupConfig?.tarsAuth !== true && startupConfig?.registrationEnabled === true && (
         <p className="my-4 text-center text-sm font-light text-text-secondary">
           {' '}
