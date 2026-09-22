@@ -1,5 +1,5 @@
 import { createElement } from 'react';
-import { GearIcon, UserIcon } from '@librechat/client';
+import { MessageSquare } from 'lucide-react';
 import { SettingsTabValues } from 'librechat-data-provider';
 import { MessageSquare, Database, Brain, Info, Mic, Plug } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
@@ -11,9 +11,7 @@ export type SettingsTab =
   | SettingsTabValues.SPEECH
   | SettingsTabValues.INTEGRATIONS
   | SettingsTabValues.DATA
-  | SettingsTabValues.MEMORIES
-  | SettingsTabValues.ACCOUNT
-  | SettingsTabValues.ABOUT;
+  | SettingsTabValues.ACCOUNT;
 
 export type SectionId =
   | 'appearance'
@@ -37,8 +35,8 @@ export type SectionId =
   | 'danger'
   | 'profile'
   | 'security'
-  | 'billing'
-  | 'about';
+  | 'connections'
+  | 'billing';
 
 export interface SettingsContextValue {
   discordManagement?: boolean;
@@ -62,7 +60,6 @@ export interface SettingsContextValue {
   isTwoFactorPolicyProvider: boolean;
   twoFactorEnabled: boolean;
   allowAccountDeletion: boolean;
-  aboutEnabled: boolean;
   mascotAllowed: boolean;
   /** The deployment has the session rail and lets it show itself. */
   sessionRailAutoOpenAllowed: boolean;
@@ -186,12 +183,5 @@ export const TABS: TabMeta[] = [
       { id: 'security', labelKey: 'com_ui_settings_section_security' },
       { id: 'billing', labelKey: 'com_ui_settings_section_billing' },
     ],
-  },
-  {
-    id: SettingsTabValues.ABOUT,
-    labelKey: 'com_nav_setting_about',
-    icon: createElement(Info, { className: 'icon-sm', 'aria-hidden': true }),
-    sections: [{ id: 'about', labelKey: 'com_nav_setting_about' }],
-    show: (ctx) => ctx.aboutEnabled,
   },
 ];
