@@ -27,6 +27,7 @@ export type ToolFriendlyNameKey =
   | 'com_ui_tool_name_data_query'
   | 'com_ui_tool_name_table_task'
   | 'com_ui_tool_name_rag_agent'
+  | 'com_ui_tool_name_tars_agent'
   | 'com_ui_tool_name_read_file';
 
 let toolFriendlyNameKeys: Readonly<Record<string, ToolFriendlyNameKey>> | undefined;
@@ -40,6 +41,7 @@ export function getToolFriendlyNameKeys(): Readonly<Record<string, ToolFriendlyN
     bash_tool: 'com_ui_tool_name_code',
     [Constants.CHECK_BACKGROUND_TASK]: 'com_ui_background_tasks',
     web_search: 'com_ui_tool_name_web_search',
+    tars_agent: 'com_ui_tool_name_tars_agent',
     rag_agent: 'com_ui_tool_name_rag_agent',
     sql_agent: 'com_ui_tool_name_sql_agent',
     chart_agent: 'com_ui_tool_name_chart_agent',
