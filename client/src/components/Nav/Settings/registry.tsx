@@ -63,13 +63,12 @@ import { STTEndpoints, TTSEndpoints } from '~/common';
 import { showLiaAtom } from '~/components/Lia/store';
 import Avatar from '../SettingsTabs/Account/Avatar';
 import CodeEnvironments from './CodeEnvironments';
-import About from '../SettingsTabs/About/About';
 import ApiKeys from '../SettingsTabs/ApiKeys';
 import MemoryToggle from './MemoryToggle';
 import DisplayName from './DisplayName';
 import store from '~/store';
 
-const { GENERAL, CHAT, SPEECH, INTEGRATIONS, DATA, MEMORIES, ACCOUNT, ABOUT } = SettingsTabValues;
+const { GENERAL, CHAT, SPEECH, DATA, ACCOUNT } = SettingsTabValues;
 
 export const registry: SettingEntry[] = [
   // General · Appearance
@@ -910,16 +909,5 @@ export const registry: SettingEntry[] = [
     show: (ctx) => ctx.balanceEnabled,
     Component: AutoRefill,
     Result: AutoRefillResult,
-  },
-
-  // About
-  {
-    id: 'about',
-    tab: ABOUT,
-    section: 'about',
-    labelKey: 'com_nav_setting_about',
-    keywords: ['version', 'build', 'diagnostics'],
-    show: (ctx) => ctx.aboutEnabled,
-    Component: About,
   },
 ];

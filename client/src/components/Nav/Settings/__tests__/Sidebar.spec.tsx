@@ -25,7 +25,6 @@ const ctx: SettingsContextValue = {
   isTwoFactorPolicyProvider: true,
   twoFactorEnabled: false,
   allowAccountDeletion: true,
-  aboutEnabled: false,
   mascotAllowed: true,
   sessionRailAutoOpenAllowed: true,
   engineSTT: 'browser',
@@ -54,17 +53,12 @@ function setup(extra: Partial<SettingsContextValue> = {}, query = '') {
 }
 
 describe('Sidebar', () => {
-  it('hides the About tab when build info is disabled', () => {
+  it('does not offer an About tab, which TARS serves as its own page', () => {
     setup();
     expect(screen.queryByText('About')).not.toBeInTheDocument();
   });
 
-  it('shows the About tab when build info is enabled', () => {
-    setup({ aboutEnabled: true });
-    expect(screen.getByText('About')).toBeInTheDocument();
-  });
-
-  it('keeps Integrations as the only tab for Langfuse', () => {
+  it('shows the Langfuse tab when Langfuse is available to the user', () => {
     setup({ langfuseConnectionAccess: true });
     expect(screen.getByText('Integrations')).toBeInTheDocument();
     expect(screen.queryByText('Langfuse')).not.toBeInTheDocument();
