@@ -49,7 +49,6 @@ export function useSettingsContext(): SettingsContextValue {
   const twoFactorPolicyProvider = user != null && isTwoFactorPolicyProvider(user.provider);
   const twoFactorEnabled = user?.twoFactorEnabled === true;
   const allowAccountDeletion = startupConfig?.allowAccountDeletion !== false;
-  const aboutEnabled = startupConfig?.interface?.buildInfo !== false;
   /* Offered only once the deployment has answered, so an operator's opt-out never flashes the row. */
   const mascotAllowed = startupConfig != null && startupConfig.interface?.mascot !== false;
   const sessionRailAutoOpenAllowed =
@@ -97,7 +96,6 @@ export function useSettingsContext(): SettingsContextValue {
       isTwoFactorPolicyProvider: twoFactorPolicyProvider,
       twoFactorEnabled,
       allowAccountDeletion,
-      aboutEnabled,
       mascotAllowed,
       sessionRailAutoOpenAllowed,
       engineSTT,
@@ -127,7 +125,6 @@ export function useSettingsContext(): SettingsContextValue {
       twoFactorPolicyProvider,
       twoFactorEnabled,
       allowAccountDeletion,
-      aboutEnabled,
       mascotAllowed,
       sessionRailAutoOpenAllowed,
       engineSTT,
