@@ -30,24 +30,11 @@ The runner makes three cold browser navigations to a populated conversation,
 using the production client build and real authentication, config, file and message
 routes. It uses desktop settings with `throttlingMethod: provided` so Lighthouse
 does not replace the measured server delays with simulated network timing.
-Budgets are LCP **4,500 ms**, CLS **0.1**, and TBT **500 ms** (`budgets.mts`). These are
-lab regression budgets, not field web-vitals percentiles; Lighthouse does not measure INP.
-LCP and CLS are asserted against the median of the runs. LCP is mostly the injected
-database delay, so it barely moves with the runner.
-
-TBT is CPU time, and a hosted runner's CPU is not a constant: three consecutive runs of
-one build have measured 613, 191 and 159 ms on a two-core runner. The gate therefore
-asserts blocking time **at a reference CPU, on the quietest run**:
-
-- Each run's main-thread tasks are rescaled by Lighthouse's own CPU benchmark of that run
-  (`environment.benchmarkIndex` against `REFERENCE_BENCHMARK_INDEX` in `measure.mts`) and
-  blocking time is summed again, so a runner at half speed measures the same page.
-- The lowest run is asserted, not the median. Contention only adds blocking time, so the
-  quietest run is the closest to what the page itself costs.
-- A batch that is over any budget is measured once more, and the verdict uses all six runs.
-  A regression is over budget in every run; a busy stretch on a shared runner is not.
-
-The runner prints both the measured and the reference-CPU blocking time for every run.
+Median budgets are LCP **4,500 ms**, CLS **0.1**, and TBT **500 ms**, asserted against
+the median of the three runs. These are lab regression budgets, not field web-vitals
+percentiles; Lighthouse does not measure INP.
+`LIGHTHOUSE_LCP_BUDGET_MS` overrides the LCP budget; this fork's `lighthouse.yml` sets it
+to 5,000 ms because its CI runner measures the same page about a second slower.
 The test also requires the seeded transcript to be the LCP element, so a fast
 login page, spinner, or empty shell cannot pass.
 
