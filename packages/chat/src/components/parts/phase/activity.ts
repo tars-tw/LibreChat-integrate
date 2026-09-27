@@ -11,15 +11,20 @@ import type { ToolFriendlyNameKey } from '../../../core/parts/toolLabels';
 import {
   getBatchActivityLabelPart,
   getActivityLabelText,
-} from '../../../core/parts/activityLabels';
-import { getToolIconName, getToolMeta, summarizeSpan } from '../../../core/parts/outcome';
-import { CLEANUP_REGEX, INVALID_CITATION_REGEX } from '../../../core/markdown/citations';
-import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../../core/pending';
-import { getToolDisplayLabel, parseToolName } from '../../../core/parts/toolLabels';
-import { boundIntentLabel, getToolCallIntent } from '../../../react/parts/intent';
-import { getSubmittedAskAnswer } from '../../../core/parts/questions';
-import { firstErrorLine } from '../../../core/parts/output';
-import { ASK_USER_QUESTION } from '../../../core/ask';
+} from '@librechat/chat';
+import type {
+  Agents,
+  TAttachment,
+  PartMetadata,
+  TMessageContentParts,
+} from 'librechat-data-provider';
+import type { SpanOutcome, SpanSummary } from '@librechat/chat';
+import type { TOptions } from 'i18next';
+import type { TranslationKeys } from '~/hooks';
+import { hasPendingAuthInPart } from '~/utils/groupToolCalls';
+import { getTarsToolLine, getTarsToolProgress } from './tars';
+
+export { firstErrorLine };
 
 /** How often a live fold's header may repaint. A streamed intent moves the
  *  newest line on nearly every delta; the header is a glanceable status, not a
@@ -128,6 +133,7 @@ function toolCallLine(
   localize: Localize,
   serverNames: readonly string[],
   span: SpanSummary,
+  attachments?: TAttachment[],
 ): ToolLine {
   const intent = getToolCallIntent(toolCall.args);
   const label = getToolDisplayLabel(toolCall.name ?? '', localize, serverNames);
@@ -166,6 +172,21 @@ function toolCallLine(
   }
   if (intent != null) {
     return { text: intent, generic: false };
+  }
+  /** pwc_tars tools name their subject (the query, the SQL's purpose) in their
+   *  own args and report progress while they run, so the fold reads the
+   *  sentence their hidden card shows. */
+  const done = meta?.hasOutput === true;
+  const progress = done ? undefined : getTarsToolProgress(attachments, toolCall.id);
+  const tarsLine = getTarsToolLine(toolCall.name, toolCall.args, done, localize, progress);
+  if (tarsLine != null) {
+    return { text: tarsLine, generic: false };
+  }
+  if (progress != null && label) {
+    return {
+      text: `${localize('com_assistants_running_var', { 0: label })} · ${progress}`,
+      generic: false,
+    };
   }
   if (toolCall.name === Constants.CHECK_BACKGROUND_TASK) {
     return {
@@ -368,6 +389,7 @@ function newestLine(
   serverNames: readonly string[],
   span: SpanSummary,
   preferLabels: boolean,
+  attachmentsById?: Record<string, TAttachment[] | undefined>,
 ): Pick<
   LiveActivity,
   'text' | 'source' | 'pendingToolCallId' | 'comboCount' | 'isBackgroundTaskCheck'
@@ -434,7 +456,14 @@ function newestLine(
       continue;
     }
     if (toolCall != null) {
-      const line = toolCallLine(part, toolCall, localize, serverNames, span);
+      const line = toolCallLine(
+        part,
+        toolCall,
+        localize,
+        serverNames,
+        span,
+        toolCall.id != null ? attachmentsById?.[toolCall.id] : undefined,
+      );
       return {
         text: line.text,
         /** Provider ids repeat across batches, so the position is part of the
@@ -483,7 +512,7 @@ export function getLiveActivity(
 ): LiveActivity {
   const span = summarizeSpan(parts, attachmentsById);
   return {
-    ...newestLine(parts, localize, serverNames, span, preferLabels),
+    ...newestLine(parts, localize, serverNames, span, preferLabels, attachmentsById),
     outcome: { failed: span.failed, cancelled: span.cancelled },
     total: span.total,
     iconNames: getSpanIconNames(parts),

@@ -33,7 +33,7 @@ import {
 } from '~/mcp/utils';
 import { resolveMCPClientCapabilityProfile } from '~/mcp/capabilities';
 import { getLookupConcurrency } from '~/utils/concurrency';
-import { getAgentInferencePolicy } from '~/agents/input';
+import { tarsToolsForToggles } from '~/tars/tools/names';
 import { getCustomEndpointConfig } from '~/app/config';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { mapWithConcurrency } from '~/utils/promise';
@@ -375,15 +375,8 @@ export async function loadAddedAgent(
    *  defaults an explicit conversation toggle overrides, and downstream
    *  `createRun` gating (hitlCapable, non-subagent, admin filter) is uniform. */
   const tools: string[] = resolveEphemeralTools(ephemeralAgent, modelSpec);
-  /** Every loop-backed pwc_tars capability the chat switches on rides in one
-   *  `tars_agent`; see `loadEphemeralAgent`. */
-  if (
-    ephemeralAgent?.sql_agent === true ||
-    ephemeralAgent?.rag_agent === true ||
-    ephemeralAgent?.chart_agent === true
-  ) {
-    tools.push(Tools.tars_agent);
-  }
+  /** pwc_tars's built-in tools per switch; see `loadEphemeralAgent`. */
+  tools.push(...tarsToolsForToggles(ephemeralAgent));
   /** pwc_tars plugin tools the user switched on; the brain's allowlist is
    *  enforced downstream in the capability filter (`resolveTarsPluginToolNames`). */
   for (const pluginName of tarsPluginNamesOf(ephemeralAgent?.tars_plugins)) {

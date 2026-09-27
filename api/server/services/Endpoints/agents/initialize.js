@@ -497,6 +497,7 @@ const initializeClientWithProvider = async ({
   const endpointTokenConfigByAgentId = new Map();
 
   const invokedSkillIdentities = new Map();
+  const emitAttachment = createAttachmentEmitter({ res, streamId, jobCreatedAt });
   const toolExecuteOptions = {
     scheduledMCPExecution: scheduleExecution(getMCPRequestContext(req, res)),
     runContext,
@@ -550,7 +551,7 @@ const initializeClientWithProvider = async ({
         actionsEnabled: ctx.actionsEnabled,
         accessibleMcpServerNames: ctx.accessibleMcpServerNames,
         jobCreatedAt,
-        ...(runContext?.unattended === true && { unattended: true }),
+        emitAttachment,
       });
 
       logger.debug(`[ON_TOOL_EXECUTE] loaded ${result.loadedTools?.length ?? 0} tools`);
@@ -605,7 +606,7 @@ const initializeClientWithProvider = async ({
           ),
       ),
     },
-    emitAttachment: createAttachmentEmitter({ res, streamId, jobCreatedAt }),
+    emitAttachment,
     emitPtcProgress: createPtcProgressEmitter({ res, streamId, jobCreatedAt }),
     onSkillResolved: (skill, { agentId }) => {
       if (agentId === primaryConfig.id) {
