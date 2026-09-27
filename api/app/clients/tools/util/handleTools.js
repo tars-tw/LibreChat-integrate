@@ -30,6 +30,7 @@ const {
   createTarsChartTool,
   resolveTarsAgentBindings,
   createTarsPluginTool,
+  createTarsBuiltinTool,
   createTarsDataTool,
   createTarsTableTaskTool,
   getTarsMemorySnapshot,
@@ -53,6 +54,7 @@ const {
   AgentCapabilities,
   resolveMCPAppsPolicy,
   isTarsPluginToolName,
+  isTarsBuiltinToolName,
 } = require('librechat-data-provider');
 const {
   manifestToolMap,
@@ -484,11 +486,29 @@ const loadTools = async ({
         model: agent?.model,
         librechatUserId: user,
         question: options.req?.body?.text,
+        reportProgress: options.tarsProgress,
       });
       if (!pluginTool) {
         continue;
       }
       requestedTools[tool] = async () => pluginTool;
+      continue;
+    } else if (isTarsBuiltinToolName(tool)) {
+      const builtinTool = await createTarsBuiltinTool({
+        toolName: tool,
+        tarsUserId: options.req?.user?.tarsId,
+        domainId: options.req?.body?.domain_id,
+        agentTools: agent?.tools,
+        documents: getTarsMemorySnapshot(options.req)?.structuredDocuments,
+        model: agent?.model,
+        librechatUserId: user,
+        question: options.req?.body?.text,
+        reportProgress: options.tarsProgress,
+      });
+      if (!builtinTool) {
+        continue;
+      }
+      requestedTools[tool] = async () => builtinTool;
       continue;
     } else if (tool === Tools.data_query) {
       requestedTools[tool] = async () =>

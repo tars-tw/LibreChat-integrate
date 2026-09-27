@@ -33,6 +33,7 @@ import {
 } from '~/mcp/utils';
 import { resolveMCPClientCapabilityProfile } from '~/mcp/capabilities';
 import { getLookupConcurrency } from '~/utils/concurrency';
+import { tarsToolsForToggles } from '~/tars/tools/names';
 import { getCustomEndpointConfig } from '~/app/config';
 import { mapWithConcurrency } from '~/utils/promise';
 
@@ -119,17 +120,10 @@ export async function loadEphemeralAgent(
    *  equips `ask_user_question` when the request is HITL-capable, the agent is
    *  not a subagent, and the admin hasn't excluded it. */
   const tools: string[] = resolveEphemeralTools(ephemeralAgent, modelSpec);
-  /** Every loop-backed pwc_tars capability the chat switches on rides in one
-   *  `tars_agent` — pwc_tars's own combined loop — so a question costs one
-   *  nested run however many switches are on. Which of them are bound is
-   *  resolved where the tool is built (`resolveTarsAgentBindings`). */
-  if (
-    ephemeralAgent?.sql_agent === true ||
-    ephemeralAgent?.rag_agent === true ||
-    ephemeralAgent?.chart_agent === true
-  ) {
-    tools.push(Tools.tars_agent);
-  }
+  /** The pwc_tars switches mount pwc_tars's built-in tools one by one, so the
+   *  model here drives the loop and each step streams as its own tool call;
+   *  the capability filter applies the librechat.yaml gate per tool. */
+  tools.push(...tarsToolsForToggles(ephemeralAgent));
   /** pwc_tars plugin tools the user switched on; the brain's allowlist is
    *  enforced downstream in the capability filter (`resolveTarsPluginToolNames`). */
   for (const pluginName of tarsPluginNamesOf(ephemeralAgent?.tars_plugins)) {
