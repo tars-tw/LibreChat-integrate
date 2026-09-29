@@ -36,6 +36,7 @@ const {
   createTarsChartTool,
   resolveTarsAgentBindings,
   createTarsPluginTool,
+  loadTarsPluginHistory,
   createTarsBuiltinTool,
   createTarsDataTool,
   createTarsTableTaskTool,
@@ -96,42 +97,12 @@ const {
 } = require('~/server/services/Config');
 const { getMCPServersRegistry } = require('~/config');
 const {
-  getAgent,
-  createFile,
-  findFileById,
+  getRoleByName,
   setMemory,
   deleteMemory,
-  getRoleByName,
+  getMessages,
   getFormattedMemories,
-  recordItemUsage,
-  getListAgentsByAccess,
 } = require('~/models');
-const { getFileStrategy } = require('~/server/utils/getFileStrategy');
-const { determineFileType } = require('~/server/utils/files');
-const { getRetentionExpiry } = require('~/server/services/Files/retention');
-const { getStrategyFunctions } = require('~/server/services/Files/strategies');
-const { checkPermission, findAccessibleResources } = require('~/server/services/PermissionService');
-const { hasCapability } = require('~/server/middleware/roles/capabilities');
-const { getEndpointModelsConfig } = require('~/server/controllers/ModelController');
-const agentsController = require('~/server/controllers/agents/v1');
-const { artifactTools } = require('~/server/services/Exhibits');
-
-const resolveAgentBuilderTool = createAgentBuilderToolResolver({
-  getAgent: (filter) => getAgent(filter).then(toUpdatableAgent),
-  hasCapability,
-  checkPermission,
-  findAccessibleResources,
-  getListAgentsByAccess,
-  getRoleByName,
-  checkCapability,
-  getEndpointsConfig,
-  getEndpointModels: (req, endpoint) => getEndpointModelsConfig(req, endpoint),
-  createAgent: (req, input) => agentsController.createAgentForRequest(req, input),
-  updateAgent: (req, authorized, input) =>
-    agentsController.updateAgentForRequest(req, authorized, input),
-  getToolFilterDeps: (req) =>
-    agentsController.getAgentToolFilterDeps(req, createMCPPermissionContext(req)),
-});
 
 const resolveArtifactTool = createArtifactToolResolver({
   ...artifactTools,
@@ -552,6 +523,14 @@ const loadTools = async ({
         tarsUserId: options.req?.user?.tarsId,
         domainId: options.req?.body?.domain_id,
         model: agent?.model,
+        documents: getTarsMemorySnapshot(options.req)?.activeDocuments,
+        loadHistory: () =>
+          loadTarsPluginHistory({
+            conversationId: options.req?.body?.conversationId,
+            parentMessageId: options.req?.body?.parentMessageId,
+            userId: user,
+            getMessages,
+          }),
         librechatUserId: user,
         question: options.req?.body?.text,
         reportProgress: options.tarsProgress,
