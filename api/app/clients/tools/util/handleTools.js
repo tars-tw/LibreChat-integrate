@@ -23,7 +23,7 @@ const {
   createAuthIdentityContext,
   selectMCPUpstreamTokenProvider,
   mcpToolPattern,
-  loadWebSearchAuth,
+  loadTarsWebSearchAuth,
   splitMCPToolKey,
   buildServerNameAliases,
   findShadowedServerNames,
@@ -463,16 +463,10 @@ const loadTools = async ({
       };
       continue;
     } else if (tool === Tools.web_search) {
-      const load = await createWebSearchLoader({
-        credentials,
-        config: webSearch,
-        callbacks: options?.[Tools.web_search],
-        loadDefault: () =>
-          loadWebSearchAuth({ userId: user, loadAuthValues, webSearchConfig: webSearch }),
-        createTool: (params) => {
-          setWebSearchContext(options.req, toolContextMap, dynamicToolContextMap);
-          return createSearchTool({ ...params, logger });
-        },
+      const result = await loadTarsWebSearchAuth({
+        userId: user,
+        loadAuthValues,
+        webSearchConfig: webSearch,
       });
       if (load) requestedTools[tool] = load;
       continue;

@@ -31,20 +31,10 @@ jest.mock('~/server/services/Files/Code/process', () => ({
   primeFiles: (...args) => mockPrimeCodeFiles(...args),
 }));
 
-let mockAgentBuilderDeps;
-
-jest.mock('@librechat/api', () => {
-  const actual = jest.requireActual('@librechat/api');
-  return {
-    ...actual,
-    createServerKeyReader: () => mockReadServerKey,
-    loadWebSearchAuth: (...args) => mockLoadWebSearchAuth(...args),
-    createAgentBuilderToolResolver: (deps) => {
-      mockAgentBuilderDeps = deps;
-      return actual.createAgentBuilderToolResolver(deps);
-    },
-  };
-});
+jest.mock('@librechat/api', () => ({
+  ...jest.requireActual('@librechat/api'),
+  loadTarsWebSearchAuth: (...args) => mockLoadWebSearchAuth(...args),
+}));
 
 jest.mock('~/server/services/PluginService', () => mockPluginService);
 
