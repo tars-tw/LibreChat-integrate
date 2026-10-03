@@ -2,7 +2,7 @@ export * from './agents';
 export * from './area';
 export * from './archive';
 export * from './audio';
-export * from './avatar';
+export * from './transcribe';
 export * from './code';
 export * from './citations';
 export * from './context';
