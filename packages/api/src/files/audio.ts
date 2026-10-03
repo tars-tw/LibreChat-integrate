@@ -1,10 +1,29 @@
 import fs from 'fs';
+import { Converter } from 'opencc-js/cn2t';
 import { logger } from '@librechat/data-schemas';
 import type { AudioProcessingResult, AudioFileInfo, STTService, FileObject } from '~/types';
 import type { TurnCaller } from '~/agents/scope';
 import { getBlockedUninspectableFileField, UninspectableFileError } from '~/protection/files';
 import { OpenIDReauthRequiredError } from '~/utils/oidc';
 import { getSafeErrorMetadata } from '~/utils';
+
+let toTaiwanTraditional: ((text: string) => string) | undefined;
+
+/**
+ * A transcript in the script the speech config asks for. Transcription models
+ * answer Mandarin in Simplified characters; `speech.stt.traditionalChinese`
+ * converts it with Taiwan phrasing, as pwc_tars's own transcription did (OpenCC s2twp).
+ */
+export function convertSpeechTranscript(
+  text: string,
+  stt?: { traditionalChinese?: boolean } | null,
+): string {
+  if (!text || stt?.traditionalChinese !== true) {
+    return text;
+  }
+  toTaiwanTraditional ??= Converter({ from: 'cn', to: 'twp' });
+  return toTaiwanTraditional(text);
+}
 
 /**
  * Processes audio files using Speech-to-Text (STT) service.
@@ -14,10 +33,13 @@ export async function processAudioFile({
   req,
   file,
   sttService,
+  endpoint,
 }: {
   req: TurnCaller;
   file: FileObject;
   sttService: STTService;
+  /** The chat's endpoint; `speech.stt.endpoints` may route it to its own provider. */
+  endpoint?: string | null;
 }): Promise<AudioProcessingResult> {
   const uninspectableField = getBlockedUninspectableFileField(req.config?.filters, ['transcript']);
   let text: string;
@@ -29,12 +51,18 @@ export async function processAudioFile({
       size: file.size,
     };
 
-    const [provider, sttSchema, transport] = await sttService.getProviderSchema(req);
-    text = await sttService.sttRequest(
-      provider,
-      sttSchema,
-      { audioBuffer, audioFile, user: req.user },
-      transport,
+    const [provider, sttSchema, allowedAddresses] = await sttService.getProviderSchema(
+      req,
+      endpoint,
+    );
+    text = convertSpeechTranscript(
+      await sttService.sttRequest(
+        provider,
+        sttSchema,
+        { audioBuffer, audioFile },
+        allowedAddresses,
+      ),
+      req.config?.speech?.stt,
     );
   } catch (error) {
     if (error instanceof OpenIDReauthRequiredError) {

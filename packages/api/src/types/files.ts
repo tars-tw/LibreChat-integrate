@@ -13,7 +13,10 @@ export interface SpeechTransport {
 
 export interface STTService {
   getInstance(): Promise<STTService>;
-  getProviderSchema(req: TurnCaller): Promise<[string, object, SpeechTransport]>;
+  getProviderSchema(
+    req: ServerRequest,
+    endpoint?: string | null,
+  ): Promise<[string, object, string[] | undefined]>;
   sttRequest(
     provider: string,
     schema: object,

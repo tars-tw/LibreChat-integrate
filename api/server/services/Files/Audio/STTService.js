@@ -11,10 +11,10 @@ const {
   getSafeErrorMetadata,
   configuredRequestBudget,
   resolveConfigSecret,
-  getValidatedLanguageCode,
-  prepareOpenAISTTRequest,
-  getSpeechTransport,
-  applySpeechTransport,
+  resolveTarsSchemaApiKey,
+  convertSpeechTranscript,
+  transcribeWithGemini,
+  applySSRFSafeAgentIfDirect,
   contentFilterBlockResponse,
   contentFilterUninspectableResponse,
   getBlockedUninspectableFileField,
@@ -25,6 +25,7 @@ const {
 const {
   STTProviders,
   extractEnvVariable,
+  resolveSpeechProvider,
   listConfiguredSpeechProviders,
 } = require('librechat-data-provider');
 const { getAppConfig } = require('~/server/services/Config');
@@ -130,7 +131,7 @@ class STTService {
    * @returns {Promise<[string, Object, SpeechTransport]>} A promise that resolves to the provider name, its schema, and how its requests are routed.
    * @throws {Error} If no STT schema is set, multiple providers are set, or no provider is set.
    */
-  async getProviderSchema(req) {
+  async getProviderSchema(req, endpoint) {
     const appConfig =
       req.config ??
       (await getAppConfig({
@@ -145,18 +146,19 @@ class STTService {
       );
     }
 
-    const providers = listConfiguredSpeechProviders(sttSchema);
+    const resolved = resolveSpeechProvider(sttSchema, endpoint);
 
-    if (providers.length !== 1) {
+    if (!resolved) {
       throw new Error(
-        providers.length > 1
-          ? 'Multiple providers are set. Please set only one provider.'
+        listConfiguredSpeechProviders(sttSchema).length > 1
+          ? 'Multiple providers are set. Please set only one provider, or name the default with `provider`.'
           : 'No provider is set. Please set a provider.',
       );
     }
 
-    const [provider, schema] = providers[0];
-    return [provider, schema, getSpeechTransport(appConfig, 'stt', provider)];
+    const [provider, schema] = resolved;
+    logger.debug(`[STT] Using provider "${provider}" for endpoint "${endpoint ?? '(none)'}"`);
+    return [provider, await resolveTarsSchemaApiKey(schema), sttSchema.allowedAddresses];
   }
 
   /**
@@ -265,6 +267,14 @@ class STTService {
     transport,
     requestOptions,
   ) {
+    if (provider === STTProviders.GEMINI) {
+      return transcribeWithGemini({
+        config: sttSchema,
+        audio: audioBuffer,
+        mimeType: audioFile.mimetype,
+        allowedAddresses,
+      });
+    }
     const strategy = this.providerStrategies[provider];
     if (!strategy) {
       throw new Error('Invalid provider');
@@ -346,12 +356,15 @@ class STTService {
         };
         const [provider, sttSchema, transport] = await this.getProviderSchema(req);
         const language = req.body?.language || '';
-        text = await this.sttRequest(
-          provider,
-          sttSchema,
-          { audioBuffer, audioFile, language, user: req.user },
-          transport,
-          configuredRequestBudget(req.config, 'speechMs'),
+        text = convertSpeechTranscript(
+          await this.sttRequest(
+            provider,
+            sttSchema,
+            { audioBuffer, audioFile, language },
+            allowedAddresses,
+            configuredRequestBudget(req.config, 'speechMs'),
+          ),
+          req.config?.speech?.stt,
         );
       } catch (error) {
         const uninspectableField = getBlockedUninspectableSTTErrorField(error, req.config?.filters);
