@@ -17,7 +17,6 @@ import {
   useHasAccess,
 } from '~/hooks';
 import { PromptsAccordion } from '~/components/Prompts';
-import { useGetStartupConfig } from '~/data-provider';
 import { SkillsAccordion } from '~/components/Skills';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
 
@@ -88,8 +87,6 @@ export default function useSideNavLinks({
 
   const { agentsConfig } = useGetAgentsConfig({ endpointsConfig });
   const { skillsEnabled } = useAgentCapabilities(agentsConfig?.capabilities);
-  const { data: startupConfig } = useGetStartupConfig();
-  const tarsMemoryEnabled = startupConfig?.tarsMemoryEnabled === true;
 
   const Links = useMemo(() => {
     const links: NavLink[] = [];
@@ -211,7 +208,6 @@ export default function useSideNavLinks({
     availableMCPServers,
     hasAccessToUseMCPSettings,
     hasAccessToCreateMCP,
-    tarsMemoryEnabled,
     includeHidePanel,
     hidePanel,
     navigate,
