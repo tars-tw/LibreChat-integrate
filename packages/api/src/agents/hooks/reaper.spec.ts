@@ -41,6 +41,9 @@ function isGone(pid: number): boolean {
       }
       return true;
     }
+  /** Without /proc (macOS) a zombie cannot be told apart, so a signalable pid counts as alive. */
+  if (!fs.existsSync('/proc')) {
+    return false;
   }
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');
@@ -54,7 +57,16 @@ function isGone(pid: number): boolean {
   }
 }
 
-async function waitFor(condition: () => boolean, label: string): Promise<void> {
+/** The redirect creates the file before `echo` writes to it, so wait for the pid itself. */
+function hasPid(file: string): boolean {
+  try {
+    return fs.readFileSync(file, 'utf8').trim() !== '';
+  } catch {
+    return false;
+  }
+}
+
+async function waitFor(condition: () => boolean): Promise<void> {
   const deadline = Date.now() + 5_000;
   while (!condition() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -105,7 +117,7 @@ posixDescribe('createReaper (POSIX process groups)', () => {
     const child = run(
       `trap '' TERM; echo $$ > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; sleep 30`,
     );
-    await waitFor(() => fs.existsSync(pidFile), `pid file ${pidFile}`);
+    await waitFor(() => hasPid(pidFile));
     const rootPid = Number((await fs.promises.readFile(pidFile, 'utf8')).trim());
     createReaper(child, 200).reap();
     /** SIGTERM alone leaves the trap-protected root running. */
@@ -122,7 +134,7 @@ posixDescribe('createReaper (POSIX process groups)', () => {
     const reaper = createReaper(child, 200);
     const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
     await closed;
-    await waitFor(() => fs.existsSync(pidFile), `pid file ${pidFile}`);
+    await waitFor(() => hasPid(pidFile));
     const workerPid = Number((await fs.promises.readFile(pidFile, 'utf8')).trim());
     expect(isGone(workerPid)).toBe(false);
     reaper.sweep();
