@@ -131,10 +131,37 @@ describe('computeToggleAction', () => {
   });
 });
 
-describe.each(['ask_user_question', 'agent_builder', 'artifact_tools'])(
-  'computeToggleAction — %s builtin',
-  (id) => {
-    const item = { kind: 'builtin', id, iconKey: id, name: 'name', description: 'description' };
+describe('computeToggleAction — pwc_tars builtin', () => {
+  const item: AgentItem = {
+    kind: 'builtin',
+    id: 'sql_agent',
+    name: 'com_ui_tars_sql_agent',
+    description: 'com_agents_tars_sql_info',
+    iconKey: 'sql_agent',
+  };
+
+  test('toggles the switch instead of a capability field', () => {
+    expect(computeToggleAction(item, { selected: false })).toEqual({
+      type: 'tars-switch',
+      id: 'sql_agent',
+      enable: true,
+    });
+    expect(computeToggleAction(item, { selected: true })).toEqual({
+      type: 'tars-switch',
+      id: 'sql_agent',
+      enable: false,
+    });
+  });
+});
+
+describe('computeToggleAction — ask_user_question builtin', () => {
+  const item = {
+    kind: 'builtin',
+    id: 'ask_user_question',
+    iconKey: 'ask_user_question',
+    name: 'com_ui_ask_user',
+    description: 'com_agents_ask_user_info',
+  } as const;
 
     test('toggles agent.tools, never a capability field', () => {
       expect(computeToggleAction(item as never, { selected: false })).toEqual({

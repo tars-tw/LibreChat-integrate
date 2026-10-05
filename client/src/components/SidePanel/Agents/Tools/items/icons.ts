@@ -13,8 +13,10 @@ import {
   Layers,
   Network,
   Waypoints,
-  Bot,
-  Shapes,
+  BookOpen,
+  Database,
+  BarChart3,
+  FileOutput,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { AgentItem } from './types';
@@ -63,9 +65,21 @@ const BUILTIN_ICONS: Record<string, ItemIcon> = {
     Icon: MessageCircleQuestion,
     colorClass: 'bg-series-3/15 text-series-3',
   },
-  agent_builder: {
-    Icon: Bot,
-    colorClass: 'bg-series-2/15 text-series-2',
+  rag_agent: {
+    Icon: BookOpen,
+    colorClass: 'bg-orange-500/15 text-orange-600 dark:text-orange-300',
+  },
+  sql_agent: {
+    Icon: Database,
+    colorClass: 'bg-cyan-500/15 text-cyan-600 dark:text-cyan-300',
+  },
+  chart_agent: {
+    Icon: BarChart3,
+    colorClass: 'bg-lime-500/15 text-lime-600 dark:text-lime-300',
+  },
+  file_agent: {
+    Icon: FileOutput,
+    colorClass: 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-300',
   },
   artifact_tools: {
     Icon: Shapes,

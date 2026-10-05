@@ -10,6 +10,7 @@ import type { Action, AgentSubagentsConfig, GraphEdge } from 'librechat-data-pro
 import type { AgentItem, AgentItemKind } from './types';
 import { isFileBackedCapabilityEnabled } from './capabilities';
 import { isHandoffEdge } from './orchestration';
+import { isTarsSwitchSelected } from './tars';
 
 export interface FormSelection {
   subagents?: AgentSubagentsConfig;
@@ -76,10 +77,11 @@ function isBuiltinSelected(
     case 'ask_user_question':
       // Native tool presented as a builtin — selection lives in agent.tools.
       return form.tools.includes('ask_user_question');
-    case 'agent_builder':
-      return form.tools.includes(AgentCapabilities.agent_builder);
-    case 'artifact_tools':
-      return form.tools.includes(AgentCapabilities.artifact_tools);
+    case 'rag_agent':
+    case 'sql_agent':
+    case 'chart_agent':
+    case 'file_agent':
+      return isTarsSwitchSelected(form.tools, item.id);
     default:
       return false;
   }

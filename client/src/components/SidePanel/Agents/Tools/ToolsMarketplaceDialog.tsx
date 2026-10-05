@@ -34,7 +34,7 @@ import { useDeferDefault } from '~/hooks/Agents/useMCPToolOptions';
 import { requiresFileManagerRemoval } from './items/capabilities';
 import AddMcpServerDialog from './ItemDialog/AddMcpServerDialog';
 import MarketplaceCatalog from './MarketplaceCatalog';
-import { useAgentPanelContext } from '~/Providers';
+import { toggleTarsSwitchTools } from './items/tars';
 import ItemDialog from './ItemDialog/ItemDialog';
 import { applyFilter } from './items/filtering';
 import { NEW_ACTION_ID } from './items/types';
@@ -199,6 +199,13 @@ export default function ToolsMarketplaceDialog({
             { shouldDirty: true },
           );
           uninstallToolCredentials(patch.id);
+          break;
+        }
+        case 'tars-switch': {
+          const current = (getValues('tools') ?? []) as string[];
+          setValue('tools', toggleTarsSwitchTools(current, patch.id, patch.enable), {
+            shouldDirty: true,
+          });
           break;
         }
         case 'mcp-add': {
