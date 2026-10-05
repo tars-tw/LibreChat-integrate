@@ -46,6 +46,7 @@ import ToolsMarketplaceDialog from './ToolsMarketplaceDialog';
 import { KIND_ORDER, mcpAllToken } from './items/selectors';
 import { useSecretLine } from '~/components/Secrets/line';
 import { computeToggleAction } from './items/mutations';
+import { toggleTarsSwitchTools } from './items/tars';
 import { useLocalize, useHasAccess } from '~/hooks';
 import { useAgentPanelContext } from '~/Providers';
 import { Panel, isEphemeralAgent } from '~/common';
@@ -213,6 +214,13 @@ export default function ToolsSection({ agentId }: Props) {
             { shouldDirty: true },
           );
           uninstallToolCredentials(patch.id);
+          break;
+        }
+        case 'tars-switch': {
+          const current = (getValues('tools') ?? []) as string[];
+          setValue('tools', toggleTarsSwitchTools(current, patch.id, patch.enable), {
+            shouldDirty: true,
+          });
           break;
         }
         case 'skill-remove': {
