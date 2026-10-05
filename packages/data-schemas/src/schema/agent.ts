@@ -198,25 +198,10 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       enum: ['user', 'agent'],
       default: undefined,
     },
-    /**
-     * Distinct users of this agent's tenant whose favourites name it, kept in step by the
-     * favourites write paths and repaired by `backfillAgentFavoriteCounts`. Only the popular
-     * marketplace sort reads it, so it is never selected by default and never reaches a response.
-     * The write paths increment it without a floor, so it can sit below zero between two changes
-     * that finish out of order; the sort counts from the users while it does.
-     *
-     * No schema default: an agent that lacks the counter has not been counted, and a whole-document
-     * write (such as the rollback after a lost code environment reference) must not invent a zero
-     * for it. `createAgent` starts a new agent at 0 explicitly.
-     */
-    favoriteCount: {
-      type: Number,
-      select: false,
-    },
-    /** When `favoriteCount` last rose. The popular walk re-serves what rose since its previous page. */
-    favoriteRaisedAt: {
-      type: Date,
-      select: false,
+    /** pwc_tars 專用腦 the agent's TARS tools are scoped to; unset follows the chat. */
+    tars_domain_id: {
+      type: String,
+      default: undefined,
     },
     tenantId: {
       type: String,
