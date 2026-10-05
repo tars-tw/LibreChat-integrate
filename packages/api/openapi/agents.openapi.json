@@ -2819,19 +2819,12 @@
               "agent"
             ]
           },
-          "memory_access": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "read",
-                  "none"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "tars_domain_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
           },
           "agent_ids": {
             "type": "array",
@@ -3374,19 +3367,12 @@
               "agent"
             ]
           },
-          "memory_access": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "read",
-                  "none"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "tars_domain_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
           },
           "agent_ids": {
             "type": "array",
@@ -3967,19 +3953,12 @@
               "agent"
             ]
           },
-          "memory_access": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "read",
-                  "none"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ]
+          "tars_domain_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 64
           },
           "agent_ids": {
             "type": "array",
