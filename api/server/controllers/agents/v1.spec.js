@@ -1682,17 +1682,14 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       expect(response.conversation_starters).toEqual(starters);
     });
 
-    test('should name only the MCP servers the person can use in the basic VIEW response', async () => {
-      const MCP = require('~/server/services/MCP');
-      MCP.userCanUseMCPServers.mockResolvedValueOnce(true);
-      MCP.getAccessibleMCPServers.mockResolvedValueOnce({ linear: {}, other: {} });
+    test('should include the 專用腦 binding in the basic VIEW response', async () => {
       const agent = await Agent.create({
         id: `agent_${uuidv4()}`,
-        name: 'MCP Agent',
+        name: 'Bound Agent',
         provider: 'openai',
         model: 'gpt-4',
         author: mockReq.user.id,
-        mcpServerNames: ['linear', 'github'],
+        tars_domain_id: '154',
       });
 
       mockReq.params = { id: agent.id };
@@ -1701,7 +1698,7 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
 
       expect(mockRes.status).toHaveBeenCalledWith(200);
       const response = mockRes.json.mock.calls[0][0];
-      expect(response.mcpServerNames).toEqual(['linear']);
+      expect(response.tars_domain_id).toBe('154');
     });
   });
 
