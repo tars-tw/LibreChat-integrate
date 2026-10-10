@@ -1,39 +1,14 @@
 import { useRecoilValue } from 'recoil';
 import { Dropdown, Spinner } from '@librechat/client';
-import type { ReactNode } from 'react';
-import Row from '~/components/Nav/Settings/Row';
+import { normalizeLocale } from '~/locales/i18n';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 import store from '~/store';
 
 type PortalElement = ((element: HTMLElement) => HTMLElement | null) | HTMLElement | null;
 
-/** Settings lays a selector out as one of its rows; other hosts keep the plain label line. */
-function Field({
-  row,
-  labelId,
-  label,
-  children,
-}: {
-  row: boolean;
-  labelId: string;
-  label: string;
-  children: ReactNode;
-}) {
-  if (row) {
-    return (
-      <Row id={labelId} label={label}>
-        {children}
-      </Row>
-    );
-  }
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <div id={labelId}>{label}</div>
-      {children}
-    </div>
-  );
-}
+/** Languages the picker offers; the full list stays below so re-enabling one is a one-word change. */
+const ENABLED_LANGUAGES = new Set(['zh-Hant', 'en-US']);
 
 export const ThemeSelector = ({
   theme,
@@ -145,7 +120,12 @@ export const LangSelector = ({
     { value: 'sl', label: localize('com_nav_lang_slovenian') },
     { value: 'bo', label: localize('com_nav_lang_tibetan') },
     { value: 'uk-UA', label: localize('com_nav_lang_ukrainian') },
-  ];
+  ].filter((option) => ENABLED_LANGUAGES.has(option.value));
+
+  const resolvedLocale = normalizeLocale(langcode);
+  const selectedValue =
+    languageOptions.find((option) => normalizeLocale(option.value) === resolvedLocale)?.value ??
+    langcode;
 
   const labelId = 'language-selector-label';
 
@@ -162,7 +142,7 @@ export const LangSelector = ({
           </span>
         )}
         <Dropdown
-          value={langcode}
+          value={selectedValue}
           onChange={onChange}
           sizeClasses={cn('z-50 w-[min(13.75rem,90vw)]', popoverClassName)}
           options={languageOptions}
