@@ -55,6 +55,7 @@ import { MobileDrawerScrim } from '~/components/UnifiedSidebar/mobile';
 import { isWorkspaceRoute } from '~/components/Workspace/presentation';
 import { LeaveHistoryHost } from '~/components/Workspace/Page/guard';
 import AnalyticsConsent from '~/components/System/AnalyticsConsent';
+import { useHealthCheck, useTarsHeartbeat } from '~/data-provider';
 import useKeyboardShortcuts from '~/hooks/useKeyboardShortcuts';
 import useDrawerDismiss from '~/hooks/Nav/useDrawerDismiss';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
@@ -64,8 +65,6 @@ import { TermsAndConditionsModal } from '~/components/ui';
 import useDrawerSwipe from '~/hooks/Nav/useDrawerSwipe';
 import { ImportMonitor } from '~/data-provider/Imports';
 import ChatSettingsProvider from './ChatSettings';
-import { useHealthCheck } from '~/data-provider';
-import SkipLink from '~/components/Nav/SkipLink';
 import Settings from '~/components/Nav/Settings';
 import { Banner } from '~/components/Banners';
 import ChatRecord from './Record';
@@ -155,6 +154,7 @@ function RootLayout() {
   });
 
   useHealthCheck(isAuthenticated);
+  useTarsHeartbeat(isAuthenticated);
 
   const agentsMap = useAgentsMap({ isAuthenticated });
   const fileMap = useFileMap({ isAuthenticated });
