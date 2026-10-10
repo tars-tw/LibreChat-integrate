@@ -45,7 +45,8 @@ const {
   withMessageToolCallPreviews,
 } = require('@librechat/api');
 const subagentThreadTaskStore = require('~/server/services/Endpoints/agents/subagentThreadStore');
-const { getAppConfig, getEndpointsConfig } = require('~/server/services/Config');
+const { getAppConfig } = require('~/server/services/Config');
+const { mirrorFeedbackToTars, getTarsFeedbackBaseline } = require('~/server/services/Tars/mirror');
 const { findAllArtifacts, replaceArtifactContent } = require('~/server/services/Artifacts/update');
 const {
   requireJwtAuth,
@@ -580,6 +581,7 @@ router.put(
         return res.status(400).json({ error: 'Invalid feedback' });
       }
 
+      const previousFeedback = await getTarsFeedbackBaseline(req, messageId);
       const updatedMessage = await db.updateMessage(
         req?.user?.id,
         {
@@ -589,7 +591,38 @@ router.put(
         { context: 'updateFeedback' },
       );
 
-      const retentionDeadline = await applyForcedRetention(retentionStore, {
+      mirrorFeedbackToTars(req, {
+        conversationId,
+        messageId,
+        previous: previousFeedback,
+        feedback: updatedMessage.feedback,
+      });
+
+      // Best-effort: Assistants messages do not have deterministic AgentRun traces.
+      if (!isAssistantsEndpoint(updatedMessage.endpoint)) {
+        sendFeedbackScore({
+          traceId: traceIdForMessage(updatedMessage.langfuseRunId ?? messageId),
+          sampled: updatedMessage.langfuseSampled,
+          destinationIds: updatedMessage.langfuseDestinationIds,
+          feedback: updatedMessage.feedback,
+          appConfig: req.config,
+          isTemporary: updatedMessage.isTemporary,
+          metadata: {
+            messageId: updatedMessage.messageId ?? messageId,
+            parentMessageId: updatedMessage.parentMessageId,
+            conversationId: updatedMessage.conversationId ?? conversationId,
+            sessionId: updatedMessage.conversationId ?? conversationId,
+            userId: req?.user?.id,
+            tenantId: req?.user?.tenantId,
+            endpoint: updatedMessage.endpoint,
+            sender: updatedMessage.sender,
+            isCreatedByUser: updatedMessage.isCreatedByUser,
+            tokenCount: updatedMessage.tokenCount,
+          },
+        }).catch((err) => logger.error('[langfuse] feedback score failed:', err));
+      }
+
+      await applyForcedRetention(retentionStore, {
         ctx: { userId: req?.user?.id, interfaceConfig: req?.config?.interfaceConfig },
         conversationId: updatedMessage.conversationId,
         messageId,
