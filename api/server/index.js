@@ -163,12 +163,8 @@ const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/su
 const { ensureLangflowProjectId } = require('./services/langflow/project');
 const configureSocialLogins = require('./socialLogins');
 const createSpaFallback = require('./utils/fallback');
-const {
-  attachAuditPolicy,
-  getAppConfig,
-  rederiveEndpoints,
-  loadCustomConfig,
-} = require('./services/Config');
+const { getAppConfig, rederiveEndpoints, loadCustomConfig } = require('./services/Config');
+const tarsSharing = require('./services/tarsSharing');
 const staticCache = require('./utils/staticCache');
 const noIndex = require('./middleware/noIndex');
 const agentEventMethods = require('~/models');
@@ -406,14 +402,9 @@ const startServer = async () => {
     additionalSkills: getDeploymentPluginSkills(),
   });
   initializeGitHubSkillSync(appConfig);
-  const skillDeletionSweep = startSkillDeletionSweep(appConfig.skillDeletion);
-  registerShutdownTask('skill deletion sweep', skillDeletionSweep.stop, { phase: 'pre-drain' });
-  const artifactSweep = startArtifactSweep(appConfig);
-  registerShutdownTask('artifact sweep', artifactSweep.stop, { phase: 'pre-drain' });
-  const marketplaceJobs = startMarketplaceJobs(appConfig.config);
-  registerShutdownTask('marketplace jobs', marketplaceJobs.stop, { phase: 'pre-drain' });
-  const expiredFileSweep = startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
-  registerShutdownTask('file sweeps', expiredFileSweep.stop, { phase: 'pre-drain' });
+  startSkillDeletionSweep(appConfig.skillDeletion);
+  startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
+  tarsSharing.start(appConfig);
   // Register any programmatic tool-approval policy hooks declared in
   // `endpoints.agents.toolApproval.hooks`. They load even while the file leaves approval off,
   // because an admin override can turn it on, and act only in runs where it is on. Hooks are

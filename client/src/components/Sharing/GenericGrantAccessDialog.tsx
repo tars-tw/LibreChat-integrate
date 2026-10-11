@@ -28,11 +28,13 @@ import {
   useLocalize,
 } from '~/hooks';
 import { computeShareChanges, dedupeNewShares, principalKey } from './shareChanges';
+import DirectoryPeoplePicker from './PeoplePicker/DirectoryPeoplePicker';
 import UnifiedPeopleSearch from './PeoplePicker/UnifiedPeopleSearch';
 import PublicSharingToggle from './PublicSharingToggle';
 import { SelectedPrincipalsList } from './PeoplePicker';
 import { MenuContainerContext } from './container';
 import { permissionErrorKey } from './errors';
+import { useGetStartupConfig } from '~/data-provider';
 import { cn } from '~/utils';
 
 export default function GenericGrantAccessDialog({
@@ -97,10 +99,15 @@ export default function GenericGrantAccessDialog({
   const canSharePublic = scopes.everyone || sharePublic === true;
   const canEditAgentInsights =
     resourceType === ResourceType.AGENT && user?.role === SystemRoles.ADMIN;
-  /** Agent admins keep every principal type whatever their role's sharing scopes say. */
-  const canGrant = canEditAgentInsights ? undefined : scopes.canGrant;
-  const typeFilter = canEditAgentInsights ? null : scopes.filter;
-  const canSearch = canEditAgentInsights || scopes.types.length > 0;
+  const { hasPeoplePickerAccess, peoplePickerTypeFilter } = usePeoplePickerPermissions();
+  const { data: startupConfig } = useGetStartupConfig();
+  /** With pwc_tars, everyone and every group is listed to every user like an address
+   *  book, so the people-picker permissions do not gate it. */
+  const useDirectory = startupConfig?.tarsAuth === true;
+  const canManagePrincipals = useDirectory || hasPeoplePickerAccess || canEditAgentInsights;
+
+  /** Nothing grantable at all keeps the dialog closed, as before: it would have nothing to do. */
+  const canUseShareDialog = canManagePrincipals || canSharePublic;
 
   const {
     config,
@@ -459,15 +466,77 @@ export default function GenericGrantAccessDialog({
                 <Skeleton className="h-10 w-full rounded-lg" />
                 <Skeleton className="h-10 w-full rounded-lg" />
               </div>
-            ) : (
-              <>
-                {canSearch && (
-                  <UnifiedPeopleSearch
-                    onAddPeople={handleAddFromSearch}
-                    label={searchPlaceholder}
-                    placeholder={searchPlaceholder}
-                    typeFilter={typeFilter}
-                    excludeIds={allShares.map((s) => s.idOnTheSource)}
+
+              <div className="w-full space-y-3">
+                {isLoadingPermissions ? (
+                  <div className="space-y-2" aria-live="polite">
+                    <span className="sr-only">{localize('com_ui_loading')}</span>
+                    <Skeleton className="h-10 w-full rounded-lg" />
+                    <Skeleton className="h-[3.875rem] w-full rounded-xl" />
+                    <Skeleton className="h-[3.875rem] w-full rounded-xl" />
+                  </div>
+                ) : (
+                  <>
+                    {useDirectory ? (
+                      <DirectoryPeoplePicker
+                        onAddPeople={handleAddFromSearch}
+                        excludeIds={allShares.map((s) => s.idOnTheSource)}
+                      />
+                    ) : (
+                      <UnifiedPeopleSearch
+                        onAddPeople={handleAddFromSearch}
+                        label={localize('com_ui_search_people_placeholder')}
+                        placeholder={localize('com_ui_search_people_placeholder')}
+                        typeFilter={peoplePickerTypeFilter}
+                        excludeIds={allShares.map((s) => s.idOnTheSource)}
+                      />
+                    )}
+
+                    {!hasAtLeastOneOwner && hasChanges && (
+                      <Alert id={ownerErrorId} variant="error">
+                        {localize('com_ui_at_least_one_owner_required')}
+                      </Alert>
+                    )}
+
+                    {allShares.length === 0 ? (
+                      canManagePrincipals && (
+                        <div className="border-border-light rounded-xl border border-dashed px-5 py-8 text-center">
+                          <div className="bg-surface-tertiary text-text-secondary mx-auto flex size-10 items-center justify-center rounded-full">
+                            <Users className="size-5" aria-hidden="true" />
+                          </div>
+                          <p className="text-text-primary mt-3 text-sm font-medium">
+                            {localize('com_ui_no_individual_resource_access')}
+                          </p>
+                          <p className="text-text-secondary mt-1 text-xs">
+                            {localize('com_ui_search_above_to_add_people')}
+                          </p>
+                        </div>
+                      )
+                    ) : (
+                      <SelectedPrincipalsList
+                        principles={allShares}
+                        onRemoveHandler={handleRemoveShare}
+                        resourceType={resourceType}
+                        onRoleChange={(id, newRole) => handleRoleChange(id, newRole)}
+                        canGrant={canGrant}
+                        showInsightsAccess={canEditAgentInsights}
+                        onInsightsAccessChange={handleInsightsChange}
+                      />
+                    )}
+                  </>
+                )}
+              </div>
+
+              {canSharePublic && (
+                <div className="mt-4">
+                  <PublicSharingToggle
+                    isPublic={isPublic}
+                    publicRole={publicRole}
+                    onPublicToggle={handlePublicToggle}
+                    onPublicRoleChange={handlePublicRoleChange}
+                    resourceType={resourceType}
+                    orgScope={scopes.scoped}
+                    withPeople={canManagePrincipals}
                   />
                 )}
                 {!hasAtLeastOneOwner && hasChanges && (
@@ -507,25 +576,61 @@ export default function GenericGrantAccessDialog({
           {extra}
         </div>
 
-        <OGDialogFooter className="shrink-0 flex-row items-center justify-between gap-3 pt-4">
-          <div className="flex">
+        <OGDialogFooter className="shrink-0 gap-3 bg-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:space-x-0 sm:px-6">
+          <div className="flex flex-col-reverse gap-2 sm:flex-row">
+            {!useDirectory && <PeoplePickerAdminSettings />}
             {resourceId && resourceUrl && (
-              <Button
-                variant="outline-toggle"
-                onClick={() => {
-                  if (isCopying) return;
-                  if (!copyResourceUrl(setIsCopying)) return;
-                  showToast({
-                    message: localize('com_ui_agent_url_copied'),
-                    status: 'success',
-                  });
-                }}
-                disabled={isCopying}
-                className={cn('shrink-0', isCopying ? 'cursor-default' : '')}
-              >
-                <MorphIcon
-                  icon={isCopying ? CopyCheck : Link}
-                  size="var(--theme-icon-size, 1rem)"
+              <TooltipAnchor
+                description={
+                  isCopying ? config?.getCopyUrlMessage() : localize('com_ui_copy_url_to_clipboard')
+                }
+                render={
+                  <Button
+                    variant="outline"
+                    onClick={() => {
+                      if (isCopying) return;
+                      if (!copyResourceUrl(setIsCopying)) return;
+                      showToast({
+                        message: localize('com_ui_agent_url_copied'),
+                        status: 'success',
+                      });
+                    }}
+                    disabled={isCopying}
+                    className={cn('shrink-0', isCopying ? 'cursor-default' : '')}
+                    aria-label={localize('com_ui_copy_url_to_clipboard')}
+                  >
+                    <MorphIcon
+                      icon={isCopying ? CopyCheck : Link}
+                      size="var(--theme-icon-size, 1rem)"
+                    />
+                    {isCopying
+                      ? config?.getCopyUrlMessage()
+                      : localize('com_ui_copy_url_to_clipboard')
+                  }
+                  render={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        if (isCopying) return;
+                        if (!copyResourceUrl(setIsCopying)) return;
+                        showToast({
+                          message: localize('com_ui_agent_url_copied'),
+                          status: 'success',
+                        });
+                      }}
+                      disabled={isCopying}
+                      className={cn('shrink-0', isCopying ? 'cursor-default' : '')}
+                      aria-label={localize('com_ui_copy_url_to_clipboard')}
+                    >
+                      <MorphIcon
+                        icon={isCopying ? CopyCheck : Link}
+                        size="var(--theme-icon-size, 1rem)"
+                      />
+                      {isCopying
+                        ? config?.getCopyUrlMessage()
+                        : localize('com_ui_copy_url_to_clipboard')}
+                    </Button>
+                  }
                 />
                 {isCopying ? config?.getCopyUrlMessage(localize) : localize('com_ui_copy_link')}
               </Button>

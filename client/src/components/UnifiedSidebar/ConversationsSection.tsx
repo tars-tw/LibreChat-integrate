@@ -26,6 +26,7 @@ import {
 } from '~/hooks';
 import { useRoleInitialPending, useSearchEnabledStatus } from '~/hooks/Nav/useSidebarReadiness';
 import { chatFacetParamsAtom, useFreshLocalDay } from '~/components/Conversations/facets';
+import SharedWithMeSection from '~/components/Conversations/SharedWithMeSection';
 import ProjectsSection from '~/components/Conversations/ProjectsSection';
 import { useSignedInTransport } from '~/Providers/ChatTransportContext';
 import ChatFilterMenu from '~/components/Conversations/ChatFilterMenu';
@@ -249,8 +250,51 @@ const ConversationsSection = memo(() => {
             aria-busy="true"
             data-testid="convo-section-loading"
           >
-            <Spinner className="m-0" />
-            <Shimmer className="ms-2">{localize('com_ui_loading')}</Shimmer>
+            {/* `min-h-full` keeps the sections filling a tall sidebar, so the chats
+            list still claims the space below them when there is little to show. */}
+            <div ref={setScrollContent} className="flex min-h-full flex-col">
+              {!search.query && (
+                <ProjectsSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
+              )}
+              {!search.query && (
+                <SharedWithMeSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
+              )}
+              {!search.query && (
+                <PinnedSection
+                  conversations={pinnedConversations}
+                  toggleNav={toggleNav}
+                  isSmallScreen={isSmallScreen}
+                  /* Only a successful drain proves the list is whole: a failed later
+                 page still publishes partial data and stops fetching. The Chats filters
+                 never reach this query, so nothing else can truncate it. */
+                  membershipComplete={isPinnedComplete}
+                  /* When that drain last ran, which decides whether it is current
+                 enough to prune the stored order against. */
+                  membershipUpdatedAt={pinnedUpdatedAt}
+                />
+              )}
+              {!search.query && !projectsOff && (
+                <ProjectsSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
+              )}
+              <Conversations
+                conversations={conversations}
+                moveToTop={moveToTop}
+                toggleNav={toggleNav}
+                containerRef={conversationsRef}
+                loadMoreConversations={loadMoreConversations}
+                isLoading={isFetchingNextPage || isLoading}
+                isSearchLoading={isSearchLoading || isPreviousData}
+                isChatsExpanded={isChatsExpanded}
+                setIsChatsExpanded={setIsChatsExpanded}
+                hasNextPage={computedHasNextPage}
+                isError={isError}
+                onRetry={retryConversations}
+                chatsHeaderTrailing={chatsHeaderTrailing}
+                accountHasProjects={scopeToUnassigned && hasProjects}
+                scrollViewport={scrollViewport}
+                scrollContent={scrollContent}
+              />
+            </div>
           </div>
         ) : (
           <>

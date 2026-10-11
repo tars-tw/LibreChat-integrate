@@ -1,7 +1,7 @@
 import React from 'react';
-import { X, ExternalLink } from 'lucide-react';
-import { ResourceType, PrincipalType } from 'librechat-data-provider';
-import { Label, Button, Checkbox, InfoHoverCard, TooltipAnchor } from '@librechat/client';
+import { User, Users, X, ExternalLink, Info } from 'lucide-react';
+import { PrincipalType, ResourceType } from 'librechat-data-provider';
+import { Button, Checkbox, TooltipAnchor, useMediaQuery } from '@librechat/client';
 import type { TPrincipal, AccessRoleIds } from 'librechat-data-provider';
 import AccessRolesPicker from '~/components/Sharing/AccessRolesPicker';
 import PrincipalAvatar from '~/components/Sharing/PrincipalAvatar';
@@ -9,6 +9,10 @@ import { RESOURCE_CONFIGS } from '~/utils/resources';
 import { principalKey } from '../shareChanges';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
+
+/** Each column scrolls on its own so a long share list never pushes the dialog's
+ *  public-access controls out of reach. */
+const LIST_HEIGHT = 'max-h-[min(22rem,40dvh)]';
 
 interface SelectedPrincipalsListProps {
   principles: TPrincipal[];
@@ -48,136 +52,187 @@ export default function SelectedPrincipalsList({
 }: SelectedPrincipalsListProps) {
   const localize = useLocalize();
 
-  /** A name shared by two rows keeps the email under it, so the two can be told apart. */
-  const names = new Map<string, number>();
-  for (const principal of principles) {
-    const name = principal.name?.trim();
-    if (name) {
-      names.set(name, (names.get(name) ?? 0) + 1);
+  /** A pwc_tars group has no email; its member count says more than its source does. */
+  const describePrincipal = (principal: TPrincipal) => {
+    if (principal.type === PrincipalType.GROUP && principal.source === 'tars') {
+      return localize('com_ui_share_group_member_count', { 0: principal.memberCount ?? 0 });
     }
+    if (principal.source === 'tars') {
+      return localize(principal.type === PrincipalType.GROUP ? 'com_ui_group' : 'com_ui_user');
+    }
+    return `${principal.type} (${principal.source || 'local'})`;
+  };
+
+  const getPrincipalDisplayInfo = (principal: TPrincipal) => {
+    const displayName = principal.name || localize('com_ui_unknown');
+    const subtitle = isMobile
+      ? describePrincipal(principal)
+      : principal.email || describePrincipal(principal);
+
+    return { displayName, subtitle, hasEmail: email !== undefined };
+  };
+
+  if (principles.length === 0) {
+    return (
+      <div className={`space-y-3 ${className}`}>
+        <div className="border-border-light text-text-secondary rounded-lg border border-dashed py-8 text-center">
+          <Users className="mx-auto mb-2 h-8 w-8 opacity-50" aria-hidden="true" />
+          <p className="mt-1 text-xs">{localize('com_ui_search_above_to_add_all')}</p>
+        </div>
+      </div>
+    );
   }
 
-  return (
-    <ul className={cn('space-y-2 max-sm:space-y-3', className)}>
-      {principles.map((share) => {
-        const name = share.name?.trim();
-        const email = share.email?.trim() || undefined;
-        const displayName = name || email || localize('com_ui_unknown');
-        const subtitle = name && email && (names.get(name) ?? 0) > 1 ? email : undefined;
-        const entra = share.source === 'entra';
-        const ownerRoleId = RESOURCE_CONFIGS[resourceType]?.defaultOwnerRoleId;
-        const isOwner = share.accessRoleId === ownerRoleId;
-        const isSharedLink = resourceType === ResourceType.SHARED_LINK;
-        const lockOwner = isSharedLink && isOwner;
-        const shareKey = principalKey(share);
-        const locked = canGrant?.(share.type) === false;
-        const automaticInsights = share.isAdmin === true;
-        const insightsId = `${shareKey}-insights`;
-        return (
-          <li
-            key={`${shareKey}-principalList`}
-            className="flex flex-wrap items-center gap-x-3 gap-y-2"
-          >
-            <PrincipalAvatar principal={share} size="md" />
-            <div className="flex min-w-[5.5rem] flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-4">
-              <div className="min-w-0 flex-1">
-                <TooltipAnchor
-                  description={email ?? displayName}
-                  side="top"
-                  focusable={false}
-                  render={
-                    <div
-                      dir={!name && email ? 'ltr' : 'auto'}
-                      className="text-text-primary cursor-default truncate text-sm ltr:text-left rtl:text-right"
-                    >
-                      {displayName}
-                    </div>
-                  }
-                />
-                {(subtitle || entra) && (
-                  <div className="text-text-secondary flex min-w-0 items-center gap-1.5 text-xs">
-                    {subtitle && (
-                      <span dir="ltr" className="min-w-0 truncate ltr:text-left rtl:text-right">
-                        {subtitle}
-                      </span>
-                    )}
-                    {entra && (
-                      <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
-                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-                        <span>{localize('com_ui_azure_ad')}</span>
-                      </span>
-                    )}
-                  </div>
-                )}
-              </div>
-              {showInsightsAccess && onInsightsAccessChange && (
-                <div className="flex shrink-0 items-center gap-2">
-                  <Checkbox
-                    id={insightsId}
-                    checked={automaticInsights || share.viewInsights === true}
-                    disabled={automaticInsights}
-                    onCheckedChange={(checked) =>
-                      onInsightsAccessChange(shareKey, checked === true)
-                    }
-                    aria-label={localize('com_ui_view_agent_insights')}
-                  />
-                  <Label
-                    htmlFor={insightsId}
-                    variant="option"
-                    className="min-w-0 cursor-pointer truncate"
-                  >
-                    {localize('com_ui_insights')}
-                  </Label>
-                  {automaticInsights && (
-                    <InfoHoverCard
-                      className="any-pointer-coarse:me-1.5"
-                      text={localize('com_ui_view_agent_insights_admin_description')}
-                    />
-                  )}
-                </div>
-              )}
-            </div>
-            {/* Wraps under the name on a narrow screen rather than squeezing it. */}
-            <div className="ms-auto flex shrink-0 items-center gap-3">
-              {lockOwner ? (
-                <span className="text-text-secondary px-3 py-2 text-sm whitespace-nowrap">
-                  {localize('com_ui_role_owner')}
-                </span>
-              ) : (
+  const ownerRoleId = RESOURCE_CONFIGS[resourceType]?.defaultOwnerRoleId;
+  const isSharedLink = resourceType === ResourceType.SHARED_LINK;
+
+  /** Users on one side, groups (and roles) on the other; owners lead their column. */
+  const byOwnerFirst = (a: TPrincipal, b: TPrincipal) =>
+    Number(b.accessRoleId === ownerRoleId) - Number(a.accessRoleId === ownerRoleId);
+  const users = principles.filter((share) => share.type === PrincipalType.USER).sort(byOwnerFirst);
+  const groups = principles.filter((share) => share.type !== PrincipalType.USER).sort(byOwnerFirst);
+
+  const renderPrincipal = (share: TPrincipal) => {
+    const { displayName, subtitle } = getPrincipalDisplayInfo(share);
+    const isOwner = share.accessRoleId === ownerRoleId;
+    const lockOwner = isSharedLink && isOwner;
+    const shareKey = principalKey(share);
+    const hasAutomaticInsightsAccess = share.isAdmin === true;
+    const insightsDescription = localize(
+      hasAutomaticInsightsAccess
+        ? 'com_ui_view_agent_insights_admin_description'
+        : 'com_ui_view_agent_insights_description',
+    );
+    return (
+      <li
+        key={`${shareKey}-principalList`}
+        className="border-border-light flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-transparent p-3"
+      >
+        <div className="flex min-w-[10rem] flex-1 items-center gap-3">
+          <PrincipalAvatar principal={share} size="md" />
+
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{displayName}</div>
+            <div className="text-text-secondary flex min-w-0 items-center gap-1 text-xs">
+              <span className="truncate">{subtitle}</span>
+              {share.source === 'entra' && (
                 <>
-                  {!!share.accessRoleId && !!onRoleChange && (
-                    <RolePicker
-                      locked={locked}
-                      picker={
-                        <AccessRolesPicker
-                          resourceType={resourceType}
-                          selectedRoleId={share.accessRoleId}
-                          disabled={locked}
-                          onRoleChange={(newRole) => {
-                            onRoleChange?.(shareKey, newRole);
-                          }}
-                          className="shrink-0"
-                        />
-                      }
-                    />
-                  )}
-                  <Button
-                    variant="ghost"
-                    size="icon-button-sm"
-                    onClick={() => onRemoveHandler(shareKey)}
-                    className="shrink-0"
-                    aria-label={localize('com_ui_remove_user', {
-                      0: email && email !== displayName ? `${displayName} (${email})` : displayName,
-                    })}
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </Button>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                  <span>{localize('com_ui_azure_ad')}</span>
                 </>
               )}
             </div>
-          </li>
-        );
-      })}
-    </ul>
+          </div>
+        </div>
+
+        <div className="ms-auto flex shrink-0 items-center justify-end gap-2">
+          {showInsightsAccess && onInsightsAccessChange && (
+            <div className="me-1 flex items-center gap-2">
+              <Checkbox
+                checked={hasAutomaticInsightsAccess || share.viewInsights === true}
+                disabled={hasAutomaticInsightsAccess}
+                onCheckedChange={(checked) => onInsightsAccessChange(shareKey, checked === true)}
+                aria-label={localize('com_ui_view_agent_insights')}
+              />
+              <span className="text-text-secondary text-sm whitespace-nowrap">
+                {localize('com_ui_view_agent_insights')}
+              </span>
+              <TooltipAnchor
+                description={insightsDescription}
+                render={
+                  <button
+                    type="button"
+                    aria-label={insightsDescription}
+                    className="text-text-secondary hover:text-text-primary"
+                  >
+                    <Info className="size-4" aria-hidden="true" />
+                  </button>
+                }
+              />
+            </div>
+          )}
+          {lockOwner ? (
+            <span className="text-text-secondary px-3 py-2 text-sm font-medium">
+              {localize('com_ui_role_owner')}
+            </span>
+          ) : (
+            !!share.accessRoleId &&
+            !!onRoleChange && (
+              <AccessRolesPicker
+                resourceType={resourceType}
+                selectedRoleId={share.accessRoleId}
+                onRoleChange={(newRole) => {
+                  onRoleChange?.(shareKey, newRole);
+                }}
+                className="min-w-0"
+              />
+            )
+          )}
+          {!lockOwner && (
+            <Button
+              variant="outline"
+              onClick={() => onRemoveHandler(shareKey)}
+              className="hover:border-status-error-border hover:bg-status-error-subtle hover:text-text-destructive h-9 w-9 p-0"
+              aria-label={localize('com_ui_remove_user', { 0: displayName })}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          )}
+        </div>
+      </li>
+    );
+  };
+
+  const renderColumn = (
+    testId: string,
+    labelKey: 'com_ui_share_directory_users' | 'com_ui_share_directory_groups',
+    emptyKey: 'com_ui_share_no_users_added' | 'com_ui_share_no_groups_added',
+    Icon: typeof User,
+    items: TPrincipal[],
+  ) => (
+    <section className="flex min-w-0 flex-col" aria-label={localize(labelKey)} data-testid={testId}>
+      <div className="flex items-center justify-between gap-2 px-1 pb-2">
+        <span className="text-text-secondary flex items-center gap-1.5 text-xs font-semibold">
+          <Icon className="size-3.5" aria-hidden="true" />
+          {localize(labelKey)}
+        </span>
+        <span className="bg-surface-tertiary text-text-secondary rounded-full px-2 text-xs font-medium">
+          {items.length}
+        </span>
+      </div>
+      {items.length === 0 ? (
+        <div className="border-border-medium text-text-secondary rounded-xl border border-dashed px-4 py-6 text-center text-xs">
+          {localize(emptyKey)}
+        </div>
+      ) : (
+        <ul
+          className={cn(
+            'm-0 list-none space-y-2 overflow-y-auto overscroll-contain p-0 pe-1',
+            LIST_HEIGHT,
+          )}
+        >
+          {items.map(renderPrincipal)}
+        </ul>
+      )}
+    </section>
+  );
+
+  return (
+    <div className={cn('grid grid-cols-1 gap-4 md:grid-cols-2', className)}>
+      {renderColumn(
+        'principals-users',
+        'com_ui_share_directory_users',
+        'com_ui_share_no_users_added',
+        User,
+        users,
+      )}
+      {renderColumn(
+        'principals-groups',
+        'com_ui_share_directory_groups',
+        'com_ui_share_no_groups_added',
+        Users,
+        groups,
+      )}
+    </div>
   );
 }
