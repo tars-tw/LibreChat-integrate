@@ -4233,7 +4233,10 @@ export const interfaceSchema = z
           share: z.boolean().optional(),
           public: z.boolean().optional(),
           snapshotFiles: z.boolean().optional(),
-          qrCode: z.boolean().optional(),
+          /** Whether a newly created link is viewable by everyone (`PUBLIC` viewer grant).
+           *  Off unless set: a new link is visible to its owner only until they grant
+           *  people or groups, or turn on public access, in the access dialog. */
+          defaultPublic: z.boolean().optional(),
         }),
       ])
       .optional(),
@@ -5699,8 +5702,9 @@ export const configSchema = z.object({
         .removeDefault()
         .default(DEFAULT_ROLE_RENAME_LEASE_TTL_MS),
       leaseWaitMs: permissionLeaseWaitSchema,
-      leasePollMs: z.number().int().min(1).max(60000).default(50),
-      leaseIndexBuildWaitMs: z.number().int().min(1).max(60000).default(2000),
+      /** Seconds between pwc_tars user-group membership syncs into shared groups;
+       *  `0` disables the periodic sync (shares and admin edits still sync). */
+      tarsGroupSyncSeconds: z.number().int().min(0).max(86400).optional(),
     })
     .optional(),
   cache: z.boolean().default(true),

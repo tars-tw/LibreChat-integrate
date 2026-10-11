@@ -17,6 +17,7 @@ import { importWithRecovery } from '~/lib/assets/lazy';
 import RouteErrorBoundary from './RouteErrorBoundary';
 import { stage } from '~/components/Events/pending';
 import ChannelLinkRoute from './ChannelLinkRoute';
+import ShareView from '~/components/Share/ShareView';
 import StartupLayout from './Layouts/Startup';
 import { codeSetupRoute } from './CodeSetup';
 import LoginLayout from './Layouts/Login';
@@ -378,6 +379,11 @@ export const router = createBrowserRouter(
                 {
                   path: 'search',
                   lazy: loadSearch,
+                },
+                {
+                  /** A conversation shared with the user, opened from the sidebar inside the app shell. */
+                  path: 'shared/:shareId',
+                  element: <ShareView embedded />,
                 },
                 {
                   path: 'langflow',
