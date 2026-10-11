@@ -15,6 +15,7 @@ const {
   getEntraGroupDetailsBatch,
   createGraphClient,
 } = require('~/server/services/GraphApiService');
+const tarsSharing = require('~/server/services/tarsSharing');
 const db = require('~/models');
 
 /**
@@ -300,16 +301,22 @@ const getAvailableRoles = async ({ resourceType }) => {
 };
 
 /**
- * Resolves a pwc_tars user principal (`source: 'tars'`, keyed by its pwc_tars account id
- * in `idOnTheSource`) to a local user, creating it on first share.
+ * Resolves a pwc_tars principal (`source: 'tars'`) to its local record, creating it on
+ * first share: a user is keyed by its pwc_tars account id in `idOnTheSource`, a group by
+ * its pwc_tars group id (synced through `tarsSharing`).
  * @param {import('librechat-data-provider').TPrincipal} principal
  * @returns {Promise<string|null>}
  */
 const resolveTarsPrincipal = async function (principal) {
-  if (principal.source !== 'tars' || principal.type !== PrincipalType.USER) {
+  if (principal.source !== 'tars' || !principal.idOnTheSource) {
     return null;
   }
-  if (!principal.idOnTheSource) {
+
+  if (principal.type === PrincipalType.GROUP) {
+    return await tarsSharing.ensureGroupPrincipal(principal);
+  }
+
+  if (principal.type !== PrincipalType.USER) {
     return null;
   }
 
@@ -320,47 +327,15 @@ const resolveTarsPrincipal = async function (principal) {
   }
 
   if (existingUser) {
-    if (!existingUser.tarsId) {
+    if (!existingUser.tarsId || !existingUser.idOnTheSource) {
+      const tarsId = existingUser.tarsId || principal.idOnTheSource;
       await db.updateUser(existingUser._id, {
-        tarsId: principal.idOnTheSource,
+        tarsId,
         provider: 'tars',
+        idOnTheSource: existingUser.idOnTheSource || tarsId,
       });
     }
     return existingUser._id.toString();
-  }
-
-  if (principal.type === PrincipalType.USER && principal.source === 'tars') {
-    if (!principal.idOnTheSource) {
-      throw new Error('TARS user principals must have idOnTheSource');
-    }
-
-    let existingUser = await db.findUser({ tarsId: principal.idOnTheSource });
-
-    if (!existingUser && principal.email) {
-      existingUser = await db.findUser({ email: principal.email });
-    }
-
-    if (existingUser) {
-      if (!existingUser.tarsId) {
-        await db.updateUser(existingUser._id, {
-          tarsId: principal.idOnTheSource,
-          provider: 'tars',
-        });
-      }
-      return existingUser._id.toString();
-    }
-
-    const fallbackEmail = `${principal.name || principal.idOnTheSource}@tars.local`;
-    const userData = {
-      name: principal.name,
-      email: (principal.email || fallbackEmail).toLowerCase(),
-      emailVerified: false,
-      provider: 'tars',
-      tarsId: principal.idOnTheSource,
-    };
-
-    const userId = await db.createUser(userData, true, true);
-    return userId.toString();
   }
 
   const fallbackEmail = `${principal.name || principal.idOnTheSource}@tars.local`;
@@ -370,6 +345,7 @@ const resolveTarsPrincipal = async function (principal) {
     emailVerified: false,
     provider: 'tars',
     tarsId: principal.idOnTheSource,
+    idOnTheSource: principal.idOnTheSource,
   };
 
   const userId = await db.createUser(userData, true, true);

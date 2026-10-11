@@ -7,9 +7,9 @@ const {
   PermissionBits,
 } = require('librechat-data-provider');
 const {
-  isAgentPermissionsAdmin,
-  createResourcePermissionAccess,
   createAgentAdminPermissionAccess,
+  isAgentPermissionsAdmin,
+  createPrincipalDirectoryHandler,
 } = require('@librechat/api');
 const {
   getUserEffectivePermissions,
@@ -31,6 +31,7 @@ const {
   configMiddleware,
 } = require('~/server/middleware');
 const { checkPeoplePickerAccess } = require('~/server/middleware/checkPeoplePickerAccess');
+const tarsSharing = require('~/server/services/tarsSharing');
 const db = require('~/models');
 const { findMCPServerByObjectId, getSkillById } = db;
 
@@ -51,6 +52,18 @@ router.use(uaParser);
  * Search for users and groups to grant permissions
  */
 router.get('/search-principals', checkPeoplePickerAccess, searchPrincipals);
+
+/**
+ * GET /api/permissions/directory
+ * Every pwc_tars user and group the share dialog offers, to any signed-in user
+ */
+router.get(
+  '/directory',
+  createPrincipalDirectoryHandler({
+    isEnabled: tarsSharing.isEnabled,
+    directory: tarsSharing.directory,
+  }),
+);
 
 /**
  * GET /api/permissions/{resourceType}/roles
