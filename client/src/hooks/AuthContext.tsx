@@ -62,11 +62,8 @@ import {
 import { useClearSessionState, hasOutlivedWrites } from './Auth/useClearSessionState';
 import { resetCodeApprovalPreferenceAtom } from './Agents/codeApprovalPreference';
 import { TAuthConfig, TUserContext, TAuthContext, TResError } from '~/common';
-import { isPublicRoute, appBasePath } from '~/Providers/themeCache';
-import { resetDraftsAtom } from '~/store/drafts';
-import { mcpPinnedAtom } from '~/store/mcp';
-import Retry from '~/components/Auth/Retry';
-import useLocalize from './useLocalize';
+import { resetFacetsAtom } from '~/components/Conversations/facets';
+import { signOutOfLangflow } from '~/utils/langflow';
 import useTimeout from './useTimeout';
 import store from '~/store';
 
@@ -287,6 +284,19 @@ const AuthContextProvider = ({
     },
   });
   const refreshToken = useRefreshTokenMutation();
+
+  const logout = useCallback(
+    (redirect?: string) => {
+      clearPostLoginRedirect();
+      clearTwoFactorSetupToken();
+      if (redirect) {
+        logoutRedirectRef.current = redirect;
+      }
+      signOutOfLangflow();
+      logoutMutate(undefined);
+    },
+    [logoutMutate],
+  );
 
   const completeAuthentication = useCallback(
     (authenticatedToken: string, authenticatedUser: t.TUser) => {
