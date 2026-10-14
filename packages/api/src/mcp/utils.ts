@@ -33,21 +33,18 @@ import { ALLOWED_BODY_FIELDS, isPluginSourced } from '~/utils/env';
 import { hasUserCredentialPlaceholder } from '~/utils/oidc';
 import { isEnabled } from '~/utils/common';
 
-/** The system prompt section of MCP server instructions, in the given server order. */
-export function formatMCPServerInstructions(instructions: Record<string, string>): string {
-  const sections = Object.entries(instructions).map(
-    ([serverName, text]) => `## ${serverName} MCP Server Instructions\n\n${text}`,
-  );
-  if (sections.length === 0) {
-    return '';
-  }
-  return `# MCP Server Instructions
-
-The following MCP servers are available with their specific instructions:
-
-${sections.join('\n\n')}
-
-Please follow these instructions when using tools from the respective MCP servers.`;
+/**
+ * The display title the MCP spec gives a tool (`title`, then `annotations.title`), or undefined
+ * when it adds nothing over the name. Servers that sanitize names to ASCII (Langflow drops CJK:
+ * "製作48腳位比對表格" -> `_48`) keep the readable one here.
+ */
+export function getMCPToolTitle(tool: {
+  name: string;
+  title?: string;
+  annotations?: { title?: string };
+}): string | undefined {
+  const title = (tool.title ?? tool.annotations?.title)?.trim();
+  return title && title !== tool.name ? title : undefined;
 }
 
 export const mcpToolPattern: RegExp = new RegExp(`^.+${Constants.mcp_delimiter}.+$`);
