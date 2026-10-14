@@ -14,7 +14,7 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolFilter } from 'librechat-data-provider';
 import type { LCAvailableTools, LCFunctionTool, ParsedServerConfig } from './types';
 import type { MCPClientCapabilityProfile } from './capabilities';
-import { canUseAppConnection, isToolAllowed, requiresEphemeralUserConnection } from './utils';
+import { canUseAppConnection, requiresEphemeralUserConnection, getMCPToolTitle } from './utils';
 import { assertToolApprovalExecution, withToolApprovalTransport } from '~/tools/approval';
 import { normalizeJsonSchema, resolveJsonSchemaRefs } from './zod';
 import { STANDARD_MCP_CAPABILITY_PROFILE } from './capabilities';
@@ -73,7 +73,7 @@ export function createMCPStructuredTool(
 
 /** `_meta` carries the MCP Apps `ui.visibility` used to hide app-only tools from the model. */
 export type MCPToolInput = Pick<Tool, 'name' | 'description'> &
-  Partial<Pick<Tool, 'inputSchema' | '_meta'>>;
+  Partial<Pick<Tool, 'inputSchema' | '_meta' | 'title' | 'annotations'>>;
 
 export interface MCPToolCacheDeps {
   getCachedTools: (options?: {
@@ -181,6 +181,10 @@ export function formatMCPServerTools(
     };
     if (keyToolName !== tool.name) {
       entry.serverToolName = tool.name;
+    }
+    const title = getMCPToolTitle(tool);
+    if (title) {
+      entry.title = title;
     }
     serverTools[name] = entry;
   }
