@@ -156,27 +156,31 @@ function RoundButton({
  */
 interface ChipModesProps {
   modes: PaletteMode[];
+  /** Each mode switches on and off on its own (a checklist, not a radio group). */
+  multiple?: boolean;
 }
 
-export function ChipModes({ modes }: ChipModesProps) {
+export function ChipModes({ modes, multiple = false }: ChipModesProps) {
   const localize = useLocalize();
   const [open, setOpen] = useState(false);
-  const active = modes.find((mode) => mode.active);
-  const menu = Ariakit.useMenuStore({ open, setOpen, placement: 'bottom' });
-  const handleEscape = useMenuEscape(menu);
+  const active = multiple ? undefined : modes.find((mode) => mode.active);
+  const summary = multiple
+    ? localize('com_ui_tars_mcp_tools_count', {
+        selected: modes.filter((mode) => mode.active).length,
+        total: modes.length,
+      })
+    : active?.label;
 
   return (
     <Ariakit.MenuProvider store={menu}>
       <Ariakit.MenuButton
         aria-label={
-          active != null
-            ? localize('com_ui_mode_value', { 0: active.label })
-            : localize('com_ui_mode')
+          summary != null ? localize('com_ui_mode_value', { 0: summary }) : localize('com_ui_mode')
         }
         onClick={(e) => e.stopPropagation()}
         className="bg-accent-primary/15 text-accent-primary-hover hover:bg-accent-primary/25 aria-expanded:bg-accent-primary/25 border-accent-primary/25 rounded-e-theme-control focus-visible:ring-text-primary flex shrink-0 items-center gap-0.5 border-s px-2 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-hidden focus-visible:ring-inset"
       >
-        {active != null && <span className="max-w-[7rem] truncate">{active.label}</span>}
+        {summary != null && <span className="max-w-[7rem] truncate">{summary}</span>}
         <ChevronDown
           className={cn('animate-composer-icon size-3 shrink-0 opacity-70', open && '-rotate-180')}
           aria-hidden="true"
@@ -197,7 +201,7 @@ export function ChipModes({ modes }: ChipModesProps) {
           <Ariakit.MenuItem
             key={mode.id}
             hideOnClick={false}
-            role="menuitemradio"
+            role={multiple ? 'menuitemcheckbox' : 'menuitemradio'}
             aria-checked={mode.active}
             onClick={mode.onSelect}
             className="text-text-secondary data-[active-item]:bg-surface-hover data-[active-item]:text-text-primary flex cursor-pointer items-center justify-between gap-3 rounded-lg px-2 py-1.5 text-sm"
@@ -372,6 +376,26 @@ function Bar({
       return <ServersChip key={entry.key} entry={entry} triggerRef={serversTriggerRef} />;
     }
     const menuModes = chipMenuModes(entry.modes);
+    let modeMenu: React.ReactNode = null;
+    if (entry.toolModes != null && entry.toolModes.length > 0) {
+      modeMenu = <ChipModes modes={entry.toolModes} multiple />;
+    } else if (menuModes.length > 0) {
+      modeMenu = <ChipModes modes={menuModes} />;
+    }
+    const activate = pinnedInactive ? (
+      <IconButton
+        label={localize('com_ui_select_var', { 0: entry.label })}
+        size="xs"
+        className="-mr-1"
+        onClick={entry.onSelect}
+      >
+        {/* Matches the chip's own `tone="surface"` text color: IconButton owns
+            its own color, so the glyph carries it directly rather than
+            inheriting through the button. */}
+        <Plus className="text-text-secondary size-3" aria-hidden="true" />
+      </IconButton>
+    ) : null;
+
     return (
       <Tool
         key={entry.key}
