@@ -15,7 +15,6 @@ import { FormStatus, StartLabel } from './Page/Status';
 import VersionButton from './Version/VersionButton';
 import { Panel, isEphemeralAgent } from '~/common';
 import DuplicateAgent from './DuplicateAgent';
-import AdminSettings from './AdminSettings';
 import DeleteButton from './DeleteButton';
 import Menu from './Page/Menu';
 import Served from './Served';
@@ -106,127 +105,30 @@ export default function AgentFooter({
 
   const showButtons = activePanel === Panel.builder;
 
-  /** Secondary actions share one group so they read as a set beside the primary Save. */
-  const secondary = (
-    <div
-      role="group"
-      aria-label={localize('com_ui_agent_actions')}
-      className="flex flex-wrap items-center justify-end gap-2"
-    >
-      {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canDeleteThisAgent) &&
-        !permissionsLoading && (
-          <DeleteButton
-            agent_id={agent_id}
-            setCurrentAgentId={setCurrentAgentId}
-            createMutation={createMutation}
-          />
-        )}
-      {(agent?.author === user?.id || isAdmin || canShareThisAgent) &&
-        (hasAccessToShareAgents || isAdmin) &&
-        !permissionsLoading && (
-          <GenericGrantAccessDialog
-            resourceDbId={agent?._id}
-            resourceId={agent_id}
-            resourceName={agent?.name ?? ''}
-            resourceType={ResourceType.AGENT}
-          />
-        )}
-      {publish.item && (
-        <TooltipAnchor
-          description={publishLabel}
-          side="top"
-          render={
-            <Button
-              ref={publish.item.ref}
-              variant="outline"
-              size="icon-theme"
-              type="button"
-              aria-label={publishLabel}
-              onClick={publish.item.onClick as React.MouseEventHandler<HTMLButtonElement>}
-            >
-              <Store className="h-4 w-4" aria-hidden="true" />
-            </Button>
-          }
-        />
+  return (
+    <div className="mb-1 flex w-full flex-col gap-2">
+      {showButtons && (
+        <div className={`grid gap-2 ${agent_id ? 'grid-cols-2' : 'grid-cols-1'}`}>
+          <AdvancedButton setActivePanel={setActivePanel} />
+          {!!agent_id && <VersionButton setActivePanel={setActivePanel} />}
+        </div>
       )}
-      {publish.dialog}
-      {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canShareRemoteAgent) &&
-        hasAccessToShareRemoteAgents &&
-        !remotePermissionsLoading &&
-        agent?._id && (
-          <GenericGrantAccessDialog
-            resourceDbId={agent?._id}
-            resourceId={agent_id}
-            resourceName={agent?.name ?? ''}
-            resourceType={ResourceType.REMOTE_AGENT}
-            extra={<Served agent={agent} />}
-          >
-            <TooltipAnchor
-              description={localize('com_ui_remote_access')}
-              render={
-                <Button
-                  variant="outline"
-                  size="icon-theme"
-                  type="button"
-                  aria-label={localize('com_ui_remote_access')}
-                >
-                  <KeyRound className="h-4 w-4" aria-hidden="true" />
-                </Button>
-              }
-            />
-          </GenericGrantAccessDialog>
-        )}
-      {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canEditThisAgent) &&
-        !permissionsLoading && <DuplicateAgent agent_id={agent_id} />}
-    </div>
-  );
-
-  const navigation = showButtons && (
-    <>
-      <AdvancedButton setActivePanel={setActivePanel} />
-      {!!agent_id && <VersionButton setActivePanel={setActivePanel} />}
-    </>
-  );
-
-  if (workspace) {
-    const isOwner = agent?.author === user?.id || isAdmin;
-    const saveButton = (thumb: boolean) => (
-      <SaveButton
-        label={saveLabel}
-        formId={formId}
-        saving={isSaving}
-        thumb={thumb}
-        disabled={!ready}
-      />
-    );
-    return (
-      <>
-        {/* A phone keeps Save within reach of the thumb; the bar above keeps the rest. */}
-        <SaveBar>{saveButton(true)}</SaveBar>
-        <WorkspaceActions>
-          {/* Not shown: Save and the inline messages carry it. It stays as the live region
-            that tells a screen reader the agent is saving, saved or not saved. */}
-          <FormStatus state={save} version={version} className="sr-only" />
-          {agent_id && !permissionsLoading && (
-            <Menu
-              agentId={agent_id}
-              agent={agent}
-              canDuplicate={isOwner || canEditThisAgent}
-              canDelete={isOwner || canDeleteThisAgent}
-              apiAccess={
-                (isOwner || canShareRemoteAgent) &&
-                hasAccessToShareRemoteAgents &&
-                !remotePermissionsLoading &&
-                agent?._id
-                  ? { resourceDbId: agent._id, resourceName: agent.name ?? '' }
-                  : undefined
-              }
-              onStartChat={compact ? onStartChat : undefined}
-              setCurrentAgentId={setCurrentAgentId}
-              createMutation={createMutation}
-            />
-          )}
-          {(isOwner || canShareThisAgent) &&
+      <div className="flex items-center gap-2">
+        {/* Secondary actions share one group so they read as a set beside the primary Save. */}
+        <div
+          role="group"
+          aria-label={localize('com_ui_agent_actions')}
+          className="flex shrink-0 items-center gap-1.5"
+        >
+          {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canDeleteThisAgent) &&
+            !permissionsLoading && (
+              <DeleteButton
+                agent_id={agent_id}
+                setCurrentAgentId={setCurrentAgentId}
+                createMutation={createMutation}
+              />
+            )}
+          {(agent?.author === user?.id || isAdmin || canShareThisAgent) &&
             (hasAccessToShareAgents || isAdmin) &&
             !permissionsLoading && (
               <GenericGrantAccessDialog
