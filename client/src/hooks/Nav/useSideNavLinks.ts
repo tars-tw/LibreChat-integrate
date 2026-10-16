@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { MCPIcon, OpenAIMinimalIcon } from '@librechat/client';
+import { MCPIcon, AttachmentIcon, OpenAIMinimalIcon } from '@librechat/client';
 import { Bot, NotebookPen, ScrollText, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import {
   Permissions,
@@ -16,6 +16,7 @@ import {
   useGetAgentsConfig,
   useHasAccess,
 } from '~/hooks';
+import FilesPanel from '~/components/SidePanel/Files/Panel';
 import { PromptsAccordion } from '~/components/Prompts';
 import { SkillsAccordion } from '~/components/Skills';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
@@ -151,6 +152,14 @@ export default function useSideNavLinks({
         onClick: () => navigate('/automations'),
       });
     }
+
+    links.push({
+      title: 'com_sidepanel_attach_files',
+      label: '',
+      icon: AttachmentIcon,
+      id: 'files',
+      Component: FilesPanel,
+    });
 
     if (hasAccessToSkills && skillsEnabled) {
       links.push({
