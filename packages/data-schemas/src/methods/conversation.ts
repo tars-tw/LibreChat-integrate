@@ -68,7 +68,7 @@ import { isAgentFadingTier, isAgentFadingTierEntries } from '~/utils/fading';
 import { isCompactionSemanticIndexProjection } from '~/types/compaction';
 import { withoutMeiliIndexing } from '~/models/plugins/mongoMeili';
 import { prepareSubagentContentDeletion } from './subagentContent';
-import { allowsLegacyProjection } from '~/common/legacySearch';
+import { buildTarsHiddenConversationFilter } from '~/utils/tars';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import { holdFiles, holdRows, holdScope } from './fileHolds';
 import { createConversationRetention } from './retention';
@@ -950,9 +950,13 @@ export function createConversationMethods(
     return buildRetentionVisibilityFilter<IConversation>();
   }
 
-  /** Child threads are durable execution records, not user-navigable conversations. */
-  function getHumanConversationFilter(): QueryFilter<IConversation> {
-    return { subagentThread: { $exists: false } };
+  /** Child threads are durable execution records, not user-navigable conversations.
+   *  TARS also hides the chats its UI no longer starts (see `buildTarsHiddenConversationFilter`). */
+  function getHumanConversationFilter(): FilterQuery<IConversation> {
+    return {
+      subagentThread: { $exists: false },
+      ...buildTarsHiddenConversationFilter(),
+    } as FilterQuery<IConversation>;
   }
 
   /**
