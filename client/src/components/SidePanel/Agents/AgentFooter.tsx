@@ -15,7 +15,6 @@ import { useUpdateAgentMutation } from '~/data-provider';
 import AdvancedButton from './Advanced/AdvancedButton';
 import VersionButton from './Version/VersionButton';
 import DuplicateAgent from './DuplicateAgent';
-import AdminSettings from './AdminSettings';
 import DeleteButton from './DeleteButton';
 import { Panel } from '~/common';
 
@@ -84,7 +83,6 @@ export default function AgentFooter({
           {!!agent_id && <VersionButton setActivePanel={setActivePanel} />}
         </div>
       )}
-      {user?.role === SystemRoles.ADMIN && showButtons && <AdminSettings />}
       <div className="flex items-center gap-2">
         {/* Secondary actions share one group so they read as a set beside the primary Save. */}
         <div
