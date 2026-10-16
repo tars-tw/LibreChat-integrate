@@ -27,6 +27,7 @@ export * from './ocr';
 export * from './parse';
 export * from './playback';
 export * from './preflight';
+export * from './preview';
 export * from './provision';
 export * from './remote';
 export * from './upload/routing';

@@ -1,7 +1,7 @@
 import { FileSources } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 
-type PreviewKind = 'pdf' | 'text' | false;
+type PreviewKind = 'pdf' | 'text' | 'office' | false;
 
 const TEXT_EXTENSIONS = new Set([
   'txt',
@@ -30,6 +30,22 @@ const TEXT_EXTENSIONS = new Set([
   'log',
 ]);
 
+/** Extensions the server renders as an HTML document; mirrors `officeHtmlBucket` in
+ *  `packages/api/src/files/documents/html.ts`. */
+const OFFICE_EXTENSIONS = new Set(['docx', 'csv', 'xlsx', 'xls', 'ods', 'pptx', 'potx']);
+
+const OFFICE_MIME_TYPES = new Set([
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.openxmlformats-officedocument.presentationml.template',
+  'application/vnd.oasis.opendocument.spreadsheet',
+  'application/vnd.ms-excel',
+  'text/csv',
+  'application/csv',
+  'text/comma-separated-values',
+]);
+
 export function getFileExtension(filename: string): string {
   const dot = filename.lastIndexOf('.');
   return dot > 0 ? filename.slice(dot + 1).toLowerCase() : '';
@@ -51,19 +67,17 @@ export function isExtractedTextPreviewLoading(
   return !isError && (isInitialLoading || status === 'pending');
 }
 
-/** Matches `xml`, `xml-*` (such as `xml-dtd`), and `*+xml` structured subtypes.
- *  OOXML types (`vnd.openxmlformats-officedocument.*`) contain "xml" too, but are ZIP archives. */
-const XML_SUBTYPE = /^(?:xml(?:-\S+)?|[^+\s]\S*\+xml)$/i;
+/** XML proper and `+xml` suffixes only: OOXML types (`…spreadsheetml.sheet`) contain
+ *  "xml" too, but they are zip archives. */
+const XML_MIME = /^application\/xml\b|\+xml\b/;
 
-export function isXmlMime(mime: string): boolean {
-  const [mediaType] = mime.split(';', 1);
-  const parts = mediaType.split('/');
-  if (parts.length !== 2) {
-    return false;
+/** A known office extension wins; MIME only classifies extensionless files, as on the server. */
+function isOfficePreview(fileName: string, mime?: string): boolean {
+  const extension = getFileExtension(fileName);
+  if (extension) {
+    return OFFICE_EXTENSIONS.has(extension);
   }
-  const type = parts[0].trim();
-  const subtype = parts[1].trim();
-  return type.length > 0 && !/\s/.test(type) && XML_SUBTYPE.test(subtype);
+  return !!mime && OFFICE_MIME_TYPES.has(mime.split(';')[0].trim().toLowerCase());
 }
 
 function getPreviewKindByMime(mime?: string): PreviewKind {
@@ -75,13 +89,13 @@ function getPreviewKindByMime(mime?: string): PreviewKind {
     return 'pdf';
   }
   if (
-    normalized.startsWith('text/') ||
-    normalized.includes('json') ||
-    isXmlMime(normalized) ||
-    normalized.includes('javascript') ||
-    normalized.includes('typescript') ||
-    normalized.includes('yaml') ||
-    normalized.includes('csv')
+    mime.startsWith('text/') ||
+    mime.includes('json') ||
+    XML_MIME.test(mime) ||
+    mime.includes('javascript') ||
+    mime.includes('typescript') ||
+    mime.includes('yaml') ||
+    mime.includes('csv')
   ) {
     return 'text';
   }
@@ -103,6 +117,9 @@ export function getPreviewKind(
 ): PreviewKind {
   if (fileSource === FileSources.text) {
     return 'text';
+  }
+  if (isOfficePreview(fileName, fileType)) {
+    return 'office';
   }
   return getPreviewKindByMime(fileType) || getPreviewKindByExtension(fileName);
 }
