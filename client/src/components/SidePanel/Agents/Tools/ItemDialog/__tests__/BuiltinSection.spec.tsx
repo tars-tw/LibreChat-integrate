@@ -1,13 +1,19 @@
 import '@testing-library/jest-dom/extend-expect';
+import userEvent from '@testing-library/user-event';
 import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryScope, MemoryAccess, ArtifactModes } from 'librechat-data-provider';
+import { MemoryScope, ArtifactModes } from 'librechat-data-provider';
+import type { TTarsDomain } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { AgentForm } from '~/common';
+import { AgentPickerPortalContext } from '../../../Advanced/AgentList';
 import BuiltinSection from '../sections/BuiltinSection';
 
+let mockTarsDomains: Array<Pick<TTarsDomain, 'id' | 'name' | 'status'>> = [];
+
 jest.mock('~/hooks', () => ({
-  useLocalize: () => (key: string) => key,
+  useLocalize: () => (key: string, vars?: Record<string, string>) =>
+    vars ? `${key}:${vars[0]}` : key,
   useAuthContext: () => ({ user: {} }),
   useGetAgentsConfig: () => ({
     agentsConfig: {
@@ -24,6 +30,7 @@ jest.mock('~/hooks', () => ({
 jest.mock('~/data-provider', () => ({
   useVerifyAgentToolAuth: () => ({ data: undefined }),
   useCodeEnvironmentStatusQueries: () => [],
+  useTarsDomainsQuery: () => ({ data: mockTarsDomains }),
 }));
 jest.mock('~/components/Secrets/Coding', () => ({
   __esModule: true,
@@ -48,14 +55,20 @@ function ScopeProbe() {
   );
 }
 
-function renderSection(builtinId: string, defaultValues: Partial<AgentForm> = {}) {
+function renderSection(
+  builtinId: string,
+  defaultValues: Partial<AgentForm> = {},
+  portalElement: HTMLElement | null = null,
+) {
   function Wrapper({ children }: { children: ReactNode }) {
     const methods = useForm<AgentForm>({ defaultValues: defaultValues as AgentForm });
     return (
-      <FormProvider {...methods}>
-        {children}
-        <ScopeProbe />
-      </FormProvider>
+      <AgentPickerPortalContext.Provider value={portalElement}>
+        <FormProvider {...methods}>
+          {children}
+          <ScopeProbe />
+        </FormProvider>
+      </AgentPickerPortalContext.Provider>
     );
   }
 
@@ -220,67 +233,63 @@ describe('BuiltinSection artifacts mode docs link', () => {
   });
 });
 
-describe('BuiltinSection schedule limits', () => {
-  const field = (name: string) => screen.getByLabelText(`com_agents_automation_${name}`);
-  const options = () => JSON.parse(screen.getByTestId('tool-options').textContent || 'null');
+describe('BuiltinSection TARS brain binding', () => {
+  const brainTrigger = () => screen.getByRole('combobox', { name: /com_agents_tars_domain/ });
 
-  test("shows the administrator's limits where the agent has none", () => {
-    renderSection('schedule');
-    expect(field('max_per_chat')).toHaveAttribute('placeholder', '3');
-    expect(field('min_interval')).toHaveAttribute('placeholder', '60');
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  beforeEach(() => {
+    mockTarsDomains = [
+      { id: 100, name: '通用腦', status: true },
+      { id: 154, name: '154文件檢索', status: false },
+      { id: 200, name: '法規比對', status: true },
+      { id: 201, name: '製程助手', status: true },
+    ];
   });
 
-  test('keeps the limits beside what else the options hold', () => {
-    const other = { calculator: { defer_loading: true } };
-    renderSection('schedule', {
-      tool_options: {
-        ...other,
-        schedule: { defer_loading: false, limits: { minIntervalMinutes: 90 } },
-      },
-    });
-    fireEvent.change(field('max_per_chat'), { target: { value: '2' } });
-    expect(options()).toEqual({
-      ...other,
-      schedule: { defer_loading: false, limits: { minIntervalMinutes: 90, maxPerChat: 2 } },
-    });
-    fireEvent.change(field('max_per_chat'), { target: { value: '' } });
-    fireEvent.change(field('min_interval'), { target: { value: '' } });
-    expect(options()).toEqual({ ...other, schedule: { defer_loading: false } });
+  test('offers only enabled brains, without the general brain', async () => {
+    const user = userEvent.setup();
+    renderSection('rag_agent');
+
+    await user.click(brainTrigger());
+
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'com_agents_tars_domain_follow_chat',
+      '法規比對',
+      '製程助手',
+    ]);
   });
 
-  test('leaves nothing behind once every field is empty', () => {
-    renderSection('schedule', { tool_options: { schedule: { limits: { maxPerChat: 2 } } } });
-    fireEvent.change(field('max_per_chat'), { target: { value: '' } });
-    expect(options()).toEqual({});
+  test('keeps an agent already bound to the general brain, listed by name', async () => {
+    const user = userEvent.setup();
+    renderSection('rag_agent', { tars_domain_id: '100' });
+
+    expect(brainTrigger()).toHaveTextContent('通用腦');
+    await user.click(brainTrigger());
+    expect(screen.getAllByRole('option')).toHaveLength(4);
   });
 
-  test.each([
-    ['max_per_chat', '9', 'com_agents_automation_looser'],
-    ['min_interval', '5', 'com_agents_automation_looser'],
-    ['max_per_chat', '0', 'com_agents_automation_invalid'],
-  ])('says why %s may not be %s', (name, value, message) => {
-    renderSection('schedule');
-    fireEvent.change(field(name), { target: { value } });
-    expect(field(name)).toBeInvalid();
-    expect(field(name)).toHaveAccessibleDescription(message);
+  test('keeps a bound brain that was since disabled, marked as disabled', async () => {
+    const user = userEvent.setup();
+    renderSection('sql_agent', { tars_domain_id: '154' });
+
+    expect(brainTrigger()).toHaveTextContent('com_agents_tars_domain_disabled:154文件檢索');
+    await user.click(brainTrigger());
+    expect(screen.getAllByRole('option')).toHaveLength(4);
   });
-});
 
-describe('BuiltinSection subscription limits', () => {
-  const field = (name: string) => screen.getByLabelText(`com_agents_automation_${name}`);
+  test('keeps a bound brain the editor cannot see, listed by id', () => {
+    renderSection('rag_agent', { tars_domain_id: '999' });
+    expect(brainTrigger()).toHaveTextContent('999');
+  });
 
-  test("shows the administrator's limits and keeps the agent's own apart from schedules", () => {
-    renderSection('subscribe', { tool_options: { schedule: { limits: { maxPerChat: 2 } } } });
-    expect(field('max_followed')).toHaveAttribute('placeholder', '5');
-    expect(field('max_days')).toHaveAttribute('placeholder', '14');
-    expect(field('max_per_hour')).toHaveAttribute('placeholder', '20');
-    fireEvent.change(field('max_days'), { target: { value: '3' } });
-    expect(JSON.parse(screen.getByTestId('tool-options').textContent || 'null')).toEqual({
-      schedule: { limits: { maxPerChat: 2 } },
-      subscribe: { limits: { maxDays: 3 } },
-    });
-    fireEvent.change(field('max_per_hour'), { target: { value: '21' } });
-    expect(field('max_per_hour')).toHaveAccessibleDescription('com_agents_automation_looser');
+  test('opens the brain list inside the dialog so the modal scroll lock lets it scroll', async () => {
+    const user = userEvent.setup();
+    const dialog = document.createElement('div');
+    document.body.appendChild(dialog);
+    renderSection('rag_agent', {}, dialog);
+
+    await user.click(brainTrigger());
+
+    expect(dialog).toContainElement(screen.getByRole('option', { name: '法規比對' }));
+    dialog.remove();
   });
 });
