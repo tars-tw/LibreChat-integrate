@@ -161,6 +161,7 @@ const initializeMCPs = require('./services/initializeMCPs');
 const { getAccessibleMCPServers } = require('./services/MCP');
 const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/subagentThreadStore');
 const { ensureLangflowProjectId } = require('./services/langflow/project');
+const { migrateLegacyWorkflowServer } = require('./services/langflow/reconcile');
 const configureSocialLogins = require('./socialLogins');
 const createSpaFallback = require('./utils/fallback');
 const { getAppConfig, rederiveEndpoints, loadCustomConfig } = require('./services/Config');
@@ -303,6 +304,9 @@ const startServer = async () => {
   });
   await initializeFavorites(await loadCustomConfig(false, { storageSelection: true }));
   registerShutdownTask('favorites persistence', closeFavorites, { priority: -100 });
+  runAsSystem(migrateLegacyWorkflowServer).catch((err) => {
+    logger.error('[langflow/legacy] Workflow server key migration failed:', err);
+  });
   // Resolve the Langflow project id before the app config is first loaded, so the
   // `${LANGFLOW_PROJECT_ID}` placeholder in the langflow MCP url interpolates from a single
   // auto-discovered value (no project id kept in .env or librechat.yaml).
