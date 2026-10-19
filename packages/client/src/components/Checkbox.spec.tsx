@@ -30,3 +30,51 @@ describe('Checkbox fade variant', () => {
     expect(screen.getByRole('checkbox', { name: 'Plain' })).not.toHaveClass('transition');
   });
 });
+
+describe('CheckboxGlyph', () => {
+  it('paints the unchecked fill role only while unchecked', () => {
+    const { container, rerender } = render(<CheckboxGlyph checked={false} />);
+    const glyph = container.firstElementChild;
+
+    expect(glyph).toHaveClass('rounded-theme-checkbox', 'theme-checkbox-fill:bg-checkbox-fill');
+    expect(glyph).not.toHaveClass('bg-surface-inverted');
+
+    rerender(<CheckboxGlyph checked />);
+
+    expect(glyph).toHaveClass('rounded-theme-checkbox', 'bg-surface-inverted');
+    expect(glyph).not.toHaveClass('theme-checkbox-fill:bg-checkbox-fill');
+  });
+});
+import '@testing-library/jest-dom';
+import { render, screen } from '@testing-library/react';
+import { Checkbox } from './Checkbox';
+
+describe('Checkbox', () => {
+  it('shows a check when checked', () => {
+    render(<Checkbox aria-label="All" checked={true} />);
+
+    const box = screen.getByRole('checkbox', { name: 'All' });
+    expect(box).toHaveAttribute('aria-checked', 'true');
+    expect(box.querySelector('.lucide-check')).not.toBeNull();
+    expect(box.querySelector('.lucide-minus')).toBeNull();
+  });
+
+  it('shows a dash, styled like checked, when only some children are selected', () => {
+    render(<Checkbox aria-label="Some" checked="indeterminate" />);
+
+    const box = screen.getByRole('checkbox', { name: 'Some' });
+    expect(box).toHaveAttribute('aria-checked', 'mixed');
+    expect(box).toHaveAttribute('data-state', 'indeterminate');
+    expect(box).toHaveClass('data-[state=indeterminate]:bg-surface-submit');
+    expect(box.querySelector('.lucide-minus')).not.toBeNull();
+    expect(box.querySelector('.lucide-check')).toBeNull();
+  });
+
+  it('shows nothing when unchecked', () => {
+    render(<Checkbox aria-label="None" checked={false} />);
+
+    const box = screen.getByRole('checkbox', { name: 'None' });
+    expect(box).toHaveAttribute('aria-checked', 'false');
+    expect(box.querySelector('svg')).toBeNull();
+  });
+});
