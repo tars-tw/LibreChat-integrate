@@ -82,9 +82,7 @@ import { SCHEDULE_MCP_FAILURE_PATCH_LUA } from '../scheduleFailure';
 import { parseTerminalPersistenceOwner } from '~/stream/metadata';
 import { createCheckpointNamespace } from '~/stream/checkpoints';
 import { createToolTimingTracker } from '~/agents/toolTiming';
-import { parseRunTrigger } from '~/agents/authority/trigger';
-import { retryRedisFinalization } from '../redisOutage';
-import { reconnectOnReadonly } from '~/cache/recovery';
+import { stampTarsStepTiming } from '~/tars/trace';
 import { evalScript } from '~/cache/redisScript';
 
 const CLIENT_REQUEST_ID_PATTERN = /^[A-Za-z0-9:_-]{1,128}$/;
@@ -5068,6 +5066,8 @@ export class RedisJobStore implements IJobStoreV2 {
             part.tool_call.runStepDurationMs = durationMs;
           }
         }
+        /** TARS: thinking/answer timing for the audit trace (ignores tool calls). */
+        stampTarsStepTiming(part, closed);
         continue;
       }
 
