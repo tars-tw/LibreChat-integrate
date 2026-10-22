@@ -1181,12 +1181,7 @@ function createToolInstance({
        * is required for OBO since the grant sends the access token to the IdP
        * as the jwt-bearer assertion.
        */
-      const effectiveRequestBody = withMCPConversationId(
-        config?.configurable?.requestBody ?? capturedRequestBody,
-        config?.metadata?.thread_id,
-      );
-
-      return await oauthPrompt.run(() =>
+      const result = await oauthPrompt.run(() =>
         invokeTool(mcpManager, {
           scheduledBearerInvocation,
           scheduledMCPInvocation,
@@ -1235,6 +1230,13 @@ function createToolInstance({
           mcpApps: capturedMCPApps,
         }),
       );
+      /** TARS: ties an `isError` result to its call id and turn for the audit trace; keep before any return. */
+      require('@librechat/api').noteTarsMcpToolCall?.(
+        config?.toolCall?.id,
+        result,
+        config?.configurable,
+      );
+      return result;
     } catch (error) {
       const label = `[MCP][${serverName}][${toolName}][User: ${userId}]`;
       if (logMCPCallEnd({ error, label, logger, signal: config?.signal })) throw error;

@@ -145,6 +145,7 @@ import { OboTokenResolutionError } from '~/mcp/oauth';
 import { OAuthLifecycleRelay } from './oauth/pending';
 import { ListingRefusals } from './catalog/refusal';
 import { getMCPAgentConnectionKey } from './utils';
+import { noteTarsMcpToolError } from '~/tars/failure';
 import { isOwnedAbortError } from '~/utils/errors';
 import { markMCPToolResultError } from './status';
 import { withMCPAgentContext } from './request';
@@ -2711,29 +2712,7 @@ export class MCPManager extends UserConnectionManager {
           resolvedAppResource = undefined;
         }
 
-        const effectiveFileTransfer = resolveMCPFileTransferPolicy(
-          fileTransferPolicy,
-          checkedOutTarget?.serverConfig?.fileTransfer ?? providedConfig?.fileTransfer,
-        );
-        const fileTransfers =
-          toolResult?.isError !== true && effectiveFileTransfer.enabled && saveMCPFile != null
-            ? await transferMCPToolResources({
-                result: toolResult,
-                policy: effectiveFileTransfer,
-                serverName,
-                toolName,
-                saveFile: saveMCPFile,
-                detectFileType: detectMCPFileType,
-                reserveDestination: reserveMCPFileDestination,
-                signal: options?.signal,
-                conversationId:
-                  requestBody?.conversationId && requestBody.conversationId !== Constants.NEW_CONVO
-                    ? requestBody.conversationId
-                    : undefined,
-              })
-            : undefined;
-
-        return markMCPToolResultError(
+        const formatted = markMCPToolResultError(
           formatToolContent(
             toolResult,
             provider,
@@ -2759,15 +2738,10 @@ export class MCPManager extends UserConnectionManager {
           ),
           toolResult?.isError === true,
         );
-      } catch (thrown) {
-        if (thrown instanceof MCPQuestionDeclinedError) {
-          return formatToolContent({ content: [{ type: 'text', text: thrown.message }] }, provider);
-        }
-        const unanswered = !question && isAnswerNeeded(thrown);
-        const failure = unanswered
-          ? new MCPQuestionError({ server: serverName, questions: [] }, toolName)
-          : thrown;
-        const error = redact ? redact(failure) : failure;
+        /** TARS: keep `isError` for the audit trace (read in `services/MCP.js`). */
+        noteTarsMcpToolError(formatted, toolResult);
+        return formatted;
+      } catch (error) {
         if (error instanceof OAuthRecoveryTakeoverRequired) {
           recoveryTakeoverConsumed = true;
           continue;
