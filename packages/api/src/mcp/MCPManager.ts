@@ -85,6 +85,7 @@ import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { guardUnattendedOAuth } from './oauth/unattended';
 import { OAuthLifecycleRelay } from './oauth/pending';
 import { getMCPAgentConnectionKey } from './utils';
+import { noteTarsMcpToolError } from '~/tars/failure';
 import { isOwnedAbortError } from '~/utils/errors';
 import { markMCPToolResultError } from './status';
 import { withMCPAgentContext } from './request';
@@ -2522,7 +2523,7 @@ Please follow these instructions when using tools from the respective MCP server
           resolvedAppResource = undefined;
         }
 
-        return markMCPToolResultError(
+        const formatted = markMCPToolResultError(
           formatToolContent(
             toolResult,
             provider,
@@ -2541,6 +2542,9 @@ Please follow these instructions when using tools from the respective MCP server
           ),
           toolResult?.isError === true,
         );
+        /** TARS: keep `isError` for the audit trace (read in `services/MCP.js`). */
+        noteTarsMcpToolError(formatted, toolResult);
+        return formatted;
       } catch (error) {
         if (error instanceof OAuthRecoveryTakeoverRequired) {
           recoveryTakeoverConsumed = true;

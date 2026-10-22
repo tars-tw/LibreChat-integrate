@@ -1379,7 +1379,7 @@ function createToolInstance({
        * is required for OBO since the grant sends the access token to the IdP
        * as the jwt-bearer assertion.
        */
-      return await oauthPrompt.run(() =>
+      const result = await oauthPrompt.run(() =>
         invokeTool(mcpManager, {
           scheduledBearerInvocation,
           scheduledMCPInvocation,
@@ -1427,6 +1427,13 @@ function createToolInstance({
           mcpApps: capturedMCPApps,
         }),
       );
+      /** TARS: ties an `isError` result to its call id and turn for the audit trace; keep before any return. */
+      require('@librechat/api').noteTarsMcpToolCall?.(
+        config?.toolCall?.id,
+        result,
+        config?.configurable,
+      );
+      return result;
     } catch (error) {
       /** A user Stop aborts every in-flight call at once, and that rejection is
        *  the cancellation working, so it must not reach error-level operational
