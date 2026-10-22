@@ -112,6 +112,7 @@ import { transferMCPToolResources } from './fileTransfer';
 import { guardUnattendedOAuth } from './oauth/unattended';
 import { OAuthLifecycleRelay } from './oauth/pending';
 import { getMCPAgentConnectionKey } from './utils';
+import { noteTarsMcpToolError } from '~/tars/failure';
 import { isOwnedAbortError } from '~/utils/errors';
 import { markMCPToolResultError } from './status';
 import { withMCPAgentContext } from './request';
@@ -2628,29 +2629,7 @@ export class MCPManager extends UserConnectionManager {
           resolvedAppResource = undefined;
         }
 
-        const effectiveFileTransfer = resolveMCPFileTransferPolicy(
-          fileTransferPolicy,
-          checkedOutTarget?.serverConfig?.fileTransfer ?? providedConfig?.fileTransfer,
-        );
-        const fileTransfers =
-          toolResult?.isError !== true && effectiveFileTransfer.enabled && saveMCPFile != null
-            ? await transferMCPToolResources({
-                result: toolResult,
-                policy: effectiveFileTransfer,
-                serverName,
-                toolName,
-                saveFile: saveMCPFile,
-                detectFileType: detectMCPFileType,
-                reserveDestination: reserveMCPFileDestination,
-                signal: options?.signal,
-                conversationId:
-                  requestBody?.conversationId && requestBody.conversationId !== Constants.NEW_CONVO
-                    ? requestBody.conversationId
-                    : undefined,
-              })
-            : undefined;
-
-        return markMCPToolResultError(
+        const formatted = markMCPToolResultError(
           formatToolContent(
             toolResult,
             provider,
@@ -2676,6 +2655,9 @@ export class MCPManager extends UserConnectionManager {
           ),
           toolResult?.isError === true,
         );
+        /** TARS: keep `isError` for the audit trace (read in `services/MCP.js`). */
+        noteTarsMcpToolError(formatted, toolResult);
+        return formatted;
       } catch (error) {
         if (error instanceof OAuthRecoveryTakeoverRequired) {
           recoveryTakeoverConsumed = true;
