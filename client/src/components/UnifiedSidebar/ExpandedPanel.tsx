@@ -10,13 +10,13 @@ import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcut
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
 import AgentMarketplaceButton from '~/components/Nav/AgentMarketplaceButton';
 import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
+import { routeViewId, PANEL_FORCE_CLOSE_VIEW_IDS } from './constants';
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
 import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import WorkspaceToggle from '~/components/Workspace/Toggle';
 import useNewChat from '~/hooks/Conversations/useNewChat';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
-import { routeViewId, PANEL_FORCE_CLOSE_VIEW_IDS } from './constants';
 import { useLocalize } from '~/hooks';
 import './navigation.css';
 import { workspacePanel } from '~/components/Workspace/presentation';

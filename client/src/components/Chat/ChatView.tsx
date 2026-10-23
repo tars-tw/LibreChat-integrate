@@ -54,10 +54,11 @@ type ChatViewProps = {
  * The generic disclaimer and the policy links are the welcome screen's, where the deployment
  * places them; a deployment's own footer stays with the conversation that always showed it.
  */
-function renderFooter(placement: 'full' | 'composer' | 'band') {
-  /** The disclaimer sits under the composer (ChatForm), so footers never repeat it. */
+function renderFooter(placement: 'full' | 'composer' | 'band', isLanding: boolean) {
+  /** The disclaimer sits under the composer (ChatForm), so footers repeat it only on the
+   *  welcome screen's configured band, where the deployment's own links stand alone. */
   if (placement === 'band') {
-    return <Footer showDisclaimer={false} />;
+    return <Footer configuredOnly={isLanding} showDisclaimer={isLanding} />;
   }
   if (placement === 'composer') {
     return (
