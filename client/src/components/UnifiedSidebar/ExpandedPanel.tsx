@@ -11,6 +11,7 @@ import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcut
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
 import AgentMarketplaceButton from '~/components/Nav/AgentMarketplaceButton';
 import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
+import { routeViewId, PANEL_FORCE_CLOSE_VIEW_IDS } from './constants';
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import { useRailReadiness } from '~/hooks/Nav/useSidebarReadiness';
 import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
@@ -19,7 +20,6 @@ import { DEFAULT_APP_TITLE } from '~/utils/documentTitle';
 import useNewChat from '~/hooks/Conversations/useNewChat';
 import { useGetStartupConfig } from '~/data-provider';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
-import { routeViewId, PANEL_FORCE_CLOSE_VIEW_IDS } from './constants';
 import { useLocalize } from '~/hooks';
 import './navigation.css';
 import { INSIGHTS_PATH, MARKETPLACE_PATH, isPagePath } from '~/components/Workspace/paths';
