@@ -23,7 +23,6 @@ import {
   hasToolCallPreview,
   getToolCallPreviewRevision,
   isTarsPluginToolName,
-  isTarsPluginToolName,
   isTarsBuiltinToolName,
   isTarsCapabilityToolName,
 } from 'librechat-data-provider';
@@ -56,6 +55,7 @@ import { getCachedPreview, getPartKeyIndex } from '~/utils';
 import BackgroundTaskCall from './Parts/BackgroundTaskCall';
 import { isError } from './ToolOutput/OutputRenderer';
 import TarsPluginAnswer from './TarsPluginAnswer';
+import { ToolPreparation } from './preparation';
 import { ErrorMessage } from './MessageContent';
 import AskUserQuestion from './AskUserQuestion';
 import TarsCapabilityCall from './TarsTrace';

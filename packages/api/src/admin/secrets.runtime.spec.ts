@@ -325,6 +325,7 @@ const RUNTIME_READERS: Readonly<Record<string, RuntimeReader>> = {
     },
   },
   'speech.stt.azureOpenAI.apiKey': STT_SERVICE,
+  'speech.stt.gemini.apiKey': STT_SERVICE,
   'webSearch.serperApiKey': webSearchReader('serperApiKey', {
     searchProvider: SearchProviders.SERPER,
   }),
