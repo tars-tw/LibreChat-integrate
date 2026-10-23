@@ -8,8 +8,8 @@ import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import type { Agent, TAgentsEndpoint } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { useModelCatalog } from '~/data-provider/Endpoints/models';
-import type { AgentForm } from '~/common';
 import type { InstructionsPromptStatus } from './Instructions';
+import type { AgentForm } from '~/common';
 
 // Mock toast context - define this after all mocks
 let mockShowToast: jest.Mock;

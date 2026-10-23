@@ -13,7 +13,6 @@ import AgentContact from '~/components/Agents/AgentContact';
 import { announceGreetingSettled } from './welcome';
 import { useSelectedTarsDomain } from './Menus/Tars/domain';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
-import temporaryStore from '~/store/temporary';
 
 const containerClassName =
   'relative flex h-full items-center justify-center rounded-full bg-presentation text-text-primary';
