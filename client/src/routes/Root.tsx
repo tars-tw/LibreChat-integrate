@@ -46,6 +46,7 @@ import { ComposerHostProvider, appComposerHost } from '~/Providers/ComposerHostC
 import { StreamHostProvider, appStreamHost } from '~/Providers/StreamHostContext';
 import KeyboardShortcutsDialog from '~/components/Nav/KeyboardShortcutsDialog';
 import { SteerHostProvider, appSteerHost } from '~/Providers/SteerHostContext';
+import { TarsPluginLabelsProvider } from '~/Providers/TarsPluginLabelsContext';
 import { ChatHostProvider, appChatHost } from '~/Providers/ChatHostContext';
 import useDraftUndo, { DraftUndoContext } from '~/hooks/Files/useDraftUndo';
 import KeyboardDeleteDialog from '~/components/Nav/KeyboardDeleteDialog';
@@ -271,13 +272,15 @@ function RootLayout() {
                       ready={isConfigReady && configError == null}
                       userId={user?.id}
                     >
-                      {sidebarConfigSettled &&
-                      workspaceMode &&
-                      /^\/(skills|prompts)\/?$/.test(location.pathname) ? (
-                        <Navigate to={`/workspace/${location.pathname.split('/')[1]}`} replace />
-                      ) : (
-                        <Outlet />
-                      )}
+                      <TarsPluginLabelsProvider enabled={config?.tarsAuth === true}>
+                        {sidebarConfigSettled &&
+                        workspaceMode &&
+                        /^\/(skills|prompts)\/?$/.test(location.pathname) ? (
+                          <Navigate to={`/workspace/${location.pathname.split('/')[1]}`} replace />
+                        ) : (
+                          <Outlet />
+                        )}
+                      </TarsPluginLabelsProvider>
                     </MCPAppsPolicyProvider>
                   </div>
                   {/* Without the strip the scrim exists only for the travel:

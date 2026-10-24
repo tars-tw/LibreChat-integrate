@@ -61,7 +61,8 @@ import useSmoothStreaming from '~/hooks/Messages/useSmoothStreaming';
 import { ptcTraceByToolCallId, ptcTraceKey } from '~/hooks/SSE/ptc';
 import useTranscriptAgent from '~/hooks/Agents/useTranscriptAgent';
 import { sandboxStartingByToolCallId } from '~/hooks/SSE/sandbox';
-import { useFileDownload } from '~/data-provider/Files/queries';
+import { useTarsPluginLabels } from './TarsPluginLabelsContext';
+import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
 import useLoadedSkill from '~/hooks/Skills/useLoadedSkill';
 import useBalanceDisplay from '~/hooks/useBalanceDisplay';
 import { chatDirectionAtom } from '~/store/chatDirection';
@@ -194,11 +195,12 @@ function useAppToolCallChrome(): ToolCallChrome {
   const localize = useLocalize();
   const mcpServerNames = useMCPServerNames();
   const mcpIconMap = useMCPIconMap();
-  const mcpTitleMap = useMCPTitleMap();
+  const pluginLabels = useTarsPluginLabels();
   return useMemo(
     () => ({
       localize: (key, values) => localize(key as TranslationKeys, values as TOptions | undefined),
       mcpServerNames,
+      pluginLabels,
       mcpIconUrl: (serverName: string) => mcpIconMap.get(serverName),
       mcpServerTitle: (serverName: string) =>
         mcpTitleMap.get(serverName) ?? mcpTitleMap.get(normalizeServerName(serverName)),
@@ -208,7 +210,7 @@ function useAppToolCallChrome(): ToolCallChrome {
       logError: logToolCallError,
       renderAttachments: (attachments) => getToolCallAttachments()(attachments),
     }),
-    [localize, mcpServerNames, mcpIconMap, mcpTitleMap],
+    [localize, mcpServerNames, mcpIconMap, pluginLabels],
   );
 }
 
