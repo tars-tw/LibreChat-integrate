@@ -10,23 +10,44 @@ import {
   LoneGroupContext,
   SoleToolContext,
   GeneratedToolLabelContext,
-} from '../../react/parts/disclosure';
-import { useFoldPath, FoldRail, useRailHover, revealFoldHeader, FoldHeaderContext } from './rail';
-import { getBatchActivityLabelPart, getActivityLabelText } from '../../core/parts/activityLabels';
-import { scheduleMessageContentLayoutReconcile } from '../../react/messages/messageLayout';
-import { FailedRevealContext, useFailedReveal, useFailedRevealTrigger } from './reveal';
-import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../core/pending';
-import { getToolDisplayLabel, parseToolName } from '../../core/parts/toolLabels';
-import { getOutcomeStatus, summarizeSpan } from '../../core/parts/outcome';
-import { getSubmittedAskAnswer } from '../../core/parts/questions';
-import { ToolAuthWarning, ToolAuthWarningContext } from './auth';
-import { FOLD_RAIL_CLASSES, ROW_GLYPH_SLOT } from './rows';
-import { mapAttachments } from '../../core/attachments';
-import { useMessagePartsHost } from '../../react/host';
-import useServerIcons from '../../react/parts/icons';
-import useExpandCollapse from './useExpandCollapse';
-import { ASK_USER_QUESTION } from '../../core/ask';
-import StackedToolIcons from './StackedToolIcons';
+} from '@librechat/chat/react';
+import {
+  hasPendingApprovalInPart,
+  ASK_USER_QUESTION,
+  getSubmittedAskAnswer,
+  getToolDisplayLabel,
+  parseToolName,
+  getOutcomeStatus,
+  summarizeSpan,
+  getBatchActivityLabelPart,
+  getActivityLabelText,
+} from '@librechat/chat';
+import {
+  FOLD_RAIL_CLASSES,
+  ROW_GLYPH_SLOT,
+  FoldRail,
+  useFoldPath,
+  useRailHover,
+  revealFoldHeader,
+  FoldHeaderContext,
+  FailedRevealContext,
+  useFailedReveal,
+  useFailedRevealTrigger,
+  ToolAuthWarning,
+  ToolAuthWarningContext,
+  useExpandCollapse,
+  ToolGroupHeader,
+  ToolGroupBody,
+} from '@librechat/chat/components';
+import type { TAttachment, TMessageContentParts } from 'librechat-data-provider';
+import type { ToolMeta } from '@librechat/chat';
+import type { PartWithIndex } from './ParallelContent';
+import { useLocalize, scheduleMessageContentLayoutReconcile } from '~/hooks';
+import { useMessagePartsHost } from '~/Providers/MessagePartsHostContext';
+import { useTarsPluginLabels } from '~/Providers/TarsPluginLabelsContext';
+import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
+import { MCPAppViews } from '~/components/MCPUIResource';
+import { cn, hasPendingAuthInPart } from '~/utils';
 import { HeaderActionSlotContext } from './slot';
 import { AttachmentGroup } from './Attachment';
 import { getSourceDomains } from './sources';
@@ -97,8 +118,10 @@ export default function ToolCallGroup({
   const localize = useLocalize();
   const host = useMessagePartsHost();
   /** The host's preference, so an embedding host that turns smoothing off is honored. */
-  const smoothStreaming = host.useSmoothStreaming();
-  const { names: mcpServerNames, icons: mcpIconMap } = useServerIcons();
+  const smoothStreaming = useMessagePartsHost().useSmoothStreaming();
+  const mcpIconMap = useMCPIconMap();
+  const mcpServerNames = useMCPServerNames();
+  const tarsPluginLabels = useTarsPluginLabels();
   const rootRef = useRef<HTMLDivElement | null>(null);
   useFoldParts(rootRef, parts);
   const headerRef = useRef<HTMLDivElement | null>(null);
@@ -215,7 +238,7 @@ export default function ToolCallGroup({
       if (!tool.name) {
         continue;
       }
-      const label = getToolDisplayLabel(tool.name, localize, mcpServerNames);
+      const label = getToolDisplayLabel(tool.name, localize, mcpServerNames, tarsPluginLabels);
       toolLabels.add(label);
     }
 
@@ -237,7 +260,7 @@ export default function ToolCallGroup({
       executingCount,
       toolNameSummary,
     };
-  }, [toolMetadata, localize, mcpServerNames]);
+  }, [toolMetadata, localize, mcpServerNames, tarsPluginLabels]);
 
   /** Reasoning interleaved with the tool calls renders inside the body but is
    *  hidden while collapsed. Note it in the header's accessible label so screen
@@ -320,9 +343,14 @@ export default function ToolCallGroup({
     toolMetadata[0]?.name != null &&
     parseToolName(toolMetadata[0].name, mcpServerNames).friendlyKey === 'com_ui_tool_name_code';
   const singleToolLabel = useMemo(() => {
-    const raw = getToolDisplayLabel(toolMetadata[0]?.name ?? '', localize, mcpServerNames);
+    const raw = getToolDisplayLabel(
+      toolMetadata[0]?.name ?? '',
+      localize,
+      mcpServerNames,
+      tarsPluginLabels,
+    );
     return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
-  }, [toolMetadata, localize, mcpServerNames]);
+  }, [toolMetadata, localize, mcpServerNames, tarsPluginLabels]);
 
   const autoExpand = host.useAutoExpandTools();
   /** A labeled activity block is summarized by its header, so it collapses
