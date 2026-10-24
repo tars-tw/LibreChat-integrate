@@ -84,6 +84,7 @@ export default function ToolCall({
   const {
     localize,
     mcpServerNames,
+    pluginLabels,
     mcpIconUrl: iconUrlForServer,
     bindMCPOAuth,
     bindActionOAuth,
@@ -153,10 +154,10 @@ export default function ToolCall({
        *  above, so re-parsing it would classify an MCP function that happens to
        *  share a built-in's name (`read_file`, `set_memory`) as that native
        *  tool and show, and announce, an unrelated label. */
-      isMCPToolCall || clientToolCall
+      isMCPToolCall
         ? function_name
-        : getToolDisplayLabel(function_name, localize, mcpServerNames),
-    [function_name, isMCPToolCall, clientToolCall, localize, mcpServerNames],
+        : getToolDisplayLabel(function_name, localize, mcpServerNames, pluginLabels),
+    [function_name, isMCPToolCall, localize, mcpServerNames, pluginLabels],
   );
   const mcpIconUrl = isMCPToolCall ? iconUrlForServer(mcpServerName) : undefined;
 
