@@ -118,6 +118,8 @@ export type ToolCallChrome = {
   mcpServerNames: readonly string[];
   /** Icon URL for an MCP server, when the catalog has one. */
   mcpIconUrl: (serverName: string) => string | undefined;
+  /** Host-supplied display names by tool id (pwc_tars plugin manifests). */
+  pluginLabels?: ReadonlyMap<string, string>;
   bindMCPOAuth: (serverName: string) => Promise<unknown>;
   bindActionOAuth: (actionId: string) => Promise<unknown>;
   /** Opens a URL in a new tab. Called synchronously inside the sign-in click. */

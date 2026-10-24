@@ -47,6 +47,7 @@ import useSmoothStreaming from '~/hooks/Messages/useSmoothStreaming';
 import { ptcTraceByToolCallId, ptcTraceKey } from '~/hooks/SSE/ptc';
 import useTranscriptAgent from '~/hooks/Agents/useTranscriptAgent';
 import { sandboxStartingByToolCallId } from '~/hooks/SSE/sandbox';
+import { useTarsPluginLabels } from './TarsPluginLabelsContext';
 import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
 import { chatDirectionAtom } from '~/store/chatDirection';
 import { showThinkingAtom } from '~/store/showThinking';
@@ -144,10 +145,12 @@ function useAppToolCallChrome(): ToolCallChrome {
   const localize = useLocalize();
   const mcpServerNames = useMCPServerNames();
   const mcpIconMap = useMCPIconMap();
+  const pluginLabels = useTarsPluginLabels();
   return useMemo(
     () => ({
       localize: (key, values) => localize(key as TranslationKeys, values as TOptions | undefined),
       mcpServerNames,
+      pluginLabels,
       mcpIconUrl: (serverName: string) => mcpIconMap.get(serverName),
       bindMCPOAuth,
       bindActionOAuth,
@@ -160,7 +163,7 @@ function useAppToolCallChrome(): ToolCallChrome {
       ),
       renderAttachments: (attachments) => getToolCallAttachments()(attachments),
     }),
-    [localize, mcpServerNames, mcpIconMap],
+    [localize, mcpServerNames, mcpIconMap, pluginLabels],
   );
 }
 
