@@ -4976,6 +4976,16 @@ export const persistenceConfigSchema = z
 /** Local APP_CONFIG retention only; eviction changes cache hits, never resolved configuration. */
 export const DEFAULT_CONFIG_CACHE_MAX_BYTES = 16 * 1024 * 1024;
 export const DEFAULT_CONFIG_CACHE_MAX_ENTRIES = 1000;
+/**
+ * How long the admin token report waits on pwc_tars's embedding usage routes. A split
+ * daily report reads up to a year of `embedding_usage_log` rows before folding them.
+ */
+export const tarsEmbeddingUsageConfigSchema = z.object({
+  reportTimeoutMs: z.number().int().min(1_000).max(600_000).default(60_000),
+  messageTimeoutMs: z.number().int().min(1_000).max(600_000).default(15_000),
+});
+
+export type TTarsEmbeddingUsageConfig = z.infer<typeof tarsEmbeddingUsageConfigSchema>;
 
 export const configSchema = z.object({
   persistence: persistenceConfigSchema,
@@ -5056,6 +5066,7 @@ export const configSchema = z.object({
   toolCallPreviews: toolCallPreviewsConfigSchema.default(() =>
     toolCallPreviewsConfigSchema.parse({}),
   ),
+  tarsEmbeddingUsage: tarsEmbeddingUsageConfigSchema.optional(),
   includedTools: z.array(z.string()).optional(),
   filteredTools: z.array(z.string()).optional(),
   mcpServers: MCPServersSchema.optional(),
