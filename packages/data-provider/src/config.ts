@@ -2173,13 +2173,11 @@ export const agentsEndpointSchema = baseEndpointSchema
       /** Graph steps an agent run may take; a run with fewer than 1 cannot take a step. */
       recursionLimit: z.number().int().min(1).optional(),
       disableBuilder: z.boolean().optional().default(false),
-      /** `stableContext` keeps the prompt prefix stable across turns for provider prompt caching:
-       * prompt time is anchored to the conversation start, a later date is announced in history. */
-      promptCache: z.object({ stableContext: z.boolean().optional().default(false) }).optional(),
-      /** Prefixes every user message in the prompt with the time it was sent, to the second. */
-      promptMessageTimestamps: z.boolean().optional().default(false),
-      /** The instructions file (`AGENTS.md`, else `CLAUDE.md`) at each attached workspace root,
-       * loaded into the agent's context. Agents without an attached workspace are unaffected. */
+      /** Tells every agent turn today's date (in the user's timezone), as pwc_tars's own chat
+       * does. Skipped for agents whose instructions already use `{{current_date}}`-style vars,
+       * and for the LLM gateway, whose caller builds the whole prompt. */
+      injectCurrentDate: z.boolean().optional().default(true),
+      /** Optional workspace guidance acquisition budget, separate from command execution. */
       repositoryInstructions: z
         .object({
           /** `false` stops loading for every agent; an agent may also opt out on its own. */
@@ -3023,6 +3021,7 @@ export const agentsEndpointSchema = baseEndpointSchema
   )
   .prefault({
     disableBuilder: false,
+    injectCurrentDate: true,
     capabilities: defaultAgentCapabilities,
     maxCitations: 30,
     maxCitationsPerFile: 7,
