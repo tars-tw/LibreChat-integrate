@@ -39,6 +39,7 @@ import {
 } from './schemas';
 import { scheduledMCPResourceBindingSchema } from './types/scheduleConsent';
 import { partialWithoutDefaults } from './zod';
+import { tarsConfigSchema } from './tars';
 
 export const tenantIdSchema = z
   .string()
@@ -5039,6 +5040,7 @@ export const configSchema = z.object({
   credentials: credentialsConfigSchema.optional(),
   memory: memorySchema.optional(),
   summarization: summarizationConfigSchema.optional(),
+  tars: tarsConfigSchema.optional(),
   skillSync: skillSyncConfigSchema,
   skillDeletion: z
     .object({
