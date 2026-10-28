@@ -163,7 +163,7 @@ import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
-import { workspaceLifecycleDefinitions } from '~/code/worktree-tools';
+import { addTarsGeneratedFilesContext } from '~/tars/files/generated';
 import { isValidInstructionsPromptLink } from './instructions/linked';
 import { PARTIAL_RESOLVED_CONVERSATION } from './conversationSymbols';
 import { isImplicitStatefulCodeRouteAvailable } from '~/code/config';
@@ -1403,8 +1403,9 @@ export async function initializeAgent(
               withText ? 'file_id text' : 'file_id filename type llmDeliveryPath',
             )) as TarsStoredFile[] | null) ?? [],
           getThreadMessages: db.getMessages
-            ? (id) => db.getMessages!({ conversationId: id }, 'messageId parentMessageId files')
+            ? (id, fields) => db.getMessages!({ conversationId: id }, fields)
             : undefined,
+          generatedLinksLimit: appConfig?.config?.tars?.generatedLinksLimit,
         })
       : null;
 
@@ -3532,6 +3533,8 @@ export async function initializeAgent(
     instructionsPromptFacts,
   };
 
+  /** TARS: the thread's generated links, out of summarization's reach. */
+  addTarsGeneratedFilesContext(initializedAgent, tarsFiles?.generatedFilesContext);
   prepareQueuedCodeFileContext(initializedAgent, [initializedAgent], user?.id);
   const queuedSearchContext = prepareQueuedFileSearchContext(initializedAgent);
   const queuedFileContext = initializedAgent.dynamicToolContextMap?.queued_code_files;

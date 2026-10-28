@@ -53,6 +53,7 @@ import { INTEGRATION_SCOPES_MAX, INTEGRATION_SCOPE_MAX_LENGTH } from './types/in
 import { runGrantResourceBindingSchema } from './types/runGrant';
 import { connectionKinds } from './types/connections';
 import { partialWithoutDefaults } from './zod';
+import { tarsConfigSchema } from './tars';
 
 export const tenantIdSchema = z
   .string()
@@ -7303,6 +7304,7 @@ export const configSchema = z.object({
   credentials: credentialsConfigSchema.optional(),
   memory: memorySchema.optional(),
   summarization: summarizationConfigSchema.optional(),
+  tars: tarsConfigSchema.optional(),
   skillSync: skillSyncConfigSchema,
   skillDeletion: z
     .object({
