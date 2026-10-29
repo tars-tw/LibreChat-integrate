@@ -7,6 +7,7 @@ import type { PromptOption } from '~/common';
 import { detectVariables, isExternalPromptGroup, getPromptResolveErrorMessage } from '~/utils';
 import { activateCatalog, useLocalize, usePromptContentResolver } from '~/hooks';
 import useChatScopedRequest from '~/hooks/Prompts/useChatScopedRequest';
+import useTarsPromptCommands from '~/hooks/Tars/useTarsPromptCommands';
 import { useRecordPromptUsage } from '~/data-provider';
 import { VariableDialog } from '~/components/Prompts';
 import { usePromptGroupsContext } from '~/Providers';
@@ -64,9 +65,10 @@ function PromptsCommand({
   const { mutate: recordUsage } = useRecordPromptUsage();
   const resolvePromptContent = usePromptContentResolver();
   const promptGroupsContext = usePromptGroupsContext();
-  const { allPromptGroups, hasAccess, requestAllPromptGroups } = promptGroupsContext ?? {};
-  const { data, isLoading } = allPromptGroups ?? {};
+  const { hasAccess, requestAllPromptGroups } = promptGroupsContext ?? {};
   const showPromptsPopover = useRecoilValue(store.showPromptsPopoverFamily(index));
+  /** TARS: `/` lists the chat brain's pwc_tars prompts, not LibreChat prompt groups */
+  const { data, isLoading } = useTarsPromptCommands(showPromptsPopover);
 
   const [isVariableDialogOpen, setVariableDialogOpen] = useState(false);
   const [variableGroup, setVariableGroup] = useState<TPromptGroup | null>(null);
