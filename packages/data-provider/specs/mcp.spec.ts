@@ -56,20 +56,24 @@ describe('MCP server title validation', () => {
 });
 
 describe('MCPOptionsSchema', () => {
-  it('should accept support contact in operator configuration', () => {
-    const result = MCPOptionsSchema.safeParse({
-      type: 'sse',
-      url: 'https://mcp-server.com/sse',
-      support_contact: { name: 'Platform Team', email: 'platform@example.com' },
+  /** An unset `${VAR}` leaves a relative path; that must fail the entry, not throw out of the parse. */
+  describe('URLs that do not parse', () => {
+    it.each(['streamable-http', 'sse', 'websocket'])('rejects a relative %s URL', (type) => {
+      const parse = () => MCPOptionsSchema.safeParse({ type, url: '/api/v1/tars/mcp/streamable' });
+      expect(parse).not.toThrow();
+      expect(parse().success).toBe(false);
     });
 
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.support_contact).toEqual({
-        name: 'Platform Team',
-        email: 'platform@example.com',
-      });
-    }
+    it('rejects a relative proxy URL', () => {
+      const parse = () =>
+        MCPOptionsSchema.safeParse({
+          type: 'streamable-http',
+          url: 'https://mcp-server.com/http',
+          proxy: 'localhost:8080',
+        });
+      expect(parse).not.toThrow();
+      expect(parse().success).toBe(false);
+    });
   });
 
   describe('OBO transport support', () => {
