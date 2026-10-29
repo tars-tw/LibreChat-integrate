@@ -544,14 +544,16 @@ const BaseOptionsSchema = z.object({
 });
 
 /**
- * The protocol of an address. A failed `url()` check does not stop the `refine` after it, and the
- * error `new URL` throws there carries the whole address, so one without it is thrown instead.
+ * A URL's protocol, or `undefined` when it does not parse. Zod v4 keeps running refinements
+ * after `url()` has already rejected the value, so a refinement that constructs a `URL` must not
+ * throw: an unresolved `${VAR}` would otherwise abort the whole config parse instead of failing
+ * this one entry.
  */
-const protocolOf = (value: string): string => {
+const parseProtocol = (val: string): string | undefined => {
   try {
-    return new URL(value).protocol;
+    return new URL(val).protocol;
   } catch {
-    throw new TypeError('Invalid URL');
+    return undefined;
   }
 };
 
@@ -561,8 +563,9 @@ const ProxyUrlSchema = z
   .pipe(z.string().url())
   .refine(
     (val: string) => {
-      const protocol = protocolOf(val);
+      const protocol = parseProtocol(val);
       return (
+        protocol == null ||
         protocol === 'http:' ||
         protocol === 'https:' ||
         protocol === 'socks:' ||
@@ -664,8 +667,8 @@ export const WebSocketOptionsSchema = BaseOptionsSchema.extend({
     .pipe(z.string().url())
     .refine(
       (val: string) => {
-        const protocol = protocolOf(val);
-        return protocol === 'ws:' || protocol === 'wss:';
+        const protocol = parseProtocol(val);
+        return protocol == null || protocol === 'ws:' || protocol === 'wss:';
       },
       {
         message: 'WebSocket URL must start with ws:// or wss://',
@@ -699,7 +702,7 @@ export const SSEOptionsSchema = BaseOptionsSchema.extend({
     .pipe(z.string().url())
     .refine(
       (val: string) => {
-        const protocol = protocolOf(val);
+        const protocol = parseProtocol(val);
         return protocol !== 'ws:' && protocol !== 'wss:';
       },
       {
@@ -734,7 +737,7 @@ export const StreamableHTTPOptionsSchema = BaseOptionsSchema.extend({
     .pipe(z.string().url())
     .refine(
       (val: string) => {
-        const protocol = protocolOf(val);
+        const protocol = parseProtocol(val);
         return protocol !== 'ws:' && protocol !== 'wss:';
       },
       {
