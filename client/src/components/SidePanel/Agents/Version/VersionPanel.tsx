@@ -8,7 +8,8 @@ import {
 } from '~/data-provider';
 import { useWorkspace } from '~/components/Workspace/presentation';
 import BackButton from '~/components/SidePanel/BackButton';
-import { findActiveVersion } from './isActiveVersion';
+import { agentSaveShareError } from '~/components/Sharing/errors';
+import { isActiveVersion } from './isActiveVersion';
 import { useAgentPanelContext } from '~/Providers';
 import VersionContent from './VersionContent';
 import { getResponseStatus } from '~/utils';
@@ -43,11 +44,8 @@ export default function VersionPanel() {
     },
     onError: (error) => {
       showToast({
-        message: localize(
-          getResponseStatus(error) === 413
-            ? 'com_ui_agent_version_restore_too_large'
-            : 'com_ui_agent_version_restore_error',
-        ),
+        message:
+          agentSaveShareError(error, localize) ?? localize('com_ui_agent_version_restore_error'),
         status: 'error',
       });
     },
