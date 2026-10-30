@@ -133,33 +133,41 @@ export default function AgentFooter({
                 resourceId={agent_id}
                 resourceName={agent?.name ?? ''}
                 resourceType={ResourceType.AGENT}
+                hidePublicSharing
               />
             )}
-          {onStartChat && (
-            <span data-agent-start="" className="max-sm:hidden">
-              <Button type="button" variant="outline" size="sm" onClick={onStartChat}>
-                <StartLabel />
-              </Button>
-            </span>
-          )}
-          {saveButton(false)}
-        </WorkspaceActions>
-      </>
-    );
-  }
-
-  return (
-    <div className="mb-1 flex w-full flex-col gap-2">
-      {showButtons && (
-        <div className={`grid gap-2 ${agent_id ? 'grid-cols-2' : 'grid-cols-1'}`}>{navigation}</div>
-      )}
-      {user?.role === SystemRoles.ADMIN && showButtons && <AdminSettings />}
-      {/* One group at the end of the row: equal squares for the icon actions, and Save
-        last at their height. */}
-      <div className="flex items-center justify-end gap-2">
-        {/* A new agent has nothing to delete, share or copy yet, so the group would only
-            hold the button off the full width. */}
-        {!!agent_id && secondary}
+          {(agent?.author === user?.id ||
+            user?.role === SystemRoles.ADMIN ||
+            canShareRemoteAgent) &&
+            hasAccessToShareRemoteAgents &&
+            !remotePermissionsLoading &&
+            agent?._id && (
+              <GenericGrantAccessDialog
+                resourceDbId={agent?._id}
+                resourceId={agent_id}
+                resourceName={agent?.name ?? ''}
+                resourceType={ResourceType.REMOTE_AGENT}
+                hidePublicSharing
+              >
+                <TooltipAnchor
+                  description={localize('com_ui_remote_access')}
+                  render={
+                    <Button
+                      variant="outline"
+                      size="dense"
+                      type="button"
+                      aria-label={localize('com_ui_remote_access')}
+                      className="h-9 w-auto"
+                    >
+                      <Globe className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  }
+                />
+              </GenericGrantAccessDialog>
+            )}
+          {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canEditThisAgent) &&
+            !permissionsLoading && <DuplicateAgent agent_id={agent_id} />}
+        </div>
         {/* Submit Button */}
         <Button
           /* Rests as an outline until it can create, like the page's Save: a dimmed green

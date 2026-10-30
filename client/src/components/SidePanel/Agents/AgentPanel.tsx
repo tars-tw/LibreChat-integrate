@@ -65,6 +65,7 @@ import { createProviderOption, getDefaultAgentFormValues } from '~/utils';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
+import { agentSaveShareError } from '~/components/Sharing/errors';
 import ResetApprovals from '~/components/Agents/ResetApprovals';
 import { Section } from '~/components/Workspace/Page/Section';
 import Failed from '~/components/Workspace/Page/Failed';
@@ -903,10 +904,12 @@ export default function AgentPanel() {
         afterSave.drop();
         return;
       }
-      runAfterSave(data.id ?? agent_id);
-    },
-    onError: (err) => {
-      afterSave.drop();
+      const shareError = agentSaveShareError(err, localize);
+      if (shareError) {
+        showToast({ message: shareError, status: 'error' });
+        return;
+      }
+      const error = err as Error;
       showToast({
         message: getSaveErrorToastMessage(err, 'com_agents_update_error', localize),
         status: 'error',
