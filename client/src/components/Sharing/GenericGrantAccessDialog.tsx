@@ -19,8 +19,7 @@ import {
   TooltipAnchor,
   useToastContext,
 } from '@librechat/client';
-import type { TPrincipal } from 'librechat-data-provider';
-import type { TranslationKeys } from '~/hooks';
+import type { TPrincipal, TTarsMcpShareBlock } from 'librechat-data-provider';
 import {
   useResourcePermissionState,
   useCopyToClipboard,
@@ -31,11 +30,13 @@ import {
 import { computeShareChanges, dedupeNewShares, principalKey } from './shareChanges';
 import DirectoryPeoplePicker from './PeoplePicker/DirectoryPeoplePicker';
 import UnifiedPeopleSearch from './PeoplePicker/UnifiedPeopleSearch';
+import PeoplePickerAdminSettings from './PeoplePickerAdminSettings';
+import { mcpShareBlocks, permissionErrorKey } from './errors';
 import PublicSharingToggle from './PublicSharingToggle';
 import { SelectedPrincipalsList } from './PeoplePicker';
 import { MenuContainerContext } from './container';
 import { useGetStartupConfig } from '~/data-provider';
-import { permissionErrorKey } from './errors';
+import McpShareBlocks from './McpShareBlocks';
 import { cn } from '~/utils';
 
 const adminNames: Partial<Record<ResourceType, TranslationKeys>> = {
@@ -53,6 +54,7 @@ export default function GenericGrantAccessDialog({
   resourceType,
   onGrantAccess,
   disabled = false,
+  hidePublicSharing = false,
   buttonClassName,
   compact = false,
   canSharePublic: sharePublic,
@@ -67,6 +69,8 @@ export default function GenericGrantAccessDialog({
   resourceType: ResourceType;
   onGrantAccess?: (shares: TPrincipal[], isPublic: boolean, publicRole?: AccessRoleIds) => void;
   disabled?: boolean;
+  /** Offers no public sharing; a resource that is already public keeps the toggle to turn it off. */
+  hidePublicSharing?: boolean;
   buttonClassName?: string;
   /** Draws the trigger as one of a bar's quiet icon actions, keeping its count. */
   compact?: boolean;
@@ -128,6 +132,7 @@ export default function GenericGrantAccessDialog({
   const [hasChanges, setHasChanges] = useState(false);
   /** Directory picks checked but not added with the picker's Add yet; Save includes them. */
   const [pendingShares, setPendingShares] = useState<TPrincipal[]>([]);
+  const [shareBlocks, setShareBlocks] = useState<TTarsMcpShareBlock[]>([]);
   const [defaultPermissionId, setDefaultPermissionId] = useState<AccessRoleIds | undefined>(
     config?.defaultViewerRoleId,
   );
@@ -233,6 +238,7 @@ export default function GenericGrantAccessDialog({
       return;
     }
 
+    setShareBlocks([]);
     try {
       // Diff persisted shares against the working list. Keyed by stable `id`
       // (falling back to idOnTheSource) so the same principal is never simultaneously
@@ -268,6 +274,7 @@ export default function GenericGrantAccessDialog({
       setHasChanges(false);
     } catch (error) {
       console.error('Error updating permissions:', error);
+      setShareBlocks(mcpShareBlocks(error));
       showToast({
         message: localize(permissionErrorKey(error)),
         status: 'error',
@@ -283,6 +290,7 @@ export default function GenericGrantAccessDialog({
     setPublicRole(currentPublicRole || config?.defaultViewerRoleId || '');
     setHasChanges(false);
     setPendingShares([]);
+    setShareBlocks([]);
   };
 
   const handleModalOpenChange = (next: boolean) => {
@@ -307,6 +315,11 @@ export default function GenericGrantAccessDialog({
   // Check if there are any changes to save
   const hasPublicChanges = isPublic !== currentIsPublic || publicRole !== currentPublicRole;
   const submitButtonActive = hasDraft || hasPublicChanges;
+  const showPublicSharing = canSharePublic && (!hidePublicSharing || currentIsPublic);
+  /** Taking someone off the list settles their part of the refusal. */
+  const visibleShareBlocks = shareBlocks.filter((block) =>
+    sharesToSave.some((share) => share.idOnTheSource === block.idOnTheSource),
+  );
 
   // On permissions load failure, keep a compact trigger-sized button so the layout holds,
   // surfacing the error (and a retry on click) through a tooltip.
@@ -483,6 +496,10 @@ export default function GenericGrantAccessDialog({
                       </Alert>
                     )}
 
+                    {visibleShareBlocks.length > 0 && (
+                      <McpShareBlocks blocks={visibleShareBlocks} />
+                    )}
+
                     {allShares.length === 0 ? (
                       canManagePrincipals && (
                         <div className="border-border-light rounded-xl border border-dashed px-5 py-8 text-center">
@@ -512,8 +529,8 @@ export default function GenericGrantAccessDialog({
                 )}
               </div>
 
-              {canSharePublic && (
-                <div className="mt-4">
+              {showPublicSharing && (
+                <div className="border-border-light mt-4 border-t pt-4">
                   <PublicSharingToggle
                     isPublic={isPublic}
                     publicRole={publicRole}
@@ -528,7 +545,7 @@ export default function GenericGrantAccessDialog({
             </section>
           )}
 
-          {canSharePublic && !canManagePrincipals && !peopleUnavailable && (
+          {showPublicSharing && !canManagePrincipals && (
             <section className="w-full">
               <PublicSharingToggle
                 isPublic={isPublic}
