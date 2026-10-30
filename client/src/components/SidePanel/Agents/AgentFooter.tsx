@@ -106,6 +106,7 @@ export default function AgentFooter({
                 resourceId={agent_id}
                 resourceName={agent?.name ?? ''}
                 resourceType={ResourceType.AGENT}
+                hidePublicSharing
               />
             )}
           {(agent?.author === user?.id ||
@@ -119,6 +120,7 @@ export default function AgentFooter({
                 resourceId={agent_id}
                 resourceName={agent?.name ?? ''}
                 resourceType={ResourceType.REMOTE_AGENT}
+                hidePublicSharing
               >
                 <TooltipAnchor
                   description={localize('com_ui_remote_access')}
