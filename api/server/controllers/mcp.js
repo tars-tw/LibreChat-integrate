@@ -27,6 +27,7 @@ const {
   getMCPErrorResponse,
   prepareMCPServerOAuthDeletion,
   cleanupDeletedMCPServerOAuthUsers,
+  filterVisibleTarsMcpConfigs,
 } = require('@librechat/api');
 const {
   Constants,
@@ -142,7 +143,10 @@ const getMCPTools = async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    const mcpConfig = await resolveAllMcpConfigs(userId, req.user);
+    const mcpConfig = await filterVisibleTarsMcpConfigs(
+      await resolveAllMcpConfigs(userId, req.user),
+      req.user.tarsId,
+    );
     const mcpApps = resolveMCPAppsPolicy(
       req.config?.mcpSettings?.apps,
       undefined,
@@ -349,14 +353,12 @@ const getMCPServersList = async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    const { servers, config } = await resolveMcpConfigSnapshot(userId, req.user);
-    const response = await listMCPServers(servers, {
-      enabled: config?.interfaceConfig?.mcpServers?.contacts,
-      computeCanEdit: (configs) =>
-        computeCanEditByServer(req, configs, { skipCapabilityWithoutDbIds: true }),
-      getFirstOwnerIdsByResource: db.getFirstOwnerIdsByResource,
-      findOwnerContactUsers: db.findOwnerContactUsers,
-      logger,
+    const serverConfigs = await filterVisibleTarsMcpConfigs(
+      await resolveAllMcpConfigs(userId, req.user),
+      req.user.tarsId,
+    );
+    const canEditByServer = await computeCanEditByServer(req, serverConfigs, {
+      skipCapabilityWithoutDbIds: true,
     });
     return res.json(response);
   } catch (error) {
