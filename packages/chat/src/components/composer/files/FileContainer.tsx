@@ -1,13 +1,24 @@
-import { useCallback, useId, useMemo, useRef } from 'react';
-import { cn, Spinner, TooltipAnchor } from '@librechat/client';
+import { useId } from 'react';
+import { cn, Spinner, useLocalize } from '@librechat/client';
 import { MAX_FILE_TEXT_PREVIEW_LENGTH } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
-import type { FocusEvent, ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import type { TranslationKeys } from '@librechat/client';
 import type { ExtendedFile } from '../../../core/files';
 import { isTextOverflowing, splitFilename } from './filename';
 import FilePreview from './FilePreview';
 import { getFileType } from './kinds';
 import RemoveFile from './RemoveFile';
+
+/** `getFileType` titles are English constants shared with non-React callers. */
+const fileTypeTitleKeys: Record<string, TranslationKeys> = {
+  Document: 'com_ui_file_type_document',
+  Spreadsheet: 'com_ui_file_type_spreadsheet',
+  Code: 'com_ui_code',
+  Audio: 'com_ui_export_audio',
+  Video: 'com_ui_export_video',
+  File: 'com_ui_file',
+};
 
 /** A second action offered in place of the subtitle, stated on the chip rather than revealed on hover. */
 export type SubtitleAction = {
@@ -70,7 +81,10 @@ const FileContainer = ({
   removeDisabled?: boolean;
   onClick?: React.MouseEventHandler<HTMLButtonElement>;
 }): React.JSX.Element => {
+  const localize = useLocalize();
   const fileType = getFileType(overrideType ?? file.type);
+  const titleKey = fileTypeTitleKeys[fileType.title];
+  const fileTypeTitle = titleKey ? localize(titleKey) : fileType.title;
   const visibleName = displayName ?? file.filename ?? '';
   const { stem, extension } = useMemo(() => splitFilename(visibleName), [visibleName]);
   const nameRef = useRef<HTMLSpanElement>(null);
@@ -115,8 +129,8 @@ const FileContainer = ({
     ) : (
       (subtitle ??
       (!hasTextPreview && (
-        <div className="text-text-secondary truncate" title={fileType.title}>
-          {fileType.title}
+        <div className="text-text-secondary truncate" title={fileTypeTitle}>
+          {fileTypeTitle}
         </div>
       )))
     );

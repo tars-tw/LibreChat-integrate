@@ -5,9 +5,7 @@ import { useToastContext } from '@librechat/client';
 import { isSilent, END_SILENCE_MS, START_SILENCE_MS } from './silence';
 import { claimMicrophone, releaseMicrophone } from './microphone';
 import { useSpeechToTextMutation } from '~/data-provider';
-import { decibelValueAtom } from '~/store/speech';
-import useLocalize from '../useLocalize';
-import { logger } from '~/utils';
+import useLocalize from '~/hooks/useLocalize';
 import store from '~/store';
 
 export const getBestSupportedMimeType = (
@@ -214,20 +212,31 @@ const useSpeechToTextExternal = (
         /* Dropped, or the composer left, while the recording was being read. */
         if (abortedRef.current) {
           setIsRequestBeingMade(false);
-          return;
-        }
-        if (!silent) {
-          /* Soft speech or a noisy room. With nobody known to be there, the words wait in the
-             composer: sent by themselves, a room's noise could keep a conversation going. */
-          transcribe(audioBlob, takeId, !unattended);
-          return;
-        }
-        showToast({ message: localize('com_ui_speech_no_speech'), status: 'warning' });
-        setIsRequestBeingMade(false);
-        onTranscriptionSettled(takeId);
+          onTranscriptionSettled(takeId);
+          if (autoSendText > -1 && speechToText && extractedText.length > 0) {
+            if (autoSendTimerRef.current != null) {
+              clearTimeout(autoSendTimerRef.current);
+              autoSendTimerRef.current = null;
+            }
+            autoSendTimerRef.current = setTimeout(() => {
+              autoSendTimerRef.current = null;
+              onTranscriptionComplete(extractedText, takeId);
+            }, autoSendText * 1000);
+          }
+        },
+        /* The server answers a provider failure, an empty transcript and audio too
+           short to transcribe with the same bare 500, so the toast names no cause. */
+        onError: () => {
+          showToast({
+            message: localize('com_ui_speech_audio_error'),
+            status: 'error',
+          });
+          setIsRequestBeingMade(false);
+          onTranscriptionSettled(takeId);
+        },
       });
     } else {
-      showToast({ message: localize('com_ui_speech_too_short'), status: 'warning' });
+      showToast({ message: localize('com_ui_speech_audio_too_short'), status: 'warning' });
       onTranscriptionSettled(recordingTakeIdRef.current);
     }
   };
@@ -278,7 +287,7 @@ const useSpeechToTextExternal = (
   const startRecording = async (takeId?: number, unattended = false) => {
     recordingTakeIdRef.current = takeId;
     if (isRequestBeingMade) {
-      showToast({ message: localize('com_ui_speech_transcription_pending'), status: 'warning' });
+      showToast({ message: localize('com_ui_speech_request_pending'), status: 'warning' });
       return;
     }
 
@@ -290,27 +299,7 @@ const useSpeechToTextExternal = (
        permission is granted, `isListening` stays false, and the tracks run
        until the composer unmounts. */
     if (typeof MediaRecorder === 'undefined') {
-      showToast({
-        message: localize('com_ui_speech_recording_not_supported'),
-        status: 'error',
-      });
-      return;
-    }
-
-    /** Another field is recording. Its take is not this one's to share or to end. */
-    if (!claimMicrophone(self)) {
-      showToast({ message: localize('com_ui_speech_in_use'), status: 'warning' });
-      return;
-    }
-
-    /* The browser can take seconds to answer (a permission prompt, a headset
-       switching profile) and nothing is listening yet for a Stop to reach, so a
-       second start would open a second capture whose recorder overwrote the
-       first and left it running with no way to stop it. Keep the take id the
-       caller just moved to, and let the request already open serve it. */
-    wantedRef.current = true;
-    unattendedRef.current = unattended;
-    if (startingRef.current || mediaRecorderRef.current?.state === 'recording') {
+      showToast({ message: localize('com_ui_speech_recorder_unsupported'), status: 'error' });
       return;
     }
 
@@ -353,12 +342,22 @@ const useSpeechToTextExternal = (
            did start would upload what it heard after the failure toast. */
         externalAbortRecording();
         cleanup();
-        logger.error('Failed to start recording:', error);
-        showToast({ message: localize('com_ui_speech_recording_start_error'), status: 'error' });
+        showToast({
+          message: localize('com_ui_speech_start_error', { 0: String(error) }),
+          status: 'error',
+        });
       }
     } else {
-      releaseMicrophone(self);
-      showToast({ message: localize('com_ui_microphone_unavailable'), status: 'error' });
+      showToast({ message: localize('com_ui_speech_mic_permission'), status: 'error' });
+    }
+  };
+
+  /** Releases the silence monitor's audio graph; safe to call more than once. */
+  const closeAudioContext = () => {
+    const context = audioContextRef.current;
+    audioContextRef.current = null;
+    if (context != null && context.state !== 'closed') {
+      void context.close().catch(() => undefined);
     }
   };
 
@@ -372,12 +371,12 @@ const useSpeechToTextExternal = (
       releaseCapture();
       setIsListening(false);
     } else {
-      showToast({ message: localize('com_ui_speech_not_recording'), status: 'error' });
+      showToast({ message: localize('com_ui_speech_recorder_idle'), status: 'error' });
     }
   };
   const externalStartRecording = (takeId?: number, unattended?: boolean) => {
     if (isListening) {
-      showToast({ message: localize('com_ui_speech_already_recording'), status: 'warning' });
+      showToast({ message: localize('com_ui_speech_already_listening'), status: 'warning' });
       return;
     }
 
@@ -386,7 +385,10 @@ const useSpeechToTextExternal = (
 
   const externalStopRecording = () => {
     if (!isListening) {
-      showToast({ message: localize('com_ui_speech_not_recording'), status: 'warning' });
+      showToast({
+        message: localize('com_ui_speech_not_recording'),
+        status: 'warning',
+      });
       return;
     }
 

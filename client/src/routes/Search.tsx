@@ -297,11 +297,6 @@ export default function Search() {
     }
   }, [isError, searchQuery, showToast, localize]);
 
-  const retry = () => {
-    setRetried(searchQuery);
-    void refetch().finally(() => setRetried(undefined));
-  };
-
   const resultsCount = messages.length;
   const resultsAnnouncement = useMemo(() => {
     if (resultsCount === 0) {
