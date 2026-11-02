@@ -152,6 +152,7 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
         capabilities,
         defaultDeferLoading,
         allowedProviders,
+        hiddenTools,
         statefulCodeSessions,
         maxSubagents,
         fileSharing,
@@ -211,6 +212,7 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
             channels.discord?.enabled === true && { discord: { enabled: true } }),
         },
         allowedProviders,
+        hiddenTools,
         disableBuilder,
         /** Advertised only where it works, so nobody is offered a switch without effect. */
         capabilities: isArtifactToolsConfigured(appConfig)

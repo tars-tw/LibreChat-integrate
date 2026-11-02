@@ -859,8 +859,7 @@ export type TConfig = {
   disableBuilder?: boolean;
   retrievalModels?: string[];
   capabilities?: string[];
-  /** `endpoints.agents.defaultDeferLoading`: added MCP tools start deferred. */
-  defaultDeferLoading?: boolean;
+  hiddenTools?: TAgentsEndpoint['hiddenTools'];
   statefulCodeSessions?: {
     allowedEnvironments: StatefulCodeEnvironment[];
     environments?: TPublicCodeEnvironment[];
