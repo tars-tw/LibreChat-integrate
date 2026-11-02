@@ -111,6 +111,10 @@ function createLangfuseIcon(className: string): ReactNode {
   });
 }
 
+/** Tabs TARS does not offer. Their `TABS` and `registry` entries stay in place, so
+ *  upstream's edits to them keep replaying on a rebase; search honors this too. */
+const hiddenInTars = () => false;
+
 /** pwc_tars owns the account lifecycle and chat retention, so upstream's
  *  accessibility section and both danger zones are absent here and carry no
  *  `registry` entries — a section without entries would still surface them
@@ -155,6 +159,19 @@ export const TABS: TabMeta[] = [
     sections: [{ id: 'integrations', labelKey: 'com_ui_integrations', bare: true }],
   },
   {
+    id: SettingsTabValues.LANGFUSE,
+    labelKey: 'com_ui_settings_tab_langfuse',
+    icon: createLangfuseIcon('h-4 w-4'),
+    sections: [
+      {
+        id: 'langfuse',
+        labelKey: 'com_ui_settings_section_langfuse',
+        icon: createLangfuseIcon('h-3.5 w-3.5'),
+      },
+    ],
+    show: hiddenInTars,
+  },
+  {
     id: SettingsTabValues.DATA,
     labelKey: 'com_ui_settings_tab_data',
     icon: createElement(Database, { className: 'icon-sm', 'aria-hidden': true }),
@@ -163,6 +180,7 @@ export const TABS: TabMeta[] = [
       { id: 'data', labelKey: 'com_ui_settings_section_data' },
       { id: 'apiKeys', labelKey: 'com_ui_settings_section_api_keys' },
     ],
+    show: hiddenInTars,
   },
   {
     id: SettingsTabValues.MEMORIES,
