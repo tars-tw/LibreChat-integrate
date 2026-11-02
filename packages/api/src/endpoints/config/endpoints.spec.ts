@@ -281,6 +281,24 @@ describe('createEndpointsConfigService', () => {
         expect(JSON.stringify(result)).not.toContain('private-slack');
       },
     );
+    it('exposes hiddenTools to the agent builder', async () => {
+      const deps = createMockDeps({
+        loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+          [EModelEndpoint.agents]: { userProvide: false, order: 0 },
+        }),
+        getAppConfig: jest.fn().mockResolvedValue(
+          appConfig({
+            endpoints: {
+              [EModelEndpoint.agents]: { hiddenTools: ['handoffs', 'google'] },
+            },
+          }),
+        ),
+      });
+      const { getEndpointsConfig } = createEndpointsConfigService(deps);
+      const result = await getEndpointsConfig(fakeReq());
+
+      expect(result?.[EModelEndpoint.agents]?.hiddenTools).toEqual(['handoffs', 'google']);
+    });
 
     it('tells the client the server resolves prompt variables only with stableContext', async () => {
       const getConfig = async (promptCache?: { stableContext: boolean }) => {
