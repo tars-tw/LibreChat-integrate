@@ -300,24 +300,23 @@ describe('createEndpointsConfigService', () => {
       expect(result?.[EModelEndpoint.agents]?.hiddenTools).toEqual(['handoffs', 'google']);
     });
 
-    it('tells the client the server resolves prompt variables only with stableContext', async () => {
-      const getConfig = async (promptCache?: { stableContext: boolean }) => {
-        const deps = createMockDeps({
-          loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
-            [EModelEndpoint.agents]: { userProvide: false, order: 0 },
+    it('exposes hideInstructionsSource to the agent builder', async () => {
+      const deps = createMockDeps({
+        loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+          [EModelEndpoint.agents]: { userProvide: false, order: 0 },
+        }),
+        getAppConfig: jest.fn().mockResolvedValue(
+          appConfig({
+            endpoints: {
+              [EModelEndpoint.agents]: { hideInstructionsSource: true },
+            },
           }),
-          getAppConfig: jest
-            .fn()
-            .mockResolvedValue(
-              appConfig({ endpoints: { [EModelEndpoint.agents]: { promptCache } } }),
-            ),
-        });
-        const result = await createEndpointsConfigService(deps).getEndpointsConfig(fakeReq());
-        return result?.[EModelEndpoint.agents];
-      };
+        ),
+      });
+      const { getEndpointsConfig } = createEndpointsConfigService(deps);
+      const result = await getEndpointsConfig(fakeReq());
 
-      expect((await getConfig({ stableContext: true }))?.stableContext).toBe(true);
-      expect(await getConfig({ stableContext: false })).not.toHaveProperty('stableContext');
+      expect(result?.[EModelEndpoint.agents]?.hideInstructionsSource).toBe(true);
     });
 
     it.each([true, false])(

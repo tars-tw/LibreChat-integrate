@@ -40,8 +40,8 @@ import { StreamHostProvider, appStreamHost } from '~/Providers/StreamHostContext
 import { sidebarLabelsAtom, resolveSidebarLabels } from '~/store/sidebarLabels';
 import KeyboardShortcutsDialog from '~/components/Nav/KeyboardShortcutsDialog';
 import { SteerHostProvider, appSteerHost } from '~/Providers/SteerHostContext';
-import { ChatHostProvider, appChatHost } from '~/Providers/ChatHostContext';
 import { TarsPluginLabelsProvider } from '~/Providers/TarsPluginLabelsContext';
+import { ChatHostProvider, appChatHost } from '~/Providers/ChatHostContext';
 import KeyboardDeleteDialog from '~/components/Nav/KeyboardDeleteDialog';
 import { useUserTermsQuery, useGetStartupConfig } from '~/data-provider';
 import { MobileDrawerScrim } from '~/components/UnifiedSidebar/mobile';
