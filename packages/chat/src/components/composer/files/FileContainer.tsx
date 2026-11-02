@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import { cn, Spinner, useLocalize } from '@librechat/client';
 import { MAX_FILE_TEXT_PREVIEW_LENGTH } from 'librechat-data-provider';
+import type { TranslationKeys } from '@librechat/client';
 import type { TFile } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
-import type { TranslationKeys } from '@librechat/client';
 import type { ExtendedFile } from '../../../core/files';
 import FilePreview from './FilePreview';
 import { getFileType } from './kinds';

@@ -55,9 +55,12 @@ function SourceToggle({ disabled = false }: { disabled?: boolean }) {
 export default function Instructions({
   promptStatus = 'ready',
   onRetryLoad,
+  hideSourceToggle = false,
 }: {
   promptStatus?: InstructionsPromptStatus;
   onRetryLoad?: () => void;
+  /** A linked agent keeps the toggle even so: it is the only way back to inline. */
+  hideSourceToggle?: boolean;
 }) {
   const localize = useLocalize();
   const { control } = useFormContext<AgentForm>();
@@ -76,7 +79,7 @@ export default function Instructions({
         </Label>
         <div className="flex shrink-0 items-center gap-2">
           <div ref={setActionsContainer} hidden={!isReady || isPromptMode} />
-          <SourceToggle disabled={!isReady} />
+          {(!hideSourceToggle || isPromptMode) && <SourceToggle disabled={!isReady} />}
         </div>
       </div>
 
