@@ -153,6 +153,7 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
         defaultDeferLoading,
         allowedProviders,
         hiddenTools,
+        hideInstructionsSource,
         statefulCodeSessions,
         maxSubagents,
         fileSharing,
@@ -213,6 +214,7 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
         },
         allowedProviders,
         hiddenTools,
+        hideInstructionsSource,
         disableBuilder,
         /** Advertised only where it works, so nobody is offered a switch without effect. */
         capabilities: isArtifactToolsConfigured(appConfig)
