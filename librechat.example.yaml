@@ -463,22 +463,9 @@ interface:
     create: true
     share: false
     public: false
-  # Chat Projects for the USER and ADMIN roles (other roles are set in the Admin Panel).
-  # `false` (or `use: false`) hides projects and refuses /api/projects; chats already filed
-  # under a project then run without its instructions and files. `create: false` keeps
-  # existing projects but refuses new ones. Default: use and create on.
-  projects:
-    use: true
-    create: true
-    # Who an owner may share a project with. Members see its instructions and files; chats stay
-    # private. Off by default, see the sharing scopes below.
-    # share: false
-    # shareGroups: false
-    # public: false
-    # Whether members may show chats of their own, read only, to everybody who can open the
-    # project. Nothing is shared until the author shares it.
-    # shareChats: false
-  bookmarks: true
+  # Bookmarks are off in TARS: hides the chat header's 新增書籤 icon, the mobile ⋯ menu
+  # entry and the sidebar chat filter's bookmark section.
+  bookmarks: false
   multiConvo: true
   # Allow the artifacts pane to be moved into its own browser window
   # (desktop only; the mobile sheet is unaffected). Default: true.
