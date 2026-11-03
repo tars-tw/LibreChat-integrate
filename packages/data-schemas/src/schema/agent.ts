@@ -222,15 +222,9 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       type: String,
       default: undefined,
     },
-    /** Set on a Marketplace copy; `disabled` is a takedown that chat honors at load. */
-    marketplace: {
-      type: new Schema(
-        {
-          listingId: { type: Schema.Types.ObjectId, required: true },
-          disabled: { type: Boolean, default: false },
-        },
-        { _id: false },
-      ),
+    /** Whether knowledge-search source files are offered for download; unset is off. */
+    tars_source_download: {
+      type: Boolean,
       default: undefined,
     },
     tenantId: {
