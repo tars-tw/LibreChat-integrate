@@ -51,8 +51,9 @@ import { useLocalize, useHasAccess } from '~/hooks';
 import { useAgentPanelContext } from '~/Providers';
 import { Panel, isEphemeralAgent } from '~/common';
 import ItemDialog from './ItemDialog/ItemDialog';
-import Secrets from '~/components/Secrets/Entry';
-import { LoadError } from '~/components/ui';
+import { mcpAllToken } from './items/selectors';
+import SourceDownload from './SourceDownload';
+import { isEphemeralAgent } from '~/common';
 import SkillsSection from './SkillsSection';
 import SkillsDialog from './SkillsDialog';
 import ToolRow from './ToolRow';
@@ -377,6 +378,7 @@ export default function ToolsSection({ agentId }: Props) {
           onRemove={handleQuickRemove}
         />
       )}
+      <SourceDownload />
       {open && <ToolsMarketplaceDialog open={open} onOpenChange={setOpen} agentId={agentId} />}
       {skillsOpen && (
         <SkillsDialog open={skillsOpen} onOpenChange={setSkillsOpen} agentId={agentId} />

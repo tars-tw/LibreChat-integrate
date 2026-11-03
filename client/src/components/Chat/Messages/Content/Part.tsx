@@ -63,6 +63,7 @@ import RetrievalCall from './RetrievalCall';
 import TarsToolCall from './TarsToolCall';
 import ToolApproval from './ToolApproval';
 import AgentHandoff from './AgentHandoff';
+import SourcedText from './SourcedText';
 import CodeAnalyze from './CodeAnalyze';
 import WebSearch from './WebSearch';
 import Image from './Image';
@@ -712,7 +713,7 @@ const renderers: PartRenderers = {
       }
       return (
         <Container>
-          <Text text={text} isCreatedByUser={isCreatedByUser} showCursor={showCursor} />
+          <SourcedText text={text} isCreatedByUser={isCreatedByUser} showCursor={showCursor} />
         </Container>
       );
     },
