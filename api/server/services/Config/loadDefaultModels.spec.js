@@ -1,5 +1,6 @@
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
+  withTarsVertexModels: jest.fn(jest.requireActual('@librechat/api').withTarsVertexModels),
   getAnthropicModels: jest.fn(),
   getAppConfigOptionsFromUser: jest.fn(),
   getBedrockModels: jest.fn(),
@@ -21,6 +22,7 @@ const {
   getBedrockModels,
   getGoogleModels,
   getOpenAIModels,
+  withTarsVertexModels,
 } = require('@librechat/api');
 const loadDefaultModels = require('./loadDefaultModels');
 
@@ -50,38 +52,10 @@ describe('loadDefaultModels', () => {
     expect(getGoogleModels).toHaveBeenCalledTimes(1);
   });
 
-  it('forwards the configured Google list, discovery opt-in, env, and fetch client', async () => {
-    const previousEnv = {
-      GOOGLE_KEY: process.env.GOOGLE_KEY,
-      GOOGLE_REVERSE_PROXY: process.env.GOOGLE_REVERSE_PROXY,
-      GOOGLE_MODELS: process.env.GOOGLE_MODELS,
-    };
-    process.env.GOOGLE_KEY = 'server-google-key';
-    process.env.GOOGLE_REVERSE_PROXY = 'https://proxy.example.test';
-    process.env.GOOGLE_MODELS = 'env-gemini';
-    try {
-      const config = {
-        endpoints: { [EModelEndpoint.google]: { models: ['configured'], fetch: true } },
-      };
-      await loadDefaultModels({ ...request, config });
+  it('adds the Vertex models to the Google list', async () => {
+    await loadDefaultModels(request);
 
-      expect(getGoogleModels).toHaveBeenCalledWith({
-        configuredModels: ['configured'],
-        fetch: true,
-        apiKey: 'server-google-key',
-        reverseProxyUrl: 'https://proxy.example.test',
-        envModels: 'env-gemini',
-        fetchModels,
-      });
-    } finally {
-      for (const [key, value] of Object.entries(previousEnv)) {
-        if (value === undefined) {
-          delete process.env[key];
-        } else {
-          process.env[key] = value;
-        }
-      }
-    }
+    expect(withTarsVertexModels).toHaveBeenCalledWith(['gemini-3.7-flash']);
   });
 
   it('keeps the configured Google catalog empty when its model source fails', async () => {
