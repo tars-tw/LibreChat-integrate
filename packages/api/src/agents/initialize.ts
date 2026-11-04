@@ -198,7 +198,7 @@ import { shouldGuideSkill } from '~/skills/learning';
 import { applyTurnDelivery } from './files/delivery';
 import { markProjectFile } from '~/files/rag/owner';
 import { generateArtifactsPrompt } from '~/prompts';
-import { resolveVision } from '~/endpoints/vision';
+import { reduceVertexToolSchemas } from './vertex';
 import { getAgentInferencePolicy } from './input';
 import { resolveA2ATools } from './a2a/context';
 import { getProviderConfig } from '~/endpoints';
@@ -3574,6 +3574,8 @@ export async function initializeAgent(
 
   /** TARS: the thread's generated links, out of summarization's reach. */
   addTarsGeneratedFilesContext(initializedAgent, tarsFiles?.generatedFilesContext);
+  /** TARS: every tool source has registered by here, and the provider is settled. */
+  reduceVertexToolSchemas(initializedAgent);
   prepareQueuedCodeFileContext(initializedAgent, [initializedAgent], user?.id);
   const queuedSearchContext = prepareQueuedFileSearchContext(initializedAgent);
   const queuedFileContext = initializedAgent.dynamicToolContextMap?.queued_code_files;
