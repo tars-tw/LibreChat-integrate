@@ -1217,6 +1217,7 @@ function Palette({
       const { label, icon } = row.entry;
       const description = isEntry ? row.entry.description?.trim() : undefined;
       const status = isEntry ? row.entry.status : undefined;
+      const unavailableReason = isEntry ? row.entry.unavailableReason : undefined;
       const checked = isEntry ? row.entry.active : false;
       const favorited = isEntry && row.isFavorite;
       const canFavorite = favoritesEnabled && isEntry && row.entry.favoritable !== false;
@@ -1257,13 +1258,17 @@ function Palette({
               variant="row-content"
               tabIndex={-1}
               aria-pressed={isEntry ? checked : undefined}
+              aria-disabled={unavailableReason != null ? true : undefined}
               aria-label={
                 favorited ? `${label}, ${localize('com_ui_tools_view_favorites')}` : undefined
               }
-              className="h-full min-w-0 flex-1"
+              className={cn(
+                'h-full min-w-0 flex-1',
+                unavailableReason != null && 'cursor-not-allowed',
+              )}
             >
               <span
-                className={cn('relative flex shrink-0', checked && 'text-accent-primary')}
+                className={cn('relative flex shrink-0', unavailableReason != null && 'opacity-50')}
                 aria-hidden="true"
               >
                 {icon}
@@ -1280,27 +1285,22 @@ function Palette({
                 )}
               </span>
               <span className="flex min-w-0 flex-1 flex-col justify-center">
-                <span className={cn('truncate', checked && 'font-medium')}>{label}</span>
-                {/* Announce the status when a label is available. */}
-                {status?.label && <span className="sr-only">{status.label}</span>}
-                {description != null && description !== '' && (
-                  <TooltipAnchor
-                    description={description}
-                    side="bottom"
-                    focusable={false}
-                    showOnHover={(event) => isTextTruncated(event.currentTarget)}
-                    className="cursor-pointer"
-                    render={
-                      <span
-                        className={cn(
-                          'text-text-secondary text-xs',
-                          mobile ? 'line-clamp-2 whitespace-normal' : 'truncate',
-                        )}
-                      >
-                        {description}
-                      </span>
-                    }
-                  />
+                <span
+                  className={cn(
+                    'truncate',
+                    checked && 'font-medium',
+                    unavailableReason != null && 'opacity-50',
+                  )}
+                >
+                  {label}
+                </span>
+                {/* The dot is color only, so the status is still said aloud. */}
+                {status != null && <span className="sr-only">{status.label}</span>}
+                {unavailableReason != null && (
+                  <span className="text-status-error truncate text-xs">{unavailableReason}</span>
+                )}
+                {unavailableReason == null && description != null && description !== '' && (
+                  <span className="text-text-secondary truncate text-xs">{description}</span>
                 )}
               </span>
             </Button>

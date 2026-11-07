@@ -274,9 +274,15 @@ function TarsDomainConfig({ value, onChange }: TarsDomainConfigProps) {
 }
 
 function WebSearchConfig() {
+  const localize = useLocalize();
   const { data } = useVerifyAgentToolAuth({ toolId: Tools.web_search }, { retry: 1 });
-  /** With a secret of the agent, nobody's own keys are used. */
-  const { isUsed } = useToolSecrets(agentId, Tools.web_search);
+  if (data?.missingKeyProvider != null) {
+    return (
+      <p className="text-status-error text-sm">
+        {localize('com_ui_tools_missing_api_key', { provider: data.missingKeyProvider })}
+      </p>
+    );
+  }
   return (
     <div className="flex flex-col gap-5">
       {!isUsed && (
