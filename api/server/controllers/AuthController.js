@@ -28,6 +28,7 @@ const {
   clearSessionHintCookie,
   getOpenIDBearerAudiences,
   selectReusableOpenIDBearer,
+  withTarsAdminMenuKeys,
 } = require('@librechat/api');
 const {
   requestPasswordReset,
@@ -212,8 +213,7 @@ const refreshLocalSession = createLocalRefreshHandler({
   endpoint: azureEndpoint,
   getAppConfig,
   userProjection: AUTH_REFRESH_USER_PROJECTION,
-  getUserById,
-  isBanned: accountIsBanned,
+  getUserById: withTarsAdminMenuKeys(getUserById),
   findSession,
   generateToken,
   generateRefreshToken,
