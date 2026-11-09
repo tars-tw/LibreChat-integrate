@@ -49,6 +49,10 @@ import {
   useAddedChatContext,
   BadgeRowProvider,
 } from '~/Providers';
+import useTokenQuotaGuard, {
+  useRefreshQuotaAfterReply,
+  TOKEN_PROVIDER_LABELS,
+} from '~/hooks/useTokenQuotaGuard';
 import {
   PendingToolApprovalButton,
   PendingToolApprovalPanel,
@@ -214,6 +218,8 @@ const ChatForm = memo(function ChatForm({
 
   const chatDirection = useAtomValue(chatDirectionAtom);
   const { isTemporary } = useChatSettings();
+  const quotaGuard = useTokenQuotaGuard(conversation?.model);
+  useRefreshQuotaAfterReply(isSubmitting);
 
   const [showStopButton, setShowStopButton] = useAtom(showStopButtonByIndex(index));
   const plusPopoverAtom = useMemo(() => store.showPlusPopoverFamily(index), [index]);
@@ -619,7 +625,15 @@ const ChatForm = memo(function ChatForm({
         fileCount={submittableFileCount}
         hasInlinePaste={hasInlinePaste}
         sendDisabled={
-          draftBlocked || filesBusy || !target.ready || routePending || !codeWorkspace.canSubmit
+          filesLoading ||
+          isPreparingFromUrl ||
+          disableInputs ||
+          quotaGuard.exceeded ||
+          !target.ready ||
+          routePending ||
+          !codeWorkspace.canSubmit ||
+          isNotAppendable ||
+          answerMode.composerLocked
         }
         duringRunDisabled={filesBusy || isPreparingFromUrl}
         showStopButton={showStopButton}
@@ -650,6 +664,7 @@ const ChatForm = memo(function ChatForm({
       setShowStopButton,
       handleStopGenerating,
       canStop,
+      quotaGuard.exceeded,
     ],
   );
 
@@ -733,14 +748,27 @@ const ChatForm = memo(function ChatForm({
       /* Primary composer owns the selection popup so split-view doesn't double it. */
       quote={index === 0 && <QuoteButton conversationId={conversationId} />}
       queue={
-        <Queue
-          steering={steering}
-          conversationId={conversationId}
-          isSubmitting={isSubmitting}
-          onRestoreToComposer={restoreReclaimedSteer}
-          canRestoreToComposer={canRestoreToComposer}
-          onStartNewChat={startQueuedInNewChat}
-        />
+        <>
+          {quotaGuard.exceeded && (
+            <div
+              role="status"
+              className="border-border-light text-text-secondary bg-surface-secondary mb-1 flex w-full items-center rounded-xl border px-4 py-3 text-sm"
+            >
+              {localize('com_ui_tars_quota_exceeded_notice', {
+                0: TOKEN_PROVIDER_LABELS[quotaGuard.provider ?? ''] ?? '',
+              })}
+            </div>
+          )}
+          {steering.enabled && (
+            <Queue
+              steering={steering}
+              conversationId={conversationId}
+              onRestoreToComposer={restoreReclaimedSteer}
+              canRestoreToComposer={canRestoreToComposer}
+              onStartNewChat={startQueuedInNewChat}
+            />
+          )}
+        </>
       }
       contextRail={
         project || composerWorkspace || projectNotice.length > 0 ? (
