@@ -156,8 +156,9 @@ function AgentSelect({
         code_workspace_id: fullAgent.code_workspace_id,
         code_additional_workspace_ids: fullAgent.code_additional_workspace_ids,
         git_identity: fullAgent.git_identity,
-        instructionsSource: instructionsPrompt == null ? 'inline' : 'prompt',
-        instructionsPrompt,
+        tars_knowledge_bases: fullAgent.tars_knowledge_bases ?? undefined,
+        instructionsSource: resolvedInstructionsSource,
+        instructionsPrompt: resolvedInstructionsPrompt,
       };
 
       Object.entries(fullAgent).forEach(([name, value]) => {
