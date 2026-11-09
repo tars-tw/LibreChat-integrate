@@ -1031,6 +1031,11 @@ html[data-input-modality='keyboard'] .animate-popover-top-left {
   animation: gradient-x 15s ease infinite;
 }
 
+/* TARS token usage bars: the four-stop gradient declared in the theme defaults. */
+.tars-usage-gradient {
+  background-image: var(--tars-usage-gradient);
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
