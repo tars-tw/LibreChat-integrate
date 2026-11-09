@@ -328,6 +328,7 @@ export default [
             'reset-rc-number-input-text-right',
             'choice-badge',
             'assistant-item',
+            'tars-usage-gradient',
             'animated-tab',
             'animated-tab-list',
             'animated-tab-panel',
