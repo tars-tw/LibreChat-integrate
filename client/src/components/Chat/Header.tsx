@@ -25,6 +25,7 @@ import { PullRequestChip } from './PullRequest';
 import BookmarkMenu from './Menus/BookmarkMenu';
 import { useChatContext } from '~/Providers';
 import AddMultiConvo from './AddMultiConvo';
+import TokenQuotaBar from './TokenQuotaBar';
 import Selectors from './Menus/Selectors';
 import { useHasAccess } from '~/hooks';
 import { Session } from './Session';
@@ -159,6 +160,7 @@ function Header({
       </div>
 
       <div className={cn('flex shrink-0 items-center gap-2', hiddenBehindNav)}>
+        {!readOnly && !isSmallScreen && <TokenQuotaBar />}
         {showTemporaryChat && <TemporaryChatIndicator />}
         {!isNewChat && <NewChat className={isSmallScreen ? undefined : 'hidden'} />}
         {sessionRail && sessionConversationId != null && parentConversationId == null && (
