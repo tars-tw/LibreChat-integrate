@@ -107,6 +107,7 @@ import { RunGrantPolicyError } from '~/agents/authority/policy';
 import { UserConnectionManager } from './UserConnectionManager';
 import { ConnectionsRepository } from './ConnectionsRepository';
 import { MCPConnectionFactory } from './MCPConnectionFactory';
+import { assertTarsDirectMcpAccess } from '~/tars/mcp/access';
 import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { transferMCPToolResources } from './fileTransfer';
 import { guardUnattendedOAuth } from './oauth/unattended';
@@ -716,6 +717,7 @@ export class MCPManager extends UserConnectionManager {
       logger.warn('[MCP][Discovery] Server configuration not found');
       return { tools: null, oauthRequired: false, oauthUrl: null };
     }
+    await assertTarsDirectMcpAccess(serverName, serverConfig, user);
 
     try {
       const useAppConnection =
@@ -2025,15 +2027,7 @@ export class MCPManager extends UserConnectionManager {
             `${logPrefix} Configuration for server "${serverName}" not found.`,
           );
         }
-        if (
-          !isToolAllowed(toolName, declaredConfig.toolFilter) ||
-          !isToolAllowed(toolName, connection.toolFilter)
-        ) {
-          throw new McpError(
-            ErrorCode.InvalidRequest,
-            `${logPrefix} Tool "${toolName}" is not allowed on server "${serverName}".`,
-          );
-        }
+        await assertTarsDirectMcpAccess(serverName, rawConfig, user, toolName);
         const isDbSourced = isUserSourced(rawConfig);
         const ephemeralConnection = !!userId && requiresEphemeralUserConnection(rawConfig);
         disposeAfterCall = ephemeralConnection && !requestScopedConnections;
