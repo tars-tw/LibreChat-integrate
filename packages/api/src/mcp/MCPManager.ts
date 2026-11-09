@@ -135,7 +135,7 @@ import { UserConnectionManager } from './UserConnectionManager';
 import { ConnectionsRepository } from './ConnectionsRepository';
 import { getServerSecrets } from '~/agents/credentials/server';
 import { MCPConnectionFactory } from './MCPConnectionFactory';
-import { RESET_ON_PROGRESS, withDeadline } from './deadline';
+import { assertTarsDirectMcpAccess } from '~/tars/mcp/access';
 import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { createAuthIdentityContext } from '~/utils/identity';
 import { createRedactor } from '~/agents/credentials/redact';
@@ -761,6 +761,7 @@ export class MCPManager extends UserConnectionManager {
       logger.warn('[MCP][Discovery] Server configuration not found');
       return { tools: null, oauthRequired: false, oauthUrl: null };
     }
+    await assertTarsDirectMcpAccess(serverName, serverConfig, user);
 
     try {
       const useAppConnection =
@@ -2091,15 +2092,7 @@ export class MCPManager extends UserConnectionManager {
             `${logPrefix} Configuration for server "${serverName}" not found.`,
           );
         }
-        if (
-          !isToolAllowed(toolName, declaredConfig.toolFilter) ||
-          !isToolAllowed(toolName, connection.toolFilter)
-        ) {
-          throw new McpError(
-            ErrorCode.InvalidRequest,
-            `${logPrefix} Tool "${toolName}" is not allowed on server "${serverName}".`,
-          );
-        }
+        await assertTarsDirectMcpAccess(serverName, rawConfig, user, toolName);
         const isDbSourced = isUserSourced(rawConfig);
         const ephemeralConnection = !!userId && requiresEphemeralUserConnection(rawConfig);
         disposeAfterCall = ephemeralConnection && !requestScopedConnections;

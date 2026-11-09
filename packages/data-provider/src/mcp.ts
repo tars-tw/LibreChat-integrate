@@ -146,26 +146,14 @@ const OAuthOptionsBaseSchema = z.object({
    */
   send_resource_parameter: z.boolean().optional(),
   /**
-   * Whether to omit the OIDC `prompt=consent` query parameter that `@modelcontextprotocol/sdk`
-   * appends to `/authorize` whenever `scope` includes `offline_access`.
-   *
-   * Default: `false`. Authorization servers such as Microsoft Entra ID reject forced user
-   * consent (`AADSTS90094`) in tenants where user consent is restricted even after an admin
-   * has already granted consent. Any `prompt` explicitly present on `authorization_url` is
-   * still preserved without duplication.
-   *
-   * This field is only accepted from trusted/admin MCP configuration and is rejected from
-   * user-managed servers.
+   * OIDC issuer the ID Token must come from. Set together with `oidc_jwks_uri`, it makes the
+   * flow a validating OIDC client: the authorization request carries a `nonce`, and a sign-in
+   * or refresh whose ID Token fails validation stores nothing. Requires pre-configured
+   * endpoints. Only accepted from trusted/admin MCP configuration.
    */
-  skip_offline_access_consent_prompt: z.boolean().optional(),
-  /**
-   * With `protocol: auto`, a sign-in is refused if its provider cannot be confirmed: its metadata
-   * names another issuer that does not list the same addresses, or the callback does not name the
-   * expected one. `true` excepts a server whose provider the admin trusts. Default: `false`.
-   *
-   * Only for `librechat.yaml` and the admin's configuration; rejected from user-managed servers.
-   */
-  skip_issuer_check: z.boolean().optional(),
+  oidc_issuer: z.string().url().optional(),
+  /** JWKS endpoint holding the issuer's signing keys; see `oidc_issuer`. */
+  oidc_jwks_uri: z.string().url().optional(),
   /** OAuth revocation endpoint (optional - can be auto-discovered) */
   revocation_endpoint: z
     .string()
@@ -206,6 +194,8 @@ const UserOAuthOptionsSchema = OAuthOptionsBaseSchema.omit({
   skip_offline_access_consent_prompt: true,
   skip_issuer_check: true,
   client_secretPreview: true,
+  oidc_issuer: true,
+  oidc_jwks_uri: true,
 })
   .extend({
     authorization_url: userOAuthEndpointUrlSchema.optional(),
@@ -215,8 +205,8 @@ const UserOAuthOptionsSchema = OAuthOptionsBaseSchema.omit({
     audience: z.never().optional(),
     forward_audience_on_refresh: z.never().optional(),
     send_resource_parameter: z.never().optional(),
-    skip_offline_access_consent_prompt: z.never().optional(),
-    skip_issuer_check: z.never().optional(),
+    oidc_issuer: z.never().optional(),
+    oidc_jwks_uri: z.never().optional(),
   })
   .superRefine(validateOAuthClientCredentials);
 
