@@ -250,42 +250,33 @@ describe('AgentSelect resetAgentForm', () => {
     );
   });
 
-  it('clears both stand-in model and provider for a remote agent that never chose a model', async () => {
+  it('loads the saved knowledge-base picks of each TARS tool', async () => {
+    const picks = { rag_agent: ['kb-hr', 'kb-rules'], sql_agent: ['kb-erp'] };
     let methods: UseFormReturn<AgentForm> | undefined;
 
     render(
       <Harness
-        agent={createAgent({
-          provider: 'Fake Local LLM',
-          model: 'a2a-alpha',
-          sdk_runtime: { id: 'a2a-alpha', protocolVersion: 1 },
-        })}
+        agent={createAgent({ tars_knowledge_bases: picks })}
         onMethods={(m) => (methods = m)}
       />,
     );
 
-    await waitFor(() => expect(methods?.getValues('sdk_runtime')?.id).toBe('a2a-alpha'));
-    expect(methods?.getValues('model')).toBe('');
-    expect(methods?.getValues('provider')).toBe('');
+    await waitFor(() => expect(methods?.getValues('tars_knowledge_bases')).toEqual(picks));
   });
 
-  it('keeps a real stored model and provider on a remote agent', async () => {
+  it('clears the picks of the previous agent when the loaded agent has none', async () => {
     let methods: UseFormReturn<AgentForm> | undefined;
 
     render(
       <Harness
-        agent={createAgent({
-          provider: 'openai',
-          model: 'gpt-4o',
-          sdk_runtime: { id: 'a2a-alpha', protocolVersion: 1 },
-        })}
+        agent={createAgent({ tars_knowledge_bases: null })}
+        defaultValues={{ tars_knowledge_bases: { rag_agent: ['kb-other'] } }}
         onMethods={(m) => (methods = m)}
       />,
     );
 
-    await waitFor(() => expect(methods?.getValues('sdk_runtime')?.id).toBe('a2a-alpha'));
-    expect(methods?.getValues('model')).toBe('gpt-4o');
-    expect(methods?.getValues('provider')).toEqual({ label: 'openai', value: 'openai' });
+    await waitFor(() => expect(methods?.getValues('name')).toBe('Agent'));
+    expect(methods?.getValues('tars_knowledge_bases')).toBeUndefined();
   });
 });
 
