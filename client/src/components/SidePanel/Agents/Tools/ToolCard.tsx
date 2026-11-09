@@ -4,10 +4,7 @@ import { TooltipAnchor, VerifiedIcon } from '@librechat/client';
 import { Check, Globe, Info, Settings, Star, User } from 'lucide-react';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentItem, ItemStatus } from './items/types';
-import MCPServerContact, {
-  shouldDisplayMCPServerContact,
-  useMCPServerContactEnabled,
-} from '~/components/MCP/MCPServerContact';
+import { SECTION_LABEL_KEYS, itemSection } from './items/sections';
 import { hasConfigurableSettings } from './items/configurable';
 import { useLocalize, useAuthContext } from '~/hooks';
 import { getMissingKeyProvider } from './items/auth';
@@ -36,13 +33,6 @@ function useDisplayStrings(item: AgentItem): { name: string; description: string
   }
   return { name: item.name, description: item.description ?? '' };
 }
-
-const KIND_LABEL_KEYS: Record<Exclude<AgentItem['kind'], 'skill'>, TranslationKeys> = {
-  builtin: 'com_ui_tools_kind_official',
-  tool: 'com_ui_tools_kind_tools',
-  mcp: 'com_ui_tools_kind_mcp',
-  action: 'com_ui_tools_kind_actions',
-};
 
 interface ItemIconProps {
   item: AgentItem;
@@ -122,8 +112,7 @@ function ToolCardImpl({
   const { user } = useAuthContext();
   const mcpServerContactEnabled = useMCPServerContactEnabled();
   const isNative = item.kind === 'builtin';
-  const isSkill = item.kind === 'skill';
-  const kindLabel = isSkill ? null : localize(KIND_LABEL_KEYS[item.kind]);
+  const kindLabel = localize(SECTION_LABEL_KEYS[itemSection(item)]);
   const canFavorite = onToggleFavorite !== undefined && item.kind !== 'action';
   const canConfigure = hasConfigurableSettings(item) && onConfigure !== undefined;
   const skill = item.kind === 'skill' ? item.skill : undefined;
