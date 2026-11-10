@@ -321,9 +321,19 @@ jest.mock('~/components/Web/Sources', () => ({
   },
 }));
 
-jest.mock('@librechat/chat/dist/components/parts/WebSearch.cjs', () => ({
-  ...jest.requireActual('@librechat/chat/dist/components/parts/WebSearch.cjs'),
-  WebSearchCall: ({ attachments }: { attachments?: TAttachment[] }) => (
+jest.mock('../MemoryArtifacts', () => ({
+  __esModule: true,
+  default: () => <div data-testid="memory-artifacts" />,
+}));
+
+jest.mock('../TarsMemoryRecall', () => ({
+  __esModule: true,
+  default: () => null,
+}));
+
+jest.mock('../WebSearch', () => ({
+  __esModule: true,
+  default: ({ attachments }: { attachments?: TAttachment[] }) => (
     <div data-testid="web-search" data-count={attachments?.length ?? 0} />
   ),
 }));
