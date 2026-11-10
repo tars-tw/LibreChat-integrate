@@ -12,10 +12,8 @@ import {
   OGDialogContent,
   useToastContext,
 } from '@librechat/client';
-import useOpenConversationId from '~/hooks/Conversations/useOpenConversationId';
-import { runPlaygroundAction } from '~/components/Chat/Playground/state';
-import { useDeleteConversationMutation } from '~/data-provider';
-import TrashFiles from '~/components/Conversations/TrashFiles';
+import type { TMessage } from 'librechat-data-provider';
+import { useDeleteConversationMutation, useGetStartupConfig } from '~/data-provider';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { NotificationSeverity } from '~/common';
 
@@ -47,7 +45,7 @@ export function DeleteConversationDialog({
   title: string;
 }) {
   const localize = useLocalize();
-  const run = useSetAtom(runPlaygroundAction);
+  const { data: startupConfig } = useGetStartupConfig();
   const navigate = useNavigate();
   const { showToast } = useToastContext();
   const { newConversation } = useNewConvo();
@@ -109,6 +107,11 @@ export function DeleteConversationDialog({
           values={{ title }}
           components={{ strong: <strong /> }}
         />
+        {startupConfig?.tarsMemoryEnabled === true && (
+          <p className="text-text-secondary mt-2 text-xs whitespace-normal">
+            {localize('com_ui_tars_memory_delete_convo_notice')}
+          </p>
+        )}
       </div>
       <TrashFiles
         label={localize('com_ui_delete_chat_files')}
