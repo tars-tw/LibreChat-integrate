@@ -84,7 +84,7 @@ export default function useUnifiedSidebarLinks() {
     interfaceConfig,
     endpointsConfig,
     includeHidePanel: false,
-    workspace: presentation === 'workspace',
+    tarsMemoryEnabled: startupConfig?.tarsMemoryEnabled === true,
   });
   const links = useMemo(() => {
     const conversationLink: NavLink = {

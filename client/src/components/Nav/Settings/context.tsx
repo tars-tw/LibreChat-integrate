@@ -67,6 +67,7 @@ export function useSettingsContext(): SettingsContextValue {
   const hasMemoryAccess = canUseMemories === true && canReadMemories === true;
 
   const balanceEnabled = startupConfig?.balance?.enabled === true;
+  const tarsMemoryEnabled = startupConfig?.tarsMemoryEnabled === true;
   const langfuseConnectionAccess = startupConfig?.langfuseConnectionAccess === true;
   const langfusePromptSyncAccess = startupConfig?.langfusePromptSyncAccess === true;
   const adminPanelURL = startupConfig?.adminPanelURL ?? '';
@@ -126,7 +127,7 @@ export function useSettingsContext(): SettingsContextValue {
       balanceEnabled,
       hasAnyPersonalizationFeature,
       hasMemoryOptOut,
-      hasMemoryAccess,
+      tarsMemoryEnabled,
       hasStatefulCodeSessions,
       hasRemoteAgents: hasRemoteAgentsBool,
       hasUserProvidedEndpoints,
@@ -159,7 +160,7 @@ export function useSettingsContext(): SettingsContextValue {
       balanceEnabled,
       hasAnyPersonalizationFeature,
       hasMemoryOptOut,
-      hasMemoryAccess,
+      tarsMemoryEnabled,
       hasStatefulCodeSessions,
       hasRemoteAgentsBool,
       hasUserProvidedEndpoints,
