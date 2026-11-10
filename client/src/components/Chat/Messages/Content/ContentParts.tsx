@@ -54,6 +54,7 @@ import { EmptyText, AgentUpdate, AttachmentGroup } from './Parts';
 import { selectToolCallUIResources } from '~/utils/mcpApps';
 import { AGENT_STYLE_TOOLS } from './Parts/OpenAIImageGen';
 import ActivityPhaseGroup from './ActivityPhaseGroup';
+import TarsMemoryRecall from './TarsMemoryRecall';
 import EditContentParts from './EditContentParts';
 import ApprovalProvider from './ApprovalContext';
 import Sources from '~/components/Web/Sources';
@@ -1431,25 +1432,24 @@ const ContentPartsBody = memo(function ContentPartsBody({
 
   // Sequential content: render parts in order (90% of cases)
   const sequentialContent = (
-    <HiddenAttachmentsContext.Provider value={hiddenFiles}>
-      <SearchContext.Provider value={{ searchResults }}>
-        {!nestedActivityPhase && !continuation && <MemoryArtifacts attachments={attachments} />}
-        {!nestedActivityPhase && !continuation && renderPendingSkills()}
-        {showEmptyCursor && (
-          <Container>
-            {/** Nudge only when the dot is truly first under the header — leading
-             * memory/skill rows and nested phases keep it flush. */}
-            <EmptyText
-              underHeaderIcon={
-                !nestedActivityPhase && !hasPendingSkills && !hasMemoryArtifacts(attachments)
-              }
-            />
-          </Container>
-        )}
-        {!showEmptyCursor && (phaseContent ?? renderGroups(groupedParts, lastContentIdx))}
-        {!nestedActivityPhase && <WorkspaceChanges attachments={workspaceChanges} />}
-      </SearchContext.Provider>
-    </HiddenAttachmentsContext.Provider>
+    <SearchContext.Provider value={{ searchResults }}>
+      {!nestedActivityPhase && !continuation && <MemoryArtifacts attachments={attachments} />}
+      {!nestedActivityPhase && !continuation && <TarsMemoryRecall attachments={attachments} />}
+      {!nestedActivityPhase && !continuation && renderPendingSkills()}
+      {showEmptyCursor && (
+        <Container>
+          {/** Nudge only when the dot is truly first under the header — leading
+           * memory/skill rows and nested phases keep it flush. */}
+          <EmptyText
+            underHeaderIcon={
+              !nestedActivityPhase && !hasPendingSkills && !hasMemoryArtifacts(attachments)
+            }
+          />
+        </Container>
+      )}
+      {!showEmptyCursor && (phaseContent ?? renderGroups(groupedParts, lastContentIdx))}
+      {!nestedActivityPhase && <WorkspaceChanges attachments={workspaceChanges} />}
+    </SearchContext.Provider>
   );
   if (nestedActivityPhase) {
     return sequentialContent;

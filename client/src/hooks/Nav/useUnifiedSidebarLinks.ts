@@ -56,6 +56,7 @@ export default function useUnifiedSidebarLinks() {
     interfaceConfig,
     endpointsConfig,
     includeHidePanel: false,
+    tarsMemoryEnabled: startupConfig?.tarsMemoryEnabled === true,
   });
   const sideNavLinks = useMemo(
     () => getRoutePanelLinks(location.pathname, allSideNavLinks),
