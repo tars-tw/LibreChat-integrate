@@ -15,7 +15,9 @@ import {
   Label,
   Button,
   Switch,
+  ESide,
   OGDialog,
+  InfoHoverCard,
   DropdownPopup,
   TooltipAnchor,
   OGDialogTitle,
@@ -42,6 +44,10 @@ type FormValues = Partial<Record<Permissions, boolean>>;
 export interface PermissionConfig {
   permission: Permissions;
   labelKey: TranslationKeys;
+  /** What the permission does, behind a help icon beside the label */
+  descriptionKey?: TranslationKeys;
+  /** Not offered for ADMIN: turning it off would hide the panel holding this dialog, with no way back */
+  hideForAdmin?: boolean;
 }
 
 export interface AdminSettingsDialogProps {
@@ -49,6 +55,8 @@ export interface AdminSettingsDialogProps {
   permissionType: PermissionTypes;
   /** Localization key for the section name (e.g., 'com_ui_memories', 'com_ui_agents') */
   sectionKey: TranslationKeys;
+  /** What choosing a role means, shown under the role label */
+  roleDescriptionKey?: TranslationKeys;
   /** Array of permission configurations to display */
   permissions: PermissionConfig[];
   /** Unique ID for the role dropdown menu */
@@ -92,31 +100,28 @@ const getChanges = (values: FormValues, saved: FormValues): FormValues => {
 type LabelControllerProps = {
   id: string;
   label: string;
+  description?: string;
   permission: Permissions;
   control: Control<FormValues, unknown, FormValues>;
 };
 
-const PermissionRow = ({
+const LabelController: React.FC<LabelControllerProps> = ({
   id,
+  control,
+  permission,
   label,
-  children,
-}: {
-  id: string;
-  label: string;
-  children: React.ReactNode;
+  description,
 }) => (
-  /* `relative` keeps the switch's absolutely positioned form input in the row. Without it the
-   * input escapes the scrolling body and lets the dialog itself scroll its title away. */
-  <div className="relative flex min-h-12 items-center justify-between gap-4 px-2">
-    <Label htmlFor={id} variant="row" className="cursor-pointer break-normal select-none">
-      {label}
-    </Label>
-    {children}
-  </div>
-);
-
-const LabelController: React.FC<LabelControllerProps> = ({ id, control, permission, label }) => (
-  <PermissionRow id={id} label={label}>
+  <div className="flex items-center justify-between gap-4 px-4 py-3.5">
+    <div className="flex items-center gap-2">
+      <Label
+        htmlFor={id}
+        className="w-auto cursor-pointer text-sm font-medium break-normal select-none"
+      >
+        {label}
+      </Label>
+      {description && <InfoHoverCard side={ESide.Top} text={description} />}
+    </div>
     <Controller
       name={permission}
       control={control}
@@ -206,6 +211,7 @@ const SharingSection: React.FC<SharingSectionProps> = ({ idPrefix, control, setV
 const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
   permissionType,
   sectionKey,
+  roleDescriptionKey,
   permissions,
   menuId,
   mutation,
@@ -318,6 +324,14 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
     mutate({ roleName: selectedRole, updates });
   };
 
+  /** Custom roles keep their own names. */
+  const roleLabel = (role: string): string => {
+    if (role === SystemRoles.ADMIN) {
+      return localize('com_ui_admin');
+    }
+    return role === SystemRoles.USER ? localize('com_ui_user') : role;
+  };
+
   const handleLockoutOpenChange = (open: boolean) => {
     if (!open) {
       setPendingLockout(null);
@@ -386,11 +400,16 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
           </OGDialogHeader>
 
           <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 overflow-y-auto py-2">
-              <div className="flex min-h-14 items-center justify-between gap-4 px-2">
-                <span id={roleLabelId} className="text-text-primary text-sm">
-                  {localize('com_ui_role_select')}
-                </span>
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+              <div className="border-border-light bg-surface-secondary grid gap-3 rounded-xl border p-4 sm:grid-cols-[minmax(0,1fr)_9rem] sm:items-center">
+                <div className="min-w-0 space-y-1">
+                  <span id={roleLabelId} className="text-text-primary text-sm font-semibold">
+                    {localize('com_ui_role_select')}
+                  </span>
+                  {roleDescriptionKey && (
+                    <p className="text-text-secondary text-xs">{localize(roleDescriptionKey)}</p>
+                  )}
+                </div>
                 <DropdownPopup
                   unmountOnHide={true}
                   menuId={menuId}
@@ -401,8 +420,8 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                       aria-labelledby={`${roleLabelId} ${roleValueId}`}
                       className="border-border-control text-text-primary hover:bg-surface-hover popup-open:bg-surface-hover focus-visible:ring-text-primary inline-flex h-10 w-36 items-center justify-between gap-2 rounded-lg border bg-transparent px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
                     >
-                      <span id={roleValueId} className="truncate">
-                        {selectedRole}
+                      <span id={roleValueId} className="truncate font-medium">
+                        {roleLabel(selectedRole)}
                       </span>
                       <ChevronDown
                         className="text-text-secondary size-4 shrink-0"
@@ -410,32 +429,38 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                       />
                     </Ariakit.MenuButton>
                   }
-                  items={roleDropdownItems}
-                  itemClassName="items-center justify-center"
+                  items={roleDropdownItems.map((item) => ({
+                    ...item,
+                    label: roleLabel(item.label),
+                  }))}
+                  itemClassName="items-center justify-start"
                   sameWidth={true}
                 />
               </div>
 
-              <div>
-                {permissions.map(({ permission, labelKey }) => (
-                  <div key={permission}>
-                    <LabelController
-                      id={`${idPrefix}-${permission}`}
-                      control={control}
-                      permission={permission}
-                      label={localize(labelKey)}
-                    />
-                    {permission === Permissions.USE && isRevokingAdminUse && (
-                      <div className="px-2 pb-3">
-                        <Alert variant="error">
-                          <p>
-                            {localize('com_ui_admin_lockout_warning', { section: sectionName })}
-                          </p>
-                        </Alert>
-                      </div>
-                    )}
-                  </div>
-                ))}
+              <div className="divide-border-light border-border-light bg-surface-secondary divide-y overflow-hidden rounded-xl border">
+                {permissions.map(({ permission, labelKey, descriptionKey, hideForAdmin }) =>
+                  hideForAdmin && selectedRole === SystemRoles.ADMIN ? null : (
+                    <div key={permission}>
+                      <LabelController
+                        id={`${idPrefix}-${permission}`}
+                        control={control}
+                        permission={permission}
+                        label={localize(labelKey)}
+                        description={descriptionKey ? localize(descriptionKey) : undefined}
+                      />
+                      {permission === Permissions.USE && isRevokingAdminUse && (
+                        <div className="px-4 pb-3.5">
+                          <Alert variant="error">
+                            <p>
+                              {localize('com_ui_admin_lockout_warning', { section: sectionName })}
+                            </p>
+                          </Alert>
+                        </div>
+                      )}
+                    </div>
+                  ),
+                )}
               </div>
               {hasSharing && (
                 <SharingSection idPrefix={idPrefix} control={control} setValue={setValue} />

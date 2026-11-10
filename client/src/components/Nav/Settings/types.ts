@@ -43,8 +43,8 @@ export interface SettingsContextValue {
   balanceEnabled: boolean;
   hasAnyPersonalizationFeature: boolean;
   hasMemoryOptOut: boolean;
-  /** Memories can be used and read, the permissions the sidebar entry was gated on. */
-  hasMemoryAccess: boolean;
+  /** Whether pwc_tars's personal memory serves this deployment. */
+  tarsMemoryEnabled?: boolean;
   hasStatefulCodeSessions: boolean;
   hasRemoteAgents: boolean;
   hasUserProvidedEndpoints: boolean;
@@ -140,6 +140,7 @@ export const TABS: TabMeta[] = [
       { id: 'commands', labelKey: 'com_ui_settings_section_commands' },
       { id: 'messages', labelKey: 'com_ui_settings_section_messages' },
       { id: 'conversations', labelKey: 'com_ui_settings_section_conversations' },
+      { id: 'memory', labelKey: 'com_ui_settings_section_memory' },
       { id: 'prompts', labelKey: 'com_ui_settings_section_prompts' },
     ],
   },
