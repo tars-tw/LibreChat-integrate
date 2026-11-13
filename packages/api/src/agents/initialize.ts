@@ -29,6 +29,7 @@ import type {
   TEndpointOption,
   ReasoningResponseKey,
   StatefulCodeEnvironment,
+  TTarsAgentKnowledgeBases,
   TurnDeliveryRouting,
   ImageDetail,
   TModelSpec,
@@ -1006,9 +1007,8 @@ export interface InitializeAgentParams {
     /** The tools and servers that use one of the agent's secrets, and then no other key. */
     secret_tools: string[] | undefined;
     tool_resources: AgentToolResources | undefined;
-    /** The agent's saved preference; `off` lets the loader skip reading the instructions. */
-    repositoryInstructions?: RepositoryInstructionMode;
-    prefetchRepositoryInstructions?: RepositoryInstructionPrefetch;
+    /** A saved agent's TARS picks, so the tools context names what its tools reach. */
+    tars_knowledge_bases?: TTarsAgentKnowledgeBases | null;
     requestBody?: RequestBody;
     /** Trusted endpoint/profile resolved for this agent before any code-file priming. */
     codeExecutionContext: CodeExecutionContext;
@@ -2557,8 +2557,7 @@ export async function initializeAgent(
       tool_options: agent.tool_options,
       secret_tools: agent.secret_tools,
       tool_resources: runtimeToolResources,
-      repositoryInstructions: agent.repositoryInstructions,
-      prefetchRepositoryInstructions,
+      tars_knowledge_bases: agent.tars_knowledge_bases,
       requestBody,
       codeExecutionContext,
       attachedEnvironmentOptOut,
