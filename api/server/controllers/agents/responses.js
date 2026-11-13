@@ -211,14 +211,13 @@ function createToolLoader({
     provider,
     tool_options,
     tool_resources,
-    repositoryInstructions,
-    prefetchRepositoryInstructions,
+    tars_knowledge_bases,
     requestBody,
     codeExecutionContext,
     attachedEnvironmentOptOut,
     accessibleMcpServerNames,
   }) {
-    const agent = { id: agentId, tools, provider, model, tool_options, repositoryInstructions };
+    const agent = { id: agentId, tools, provider, model, tool_options, tars_knowledge_bases };
     try {
       return await loadAgentTools({
         req,
