@@ -16,8 +16,58 @@ const { findAccessibleResources } = require('~/server/services/PermissionService
 const remoteAgentPorts = require('~/server/controllers/agents/remote');
 const db = require('~/models');
 
-const { getAgent } = remoteAgentPorts.deps;
-const executor = createRemoteAgentExecutor(remoteAgentPorts.deps);
+const filterFilesByRemoteAgentAccess = (params) =>
+  filterFilesByAgentAccess({ ...params, resourceType: ResourceType.REMOTE_AGENT });
+
+/**
+ * Creates a tool loader function for the agent.
+ * @param {Object} runtime - Request-backed tool adapter state
+ * @param {import('express').Request} runtime.req
+ * @param {import('express').Response} runtime.res
+ * @param {AbortSignal} runtime.signal - The abort signal
+ * @param {boolean} [runtime.definitionsOnly=true] - When true, returns only serializable
+ *   tool definitions without creating full tool instances (for event-driven mode)
+ */
+function createToolLoader({ req, res, signal, unattended, definitionsOnly = true }) {
+  return async function loadTools({
+    tools,
+    model,
+    agentId,
+    provider,
+    tool_options,
+    tool_resources,
+    tars_knowledge_bases,
+    requestBody,
+    codeExecutionContext,
+    attachedEnvironmentOptOut,
+    accessibleMcpServerNames,
+  }) {
+    const agent = { id: agentId, tools, provider, model, tool_options, tars_knowledge_bases };
+    try {
+      return await loadAgentTools({
+        req,
+        res,
+        agent,
+        prefetchRepositoryInstructions,
+        signal,
+        requestBody,
+        tool_resources,
+        codeExecutionContext,
+        attachedEnvironmentOptOut,
+        agentResourceType: ResourceType.REMOTE_AGENT,
+        definitionsOnly,
+        accessibleMcpServerNames,
+        streamId: null, // No resumable stream for OpenAI compat
+        unattended,
+      });
+    } catch (error) {
+      if (isFatalAgentInitializationError(error, { signal }) || isContentFilterError(error)) {
+        throw error;
+      }
+      logger.error('Error loading tools for agent ' + agentId, getSafeErrorMetadata(error));
+    }
+  };
+}
 
 /**
  * Send an error response in OpenAI format

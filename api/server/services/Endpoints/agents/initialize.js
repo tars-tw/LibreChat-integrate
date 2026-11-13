@@ -81,8 +81,90 @@ const { createRunFileBindings } = require('~/server/services/Files/runFiles');
 const { getAppConfig } = require('~/server/services/Config');
 const resolveWatchTools = require('~/server/services/Events/watch');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
-const { getRetentionExpiry } = require('~/server/services/Files/retention');
-const { getFileStrategy } = require('~/server/utils/getFileStrategy');
+const { encodeAndFormat } = require('~/server/services/Files/images/encode');
+const { processCodeOutput, runPreviewFinalize } = require('~/server/services/Files/Code/process');
+const { determineFileType } = require('~/server/utils');
+
+const SUBAGENT_GRAPH_LOAD_CONCURRENCY = 4;
+
+/**
+ * Creates a tool loader function for the agent.
+ * @param {ServerRequest} req - Request-backed tool adapter input
+ * @param {ServerResponse} res - Response-backed tool adapter input
+ * @param {AbortSignal} signal - The abort signal
+ * @param {string | null} [streamId] - The stream ID for resumable mode
+ * @param {boolean} [definitionsOnly=false] - When true, returns only serializable
+ *   tool definitions without creating full tool instances (for event-driven mode)
+ * @param {number} [jobCreatedAt] - The generation epoch that owns emitted tool events
+ * @param {boolean} [unattended] - Nobody can follow a sign-in prompt for this run
+ */
+function createToolLoader(
+  req,
+  res,
+  signal,
+  streamId = null,
+  definitionsOnly = false,
+  jobCreatedAt,
+  upstreamTokenProvider,
+  upstreamTokenProviderResolver,
+  unattended,
+) {
+  /**
+   * @param {object} params
+   * @param {string} params.agentId
+   * @param {string[]} params.tools
+   * @param {string} params.provider
+   * @param {string} params.model
+   * @param {AgentToolResources} params.tool_resources
+   * @returns {Promise<{
+   *   tools?: StructuredTool[],
+   *   toolContextMap: Record<string, unknown>,
+   *   toolDefinitions?: import('@librechat/agents').LCTool[],
+   *   userMCPAuthMap?: Record<string, Record<string, string>>,
+   *   toolRegistry?: import('@librechat/agents').LCToolRegistry
+   * } | undefined>}
+   */
+  return async function loadTools({
+    tools,
+    model,
+    agentId,
+    provider,
+    tool_options,
+    tool_resources,
+    tars_knowledge_bases,
+    requestBody,
+    codeExecutionContext,
+    attachedEnvironmentOptOut,
+    accessibleMcpServerNames,
+  }) {
+    const agent = { id: agentId, tools, provider, model, tool_options, tars_knowledge_bases };
+    try {
+      return await loadAgentTools({
+        req,
+        res,
+        agent,
+        prefetchRepositoryInstructions,
+        signal,
+        streamId,
+        jobCreatedAt,
+        requestBody,
+        tool_resources,
+        codeExecutionContext,
+        attachedEnvironmentOptOut,
+        definitionsOnly,
+        accessibleMcpServerNames,
+        upstreamTokenProvider,
+        upstreamTokenProviderResolver,
+        ...(unattended === true && { unattended }),
+      });
+    } catch (error) {
+      if (isFatalAgentInitializationError(error, { signal }) || isContentFilterError(error)) {
+        throw error;
+      }
+      logger.error('Error loading tools for agent ' + agentId, error);
+    }
+  };
+}
 
 /**
  * Initializes the AgentClient for a given request/response cycle.
