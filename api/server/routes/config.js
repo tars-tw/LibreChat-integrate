@@ -24,9 +24,8 @@ const {
   resolveMarketplaceStartup,
   resolveAutomationsAvailability,
   resolvePreLoginAppConfig,
-  resolveBackgroundSignInOffer,
-  buildStartupSettings,
-  stampSettingsRevision,
+  withSafePolicyLinks,
+  isOpenAINativeWebSearchEnabled,
 } = require('@librechat/api');
 const { defaultSocialLogins, nameChangeEnabled } = require('librechat-data-provider');
 const { logger, SystemCapabilities, configCapability } = require('@librechat/data-schemas');
@@ -336,6 +335,7 @@ router.get('/', async function (req, res) {
       ...(tarsVersion ? { tarsVersion } : {}),
       tarsMemoryEnabled: isTarsMemoryEnabled(appConfig?.config?.tars),
       tarsMemoryRefreshMs: getTarsMemoryRefreshMs(appConfig?.config?.tars),
+      openAINativeWebSearch: isOpenAINativeWebSearchEnabled(appConfig),
     };
 
     const buildInfo = buildBuildInfoPayload(appConfig?.interfaceConfig);

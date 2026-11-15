@@ -8,6 +8,7 @@ import type {
   CodeWorkspaceSelection,
   TFile,
   TEndpointOption,
+  TEphemeralAgent,
   TReasoningOverride,
   Agents,
 } from 'librechat-data-provider';
@@ -48,6 +49,8 @@ export type RequestBody = {
   codeApprovalModeSentAt?: number;
   codeEnvironmentMode?: CodeEnvironmentMode;
   codeWorkspaces?: CodeWorkspaceSelection[];
+  /** The chat's tool switches; read here for what initialization needs beyond the tool list. */
+  ephemeralAgent?: TEphemeralAgent | null;
 };
 
 /** The authenticated caller as plain data. A request's `user` document satisfies it. */
