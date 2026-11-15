@@ -31,7 +31,8 @@ export enum FileContext {
   execute_code = 'execute_code',
   execute_code_snapshot = 'execute_code_snapshot',
   image_generation = 'image_generation',
-  /** Stored file context; no new output uses it. */
+  /** A file an MCP tool returned, saved as an attachment of the reply. */
+  mcp_tool = 'mcp_tool',
   assistants_output = 'assistants_output',
   message_attachment = 'message_attachment',
   run_artifact = 'run_artifact',

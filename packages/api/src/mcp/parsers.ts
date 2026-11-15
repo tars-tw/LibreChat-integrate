@@ -11,7 +11,13 @@ import {
 import type { TFile, UIResource, TMCPAppsPolicy } from 'librechat-data-provider';
 import type { MCPResourceTransferOutcome } from './fileTransfer';
 import type * as t from './types';
-import { formatMCPTransferOutcome } from './fileTransfer';
+import {
+  MCP_FILES_ARTIFACT_KEY,
+  describeMCPFile,
+  toTextFileArtifact,
+  toAudioFileArtifact,
+  toResourceFileArtifact,
+} from './files/artifact';
 
 export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
 
@@ -484,7 +490,8 @@ export function formatToolContent(
 
   const imageUrls: t.FormattedContent[] = [];
   const uiResources: UIResource[] = [];
-  const mcpFiles: TFile[] = [];
+  /** TARS: files the tool returned, saved as the reply's attachments (see `mcp/files`). */
+  const files: t.MCPFileArtifact[] = [];
   let placementMarkerCount = 0;
   let currentTextBlock = isRecognizedProvider
     ? ''
@@ -513,7 +520,8 @@ export function formatToolContent(
   const contentHandlers: {
     text: (item: Extract<t.ToolContentPart, { type: 'text' }>) => void;
     image: (item: t.ToolContentPart) => void;
-    resource: (item: Extract<t.ToolContentPart, { type: 'resource' }>, index: number) => void;
+    audio: (item: t.AudioContent) => void;
+    resource: (item: Extract<t.ToolContentPart, { type: 'resource' }>) => void;
     resource_link: (item: t.ResourceLink) => void;
   } = {
     text: (item) => {
@@ -529,29 +537,18 @@ export function formatToolContent(
       collectImage(item);
     },
 
-    resource: (item, index) => {
-      const transferOutcome = metadata?.fileTransfers?.get(index);
-      if (transferOutcome != null) {
-        if (transferOutcome.status === 'transferred') {
-          mcpFiles.push(transferOutcome.file);
-        }
-        if (isRecognizedProvider) {
-          const lines = formatMCPTransferOutcome(transferOutcome, metadata?.sandboxDirectory);
-          if (item.resource.uri.length) {
-            lines.push(`Resource URI: ${flattenMetadata(item.resource.uri)}`);
-          }
-          const effectiveMimeType =
-            transferOutcome.status === 'transferred'
-              ? transferOutcome.mimeType
-              : item.resource.mimeType;
-          if (effectiveMimeType != null && effectiveMimeType) {
-            lines.push(`Resource MIME Type: ${flattenMetadata(effectiveMimeType)}`);
-          }
-          appendTextBlock(lines.join('\n'));
-        }
+    audio: (item) => {
+      if (!isRecognizedProvider) {
         return;
       }
+      const file = toAudioFileArtifact(item);
+      if (file) {
+        files.push(file);
+        appendTextBlock(describeMCPFile(file));
+      }
+    },
 
+    resource: (item) => {
       const isDeclaredEcho = hasSyntheticApp && item.resource.uri === metadata?.resourceUri;
       const resourceText: string[] = [];
       const inlineText =
@@ -611,10 +608,19 @@ export function formatToolContent(
         const body = readResourceBody(item.resource);
         if (isRecognizedProvider && body.text) {
           resourceText.push(`Resource Text: ${body.text}`);
+          const file = toTextFileArtifact(item.resource, body.text);
+          if (file) {
+            files.push(file);
+          }
         } else if (body.image) {
           collectImage(body.image);
         } else if (isRecognizedProvider && body.binaryBytes != null) {
           resourceText.push(describeBinaryResource(body.binaryBytes));
+          const file = toResourceFileArtifact(item.resource);
+          if (file) {
+            files.push(file);
+            resourceText.push(describeMCPFile(file));
+          }
         }
       }
 
@@ -752,17 +758,9 @@ UI Resource Markers Available:
     };
   }
 
-  if (mcpFiles.length > 0) {
-    artifacts = {
-      ...artifacts,
-      mcp_files: mcpFiles,
-    };
+  if (files.length > 0) {
+    artifacts = { ...artifacts, [MCP_FILES_ARTIFACT_KEY]: files };
   }
 
-  return [
-    currentTextBlock ||
-      stringifyStructuredContent(result) ||
-      (artifacts !== undefined ? '' : '(No response)'),
-    artifacts,
-  ];
+  return [currentTextBlock || (artifacts !== undefined ? '' : '(No response)'), artifacts];
 }

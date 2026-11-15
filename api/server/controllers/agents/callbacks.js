@@ -46,13 +46,12 @@ const {
   omitReasoningReplayFromDelta,
   stampSkillId,
   writeGuarded,
-  getReplacer,
+  saveMCPToolFiles,
 } = require('@librechat/api');
 const { processFileCitations } = require('~/server/services/Files/Citations');
 const { processCodeOutput, runPreviewFinalize } = require('~/server/services/Files/Code/process');
 const { preflightCodeOutputBatch } = require('~/server/services/Files/Code/preflight');
-const { getRetentionExpiry } = require('~/server/services/Files/retention');
-const { saveBase64Image } = require('~/server/services/Files/process');
+const { saveBase64Image, saveToolFileBuffer } = require('~/server/services/Files/process');
 
 function isHostFileAuthoringArtifact(artifact) {
   return artifact?.[HOST_FILE_AUTHORING_ARTIFACT_KEY] === true;
@@ -991,17 +990,75 @@ function createToolEndCallback({
       );
     }
 
-    if (output.artifact.content || output.artifact.imageAttachments) {
-      return deliverImages({
-        data,
-        req,
-        metadata,
-        artifactPromises,
-        queueGeneratedFile,
-        emit,
-        save: saveBase64Image,
-        createId: nanoid,
-      });
+    /** TARS: files an MCP tool returned become the reply's attachments; before the image branch, which returns. */
+    if (output.artifact.mcp_files) {
+      const persist = (buffer, record) => saveToolFileBuffer({ req, buffer, record });
+      const target = {
+        messageId: metadata.run_id,
+        toolCallId: output.tool_call_id,
+        conversationId: metadata.thread_id,
+      };
+      for (const saving of saveMCPToolFiles(output.artifact.mcp_files, persist, target)) {
+        artifactPromises.push(
+          saving.then((file) => {
+            if (file && (streamId || res.headersSent)) {
+              writeAttachment(res, streamId, file, jobCreatedAt);
+            }
+            return file;
+          }),
+        );
+      }
+    }
+
+    if (output.artifact.content) {
+      /** @type {FormattedContent[]} */
+      const content = getImageAttachmentContent(output.artifact);
+      for (let i = 0; i < content.length; i++) {
+        const part = content[i];
+        if (!part) {
+          continue;
+        }
+        if (part.type !== 'image_url') {
+          continue;
+        }
+        const { url } = part.image_url;
+        artifactPromises.push(
+          (async () => {
+            const filename = `${output.name}_img_${nanoid()}`;
+            const file_id = output.artifact.file_ids?.[i];
+            const saving = saveBase64Image(url, {
+              req,
+              file_id,
+              filename,
+              endpoint: metadata.provider,
+              context: FileContext.image_generation,
+              toolName: output.name,
+              provider: getProviderImage(output.artifact),
+            });
+            queueGeneratedFile?.(saving, metadata);
+            const file = await saving;
+            const fileMetadata = Object.assign(file, {
+              messageId: metadata.run_id,
+              toolCallId: output.tool_call_id,
+              conversationId: metadata.thread_id,
+            });
+            if (!streamId && !res.headersSent) {
+              return fileMetadata;
+            }
+
+            if (!fileMetadata) {
+              return null;
+            }
+
+            writeAttachment(res, streamId, fileMetadata, jobCreatedAt);
+            return fileMetadata;
+          })().catch((error) => {
+            logger.error('Error processing artifact content:', error);
+            return null;
+          }),
+        );
+      }
+      return;
     }
 
     if (!isCodeArtifactToolOutput(output)) {
@@ -1352,17 +1409,78 @@ function createResponsesToolEndCallback({
       );
     }
 
-    if (output.artifact.content || output.artifact.imageAttachments) {
-      return deliverImages({
-        data,
-        req,
-        metadata,
-        artifactPromises,
-        queueGeneratedFile,
-        emit,
-        save: saveBase64Image,
-        createId: nanoid,
-      });
+    /** TARS: files an MCP tool returned become attachments; before the image branch, which returns. */
+    if (output.artifact.mcp_files) {
+      const persist = (buffer, record) => saveToolFileBuffer({ req, buffer, record });
+      const target = { toolCallId: output.tool_call_id };
+      for (const saving of saveMCPToolFiles(output.artifact.mcp_files, persist, target)) {
+        artifactPromises.push(
+          saving.then((file) => {
+            if (file && res.headersSent && !res.writableEnded) {
+              const attachment = {
+                file_id: file.file_id,
+                filename: file.filename,
+                type: file.type,
+                url: file.filepath,
+                tool_call_id: output.tool_call_id,
+              };
+              writeResponsesAttachment(res, tracker, attachment, metadata);
+            }
+            return file;
+          }),
+        );
+      }
+    }
+
+    if (output.artifact.content) {
+      /** @type {FormattedContent[]} */
+      const content = getImageAttachmentContent(output.artifact);
+      for (let i = 0; i < content.length; i++) {
+        const part = content[i];
+        if (!part) {
+          continue;
+        }
+        if (part.type !== 'image_url') {
+          continue;
+        }
+        const { url } = part.image_url;
+        artifactPromises.push(
+          (async () => {
+            const filename = `${output.name}_img_${nanoid()}`;
+            const file_id = output.artifact.file_ids?.[i];
+            const saving = saveBase64Image(url, {
+              req,
+              file_id,
+              filename,
+              endpoint: metadata.provider,
+              context: FileContext.image_generation,
+              toolName: output.name,
+              provider: getProviderImage(output.artifact),
+            });
+            queueGeneratedFile?.(saving, metadata);
+            const file = await saving;
+            const fileMetadata = Object.assign(file, {
+              toolCallId: output.tool_call_id,
+            });
+
+            if (!fileMetadata) {
+              return null;
+            }
+
+            // For Responses API, emit attachment during streaming
+            if (res.headersSent && !res.writableEnded) {
+              const attachment = toAttachmentData(fileMetadata, output.tool_call_id);
+              writeResponsesAttachment(res, tracker, attachment, metadata);
+            }
+
+            return fileMetadata;
+          })().catch((error) => {
+            logger.error('Error processing artifact content:', error);
+            return null;
+          }),
+        );
+      }
+      return;
     }
 
     if (!isCodeArtifactToolOutput(output)) {
