@@ -3728,6 +3728,31 @@ export const googleEndpointSchema = modelListEndpointSchema.extend({
 
 export type TGoogleEndpoint = z.infer<typeof googleEndpointSchema>;
 export type TGoogleTokenConfig = NonNullable<TGoogleEndpoint['tokenConfig']>;
+export const openAIEndpointSchema = modelListEndpointSchema.merge(
+  z.object({
+    /**
+     * Runs the chat's web search switch on OpenAI's own `web_search` tool (Responses API)
+     * instead of LibreChat's `web_search` tool, for the built-in OpenAI endpoint only.
+     * Still gated by `WEB_SEARCH.USE`. Default: false (LibreChat's search provider).
+     */
+    nativeWebSearch: z.boolean().optional(),
+  }),
+);
+
+export type TOpenAIEndpoint = z.infer<typeof openAIEndpointSchema>;
+
+/**
+ * Countries a chat may locate OpenAI's own web search in (`user_location.country`,
+ * ISO 3166-1 alpha-2). Add a code here, with its `com_ui_web_search_country_*` label,
+ * to offer another one.
+ */
+export const OPENAI_WEB_SEARCH_COUNTRIES = ['TW', 'JP', 'US'] as const;
+
+export type OpenAIWebSearchCountry = (typeof OPENAI_WEB_SEARCH_COUNTRIES)[number];
+
+export function isOpenAIWebSearchCountry(value: unknown): value is OpenAIWebSearchCountry {
+  return (OPENAI_WEB_SEARCH_COUNTRIES as readonly unknown[]).includes(value);
+}
 
 export const anthropicEndpointSchema = baseEndpointSchema.merge(
   z.object({
@@ -5262,6 +5287,8 @@ export type TStartupConfig = {
   tarsMemoryEnabled?: boolean;
   /** How often an open memory panel re-reads the list, in ms; `0` turns it off */
   tarsMemoryRefreshMs?: number;
+  /** Whether OpenAI models run the web search switch on OpenAI's own tool (`endpoints.openAI.nativeWebSearch`) */
+  openAINativeWebSearch?: boolean;
   /** pwc_tars SSO status, used to offer the LDAP login option on the login page */
   tarsSso?: {
     enabled: boolean;
@@ -6615,13 +6642,39 @@ export const configSchema = z.object({
   filters: filtersConfigSchema.optional(),
   outputProtection: outputProtectionSchema.optional(),
   messageFilter: messageFilterSchema.optional(),
-  endpoints: z.preprocess((input) => {
-    const endpoints = omitRetiredEndpointKeys(input);
-    /** Unlike an explicitly empty object, a retired-only section is ignored. */
-    return endpoints !== input && Object.keys(endpoints as object).length === 0
-      ? undefined
-      : endpoints;
-  }, endpointsSchema),
+  endpoints: z
+    .object({
+      allowedAddresses: allowedAddressesSchema,
+      /**
+       * Milliseconds the admin config catalog (`GET /api/admin/config/catalog`) reuses a scope's
+       * model lists while its endpoint config is unchanged, up to one hour; `0` resolves them on
+       * every read, where a fetched list may still come from the two-minute model-list cache.
+       * Only librechat.yaml sets it. Omission keeps `DEFAULT_CATALOG_MODELS_TTL_MS` (two minutes).
+       */
+      catalogModelsTtlMs: z.number().int().min(0).max(3_600_000).optional(),
+      /**
+       * Defaults applied to every endpoint. Omit-based, so options added to
+       * `baseEndpointSchema` are inherited here automatically — no list to
+       * maintain (contrast `azureEndpointSchema`, which enumerates via
+       * `.pick()`). Resolution order at read sites is `all` > the named
+       * endpoint > a custom endpoint's own config.
+       */
+      all: baseEndpointSchema.omit({ baseURL: true }).optional(),
+      [EModelEndpoint.openAI]: openAIEndpointSchema.optional(),
+      [EModelEndpoint.google]: googleEndpointSchema.optional(),
+      [EModelEndpoint.anthropic]: anthropicEndpointSchema.optional(),
+      [EModelEndpoint.azureOpenAI]: azureEndpointSchema.optional(),
+      [EModelEndpoint.azureAssistants]: assistantEndpointSchema.optional(),
+      [EModelEndpoint.assistants]: assistantEndpointSchema.optional(),
+      [EModelEndpoint.agents]: agentsEndpointSchema.unwrap().optional(),
+      [EModelEndpoint.custom]: customEndpointsSchema.optional(),
+      [EModelEndpoint.bedrock]: bedrockEndpointSchema.optional(),
+    })
+    .strict()
+    .refine((data) => Object.keys(data).length > 0, {
+      message: 'At least one `endpoints` field must be provided.',
+    })
+    .optional(),
   /** Serve the OpenAPI spec and docs for the public Agents API. Off by default. */
   openapi: z
     .object({
@@ -7991,6 +8044,8 @@ export enum LocalStorageKeys {
   LAST_CODE_TOGGLE_ = 'LAST_CODE_TOGGLE_',
   /** Last checked toggle for Web Search per conversation ID */
   LAST_WEB_SEARCH_TOGGLE_ = 'LAST_WEB_SEARCH_TOGGLE_',
+  /** Last chosen OpenAI web search country per conversation ID */
+  LAST_WEB_SEARCH_COUNTRY_ = 'LAST_WEB_SEARCH_COUNTRY_',
   LAST_SQL_AGENT_TOGGLE_ = 'LAST_SQL_AGENT_TOGGLE_',
   LAST_RAG_AGENT_TOGGLE_ = 'LAST_RAG_AGENT_TOGGLE_',
   LAST_CHART_AGENT_TOGGLE_ = 'LAST_CHART_AGENT_TOGGLE_',
