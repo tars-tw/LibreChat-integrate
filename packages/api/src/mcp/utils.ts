@@ -889,6 +889,7 @@ export function redactServerSecrets(
     support_contact: config.support_contact,
     iconPath: config.iconPath,
     chatMenu: config.chatMenu,
+    tarsWorkflowShared: config.tarsWorkflowShared,
     requiresOAuth: config.requiresOAuth,
     capabilities: config.capabilities,
     tools: config.tools,
