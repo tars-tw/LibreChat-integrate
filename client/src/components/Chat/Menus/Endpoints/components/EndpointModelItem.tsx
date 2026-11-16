@@ -53,7 +53,20 @@ function EndpointModelItemComponent({
   const { ref: itemRef, isActive } = useActiveItem<HTMLDivElement>();
 
   const avatarUrl = endpoint?.modelIcons?.[modelId ?? ''] || null;
-  const modelName = getModelName(endpoint, modelId) ?? modelId;
+
+  // Use custom names if available
+  if (endpoint && modelId && isAgentsEndpoint(endpoint.value) && endpoint.agentNames?.[modelId]) {
+    modelName = endpoint.agentNames[modelId];
+  } else if (
+    endpoint &&
+    modelId &&
+    isAssistantsEndpoint(endpoint.value) &&
+    endpoint.assistantNames?.[modelId]
+  ) {
+    modelName = endpoint.assistantNames[modelId];
+  } else if (modelId && endpoint.modelNames?.[modelId]) {
+    modelName = endpoint.modelNames[modelId];
+  }
 
   const handleFavoriteClick = (e: React.MouseEvent) => {
     e.stopPropagation();
