@@ -411,6 +411,7 @@ describe('redactServerSecrets', () => {
       support_contact: { name: 'Support Team', email: 'support@example.com' },
       iconPath: '/icons/test.png',
       chatMenu: true,
+      tarsWorkflowShared: true,
       requiresOAuth: false,
       capabilities: '{"tools":{}}',
       tools: 'tool_a, tool_b',
@@ -429,6 +430,7 @@ describe('redactServerSecrets', () => {
     });
     expect(redacted.iconPath).toBe('/icons/test.png');
     expect(redacted.chatMenu).toBe(true);
+    expect(redacted.tarsWorkflowShared).toBe(true);
     expect(redacted.requiresOAuth).toBe(false);
     expect(redacted.capabilities).toBe('{"tools":{}}');
     expect(redacted.tools).toBe('tool_a, tool_b');
