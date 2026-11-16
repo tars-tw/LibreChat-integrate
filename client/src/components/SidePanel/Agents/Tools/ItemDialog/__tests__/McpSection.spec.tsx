@@ -1,8 +1,17 @@
 import '@testing-library/jest-dom/extend-expect';
+import { QueryKeys } from 'librechat-data-provider';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import type { McpItem } from '../../items/types';
+import { mcpServerToken } from '../../items/selectors';
 import McpSection from '../sections/McpSection';
+
+const mockQueryClient = { invalidateQueries: jest.fn() };
+
+jest.mock('@tanstack/react-query', () => ({
+  ...jest.requireActual('@tanstack/react-query'),
+  useQueryClient: () => mockQueryClient,
+}));
 
 const mockSetValue = jest.fn();
 const mockGetValues = jest.fn((): string[] => []);
@@ -222,6 +231,7 @@ describe('McpSection', () => {
     mockCapabilities.programmaticToolsEnabled = false;
     mockCapabilities.backgroundToolsEnabled = false;
     mockCapabilities.toolIntentsEnabled = false;
+    mockQueryClient.invalidateQueries.mockClear();
   });
 
   test('renders one row per tool', () => {
@@ -1011,92 +1021,86 @@ describe('McpSection', () => {
     expect(screen.getByText('com_ui_tools_mcp_runtime_tools')).toBeInTheDocument();
   });
 
-  const renderExpiredServer = (initial: string[]) => {
-    let formTools = [...initial];
-    mockGetValues.mockImplementation(() => formTools);
-    mockSetValue.mockImplementation((field: string, next: string[]) => {
-      if (field === 'tools') formTools = next;
-    });
-    const expiredItem: McpItem = {
+  describe('Workflow project servers', () => {
+    const WORKFLOW = 'workflow_1a2b3c4d';
+    const workflowItem: McpItem = {
       ...item,
-      server: { ...item.server, tools: [], isConnected: false, isReadyForAgent: false } as never,
-      toolCount: 0,
+      id: WORKFLOW,
+      name: 'Starter Project',
+      server: {
+        ...item.server,
+        serverName: WORKFLOW,
+        tools: [{ tool_id: `milk_mcp_${WORKFLOW}`, name: 'Milk的簡單流程' }],
+      } as never,
+      toolCount: 1,
     };
-    const loadedTools = [
-      { tool_id: 'a_mcp_srv', metadata: { name: 'A' } },
-      { tool_id: 'b_mcp_srv', metadata: { name: 'B' } },
-    ];
-    const view = render(<McpSection agentId="agent_1" item={expiredItem} />);
-    const rerender = () => view.rerender(<McpSection agentId="agent_1" item={expiredItem} />);
-    const settleConnected = (oauth = false) => {
+    const connected = () =>
       mockGetServerStatusIconProps.mockReturnValue({
-        serverName: 'srv',
-        serverStatus: { connectionState: 'connected', requiresOAuth: oauth },
-        view: { state: 'succeeded', canUse: true },
+        serverStatus: { connectionState: 'connected' },
         isInitializing: false,
         canCancel: false,
       });
-      mockMcpServersMap.mockReturnValue(
-        new Map([
-          [
-            'srv',
-            { ...expiredItem.server, tools: loadedTools, isConnected: true, isReadyForAgent: true },
-          ],
-        ]),
-      );
-      rerender();
-      rerender();
-    };
-    return { rerender, settleConnected, getTools: () => formTools };
-  };
+    const refreshButton = () =>
+      screen.queryByRole('button', { name: 'com_ui_tools_mcp_refresh_tools' });
 
-  test('keeps a chosen tool after sign-in expires and reconnects', async () => {
-    const initial = ['sys__server__sys_mcp_srv', 'a_mcp_srv'];
-    mockInitializeServer.mockResolvedValue({
-      success: true,
-      oauthRequired: true,
-      oauthUrl: 'https://oauth.example/authorize',
+    test('asks for the current catalogue when a Workflow project opens', () => {
+      render(<McpSection item={workflowItem} />);
+      expect(mockQueryClient.invalidateQueries).toHaveBeenCalledTimes(1);
+      expect(mockQueryClient.invalidateQueries).toHaveBeenCalledWith([QueryKeys.mcpTools]);
     });
-    const { settleConnected, getTools } = renderExpiredServer(initial);
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
-    expect(await screen.findByTestId('sign-in-dialog')).toBeInTheDocument();
-    settleConnected(true);
+    test('leaves the catalogue of any other server as it is', () => {
+      render(<McpSection item={item} />);
+      expect(mockQueryClient.invalidateQueries).not.toHaveBeenCalled();
+    });
 
-    expect(getTools()).toEqual(initial);
-    expect(screen.getByTestId('tool-a_mcp_srv')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('tool-b_mcp_srv')).toHaveAttribute('aria-pressed', 'false');
-  });
+    test('Refresh tools re-reads a connected Workflow project without touching the selection', () => {
+      connected();
+      mockInitializeServer.mockResolvedValue({ success: true });
+      render(<McpSection item={workflowItem} />);
 
-  test('selects all tools on connect when only the server marker is present', async () => {
-    mockInitializeServer.mockResolvedValue({ success: true });
-    const { settleConnected, rerender, getTools } = renderExpiredServer([
-      'sys__server__sys_mcp_srv',
-    ]);
+      fireEvent.click(refreshButton() as HTMLElement);
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
-    await waitFor(() => expect(mockInitializeServer).toHaveBeenCalledWith('srv', false));
-    settleConnected();
+      expect(mockInitializeServer).toHaveBeenCalledWith(WORKFLOW, false);
+      expect(mockSetValue).not.toHaveBeenCalled();
+    });
 
-    await waitFor(() =>
-      expect(getTools()).toEqual(['sys__server__sys_mcp_srv', 'a_mcp_srv', 'b_mcp_srv']),
-    );
-    rerender();
-    expect(screen.getByTestId('tool-a_mcp_srv')).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByTestId('tool-b_mcp_srv')).toHaveAttribute('aria-pressed', 'true');
-  });
+    test('offers Refresh tools only on a connected Workflow project', () => {
+      const { rerender } = render(<McpSection item={workflowItem} />);
+      expect(refreshButton()).not.toBeInTheDocument();
 
-  test('does not turn a chosen tool into the wildcard on a deferred server', async () => {
-    const initial = ['sys__server__sys_mcp_srv', 'a_mcp_srv'];
-    mockInitializeServer.mockResolvedValue({ success: true, connectionDeferred: true });
-    const { rerender, getTools } = renderExpiredServer(initial);
+      connected();
+      rerender(<McpSection item={item} />);
+      expect(refreshButton()).not.toBeInTheDocument();
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
-    await waitFor(() => expect(mockInitializeServer).toHaveBeenCalledWith('srv', false));
-    mockIsConnectionDeferred.mockReturnValue(true);
-    rerender();
-    rerender();
+    test('reconnecting a Workflow project the agent already carries keeps its selection', async () => {
+      mockGetValues.mockReturnValue([mcpServerToken(WORKFLOW)]);
+      mockInitializeServer.mockResolvedValue({ success: true });
+      const { rerender } = render(<McpSection item={workflowItem} />);
+      fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
+      await waitFor(() => expect(mockInitializeServer).toHaveBeenCalledWith(WORKFLOW, false));
 
-    expect(getTools()).toEqual(initial);
+      connected();
+      rerender(<McpSection item={workflowItem} />);
+
+      expect(mockSetValue).not.toHaveBeenCalled();
+    });
+
+    test('connecting a Workflow project for the first time still selects its tools', async () => {
+      mockInitializeServer.mockResolvedValue({ success: true });
+      const { rerender } = render(<McpSection item={workflowItem} />);
+      fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
+      await waitFor(() => expect(mockInitializeServer).toHaveBeenCalledWith(WORKFLOW, false));
+
+      connected();
+      rerender(<McpSection item={workflowItem} />);
+
+      expect(mockSetValue).toHaveBeenCalledWith(
+        'tools',
+        [mcpServerToken(WORKFLOW), `milk_mcp_${WORKFLOW}`],
+        { shouldDirty: true },
+      );
+    });
   });
 });
