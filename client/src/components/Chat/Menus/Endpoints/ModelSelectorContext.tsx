@@ -12,6 +12,7 @@ import type { Endpoint, SelectedValues } from '~/common';
 import {
   useGetEndpointsQuery,
   useListAgentsQuery,
+  useTarsModelLabelsQuery,
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
 import { useAgentsMapContext, useAssistantsMapContext, useLiveAnnouncer } from '~/Providers';
@@ -21,6 +22,8 @@ import { useAgentsMapContext, useLiveAnnouncer } from '~/Providers';
 import useSelectMention from '~/hooks/Input/useSelectMention';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
 import useModelSpecs from '~/hooks/Agents/specs';
+import { pickModelNames } from './labels';
+import { filterItems } from './utils';
 
 type ModelSelectorContextType = {
   // State
@@ -104,6 +107,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   });
 
   const { data: tarsAllowedModels } = useTarsAllowedModelsQuery();
+  const { data: tarsModelLabels } = useTarsModelLabelsQuery();
   const tarsAllowedSet = useMemo(() => {
     if (!tarsAllowedModels) {
       return null;
@@ -138,9 +142,11 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
         return endpoint;
       }
       const models = endpoint.models.filter((item) => tarsAllowedSet.has(item.name.toLowerCase()));
-      return models.length ? { ...endpoint, models } : [];
+      return models.length
+        ? { ...endpoint, models, modelNames: pickModelNames(models, tarsModelLabels) }
+        : [];
     });
-  }, [rawEndpoints, tarsAllowedSet]);
+  }, [rawEndpoints, tarsAllowedSet, tarsModelLabels]);
 
   /** The agents endpoint is rendered by the brain picker, not the model picker. */
   const agentsEndpoint = useMemo(
@@ -179,7 +185,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
         return agentsMap?.[model]?.name ?? model;
       }
 
-      return model;
+      return endpoint.modelNames?.[model] ?? model;
     },
     [agentsMap],
   );
