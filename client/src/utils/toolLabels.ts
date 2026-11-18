@@ -1,0 +1,123 @@
+import { Constants, splitToolCallName, tarsPluginNameFromToolName } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
+
+/**
+ * Shared tool-name parsing + friendly-label mapping used by the main
+ * tool-call UI and the subagent ticker. Centralized so the MCP
+ * delimiter (`<tool>_mcp_<server>`) and native-tool short names read
+ * consistently in every surface that renders tool lifecycle.
+ */
+
+/** Native tool id → translation key for a user-readable short name. */
+export const TOOL_FRIENDLY_NAME_KEYS: Record<string, TranslationKeys> = {
+  execute_code: 'com_ui_tool_name_code',
+  run_tools_with_code: 'com_ui_tool_name_code',
+  run_tools_with_bash: 'com_ui_tool_name_code',
+  bash_tool: 'com_ui_tool_name_code',
+  [Constants.CHECK_BACKGROUND_TASK]: 'com_ui_background_tasks',
+  web_search: 'com_ui_tool_name_web_search',
+  sql_agent: 'com_ui_tool_name_sql_agent',
+  rag_agent: 'com_ui_tool_name_rag_agent',
+  tars_agent: 'com_ui_tool_name_tars_agent',
+  chart_agent: 'com_ui_tool_name_chart_agent',
+  data_query: 'com_ui_tool_name_data_query',
+  table_task: 'com_ui_tool_name_table_task',
+  tars_knowledge_search: 'com_ui_tars_trace_tool_knowledge_search',
+  tars_sql_schema: 'com_ui_tars_trace_tool_sql_schema',
+  tars_sql_query: 'com_ui_tars_trace_tool_sql_query',
+  tars_data_schema: 'com_ui_tars_trace_tool_data_schema',
+  tars_data_query: 'com_ui_tars_trace_tool_data_query',
+  tars_workbook_layout: 'com_ui_tars_trace_tool_workbook_layout',
+  tars_create_chart: 'com_ui_tars_trace_tool_create_chart',
+  tars_generate_file: 'com_ui_tars_trace_tool_generate_file',
+  tars_table_task: 'com_ui_tars_trace_tool_run_table_task',
+  image_gen_oai: 'com_ui_tool_name_image_gen',
+  image_edit_oai: 'com_ui_tool_name_image_edit',
+  gemini_image_gen: 'com_ui_tool_name_image_gen',
+  file_search: 'com_ui_tool_name_file_search',
+  code_interpreter: 'com_ui_tool_name_code_analysis',
+  retrieval: 'com_ui_tool_name_file_search',
+  ask_user_question: 'com_ui_tool_name_ask_user_question',
+  create_file: 'com_ui_tool_name_create_file',
+  set_memory: 'com_ui_tool_name_set_memory',
+  edit_file: 'com_ui_tool_name_edit_file',
+  delete_memory: 'com_ui_tool_name_delete_memory',
+  skill: 'com_ui_skill',
+  read_file: 'com_ui_tool_name_read_file',
+};
+
+export interface ParsedToolName {
+  /** Original tool id (unchanged). */
+  raw: string;
+  /** MCP server name when the tool follows `<tool>_mcp_<server>`, else `''`. */
+  mcpServer: string;
+  /** Tool-specific name — the `<tool>` half of an MCP id, or the raw
+   *  name for native tools. Useful as the "action" label shown in a
+   *  code-style badge next to the server name. */
+  toolName: string;
+  /** Translation key for a user-friendly display name, when the raw
+   *  name matches a built-in native tool (web_search, execute_code, …).
+   *  Absent for MCP tools and unknown names. */
+  friendlyKey?: TranslationKeys;
+}
+
+/**
+ * Split an incoming tool id into its constituent parts:
+ *
+ *   - `search_code_mcp_github` → `{ mcpServer: 'github', toolName: 'search_code' }`
+ *   - `web_search`             → `{ mcpServer: '', toolName: 'web_search', friendlyKey: 'com_ui_tool_name_web_search' }`
+ *   - `some_custom_tool`       → `{ mcpServer: '', toolName: 'some_custom_tool' }`
+ */
+export function parseToolName(
+  rawName: string,
+  knownServerNames?: readonly string[],
+): ParsedToolName {
+  if (rawName.includes(Constants.mcp_delimiter)) {
+    const [toolName, mcpServer = ''] = splitToolCallName(rawName, knownServerNames);
+    return { raw: rawName, mcpServer, toolName };
+  }
+  const friendlyKey = TOOL_FRIENDLY_NAME_KEYS[rawName];
+  return {
+    raw: rawName,
+    mcpServer: '',
+    toolName: rawName,
+    ...(friendlyKey ? { friendlyKey } : {}),
+  };
+}
+
+/** A pwc_tars plugin name read as a title (`text_stats` → `Text Stats`), for
+ *  when its manifest's display name is not at hand. */
+function titleFromPluginName(pluginName: string): string {
+  return pluginName
+    .split('_')
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(' ');
+}
+
+/**
+ * Resolve a tool id to a single user-facing short label. Pure string —
+ * use `parseToolName` directly when you need structured parts (e.g. to
+ * render a code-style badge for the tool name next to the server).
+ *
+ *   - pwc_tars plugin → its display name from `pluginLabels`, else its name as a title
+ *   - MCP tool  → server name (keeps the header summary short), or its label in `pluginLabels`
+ *     (a Workflow server's project name)
+ *   - Native   → localized friendly name from {@link TOOL_FRIENDLY_NAME_KEYS}
+ *   - Unknown  → raw name
+ */
+export function getToolDisplayLabel(
+  rawName: string,
+  localize: (key: TranslationKeys) => string,
+  knownServerNames?: readonly string[],
+  pluginLabels?: ReadonlyMap<string, string>,
+): string {
+  const pluginName = tarsPluginNameFromToolName(rawName);
+  if (pluginName) {
+    return pluginLabels?.get(rawName) || titleFromPluginName(pluginName);
+  }
+  const parsed = parseToolName(rawName, knownServerNames);
+  if (parsed.mcpServer) return pluginLabels?.get(parsed.mcpServer) || parsed.mcpServer;
+  if (parsed.friendlyKey) return localize(parsed.friendlyKey);
+  return parsed.toolName;
+}
