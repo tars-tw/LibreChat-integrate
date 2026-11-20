@@ -29,8 +29,8 @@ import {
   skipMissingAttachment,
   getConfiguredFileSizeLimit,
 } from './utils';
-import { validatePdf, validateBedrockDocument, getBedrockDocumentLimit } from '~/files/validation';
-import { configuredRequestBudget } from '~/utils/timeouts';
+import { usesDocumentTextFallback, encodeDocumentsWithTextFallback } from './fallback';
+import { validatePdf, validateBedrockDocument } from '~/files/validation';
 import { someReachableAgent } from '~/agents/traversal';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { runGuardedEncode } from './memoryGuard';
@@ -345,6 +345,10 @@ export async function encodeAndFormatDocuments(
 
   if (!isDocSupported && !isBedrock) {
     return result;
+  }
+
+  if (usesDocumentTextFallback(req, params)) {
+    return encodeDocumentsWithTextFallback(req, files, params, getStrategyFunctions);
   }
 
   const processableFiles = filterProviderDocumentFiles(provider, files, model);
