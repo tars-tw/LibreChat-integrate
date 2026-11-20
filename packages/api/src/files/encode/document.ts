@@ -39,7 +39,8 @@ import {
   skipMissingAttachment,
   getConfiguredFileSizeLimit,
 } from './utils';
-import { configuredRequestBudget } from '~/utils/timeouts';
+import { usesDocumentTextFallback, encodeDocumentsWithTextFallback } from './fallback';
+import { validatePdf, validateBedrockDocument } from '~/files/validation';
 import { someReachableAgent } from '~/agents/traversal';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { runGuardedEncode } from './memoryGuard';
@@ -593,18 +594,11 @@ export async function encodeAndFormatDocuments(
     return result;
   }
 
-  const readers = Array.from(recipients ?? []);
-  const formats = getReaderFormats(getDocumentFormat(provider, useResponsesApi, model), readers);
-  /** Agents on another provider or API read the history too, so no one agent's block serves all. */
-  const shared = formats.size > 1;
-  const formatBlock = (mimeType: string, content: string, filename?: string) =>
-    shared
-      ? formatSharedDocumentBlock(mimeType, content, filename)
-      : formatDocumentBlock(provider, mimeType, content, filename, useResponsesApi, model);
-  const processableFiles = filterSharedDocumentFiles(
-    filterProviderDocumentFiles(provider, files, model),
-    formats,
-  );
+  if (usesDocumentTextFallback(req, params)) {
+    return encodeDocumentsWithTextFallback(req, files, params, getStrategyFunctions);
+  }
+
+  const processableFiles = filterProviderDocumentFiles(provider, files, model);
 
   if (!processableFiles.length) {
     return result;
