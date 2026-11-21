@@ -57,6 +57,7 @@ const {
   prepareDuplicateMCP,
   getSdkAgentWriteErrorStatus,
   isPersistableTarsTool,
+  forgetTarsAgentPrompts,
 } = require('@librechat/api');
 const {
   Tools,
@@ -1248,7 +1249,8 @@ const deleteAgentHandler = async (req, res) => {
     if (!agent) {
       return res.status(404).json({ error: 'Agent not found' });
     }
-    await deleteAgentWithFiles({ id }, req);
+    await db.deleteAgent({ id });
+    forgetTarsAgentPrompts(id);
     return res.json({ message: 'Agent deleted' });
   } catch (error) {
     logger.error('[/Agents/:id] Error deleting Agent', error);
