@@ -15,8 +15,8 @@ import LangflowView from '~/components/Langflow/LangflowView';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
 import RouteErrorBoundary from './RouteErrorBoundary';
-import ChannelLinkRoute from './ChannelLinkRoute';
 import ShareView from '~/components/Share/ShareView';
+import ChannelLinkRoute from './ChannelLinkRoute';
 import StartupLayout from './Layouts/Startup';
 import { codeSetupRoute } from './CodeSetup';
 import LoginLayout from './Layouts/Login';
@@ -302,6 +302,19 @@ export const router = createBrowserRouter(
                 },
                 {
                   path: 'prompts/knowledge-base/:knowledgeBaseId/new',
+                  lazy: loadInlinePromptsView,
+                },
+                {
+                  /** A saved agent's own prompts, opened from the agent builder. */
+                  path: 'prompts/agent/:agentId',
+                  lazy: loadInlinePromptsView,
+                },
+                {
+                  path: 'prompts/agent/:agentId/new',
+                  lazy: loadInlinePromptsView,
+                },
+                {
+                  path: 'prompts/agent/:agentId/:promptId',
                   lazy: loadInlinePromptsView,
                 },
                 {

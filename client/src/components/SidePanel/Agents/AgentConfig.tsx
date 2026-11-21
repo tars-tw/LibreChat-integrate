@@ -14,6 +14,7 @@ import Instructions from './Instructions';
 import FileContext from './FileContext';
 import AgentAvatar from './AgentAvatar';
 import ModelPanel from './ModelPanel';
+import AgentPrompts from './Prompts';
 import Starters from './Starters';
 import { cn } from '~/utils';
 
@@ -179,6 +180,9 @@ export default function AgentConfig({
 
       {/* CONVERSATION STARTERS */}
       {showStep2 && <Starters />}
+
+      {/* PROMPTS — the saved agent's own pwc_tars prompts, managed on the prompts page */}
+      {showStep2 && <AgentPrompts agent_id={agent_id} />}
 
       {/* CHANNELS: where else people can talk to the agent */}
       {showStep2 && channels}
