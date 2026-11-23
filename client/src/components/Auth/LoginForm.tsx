@@ -18,18 +18,21 @@ type TLoginFormProps = {
 const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }) => {
   const localize = useLocalize();
   const { theme } = useContext(ThemeContext);
+  const tarsLdapEnabled =
+    startupConfig?.tarsSso?.enabled === true && startupConfig?.tarsSso?.type === 'ldap';
   const {
     register,
+    getValues,
+    setValue,
     handleSubmit,
     watch,
     formState: { errors, isSubmitting },
-  } = useForm<TLoginUser>();
+  } = useForm<TLoginUser>({ defaultValues: tarsLdapEnabled ? { use_sso: true } : undefined });
+  const [showResendLink, setShowResendLink] = useState<boolean>(false);
   const [turnstileToken, setTurnstileToken] = useState<string | null>(null);
 
   const useUsernameLogin = startupConfig?.ldap?.username || startupConfig?.tarsAuth;
   const isTars = startupConfig?.tarsAuth === true;
-  const tarsLdapEnabled =
-    startupConfig?.tarsSso?.enabled === true && startupConfig?.tarsSso?.type === 'ldap';
   const validTheme = isDark(theme) ? 'dark' : 'light';
   const requireCaptcha = Boolean(startupConfig.turnstile?.siteKey);
   /** The `webauthn` token lets the browser offer a passkey inline in this field's autofill. */
@@ -47,8 +50,24 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
   const tarsInputClassName =
     'w-full rounded-r-md border border-gray-300 bg-white px-3.5 py-2.5 text-gray-900 placeholder-gray-400 focus:border-pwc-orange focus:outline-none focus-visible:border-pwc-orange';
 
-  /** A rejected email and password: the password field shows it, the alert above says it. */
-  const rejected = error != null && getLoginError(error) === 'com_auth_error_login';
+  useEffect(() => {
+    if (tarsLdapEnabled) {
+      setValue('use_sso', true);
+    }
+  }, [tarsLdapEnabled, setValue]);
+
+  useEffect(() => {
+    if (error && error.includes('422') && !showResendLink) {
+      setShowResendLink(true);
+    }
+  }, [error, showResendLink]);
+
+  const resendLinkMutation = useResendVerificationEmail({
+    onMutate: () => {
+      setError(undefined);
+      setShowResendLink(false);
+    },
+  });
 
   if (!startupConfig) {
     return null;
@@ -74,8 +93,13 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
   };
 
   const emailField = register('email', {
-    required: localize('com_auth_email_required'),
-    maxLength: { value: 120, message: localize('com_auth_email_max_length') },
+    required: localize(useUsernameLogin ? 'com_auth_username_required' : 'com_auth_email_required'),
+    maxLength: {
+      value: 120,
+      message: localize(
+        useUsernameLogin ? 'com_auth_username_too_long' : 'com_auth_email_max_length',
+      ),
+    },
     validate: useUsernameLogin
       ? undefined
       : (value) => validateEmail(value, localize('com_auth_email_pattern')),
