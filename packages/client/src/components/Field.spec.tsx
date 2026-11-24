@@ -42,7 +42,7 @@ const FRAMED = [
   'px-3',
   'py-theme-field-y',
   'text-text-primary',
-  'placeholder:text-text-secondary',
+  'placeholder:text-field-placeholder',
   'focus-visible:ring-2',
   'focus-visible:ring-focus-control',
 ];
