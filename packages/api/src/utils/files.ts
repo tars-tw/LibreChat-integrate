@@ -23,6 +23,9 @@ const USER_FACING_UPLOAD_ERRORS = [
   ['No speech found in the recording', 'No speech found in the recording'],
   ['returned an empty transcript', 'The recording could not be transcribed; try again'],
   ['The transcript exceeded the', 'The recording is too long to transcribe'],
+  /* tars/uploadArchive: a listed agent's attachment must be archived for audit. The
+   * message carries no path or file name, so it is safe to show even when redacting. */
+  ['attachment could not be archived', '這個助手的附件必須歸檔，但歸檔失敗，請聯絡管理員。'],
 ] as const;
 
 /**
