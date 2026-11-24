@@ -62,9 +62,15 @@ function toErrorMessage(error: unknown): string {
  * pwc_tars stays the source of truth for tool definitions and user/group
  * permissions. A `null` user (LibreChat account not linked to pwc_tars) fails
  * closed to an empty tool list. A server that runs on the user's own OAuth sign-in
- * is executed by pwc_tars on the sign-in it holds for that user.
+ * is executed by pwc_tars on the sign-in it holds for that user. `conversationId`
+ * is the chat the request came from, when the entry forwards it; it is passed on
+ * to every tool call.
  */
-export function createTarsMcpServer(tarsUserId: string | null, serverId?: string): Server {
+export function createTarsMcpServer(
+  tarsUserId: string | null,
+  serverId?: string,
+  conversationId?: string,
+): Server {
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} } });
 
   server.setRequestHandler(ListToolsRequestSchema, async (): Promise<ListToolsResult> => {
@@ -95,6 +101,7 @@ export function createTarsMcpServer(tarsUserId: string | null, serverId?: string
         name,
         toolArguments,
         serverId,
+        { conversationId },
       );
       return {
         content: [{ type: 'text', text: formatResult(result) }, ...relayedFileParts(content)],
@@ -127,8 +134,9 @@ export async function handleTarsMcpRequest(args: {
   body?: unknown;
   tarsUserId: string | null;
   serverId?: string;
+  conversationId?: string;
 }): Promise<void> {
-  const server = createTarsMcpServer(args.tarsUserId, args.serverId);
+  const server = createTarsMcpServer(args.tarsUserId, args.serverId, args.conversationId);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

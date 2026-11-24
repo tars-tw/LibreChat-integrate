@@ -327,12 +327,15 @@ export async function resolveTarsMcpTool(
  * message), not as a `success: false` body — callers translate them into MCP
  * `isError` content. The call is signed as the user, which is what lets pwc_tars run
  * a server on the OAuth sign-in it holds for that user.
+ * `context.conversationId` becomes `conversation_id`, which pwc_tars logs and
+ * exposes to tools as `{{TARS_CONVERSATION_ID}}`.
  */
 export async function executeTarsMcpTool(
   tarsUserId: string,
   name: string,
   toolArguments: Record<string, unknown> | undefined,
   serverId?: string,
+  context?: { conversationId?: string },
 ): Promise<TarsMcpExecuteResult> {
   const entry = await resolveTarsMcpTool(tarsUserId, name, serverId);
   if (!entry) {
@@ -349,6 +352,7 @@ export async function executeTarsMcpTool(
       tool_name: entry.toolName,
       arguments: toolArguments ?? {},
       user_id: tarsUserId,
+      ...(context?.conversationId ? { conversation_id: context.conversationId } : {}),
       /** Text files (CSV, attachments) come back as parts too, for `mcpFiles` to save. */
       relay_files: true,
     },
