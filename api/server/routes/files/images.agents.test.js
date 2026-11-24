@@ -12,6 +12,11 @@ const {
 } = require('librechat-data-provider');
 const { createAgent } = require('~/models');
 
+jest.mock('@librechat/api', () => ({
+  ...jest.requireActual('@librechat/api'),
+  archiveAgentChatUpload: jest.fn().mockResolvedValue(null),
+}));
+
 jest.mock('~/server/services/Files/process', () => ({
   processAgentFileUpload: jest.fn().mockImplementation(async ({ res }) => {
     return res.status(200).json({ message: 'Agent file uploaded', file_id: 'test-file-id' });
@@ -621,6 +626,35 @@ describe('POST /images - Agent Upload Permission Check (Integration)', () => {
     });
 
     expect(response.status).toBe(200);
+  });
+
+  it('archives an image attached in a chat with an agent before processing it', async () => {
+    const { archiveAgentChatUpload } = require('@librechat/api');
+    await createAgent({
+      id: agentCustomId,
+      name: 'Archive Agent',
+      provider: 'openai',
+      model: 'test-model',
+      author: authorId,
+    });
+
+    const app = createAppWithUser(authorId);
+    const response = await request(app).post('/images').send({
+      endpoint: 'agents',
+      agent_id: agentCustomId,
+      message_file: 'true',
+      file_id: uuidv4(),
+    });
+
+    expect(response.status).toBe(200);
+    expect(archiveAgentChatUpload).toHaveBeenCalledTimes(1);
+    expect(archiveAgentChatUpload.mock.calls[0][0].metadata).toMatchObject({
+      agent_id: agentCustomId,
+      message_file: 'true',
+    });
+    expect(archiveAgentChatUpload.mock.invocationCallOrder[0]).toBeLessThan(
+      processImageFile.mock.invocationCallOrder[0],
+    );
   });
 
   it('validates an agent upload against the provider that will process it', async () => {
