@@ -46,6 +46,7 @@ export * from './shadow';
 export * from './sql';
 export * from './sources';
 export * from './sso';
+export * from './uploadArchive';
 export * from './sysconfig';
 export * from './syslogs';
 export * from './tickets';

@@ -23,6 +23,7 @@ const {
   createCodeExecutionRouteKey,
   getCodeExecutionBaseUrl,
   assertUploadContentAllowed,
+  archiveAgentChatUpload,
   hasActiveFilePolicy,
   sanitizeFilename,
   checkToolResourceUploadPermission,
@@ -896,6 +897,12 @@ const handleFileUpload = async (req, res) => {
 
     metadata.temp_file_id = metadata.file_id;
     metadata.file_id = req.file_id;
+
+    /* pwc_tars: keep an audit copy of attachments in chats with an agent listed in the
+     * AGENT_UPLOAD_ARCHIVE_FOLDERS system parameter. Runs after every permission and content
+     * check and before processing moves or deletes the temp file; a failed copy stops the
+     * upload, so the archive never misses a file the agent used. */
+    await archiveAgentChatUpload({ req, metadata });
 
     if (isAssistants) {
       openSseStreamIfRequested();

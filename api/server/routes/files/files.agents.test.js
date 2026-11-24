@@ -51,6 +51,7 @@ jest.mock('sharp', () =>
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
   refreshS3FileUrls: jest.fn(),
+  archiveAgentChatUpload: jest.fn().mockResolvedValue(null),
 }));
 
 jest.mock('~/cache', () => ({
@@ -1310,6 +1311,62 @@ describe('File Routes - Agent Files Endpoint', () => {
         expect(fs.unlink).toHaveBeenCalled();
       },
     );
+
+    it('archives a chat attachment before processing it', async () => {
+      await createAgent({
+        id: agentCustomId,
+        name: 'Archive Agent',
+        provider: 'openai',
+        model: 'test-model',
+        author: authorId,
+      });
+      const { archiveAgentChatUpload } = require('@librechat/api');
+      const testApp = createAppWithUser(authorId);
+
+      const response = await request(testApp).post('/files').send({
+        endpoint: 'agents',
+        file_id: uuidv4(),
+        agent_id: agentCustomId,
+        message_file: 'true',
+      });
+
+      expect(response.status).toBe(200);
+      expect(archiveAgentChatUpload).toHaveBeenCalledTimes(1);
+      const [{ req, metadata }] = archiveAgentChatUpload.mock.calls[0];
+      expect(req.file.path).toBe('/tmp/test.txt');
+      expect(metadata).toMatchObject({ agent_id: agentCustomId, message_file: 'true' });
+      expect(archiveAgentChatUpload.mock.invocationCallOrder[0]).toBeLessThan(
+        processAgentFileUpload.mock.invocationCallOrder[0],
+      );
+    });
+
+    it('refuses the upload when the audit copy fails', async () => {
+      await createAgent({
+        id: agentCustomId,
+        name: 'Archive Agent',
+        provider: 'openai',
+        model: 'test-model',
+        author: authorId,
+      });
+      const api = require('@librechat/api');
+      const { UploadArchiveError, UPLOAD_ARCHIVE_FAILED_MESSAGE } =
+        jest.requireActual('@librechat/api');
+      api.archiveAgentChatUpload.mockRejectedValueOnce(
+        new UploadArchiveError(UPLOAD_ARCHIVE_FAILED_MESSAGE),
+      );
+      const testApp = createAppWithUser(authorId);
+
+      const response = await request(testApp).post('/files').send({
+        endpoint: 'agents',
+        file_id: uuidv4(),
+        agent_id: agentCustomId,
+        message_file: 'true',
+      });
+
+      expect(response.status).toBe(500);
+      expect(response.body.message).toBe(UPLOAD_ARCHIVE_FAILED_MESSAGE);
+      expect(processAgentFileUpload).not.toHaveBeenCalled();
+    });
 
     it('uses a normalized upload error when file protection is active', async () => {
       const rawProviderDetail = 'PRIVATE-UPLOAD echoed in provider failure';
