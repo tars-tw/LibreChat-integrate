@@ -14,7 +14,7 @@ import { focusOutlineVariants } from './Focus';
 import './Field.css';
 
 /** A rounded editor box of its own, such as a prompt or message editor. */
-const framed = `${FIELD_OWN_FOCUS} rounded-xl border border-border-medium bg-transparent px-3 py-theme-field-y text-text-primary placeholder:text-text-secondary focus-visible:ring-2 focus-visible:ring-focus-control`;
+const framed = `${FIELD_OWN_FOCUS} rounded-xl border border-border-medium bg-transparent text-text-primary placeholder:text-field-placeholder focus-visible:ring-2 focus-visible:ring-focus-control`;
 
 /** A compact filled field inside a card: light border, chat surface, small type. */
 const filled = `rounded-lg border border-border-light bg-surface-chat px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary focus-visible:ring-2 focus-visible:ring-text-primary disabled:cursor-not-allowed disabled:opacity-50 ${disabledFillClasses}`;
