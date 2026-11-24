@@ -64,11 +64,14 @@ function toErrorMessage(error: unknown): string {
  * permissions. A `null` user (LibreChat account not linked to pwc_tars) fails
  * closed to an empty tool list. `accessToken` is the caller's OIDC access token,
  * handed to pwc_tars with each call on a server that runs on one.
+ * closed to an empty tool list. `conversationId` is the chat the request came
+ * from, when the entry forwards it; it is passed on to every tool call.
  */
 export function createTarsMcpServer(
   tarsUserId: string | null,
   serverId?: string,
   accessToken?: string,
+  conversationId?: string,
 ): Server {
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} } });
 
@@ -101,6 +104,7 @@ export function createTarsMcpServer(
         toolArguments,
         serverId,
         accessToken,
+        { conversationId },
       );
       return {
         content: [{ type: 'text', text: formatResult(result) }, ...relayedFileParts(content)],
@@ -192,13 +196,19 @@ export async function handleTarsMcpRequest(args: {
   body?: unknown;
   tarsUserId: string | null;
   serverId?: string;
+  conversationId?: string;
 }): Promise<void> {
   const accessToken = readGatewayAccessToken(args.serverId, args.req.headers.authorization);
   if (accessToken === null) {
     rejectUnauthenticated(args.res);
     return;
   }
-  const server = createTarsMcpServer(args.tarsUserId, args.serverId, accessToken);
+  const server = createTarsMcpServer(
+    args.tarsUserId,
+    args.serverId,
+    accessToken,
+    args.conversationId,
+  );
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,
