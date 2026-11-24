@@ -83,6 +83,21 @@ export function tarsLoopbackUrl(path: string, override?: string): string {
   return `http://localhost:${port}${path}`;
 }
 
+/** Header carrying the chat's conversation id from LibreChat's MCP client to the gateway. */
+export const TARS_CONVERSATION_ID_HEADER = 'X-Tars-Conversation-Id';
+const CONVERSATION_ID_VARIABLE = /\{\{\s*TARS_CONVERSATION_ID\s*\}\}/;
+
+/**
+ * Whether a pwc_tars server binds a field or header to `{{TARS_CONVERSATION_ID}}`
+ * (custom API tool fields and static headers live in `connection_config`, OpenAPI
+ * fixed values in `tool_config.bound_values`).
+ */
+export function tarsServerUsesConversationId(server: TarsMcpServerDetail): boolean {
+  return CONVERSATION_ID_VARIABLE.test(
+    JSON.stringify([server.connection_config ?? null, server.tool_config ?? null]),
+  );
+}
+
 function buildServerEntry(
   url: string,
   gatewayKey: string,
@@ -95,6 +110,14 @@ function buildServerEntry(
       'X-Tars-Gateway-Key': gatewayKey,
       'X-Tars-User-Id': '{{LIBRECHAT_USER_ID}}',
     },
+    /**
+     * Only for servers that need it: a `{{LIBRECHAT_BODY_*}}` placeholder makes the
+     * connection request-scoped and refuses calls that have no conversation, which
+     * would otherwise take every TARS server down with it outside a chat.
+     */
+    ...(tarsServerUsesConversationId(server)
+      ? { requestHeaders: { [TARS_CONVERSATION_ID_HEADER]: '{{LIBRECHAT_BODY_CONVERSATIONID}}' } }
+      : {}),
     startup: false,
     ...entryDisplay(server),
   };

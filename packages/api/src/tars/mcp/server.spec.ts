@@ -58,8 +58,9 @@ async function connectClient(
   tarsUserId: string | null,
   serverId?: string,
   accessToken?: string,
+  conversationId?: string,
 ): Promise<Client> {
-  const server = createTarsMcpServer(tarsUserId, serverId, accessToken);
+  const server = createTarsMcpServer(tarsUserId, serverId, accessToken, conversationId);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: 'spec-client', version: '1.0.0' });
@@ -122,6 +123,25 @@ describe('createTarsMcpServer', () => {
       arguments: { title: 'bug' },
       user_id: USER_ID,
       relay_files: true,
+    });
+    await client.close();
+  });
+
+  it('passes the conversation id the entry forwarded on to pwc_tars', async () => {
+    const fetchMock = mockTarsBackend({
+      status: 200,
+      body: envelope({ result: 'ok', duration_ms: 3 }),
+    });
+    const client = await connectClient(USER_ID, undefined, undefined, 'conv-123');
+
+    await client.callTool({ name: 'issues__create_issue', arguments: { title: 'bug' } });
+
+    const executeCall = fetchMock.mock.calls.find(([input]) =>
+      String(input).includes('/api/mcp/execute'),
+    );
+    expect(JSON.parse(executeCall?.[1]?.body as string)).toMatchObject({
+      user_id: USER_ID,
+      conversation_id: 'conv-123',
     });
     await client.close();
   });

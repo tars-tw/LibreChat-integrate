@@ -36,6 +36,8 @@ interface ServerRow {
   description?: string | null;
   type: string;
   is_enabled: boolean;
+  connection_config?: Record<string, unknown> | null;
+  tool_config?: Record<string, unknown> | null;
 }
 
 const serverRow = (overrides: Partial<ServerRow> = {}): ServerRow => ({
@@ -241,6 +243,44 @@ describe('withTarsMcpConfig', () => {
     expect(titleOf('tars_support')).toBe('客服中心 測試');
     expect(titleOf('tars_____')).toBeUndefined();
 
+    for (const entry of Object.values(mcpConfig)) {
+      expect(MCPOptionsSchema.safeParse(entry).success).toBe(true);
+    }
+  });
+
+  it('forwards the conversation id only to servers that bind {{TARS_CONVERSATION_ID}}', async () => {
+    mockServerList([
+      serverRow({
+        id: 'srv-1',
+        code: 'audit',
+        connection_config: { headers: { 'X-Conversation-Id': '{{ TARS_CONVERSATION_ID }}' } },
+      }),
+      serverRow({
+        id: 'srv-2',
+        code: 'orders',
+        type: 'openapi',
+        tool_config: {
+          bound_values: {
+            'POST /orders': [{ in: 'body', name: 'conv', value: '{{TARS_CONVERSATION_ID}}' }],
+          },
+        },
+      }),
+      serverRow({
+        id: 'srv-3',
+        code: 'issues',
+        connection_config: { headers: { 'X-User': '{{TARS_CURRENT_LOGINID}}' } },
+      }),
+    ]);
+
+    const mcpConfig = (await withTarsMcpConfig(baseConfig())).mcpConfig ?? {};
+    const requestHeadersOf = (name: string) =>
+      (mcpConfig[name] as { requestHeaders?: Record<string, string> }).requestHeaders;
+
+    const forwarded = { 'X-Tars-Conversation-Id': '{{LIBRECHAT_BODY_CONVERSATIONID}}' };
+    expect(requestHeadersOf('tars_audit')).toEqual(forwarded);
+    expect(requestHeadersOf('tars_orders')).toEqual(forwarded);
+    // A server that does not need it must stay usable outside a chat
+    expect(requestHeadersOf('tars_issues')).toBeUndefined();
     for (const entry of Object.values(mcpConfig)) {
       expect(MCPOptionsSchema.safeParse(entry).success).toBe(true);
     }

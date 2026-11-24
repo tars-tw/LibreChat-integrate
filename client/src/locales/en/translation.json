@@ -5080,7 +5080,7 @@
   "com_ui_tars_mcp_param_in_header": "Header",
   "com_ui_tars_mcp_param_in_cookie": "Cookie",
   "com_ui_tars_mcp_fixed_value": "Fixed value",
-  "com_ui_tars_mcp_fixed_value_hint": "Fields with a fixed value are filled by the system; the AI cannot set or override them. System variables (signed-in account / email / user ID):",
+  "com_ui_tars_mcp_fixed_value_hint": "Fields with a fixed value are filled by the system; the AI cannot set or override them. System variables (signed-in account / email / user ID / conversation ID; the conversation ID has a value only when a tool runs in a chat):",
   "com_ui_tars_mcp_fixed_value_placeholder": "Empty = filled by AI",
   "com_ui_tars_mcp_fixed_value_preview": "Show / hide the values resolved for my account",
   "com_ui_tars_mcp_static_headers": "Static headers",

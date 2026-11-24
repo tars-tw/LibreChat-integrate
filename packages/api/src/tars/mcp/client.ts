@@ -328,6 +328,8 @@ export async function resolveTarsMcpTool(
  * `isError` content. `accessToken` is the caller's OIDC access token for a server
  * pwc_tars runs on it; pwc_tars sends it to that API for this call alone and keeps
  * it out of its logs.
+ * `isError` content. `context.conversationId` becomes `conversation_id`, which
+ * pwc_tars logs and exposes to tools as `{{TARS_CONVERSATION_ID}}`.
  */
 export async function executeTarsMcpTool(
   tarsUserId: string,
@@ -335,6 +337,7 @@ export async function executeTarsMcpTool(
   toolArguments: Record<string, unknown> | undefined,
   serverId?: string,
   accessToken?: string,
+  context?: { conversationId?: string },
 ): Promise<TarsMcpExecuteResult> {
   const entry = await resolveTarsMcpTool(tarsUserId, name, serverId);
   if (!entry) {
@@ -351,6 +354,7 @@ export async function executeTarsMcpTool(
       tool_name: entry.toolName,
       arguments: toolArguments ?? {},
       user_id: tarsUserId,
+      ...(context?.conversationId ? { conversation_id: context.conversationId } : {}),
       /** Text files (CSV, attachments) come back as parts too, for `mcpFiles` to save. */
       relay_files: true,
       ...(accessToken ? { user_access_token: accessToken } : {}),

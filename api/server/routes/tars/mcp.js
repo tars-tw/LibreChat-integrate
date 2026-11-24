@@ -115,6 +115,15 @@ async function resolveTarsUserId(headerValue) {
   }
 }
 
+/**
+ * The `X-Tars-Conversation-Id` header, sent only by entries whose pwc_tars server
+ * binds `{{TARS_CONVERSATION_ID}}` (see `buildServerEntry`). pwc_tars validates the
+ * format, so a missing or malformed value just leaves the variable unset there.
+ */
+function conversationIdFrom(headerValue) {
+  return typeof headerValue === 'string' && headerValue.length > 0 ? headerValue : undefined;
+}
+
 const gatewayHandler = (serverIdFrom) => async (req, res) => {
   if (!isTarsMcpEnabled()) {
     return jsonRpcError(res, 404, -32001, 'TARS MCP gateway is disabled');
@@ -125,7 +134,15 @@ const gatewayHandler = (serverIdFrom) => async (req, res) => {
   const serverId = serverIdFrom?.(req);
   try {
     const tarsUserId = await resolveTarsUserId(req.headers['x-tars-user-id']);
-    await handleTarsMcpRequest({ req, res, body: req.body, tarsUserId, serverId });
+    const conversationId = conversationIdFrom(req.headers['x-tars-conversation-id']);
+    await handleTarsMcpRequest({
+      req,
+      res,
+      body: req.body,
+      tarsUserId,
+      serverId,
+      conversationId,
+    });
   } catch (error) {
     logger.error('[POST /api/tars/mcp] MCP gateway request failed', error);
     if (!res.headersSent) {
