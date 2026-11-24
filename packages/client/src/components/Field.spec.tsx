@@ -31,6 +31,19 @@ const FILLED = [
   'focus-visible:ring-2',
   'focus-visible:ring-text-primary',
 ];
+const FRAMED = [
+  'lc-own-focus',
+  'rounded-xl',
+  'border',
+  'border-border-medium',
+  'bg-transparent',
+  'px-3',
+  'py-theme-field-y',
+  'text-text-primary',
+  'placeholder:text-field-placeholder',
+  'focus-visible:ring-2',
+  'focus-visible:ring-focus-control',
+];
 
 describe('field variants', () => {
   it('Input flush drops the border and the focus ring', () => {
