@@ -15,6 +15,7 @@ import {
   UploadArchiveError,
   archiveAgentChatUpload,
   archiveUpload,
+  linkAgentChatAttachments,
   parseUploadArchiveRules,
   toSafeSegment,
 } from './uploadArchive';
@@ -240,5 +241,91 @@ describe('archiveAgentChatUpload', () => {
     expect(resolveUploadErrorMessage(error, 'Error processing file', false)).toBe(
       UPLOAD_ARCHIVE_FAILED_MESSAGE,
     );
+  });
+});
+
+describe('linkAgentChatAttachments', () => {
+  const user = { id: 'lc-1', username: 'e12345', tarsId: '42' };
+  const turn = {
+    user,
+    agentId: AGENT,
+    conversationId: 'conv-new-1',
+    messageId: 'msg-1',
+    files: [
+      { file_id: 'file-1' },
+      { file_id: 'file-1' },
+      { file_id: 'file-2' },
+      { file_id: '../x' },
+      null,
+    ],
+    now: NOW,
+  };
+
+  it('gives a first-turn upload its conversation, joined on file_id', async () => {
+    await fs.mkdir(root);
+    jest.mocked(getTarsSysConfigValue).mockResolvedValue(`${AGENT}=${root}`);
+    await archiveUpload({
+      root,
+      sourcePath: source,
+      originalName: 'receipt.jpg',
+      userFolder: 'e12345',
+      fileId: 'file-1',
+      agentId: AGENT,
+      conversationId: null,
+      librechatUserId: 'lc-1',
+      now: NOW,
+    });
+
+    expect(await linkAgentChatAttachments(turn)).toBe(2);
+
+    const lines = await readIndex('e12345');
+    expect(lines.map((line) => line.event)).toEqual(['archived', 'sent', 'sent']);
+    expect(lines[0].conversation_id).toBeNull();
+    expect(lines.slice(1)).toEqual([
+      {
+        event: 'sent',
+        linked_at: NOW.toISOString(),
+        file_id: 'file-1',
+        conversation_id: 'conv-new-1',
+        message_id: 'msg-1',
+        agent_id: AGENT,
+      },
+      expect.objectContaining({ file_id: 'file-2', conversation_id: 'conv-new-1' }),
+    ]);
+  });
+
+  it('writes nothing for an unlisted agent, a bad conversation id or no files', async () => {
+    await fs.mkdir(path.join(root, 'e12345'), { recursive: true });
+    jest.mocked(getTarsSysConfigValue).mockResolvedValue(`agent_other=${root}`);
+    expect(await linkAgentChatAttachments(turn)).toBe(0);
+
+    jest.mocked(getTarsSysConfigValue).mockResolvedValue(`${AGENT}=${root}`);
+    expect(await linkAgentChatAttachments({ ...turn, conversationId: '../conv' })).toBe(0);
+    expect(await linkAgentChatAttachments({ ...turn, files: [] })).toBe(0);
+    expect(await linkAgentChatAttachments({ ...turn, agentId: null })).toBe(0);
+    await expect(fs.readdir(path.join(root, 'e12345'))).resolves.toEqual([]);
+  });
+
+  it('creates nothing for a user with no archived files', async () => {
+    await fs.mkdir(root);
+    jest.mocked(getTarsSysConfigValue).mockResolvedValue(`${AGENT}=${root}`);
+    expect(await linkAgentChatAttachments(turn)).toBe(0);
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
+  it('never throws, and leaves a symlinked index target alone', async () => {
+    await fs.mkdir(path.join(root, 'e12345'), { recursive: true });
+    const outside = path.join(workDir, 'elsewhere.jsonl');
+    writeFileSync(outside, '');
+    await fs.symlink(outside, path.join(root, 'e12345', UPLOAD_ARCHIVE_INDEX_FILE));
+    jest.mocked(getTarsSysConfigValue).mockResolvedValue(`${AGENT}=${root}`);
+
+    await expect(linkAgentChatAttachments(turn)).resolves.toBe(0);
+    expect(await fs.readFile(outside, 'utf8')).toBe('');
+  });
+
+  it('never throws when the archive root is gone', async () => {
+    jest.mocked(getTarsSysConfigValue).mockResolvedValue(`${AGENT}=${root}`);
+    await expect(linkAgentChatAttachments(turn)).resolves.toBe(0);
   });
 });

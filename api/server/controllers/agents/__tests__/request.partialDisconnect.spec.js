@@ -91,6 +91,7 @@ jest.mock('@librechat/api', () => ({
     score: 1,
   })),
   buildMessageFiles: jest.fn(() => []),
+  linkAgentChatAttachments: jest.fn(async () => 0),
   resolveTitleTiming: jest.fn(() => 'immediate'),
   createConvoPersistenceSignal: jest.requireActual('@librechat/api').createConvoPersistenceSignal,
   recoverTurnMessageReference: jest.requireActual('@librechat/api').recoverTurnMessageReference,
