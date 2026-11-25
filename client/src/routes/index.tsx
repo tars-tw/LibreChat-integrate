@@ -15,7 +15,6 @@ import LangflowView from '~/components/Langflow/LangflowView';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
 import RouteErrorBoundary from './RouteErrorBoundary';
-import ShareView from '~/components/Share/ShareView';
 import ChannelLinkRoute from './ChannelLinkRoute';
 import StartupLayout from './Layouts/Startup';
 import { codeSetupRoute } from './CodeSetup';
@@ -72,16 +71,10 @@ const loadResponseReview = () =>
     Component: m.default,
   }));
 
-/** Where a provider returns after an install; nothing of it is needed until someone connects. */
-const loadEventsConnect = () =>
-  importWithRecovery(() => import('./EventsConnect')).then((m) => ({ Component: m.default }));
-
-/** Everything that runs an agent unattended: schedules and event subscriptions together. */
-const loadAutomations = () =>
-  importWithRecovery(() => import('./Automations')).then((m) => ({ Component: m.default }));
-const loadEventsRedirect = () =>
-  importWithRecovery(() => import('./Automations')).then((m) => ({
-    Component: m.EventsRedirect,
+/** The embedded shared view draws the transcript, so it stays off the boot path like the search route. */
+const loadEmbeddedShare = () =>
+  importWithRecovery(() => import('~/components/Share/ShareView')).then((m) => ({
+    Component: () => <m.default embedded />,
   }));
 
 const loadSearch = () =>
@@ -312,7 +305,7 @@ export const router = createBrowserRouter(
                 {
                   /** A conversation shared with the user, opened from the sidebar inside the app shell. */
                   path: 'shared/:shareId',
-                  element: <ShareView embedded />,
+                  lazy: loadEmbeddedShare,
                 },
                 {
                   path: 'workflow',

@@ -11,6 +11,7 @@ export * from './crypto';
 export * from './schema';
 export * from './utils';
 export * from './roles/changes';
+export * from './tars';
 export { createModels } from './models';
 export { startPlaygroundRepair } from './methods/playgroundRepair';
 export { playgroundHistory, PlaygroundHistoryBusy } from './methods/playgroundHistory';

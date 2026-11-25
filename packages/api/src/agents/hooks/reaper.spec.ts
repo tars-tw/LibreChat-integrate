@@ -32,9 +32,6 @@ function isGone(pid: number): boolean {
     } catch {
       return true;
     }
-  /** Without /proc (macOS) a zombie cannot be told apart, so a signalable pid counts as alive. */
-  if (!fs.existsSync('/proc')) {
-    return false;
   }
   try {
     const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');

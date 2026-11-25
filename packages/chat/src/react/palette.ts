@@ -52,6 +52,8 @@ export interface PaletteEntryView {
   onSelect: () => void;
   modes?: PaletteModeView[];
   status?: PaletteStatusView;
+  /** Why the entry cannot be used; shown under its dimmed label, and selecting it does nothing. */
+  unavailableReason?: string;
 }
 
 /** A section the host can pin to the composer bar as one control, such as the MCP Servers chip

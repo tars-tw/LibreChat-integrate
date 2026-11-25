@@ -39,8 +39,9 @@ import {
   skipMissingAttachment,
   getConfiguredFileSizeLimit,
 } from './utils';
+import { validatePdf, validateBedrockDocument, getBedrockDocumentLimit } from '~/files/validation';
 import { usesDocumentTextFallback, encodeDocumentsWithTextFallback } from './fallback';
-import { validatePdf, validateBedrockDocument } from '~/files/validation';
+import { configuredRequestBudget } from '~/utils/timeouts';
 import { someReachableAgent } from '~/agents/traversal';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { runGuardedEncode } from './memoryGuard';

@@ -869,6 +869,9 @@ describe('createLoadConfigModels – scoped discovery', () => {
     await expect(load(request([endpoint('Selected')]), 'selected')).resolves.toEqual({});
     expect(fetchModels).not.toHaveBeenCalled();
     expect(getUserKeyValues).not.toHaveBeenCalled();
+  });
+});
+
 describe('createLoadConfigModels – pwc_tars local endpoint (tars://local)', () => {
   const fetchModels = jest.fn();
 

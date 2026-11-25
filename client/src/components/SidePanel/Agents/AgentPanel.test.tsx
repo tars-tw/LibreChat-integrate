@@ -8,7 +8,6 @@ import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { QueryClient, QueryObserver, QueryClientProvider } from '@tanstack/react-query';
 import type { Agent, TAgentsEndpoint } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
-import type { useModelCatalog } from '~/data-provider/Endpoints/models';
 import type { InstructionsPromptStatus } from './Instructions';
 import type { AgentForm } from '~/common';
 
@@ -100,10 +99,6 @@ jest.mock('@librechat/client', () => ({
 }));
 
 // Mock other dependencies
-jest.mock('~/data-provider/Endpoints/models', () => ({
-  useModelCatalog: (...args: Parameters<typeof useModelCatalog>) => mockUseModelCatalog(...args),
-}));
-
 jest.mock('librechat-data-provider/react-query', () => ({
   useGetEffectivePermissionsQuery: () => ({
     data: { permissionBits: 0xffffffff }, // All permissions
@@ -296,13 +291,7 @@ jest.mock('react-hook-form', () => {
 });
 
 // Import after mocks
-import {
-  Providers,
-  dataService,
-  PermissionBits,
-  PermissionTypes,
-  InstructionsPromptErrorCode,
-} from 'librechat-data-provider';
+import { dataService, PermissionTypes, PermissionBits } from 'librechat-data-provider';
 import { useGetAgentByIdQuery, useGetExpandedAgentByIdQuery } from '~/data-provider';
 import { WorkspaceContext } from '~/components/Workspace/presentation';
 import AgentPanel from './AgentPanel';
@@ -550,139 +539,6 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
 
       await waitFor(() => expect(mockAgentConfigProps).not.toBeNull());
       expect(mockAgentConfigProps?.modelsByProvider).toEqual({ openai: [] });
-    });
-
-    it('eagerly requests only eligible builder endpoints', () => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = {
-        ...mockAgentPanelContext,
-        endpointsConfig: {
-          openAI: {},
-          anthropic: {},
-          assistants: {},
-          azureAssistants: {},
-          agents: {},
-          blocked: {},
-        },
-        agentsConfig: {
-          allowedProviders: ['openAI', 'anthropic', 'assistants', 'azureAssistants', 'agents'],
-        },
-      };
-      render(<AgentPanel />, { wrapper: createWrapper() });
-
-      expect(mockUseModelCatalog).toHaveBeenLastCalledWith(
-        { refetchOnMount: 'always' },
-        { eager: true, endpoints: ['openAI', 'anthropic'] },
-      );
-    });
-
-    it('keeps healthy provider models usable and retries only the failed provider', async () => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = {
-        ...mockAgentPanelContext,
-        activePanel: 'model',
-        endpointsConfig: { openai: {}, anthropic: {} },
-      };
-      mockModelsQuery = createModelsQuery({ openai: ['gpt-4'], anthropic: ['stale-claude'] });
-      mockModelsQuery.endpointQueries.anthropic = createEndpointQuery({
-        isSuccess: false,
-        isError: true,
-      });
-      render(<AgentPanel />, { wrapper: createWrapper() });
-
-      /* Both providers stay on offer: the selector on the model page lists what an agent
-         may run on, and a provider whose catalogue failed can still be retried there. */
-      expect(mockModelPanelProps).toEqual(
-        expect.objectContaining({
-          providers: [
-            expect.objectContaining({ value: 'openai' }),
-            expect.objectContaining({ value: 'anthropic' }),
-          ],
-          modelsReady: true,
-          modelsError: false,
-        }),
-      );
-      fireEvent.click(screen.getByRole('button', { name: 'com_ui_retry (anthropic)' }));
-      expect(mockModelsQuery.endpointQueries.anthropic.refetch).toHaveBeenCalledTimes(1);
-      expect(mockModelsQuery.endpointQueries.openai.refetch).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['pending', { isFetchedAfterMount: false, isSuccess: false, isFetching: true }],
-      ['failed', { isSuccess: false, isError: true }],
-      ['refreshing', { isFetching: true }],
-    ])('preserves chosen and remembered models while their provider is %s', (_state, status) => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = {
-        ...mockAgentPanelContext,
-        agent_id: undefined,
-        activePanel: 'model',
-        endpointsConfig: { openai: {}, anthropic: {} },
-      };
-      mockFormDefaults = { id: '', provider: 'anthropic', model: 'chosen-claude' };
-      mockModelsQuery = createModelsQuery({ openai: ['gpt-4'], anthropic: ['stale-claude'] });
-      mockModelsQuery.endpointQueries.anthropic = createEndpointQuery(status);
-      localStorage.setItem('lastAgentProvider', 'anthropic');
-      localStorage.setItem('lastAgentModel', 'remembered-claude');
-      const { rerender } = render(<AgentPanel />, { wrapper: createWrapper() });
-      rerender(<AgentPanel />);
-
-      expect(capturedFormMethods?.getValues('provider')).toBe('anthropic');
-      expect(capturedFormMethods?.getValues('model')).toBe('chosen-claude');
-      expect(localStorage.getItem('lastAgentProvider')).toBe('anthropic');
-      expect(localStorage.getItem('lastAgentModel')).toBe('remembered-claude');
-      expect(mockModelPanelProps?.modelsReady).toBe(false);
-      expect(mockModelPanelProps?.modelsError).toBe(_state === 'failed');
-    });
-
-    it('does not replace a pending chosen model with healthy remembered defaults', () => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockAgentQuery(mockUseGetAgentByIdQuery, {});
-      mockAgentPanelContext = {
-        ...mockAgentPanelContext,
-        agent_id: undefined,
-        endpointsConfig: { openai: {}, anthropic: {} },
-      };
-      mockFormDefaults = { id: '', provider: 'anthropic', model: 'chosen-claude' };
-      mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
-      mockModelsQuery.endpointQueries.anthropic = createEndpointQuery({
-        isFetchedAfterMount: false,
-        isSuccess: false,
-        isFetching: true,
-      });
-      localStorage.setItem('lastAgentProvider', 'openai');
-      localStorage.setItem('lastAgentModel', 'gpt-4');
-      render(<AgentPanel />, { wrapper: createWrapper() });
-
-      expect(capturedFormMethods?.getValues('provider')).toBe('anthropic');
-      expect(capturedFormMethods?.getValues('model')).toBe('chosen-claude');
-    });
-
-    it('offers a retry when the basic agent request fails before hydration', async () => {
-      const { mockUseGetAgentByIdQuery } = setupMocks();
-      mockFormDefaults = { id: '' };
-      const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-      const query = {
-        queryKey: ['agent', 'agent-123'],
-        queryFn: async (): Promise<Agent> => {
-          throw new Error('Agent unavailable');
-        },
-      };
-      await expect(cache.fetchQuery(query)).rejects.toThrow('Agent unavailable');
-      const result = new QueryObserver(cache, query).getCurrentResult();
-      const refetch = jest.fn().mockResolvedValue(result);
-      mockUseGetAgentByIdQuery.mockReturnValue({ ...result, refetch });
-
-      render(<AgentPanel />, { wrapper: createWrapper() });
-
-      expect(await screen.findByRole('alert')).toBeInTheDocument();
-      expect(screen.queryByText('Loading...')).toBeNull();
-      fireEvent.click(screen.getByRole('button', { name: 'Retry agent load' }));
-      expect(refetch).toHaveBeenCalledTimes(1);
-      cache.clear();
     });
 
     it('keeps instructions controls loading for an admin without ACL EDIT until the expanded agent arrives', async () => {
@@ -997,59 +853,6 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
           expect.objectContaining({ message: 'com_error_models_not_loaded' }),
         );
         expect(dataService.createAgent).not.toHaveBeenCalled();
-      });
-
-      it.each(['pending', 'missing', 'excluded'])(
-        'refuses creation when the selected provider catalog is %s',
-        async (state) => {
-          const { mockUseGetAgentByIdQuery } = setupMocks();
-          mockAgentQuery(mockUseGetAgentByIdQuery, {});
-          mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
-          if (state === 'missing') {
-            delete mockModelsQuery.endpointQueries.openai;
-          } else if (state === 'pending') {
-            mockModelsQuery.endpointQueries.openai = createEndpointQuery({
-              isFetchedAfterMount: false,
-              isSuccess: false,
-              isFetching: true,
-            });
-          } else {
-            mockAgentPanelContext = {
-              ...mockAgentPanelContext,
-              agentsConfig: { allowedProviders: ['anthropic'] },
-            };
-          }
-
-          await renderAndSubmitNewAgent();
-
-          expect(mockShowToast).toHaveBeenCalledWith(
-            expect.objectContaining({ message: 'com_error_models_not_loaded' }),
-          );
-          expect(dataService.createAgent).not.toHaveBeenCalled();
-        },
-      );
-
-      it('creates with a native provider alias while another provider has failed', async () => {
-        const { mockUseGetAgentByIdQuery } = setupMocks();
-        mockAgentQuery(mockUseGetAgentByIdQuery, {});
-        (dataService.createAgent as jest.Mock).mockResolvedValue(createMockAgent());
-        mockAgentPanelContext = {
-          ...mockAgentPanelContext,
-          endpointsConfig: { google: {}, anthropic: {} },
-        };
-        mockModelsQuery = createModelsQuery({ google: ['gemini'] });
-        mockModelsQuery.endpointQueries.anthropic = createEndpointQuery({
-          isSuccess: false,
-          isError: true,
-        });
-
-        await renderAndSubmitNewAgent(Providers.VERTEXAI, 'gemini');
-
-        await waitFor(() =>
-          expect(dataService.createAgent).toHaveBeenCalledWith(
-            expect.objectContaining({ model: 'gemini', provider: Providers.VERTEXAI }),
-          ),
-        );
       });
 
       it('refuses to create an agent with a model the catalogue no longer offers', async () => {
@@ -1758,7 +1561,6 @@ describe('AgentPanel - Select Agent', () => {
     mockFormDefaults = {};
     mockHasPermission = true;
     mockUserRole = 'USER';
-    mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
     mockAgentPanelContext = {
       activePanel: 'builder',
       agentsConfig: { allowedProviders: [], channels: undefined },

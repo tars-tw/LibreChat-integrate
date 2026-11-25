@@ -3453,7 +3453,13 @@ describe('BaseClient', () => {
         const attached = { ...report, llmDeliveryPath: 'provider' };
 
         expect(TestClient.assertHistoricalAttachmentLimits).toHaveBeenCalledWith([attached]);
-        expect(TestClient.processAttachments).toHaveBeenCalledWith(question, [attached]);
+        /* Upstream now also hands over the file consumers and its missing-file hook. */
+        expect(TestClient.processAttachments).toHaveBeenCalledWith(
+          question,
+          [attached],
+          undefined,
+          expect.any(Function),
+        );
         expect(TestClient.authorizedHistoricalFiles.get('chart-file')).toBe(chart);
         expect(report).not.toHaveProperty('llmDeliveryPath');
       });

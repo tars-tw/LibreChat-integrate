@@ -8,20 +8,24 @@ import { TarsTracePanel } from '../TarsTrace';
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string, options?: { count?: number }) =>
     options?.count != null ? `${key}:${options.count}` : key,
+}));
+
+jest.mock('@librechat/chat/components', () => ({
+  ...jest.requireActual('@librechat/chat/components'),
+  ToolCall: () => <div data-testid="tool-call" />,
   useExpandCollapse: (isExpanded: boolean) => ({
     style: { opacity: isExpanded ? 1 : 0 },
     ref: { current: null },
   }),
+}));
+
+jest.mock('@librechat/chat/react', () => ({
+  ...jest.requireActual('@librechat/chat/react'),
   useLazyCollapseBody: () => ({
     shouldRenderBody: true,
     mountBody: jest.fn(),
     handleTransitionEnd: jest.fn(),
   }),
-}));
-
-jest.mock('../ToolCall', () => ({
-  __esModule: true,
-  default: () => <div data-testid="tool-call" />,
 }));
 
 const artifact: TTarsTraceArtifact = {

@@ -9,6 +9,7 @@ import {
   createContext,
 } from 'react';
 import { dataService } from 'librechat-data-provider';
+import { CopyButton } from '@librechat/chat/components';
 import { Download, CircleHelp, ChevronDown, CircleAlert } from 'lucide-react';
 import {
   Alert,
@@ -28,7 +29,6 @@ import type { ChipProps } from '@librechat/client';
 import type { ReactNode, RefObject } from 'react';
 import type { TraceErrorInfo } from './errors';
 import type { Tone } from './layout';
-import CopyButton from '~/components/Messages/Content/CopyButton';
 import { readTraceError, traceErrorDetails } from './errors';
 import { downloadBlob } from '../../Users/helpers';
 import { useCopyFeedback } from './copy';

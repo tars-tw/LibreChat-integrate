@@ -1239,8 +1239,8 @@ function Palette({
                 >
                   {label}
                 </span>
-                {/* The dot is color only, so the status is still said aloud. */}
-                {status != null && <span className="sr-only">{status.label}</span>}
+                {/* Announce the status when a label is available. */}
+                {status?.label && <span className="sr-only">{status.label}</span>}
                 {unavailableReason != null && (
                   <span className="text-status-error truncate text-xs">{unavailableReason}</span>
                 )}

@@ -1,3 +1,4 @@
+import { CopyButton } from '@librechat/chat/components';
 import { TARS_TRACE_EVENT } from 'librechat-data-provider';
 import { Chip, OGDialog, OGDialogTitle, TooltipAnchor, OGDialogContent } from '@librechat/client';
 import {
@@ -15,7 +16,6 @@ import type { TTarsJsonField, TTarsTraceRow } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import { DialogBar, ScrollBox, DetailField, DialogFrame, TraceErrorBoundary } from './Parts';
 import { fmtMs, fmtClock, rowTurn, pairedToolRows } from './layout';
-import CopyButton from '~/components/Messages/Content/CopyButton';
 import { retryFailureReason } from './outcome';
 import { buildDetailExportJson } from './json';
 import { RowIcon, rowLabel } from './icons';

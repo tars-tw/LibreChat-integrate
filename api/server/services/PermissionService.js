@@ -1,5 +1,12 @@
 const mongoose = require('mongoose');
-const { AccessControlService, isEnabled, createPrincipalService } = require('@librechat/api');
+const {
+  AccessControlService,
+  isEnabled,
+  createPrincipalService,
+  createTarsPrincipalStore,
+  createTarsPrincipalResolver,
+  invalidateCachedAuthUserDoc,
+} = require('@librechat/api');
 const {
   tenantStorage,
   getTenantId,
@@ -7,7 +14,7 @@ const {
   runAfterTransaction,
 } = require('@librechat/data-schemas');
 const { RetryHandlerOptions } = require('@microsoft/microsoft-graph-client');
-const { ResourceType, PrincipalType } = require('librechat-data-provider');
+const { CacheKeys, ResourceType, PrincipalType } = require('librechat-data-provider');
 const {
   entraIdPrincipalFeatureEnabled,
   getUserOwnedEntraGroups,
@@ -16,6 +23,7 @@ const {
   createGraphClient,
 } = require('~/server/services/GraphApiService');
 const tarsSharing = require('~/server/services/tarsSharing');
+const { getLogStores } = require('~/cache');
 const db = require('~/models');
 
 /**
@@ -300,57 +308,18 @@ const getAvailableRoles = async ({ resourceType }) => {
   return await db.findRolesByResourceType(resourceType);
 };
 
-/**
- * Resolves a pwc_tars principal (`source: 'tars'`) to its local record, creating it on
- * first share: a user is keyed by its pwc_tars account id in `idOnTheSource`, a group by
- * its pwc_tars group id (synced through `tarsSharing`).
- * @param {import('librechat-data-provider').TPrincipal} principal
- * @returns {Promise<string|null>}
- */
-const resolveTarsPrincipal = async function (principal) {
-  if (principal.source !== 'tars' || !principal.idOnTheSource) {
-    return null;
-  }
-
-  if (principal.type === PrincipalType.GROUP) {
-    return await tarsSharing.ensureGroupPrincipal(principal);
-  }
-
-  if (principal.type !== PrincipalType.USER) {
-    return null;
-  }
-
-  let existingUser = await db.findUser({ tarsId: principal.idOnTheSource });
-
-  if (!existingUser && principal.email) {
-    existingUser = await db.findUser({ email: principal.email });
-  }
-
-  if (existingUser) {
-    if (!existingUser.tarsId || !existingUser.idOnTheSource) {
-      const tarsId = existingUser.tarsId || principal.idOnTheSource;
-      await db.updateUser(existingUser._id, {
-        tarsId,
-        provider: 'tars',
-        idOnTheSource: existingUser.idOnTheSource || tarsId,
-      });
-    }
-    return existingUser._id.toString();
-  }
-
-  const fallbackEmail = `${principal.name || principal.idOnTheSource}@tars.local`;
-  const userData = {
-    name: principal.name,
-    email: (principal.email || fallbackEmail).toLowerCase(),
-    emailVerified: false,
-    provider: 'tars',
-    tarsId: principal.idOnTheSource,
-    idOnTheSource: principal.idOnTheSource,
-  };
-
-  const userId = await db.createUser(userData, true, true);
-  return userId.toString();
-};
+/** Share targets named as pwc_tars users or groups; the rules live in `createTarsPrincipalResolver`. */
+const resolveTarsPrincipal = createTarsPrincipalResolver({
+  directory: tarsSharing.directory,
+  ensureGroupPrincipal: (principal) => tarsSharing.ensureGroupPrincipal(principal),
+  store: createTarsPrincipalStore({
+    findUser: (filter) => db.findUser(filter),
+    createUser: (...args) => db.createUser(...args),
+    updateUser: (userId, update) => db.updateUser(userId, update),
+    invalidateAuthUser: (userId) =>
+      invalidateCachedAuthUserDoc(getLogStores(CacheKeys.AUTH_USER_DOC), { userId }),
+  }),
+});
 
 const principalService = createPrincipalService({
   findPermissionUser: (...args) => db.findPermissionUser(...args),

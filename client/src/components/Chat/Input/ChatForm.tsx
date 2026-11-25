@@ -44,16 +44,16 @@ import {
   getFilesDraftCached,
   isPastedTextFileMarked,
 } from '~/utils';
+import useTokenQuotaGuard, {
+  useRefreshQuotaAfterReply,
+  TOKEN_PROVIDER_LABELS,
+} from '~/hooks/useTokenQuotaGuard';
 import {
   useChatContext,
   useChatFormContext,
   useAddedChatContext,
   BadgeRowProvider,
 } from '~/Providers';
-import useTokenQuotaGuard, {
-  useRefreshQuotaAfterReply,
-  TOKEN_PROVIDER_LABELS,
-} from '~/hooks/useTokenQuotaGuard';
 import {
   PendingToolApprovalButton,
   PendingToolApprovalPanel,
@@ -672,6 +672,14 @@ const ChatForm = memo(function ChatForm({
     ],
   );
 
+  /** Memoized like the other bar slots: the bar must not re-render while the draft is typed. */
+  const promptsSlot = useMemo(
+    () => (
+      <TarsPromptsButton insertPrompt={insertPrompt} disabled={disableInputs || isNotAppendable} />
+    ),
+    [insertPrompt, disableInputs, isNotAppendable],
+  );
+
   const approvalSlot = useMemo(
     () => (
       <div className="flex items-center gap-1.5 empty:hidden">
@@ -982,12 +990,7 @@ const ChatForm = memo(function ChatForm({
       >
         <Bar
           index={index}
-          leadingSlot={
-            <TarsPromptsButton
-              insertPrompt={insertPrompt}
-              disabled={disableInputs || isNotAppendable}
-            />
-          }
+          leadingSlot={promptsSlot}
           disabled={disableInputs}
           agentId={conversation?.agent_id}
           /* The RAW endpoint, not the effective type above: the attach

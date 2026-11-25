@@ -38,7 +38,7 @@ import type {
   TToolFavoriteType,
   OpenAIWebSearchCountry,
 } from 'librechat-data-provider';
-import type { ItemStatus } from '~/components/SidePanel/Agents/Tools/items/types';
+import type { PaletteEntryView } from '@librechat/chat/react';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import {
   useHasAccess,
@@ -113,7 +113,7 @@ export interface PaletteEntry {
    *  "Show all" dialog's "Made by you" view. */
   ownedByUser?: boolean;
   /** Connection state of an MCP server, drawn on the row and its card. */
-  status?: ItemStatus;
+  status?: PaletteEntryView['status'];
   /** TARS: why the tool cannot be used (an admin-managed key is missing); shown in red
    *  under the dimmed label, and selecting the row does nothing. */
   unavailableReason?: string;

@@ -8330,6 +8330,9 @@ describe('snapshot destination admission invariants', () => {
       snapshot('other', 200, { filename: 'other.txt', bytes: 9 * MB }),
     ]);
     expect([...staged.entries()]).toEqual([['first.txt', 'first']]);
+  });
+});
+
 describe('initializeAgent — MCP tool cap by relevance', () => {
   const mcpDefinition = (tool: string, description: string) => ({
     name: `${tool}${Constants.mcp_delimiter}tars_jira`,

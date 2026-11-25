@@ -18,13 +18,13 @@ const framed = `${FIELD_OWN_FOCUS} rounded-xl border border-border-medium bg-tra
 
 /** A compact filled field inside a card: light border, chat surface, small type. */
 const filled =
-  'rounded-lg border border-border-light bg-surface-chat px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary focus-visible:ring-2 focus-visible:ring-text-primary';
+  'rounded-lg border border-border-light bg-surface-chat px-3 py-2 text-sm text-text-primary placeholder:text-field-placeholder focus-visible:ring-2 focus-visible:ring-text-primary';
 
 /** The chat composer's draft: no frame of its own (the composer surface draws it), the composer
  *  type scale, and a max height that eases as the draft collapses. `data-listening` hides the
  *  caret and placeholder while dictation stands in for them; `data-locked` stops selection. */
 const composer =
-  'composer-text m-0 w-full resize-none overflow-y-auto bg-transparent px-5 py-3.25 md:py-3.5 placeholder:text-text-tertiary scrollbar-hover focus:outline-hidden focus:ring-0 focus:ring-offset-0 transition-[max-height] duration-200 motion-reduce:transition-none disabled:cursor-not-allowed data-listening:caret-transparent data-listening:placeholder:text-transparent data-locked:select-none';
+  'composer-text m-0 w-full resize-none overflow-y-auto bg-transparent px-5 py-3.25 md:py-3.5 placeholder:text-field-placeholder scrollbar-hover focus:outline-hidden focus:ring-0 focus:ring-offset-0 transition-[max-height] duration-200 motion-reduce:transition-none disabled:cursor-not-allowed data-listening:caret-transparent data-listening:placeholder:text-transparent data-locked:select-none';
 
 /** The control is bare by default and the caller draws it. `field` is a form field like `Textarea`,
  *  with its outline and focus ring, that grows with its text. `framed` is the bordered, rounded
