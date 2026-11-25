@@ -247,6 +247,21 @@ export interface ArchivedUpload {
   size: number;
 }
 
+/** Appends JSON lines to a user's index in one write. */
+async function appendIndexLines(userDir: string, entries: object[]): Promise<void> {
+  // O_NOFOLLOW: an index replaced by a symlink must not make this append land elsewhere
+  const index = await fs.open(
+    path.join(userDir, UPLOAD_ARCHIVE_INDEX_FILE),
+    fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT | fsConstants.O_NOFOLLOW,
+    0o640,
+  );
+  try {
+    await index.appendFile(entries.map((entry) => `${JSON.stringify(entry)}\n`).join(''));
+  } finally {
+    await index.close();
+  }
+}
+
 /** Copies one upload into the archive and records it in the user's index; throws on failure. */
 export async function archiveUpload(input: ArchiveUploadInput): Promise<ArchivedUpload> {
   const now = input.now ?? new Date();
@@ -299,6 +314,7 @@ export async function archiveUpload(input: ArchiveUploadInput): Promise<Archived
     const [sha256, stat] = await Promise.all([sha256Of(storedPath), fs.stat(storedPath)]);
     const relativePath = path.relative(realRoot, storedPath).split(path.sep).join('/');
     const entry = {
+      event: 'archived',
       archived_at: now.toISOString(),
       path: relativePath,
       original_name: input.originalName,
@@ -312,17 +328,7 @@ export async function archiveUpload(input: ArchiveUploadInput): Promise<Archived
       tars_user_id: input.tarsUserId ?? null,
       librechat_user_id: input.librechatUserId,
     };
-    // O_NOFOLLOW: an index replaced by a symlink must not make this append land elsewhere
-    const index = await fs.open(
-      path.join(userDir, UPLOAD_ARCHIVE_INDEX_FILE),
-      fsConstants.O_WRONLY | fsConstants.O_APPEND | fsConstants.O_CREAT | fsConstants.O_NOFOLLOW,
-      0o640,
-    );
-    try {
-      await index.appendFile(`${JSON.stringify(entry)}\n`);
-    } finally {
-      await index.close();
-    }
+    await appendIndexLines(userDir, [entry]);
     return { storedPath, relativePath, sha256, size: stat.size };
   } catch (error) {
     // Without its index line the copy cannot be traced to a conversation; do not leave it
@@ -412,5 +418,83 @@ export async function archiveAgentChatUpload({
       `[uploadArchive] Could not archive file ${fileId} for agent ${metadata.agent_id} under ${root} (${code})`,
     );
     throw new UploadArchiveError(UPLOAD_ARCHIVE_FAILED_MESSAGE, { cause: error });
+  }
+}
+
+const RECORD_ID = /^[A-Za-z0-9_-]{1,128}$/;
+
+/** What {@link linkAgentChatAttachments} needs from a saved chat turn. */
+export interface LinkAgentChatAttachmentsInput {
+  user: ArchiveUploadRequest['user'];
+  agentId?: string | null;
+  conversationId?: string | null;
+  messageId?: string | null;
+  files?: ReadonlyArray<{ file_id?: string | null } | null | undefined> | null;
+  now?: Date;
+}
+
+/**
+ * Records, in the user's index, the conversation and message a listed agent's attachments
+ * were sent in (`event: "sent"`). An attachment added to a new chat is uploaded before the
+ * conversation exists, so its `archived` line has no conversation id; this line supplies it,
+ * joined on `file_id`. Files that were uploaded but never sent get no such line.
+ *
+ * Call with the turn's validated files (owned by the user) once the user message is saved.
+ * Never throws: the message is already sent, so a failure is logged and the chat goes on.
+ * Returns how many lines were written.
+ */
+export async function linkAgentChatAttachments(
+  input: LinkAgentChatAttachmentsInput,
+): Promise<number> {
+  const { agentId, conversationId } = input;
+  const fileIds = [
+    ...new Set(
+      (input.files ?? [])
+        .map((file) => file?.file_id)
+        .filter((id): id is string => typeof id === 'string' && RECORD_ID.test(id)),
+    ),
+  ];
+  if (fileIds.length === 0 || !agentId || !conversationId || !RECORD_ID.test(conversationId)) {
+    return 0;
+  }
+  try {
+    const root = await getUploadArchiveFolder(agentId);
+    if (!root) {
+      return 0;
+    }
+    const realRoot = await fs.realpath(root);
+    const userDir = path.join(realRoot, toSafeSegment(userFolderFor(input.user), 'unknown-user'));
+    /* lstat, not stat: a user folder that is missing (nothing of theirs archived here) or
+     * replaced by a symlink gets nothing written, and nothing is created for a link alone. */
+    const userStat = await fs.lstat(userDir).catch(() => null);
+    if (!userStat?.isDirectory()) {
+      return 0;
+    }
+    const linkedAt = (input.now ?? new Date()).toISOString();
+    const messageId =
+      typeof input.messageId === 'string' && RECORD_ID.test(input.messageId)
+        ? input.messageId
+        : null;
+    await appendIndexLines(
+      userDir,
+      fileIds.map((fileId) => ({
+        event: 'sent',
+        linked_at: linkedAt,
+        file_id: fileId,
+        conversation_id: conversationId,
+        message_id: messageId,
+        agent_id: agentId,
+      })),
+    );
+    logger.info(
+      `[uploadArchive] Linked ${fileIds.length} file(s) to conversation ${conversationId} for agent ${agentId}`,
+    );
+    return fileIds.length;
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException)?.code ?? (error as Error)?.name ?? 'unknown';
+    logger.error(
+      `[uploadArchive] Could not link files to conversation ${conversationId} for agent ${agentId} (${code})`,
+    );
+    return 0;
   }
 }

@@ -20,6 +20,7 @@ const {
   applyForcedTemporaryRequest,
   resolveResumableRetention,
   buildMessageFiles,
+  linkAgentChatAttachments,
   getReferencedQuotes,
   resolveTitleTiming,
   completedOutcome,
@@ -3314,6 +3315,16 @@ async function continueRequest({
           const files = buildMessageFiles(req.body.files, client.options.attachments);
           if (files.length > 0) {
             userMessage.files = files;
+            /* pwc_tars: tie these attachments to the conversation in the audit archive of an
+             * agent listed in AGENT_UPLOAD_ARCHIVE_FOLDERS (a new chat's first upload is
+             * archived before the conversation exists). Never throws, so not awaited. */
+            void linkAgentChatAttachments({
+              user: req.user,
+              agentId: endpointOption?.agent_id ?? req.body?.agent_id,
+              conversationId,
+              messageId: userMessage.messageId,
+              files,
+            });
           }
           delete userMessage.image_urls;
         }
