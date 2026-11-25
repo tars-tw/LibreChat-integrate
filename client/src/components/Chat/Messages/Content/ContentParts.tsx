@@ -1185,24 +1185,26 @@ const ContentPartsBody = memo(function ContentPartsBody({
 
   // Sequential content: render parts in order (90% of cases)
   const sequentialContent = (
-    <SearchContext.Provider value={{ searchResults }}>
-      {!nestedActivityPhase && !continuation && <MemoryArtifacts attachments={attachments} />}
-      {!nestedActivityPhase && !continuation && <TarsMemoryRecall attachments={attachments} />}
-      {!nestedActivityPhase && !continuation && renderPendingSkills()}
-      {showEmptyCursor && (
-        <Container>
-          {/** Nudge only when the dot is truly first under the header — leading
-           * memory/skill rows and nested phases keep it flush. */}
-          <EmptyText
-            underHeaderIcon={
-              !nestedActivityPhase && !hasPendingSkills && !hasMemoryArtifacts(attachments)
-            }
-          />
-        </Container>
-      )}
-      {!showEmptyCursor && (phaseContent ?? renderGroups(groupedParts, lastContentIdx))}
-      {!nestedActivityPhase && <WorkspaceChanges attachments={workspaceChanges} />}
-    </SearchContext.Provider>
+    <HiddenAttachmentsContext.Provider value={hiddenFiles}>
+      <SearchContext.Provider value={{ searchResults }}>
+        {!nestedActivityPhase && !continuation && <MemoryArtifacts attachments={attachments} />}
+        {!nestedActivityPhase && !continuation && <TarsMemoryRecall attachments={attachments} />}
+        {!nestedActivityPhase && !continuation && renderPendingSkills()}
+        {showEmptyCursor && (
+          <Container>
+            {/** Nudge only when the dot is truly first under the header — leading
+             * memory/skill rows and nested phases keep it flush. */}
+            <EmptyText
+              underHeaderIcon={
+                !nestedActivityPhase && !hasPendingSkills && !hasMemoryArtifacts(attachments)
+              }
+            />
+          </Container>
+        )}
+        {!showEmptyCursor && (phaseContent ?? renderGroups(groupedParts, lastContentIdx))}
+        {!nestedActivityPhase && <WorkspaceChanges attachments={workspaceChanges} />}
+      </SearchContext.Provider>
+    </HiddenAttachmentsContext.Provider>
   );
   if (nestedActivityPhase) {
     return sequentialContent;

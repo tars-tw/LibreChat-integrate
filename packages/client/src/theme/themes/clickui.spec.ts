@@ -1494,7 +1494,6 @@ const parityProbes: Record<string, ParityProbe> = {
     utility: 'text',
     variant: 'data-[state=checked]:',
     element: checkboxProbe(true),
-    near: ['dark'],
   },
   'Checkbox stroke': {
     token: 'click.checkbox.color.stroke.default',

@@ -23,25 +23,6 @@ describe('Checkbox', () => {
     expect(box).not.toHaveClass('rounded-theme-checkbox');
   });
 
-describe('Checkbox fade variant', () => {
-  it('eases the check fill over 300ms and snaps under reduced motion', () => {
-    render(<Checkbox aria-label="Fading" variant="fade" />);
-
-    expect(screen.getByRole('checkbox', { name: 'Fading' })).toHaveClass(
-      'transition',
-      'duration-300',
-      'ease-in-out',
-      'motion-reduce:transition-none',
-    );
-  });
-
-  it('keeps the default checkbox free of motion', () => {
-    render(<Checkbox aria-label="Plain" />);
-
-    expect(screen.getByRole('checkbox', { name: 'Plain' })).not.toHaveClass('transition');
-  });
-});
-
   it('shows a check when checked', () => {
     render(<Checkbox aria-label="All" checked={true} />);
 
@@ -83,5 +64,24 @@ describe('CheckboxGlyph', () => {
 
     expect(glyph).toHaveClass('rounded-theme-checkbox', 'bg-surface-submit');
     expect(glyph).not.toHaveClass('theme-checkbox-fill:bg-checkbox-fill');
+  });
+});
+
+describe('Checkbox fade variant', () => {
+  it('eases the check fill over 300ms and snaps under reduced motion', () => {
+    render(<Checkbox aria-label="Fading" variant="fade" />);
+
+    expect(screen.getByRole('checkbox', { name: 'Fading' })).toHaveClass(
+      'transition',
+      'duration-300',
+      'ease-in-out',
+      'motion-reduce:transition-none',
+    );
+  });
+
+  it('keeps the default checkbox free of motion', () => {
+    render(<Checkbox aria-label="Plain" />);
+
+    expect(screen.getByRole('checkbox', { name: 'Plain' })).not.toHaveClass('transition');
   });
 });

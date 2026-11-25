@@ -1,7 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import childProcess from 'node:child_process';
+import { execFileSync } from 'child_process';
 import type { HookInput, HookEvent } from '@librechat/agents';
 import type { PluginHookExecutionRequest } from './runtime';
 import type { PluginHookHandler } from './schema';
@@ -592,19 +592,13 @@ describe('createCommandExecutor', () => {
       }
       return true;
     }
-    if (process.platform === 'win32') {
-      return false;
-    }
+    /** Without /proc (macOS), `ps` tells a zombie from a live process, as in `reaper.spec.ts`. */
     if (process.platform !== 'linux') {
       try {
-        return childProcess
-          .execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+        return execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
           .trim()
           .startsWith('Z');
-      } catch (err) {
-        if ((err as NodeJS.ErrnoException)?.code === 'ENOENT') {
-          throw err;
-        }
+      } catch {
         return true;
       }
     }

@@ -5,7 +5,7 @@ import { Providers } from '@librechat/agents';
 import { logger } from '@librechat/data-schemas';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
-import { buildMinimalPdfBuffer, mockPdfjs } from '~/files/documents/pdf.helper';
+import { buildMinimalPdfBuffer, mockPdfjs } from '~/files/documents/pdf.fixture';
 import { ContentFilterError } from '~/middleware/contentFilter';
 import { UninspectableFileError } from '~/protection/files';
 import { encodeAndFormatDocuments } from './document';

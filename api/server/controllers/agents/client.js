@@ -261,8 +261,13 @@ const {
   getChatProjectContextKey,
   isTemporaryTurn,
   hasEntityEmbeddings,
+  restoreGoogleThoughtSignatures,
+  getGoogleHistoryFormatOptions,
   withTarsVertexUsageModel,
   repairTarsGeneratedLinks,
+  reportTarsFallbackUsage,
+  reportTarsCollectedUsage,
+  withTarsDetachedUsageReport,
 } = require('@librechat/api');
 const {
   Run,
@@ -3279,6 +3284,9 @@ class AgentClient extends BaseClient {
     if (result && updateStreamUsage) {
       this.usage = result;
     }
+    /** TARS: usage the pwc_tars chat mirror does not carry (title, labels, paused turns).
+     *  `?.` because upstream specs mock `@librechat/api` without it. */
+    reportTarsCollectedUsage?.(this, { context, collectedUsage, model });
   }
 
   /**
@@ -3321,10 +3329,33 @@ class AgentClient extends BaseClient {
    * @returns {(usage: UsageMetadata) => Promise<void>}
    */
   buildDetachedSubagentUsageRecorder(balance, transactions) {
-    return createDetachedSubagentUsageRecorder(
-      detachedUsageDeps(db),
-      detachedUsageParams(turnUsage(this), balance, transactions),
+    const options = this.options;
+    const billing = {
+      user: this.user ?? options?.req?.user?.id,
+      conversationId: this.conversationId,
+      messageId: this.responseMessageId,
+      model: this.model ?? options?.agent?.model_parameters?.model,
+      endpointTokenConfig: options?.endpointTokenConfig,
+      endpointTokenConfigByAgentId: options?.endpointTokenConfigByAgentId,
+    };
+    const record = createDetachedSubagentUsageRecorder(
+      {
+        spendTokens: db.spendTokens,
+        spendStructuredTokens: db.spendStructuredTokens,
+        pricing: {
+          getMultiplier: db.getMultiplier,
+          getCacheMultiplier: db.getCacheMultiplier,
+        },
+        bulkWriteOps: {
+          insertMany: db.bulkInsertTransactions,
+          updateBalance: db.updateBalance,
+        },
+        isPrincipalActive: db.isAgentTriggerPrincipalActive,
+      },
+      { ...billing, balance, transactions },
     );
+    /** TARS: each detached call also reaches pwc_tars; `?.` as above. */
+    return withTarsDetachedUsageReport?.(this, record) ?? record;
   }
 
   /**
@@ -5557,21 +5588,36 @@ class AgentClient extends BaseClient {
     completionTokens,
     context,
   }) {
-    if (this.isUnbilled()) {
-      return;
-    }
-    await recordTurnFallbackUsage(db, turnUsage(this), {
-      model,
+    await recordFallbackTokenUsage(
+      { spendTokens: db.spendTokens },
+      {
+        usage,
+        context,
+        collectedUsage: this.collectedUsage,
+        contentParts: this.contentParts,
+        maxContextTokens: this.maxContextTokens,
+        aborted: this.abortController?.signal?.aborted === true,
+        promptTokens,
+        completionTokens,
+        txMetadata: {
+          model,
+          balance,
+          transactions,
+          messageId: this.responseMessageId,
+          conversationId: this.conversationId,
+          user: this.user ?? this.options.req.user?.id,
+          endpointTokenConfig: this.options.endpointTokenConfig,
+        },
+      },
+    );
+    /** TARS: the same estimate for a turn no mirrored message carries.
+     *  `?.` because upstream specs mock `@librechat/api` without it. */
+    reportTarsFallbackUsage?.(this, {
+      context,
       usage,
-      balance,
-      transactions,
+      collectedUsage: this.collectedUsage,
       promptTokens,
       completionTokens,
-      context,
-      collectedUsage: this.collectedUsage,
-      contentParts: this.contentParts,
-      maxContextTokens: this.maxContextTokens,
-      aborted: this.abortController?.signal?.aborted === true,
     });
   }
 

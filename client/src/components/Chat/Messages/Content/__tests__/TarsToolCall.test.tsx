@@ -136,7 +136,8 @@ describe('TarsToolCall', () => {
     );
     const button = screen.getByRole('button');
     expect(button).toHaveTextContent('com_ui_tars_trace_tool_sql_query');
-    expect(button).toHaveTextContent('com_ui_tool_failed');
+    /** The status suffix is drawn by `@librechat/chat`, outside the `~/hooks` mock. */
+    expect(button).toHaveTextContent('failed');
     fireEvent.click(button);
     expect(screen.getByText('com_ui_tars_trace_tool_error')).toBeInTheDocument();
     expect(screen.getByText('no such column: x')).toBeInTheDocument();

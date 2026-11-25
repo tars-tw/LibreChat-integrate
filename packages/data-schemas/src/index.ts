@@ -11,6 +11,7 @@ export * from './crypto';
 export * from './schema';
 export * from './utils';
 export * from './roles/changes';
+export * from './tars';
 export { createModels } from './models';
 export { isArtifactCursor } from './methods/exhibit/read';
 export { hasLiveEmbed, isSafeArtifactPath, NO_ARTIFACT_CALLS } from './methods/exhibit/manifest';

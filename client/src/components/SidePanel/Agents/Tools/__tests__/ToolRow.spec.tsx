@@ -10,7 +10,6 @@ jest.mock('~/hooks', () => ({
 }));
 
 jest.mock('@librechat/client', () => ({
-  TooltipAnchor: ({ render }: { render: React.ReactElement }) => render,
   Button: ({
     children,
     variant: _variant,

@@ -42,12 +42,6 @@ import {
   applyMCPDiscoveryAuthorizationState,
 } from './polling';
 import {
-  useGetStartupConfig,
-  useMCPServersQuery,
-  useMCPToolsQuery,
-  useTarsMcpUserSettingsQuery,
-} from '~/data-provider';
-import {
   useLocalize,
   useHasAccess,
   useMCPSelect,
@@ -56,11 +50,11 @@ import {
   useMCPConnectionStatus,
 } from '~/hooks';
 import {
-  getServerInitState,
-  mcpDialogServerAtom,
-  mcpConnectResultsAtom,
-  mcpServerInitStatesAtom,
-} from '~/store/mcp';
+  useGetStartupConfig,
+  useMCPServersQuery,
+  useMCPToolsQuery,
+  useTarsMcpUserSettingsQuery,
+} from '~/data-provider';
 import { getMCPConnectionView, getMCPConnectKey, reconcileMCPConnectResult } from './connection';
 import { mcpServerInitStatesAtom, mcpConnectResultsAtom, getServerInitState } from '~/store/mcp';
 import { getMCPReinitializeErrorMessage } from './errors';
@@ -702,6 +696,7 @@ export function useMCPServerManager({
       refreshServers,
       cleanupServerState,
       reinitializeServer,
+      sessionStore,
     ],
   );
 
@@ -887,7 +882,15 @@ export function useMCPServerManager({
         },
       });
     },
-    [queryClient, cleanupServerState, showToast, localize, serverLabel, cancelMCPOAuth],
+    [
+      queryClient,
+      cleanupServerState,
+      showToast,
+      localize,
+      serverLabel,
+      cancelMCPOAuth,
+      sessionStore,
+    ],
   );
 
   const isInitializing = useCallback(

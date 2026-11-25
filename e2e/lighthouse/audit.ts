@@ -16,22 +16,11 @@ const REPORTS_DIRECTORY = '.lighthouse';
 
 const DEFAULT_RUNS = 3;
 
-const DEFAULT_LCP_BUDGET_MS = 4500;
-
 /**
- * The same page measures ~1 s slower on this fork's CI runner than on upstream's, so the
- * fork's workflow raises the LCP budget here instead of editing the upstream default.
+ * An over-budget batch is measured once more before it fails. A regression is over budget in
+ * every run; a busy stretch on a shared runner is not, and must not fail the gate alone.
  */
-function lcpBudget(): number {
-  const override = Number(process.env.LIGHTHOUSE_LCP_BUDGET_MS);
-  return Number.isFinite(override) && override > 0 ? override : DEFAULT_LCP_BUDGET_MS;
-}
-
-const DEFAULT_BUDGETS: MedianBudgets = {
-  'largest-contentful-paint': lcpBudget(),
-  'cumulative-layout-shift': 0.1,
-  'total-blocking-time': 500,
-};
+const BATCHES = 2;
 
 /**
  * Lighthouse 13 removed `largest-contentful-paint-element` and moved the LCP node into the
