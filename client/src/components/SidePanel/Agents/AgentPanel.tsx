@@ -74,14 +74,8 @@ import {
   getInstructionsPromptErrorCode,
   instructionsPromptErrorKeys,
 } from './instructionsPromptUtils';
+import { useSelectAgent, useLocalize, useAuthContext, useHasAccess, useEndpoints } from '~/hooks';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
-import {
-  useSelectAgent,
-  useLocalize,
-  useAuthContext,
-  useHasAccess,
-  useEndpoints,
-} from '~/hooks';
 import { createProviderOption, getDefaultAgentFormValues } from '~/utils';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
@@ -968,7 +962,6 @@ function AgentPanelBody({
       lastLoadedInstructionsPromptRef.current = agentQuery.data.instructionsPrompt ?? null;
     }
   }, [agentQuery.data, instructionsPromptStatus]);
-
 
   /* Mutations */
   const update = useUpdateAgentMutation({

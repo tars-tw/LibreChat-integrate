@@ -1,7 +1,7 @@
 import path from 'path';
 import * as fs from 'fs';
 import { parseDocumentBuffer, canParseDocumentMimeType } from './crud';
-import { buildMinimalPdfBuffer, mockPdfjs } from './pdf.helper';
+import { buildMinimalPdfBuffer, mockPdfjs } from './pdf.fixture';
 
 jest.mock('pdfjs-dist/legacy/build/pdf.mjs', () => mockPdfjs());
 

@@ -11,6 +11,7 @@ import {
   SkillsScope,
   actionDelimiter,
   isActionTool,
+  pruneSubagentReferences,
   TARS_TOOL_SWITCHES,
 } from 'librechat-data-provider';
 import type {

@@ -65,6 +65,7 @@ import { resetCodeApprovalPreferenceAtom } from './Agents/codeApprovalPreference
 import { TAuthConfig, TUserContext, TAuthContext, TResError } from '~/common';
 import { resetFacetsAtom } from '~/components/Conversations/facets';
 import { signOutOfLangflow } from '~/utils/langflow';
+import { resetMCPStateAtom } from '~/store/mcp';
 import useTimeout from './useTimeout';
 import store from '~/store';
 

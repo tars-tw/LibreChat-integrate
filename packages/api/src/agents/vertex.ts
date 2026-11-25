@@ -30,6 +30,9 @@ const GEMINI_3_PLUS_PATTERN = /^gemini-(?:[3-9]|[1-9]\d+)(?:[.-]|$)/;
  */
 const SKIP_THOUGHT_SIGNATURE = 'skip_thought_signature_validator';
 
+/** Where the SDK's Vertex client reads a replayed call's signature, keyed by tool call id. */
+const GEMINI_CALL_SIGNATURES = '__gemini_function_call_thought_signatures__';
+
 const GEMINI_STRUCTURE_KEYS = ['type', 'enum', 'properties', 'items', 'anyOf'];
 
 const isSchema = (value: unknown): value is Schema => isPlainObject(value);
@@ -54,6 +57,26 @@ export function getVertexToolCallSignature(
 }
 
 /**
+ * The `additional_kwargs` that sign every replayed tool call. The SDK's Vertex client reads the
+ * id-keyed map first; the positional list is what its earlier versions read, and it now skips that
+ * list for a turn that carries text beside its calls.
+ */
+export function vertexToolCallSignatures(
+  toolCalls: ReadonlyArray<{ id?: string }>,
+  signature: string,
+): Record<string, unknown> {
+  const signatures = toolCalls.map(() => signature);
+  const ids = toolCalls.map((call) => call.id).filter((id): id is string => !!id);
+  if (ids.length !== toolCalls.length) {
+    return { signatures };
+  }
+  return {
+    signatures,
+    [GEMINI_CALL_SIGNATURES]: Object.fromEntries(ids.map((id) => [id, signature])),
+  };
+}
+
+/**
  * Signs the tool calls of already-built messages (see {@link getVertexToolCallSignature}), for a
  * caller whose replay reaches the run through `formatAgentMessages`, as the Responses API's does.
  */
@@ -71,7 +94,7 @@ export function signVertexToolCalls(
     if (toolCalls?.length) {
       message.additional_kwargs = {
         ...message.additional_kwargs,
-        signatures: toolCalls.map(() => signature),
+        ...vertexToolCallSignatures(toolCalls, signature),
       };
     }
   }

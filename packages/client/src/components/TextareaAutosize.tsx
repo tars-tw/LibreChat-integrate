@@ -17,7 +17,8 @@ import './Field.css';
 const framed = `${FIELD_OWN_FOCUS} rounded-xl border border-border-medium bg-transparent text-text-primary placeholder:text-field-placeholder focus-visible:ring-2 focus-visible:ring-focus-control`;
 
 /** A compact filled field inside a card: light border, chat surface, small type. */
-const filled = `rounded-lg border border-border-light bg-surface-chat px-3 py-2 text-sm text-text-primary placeholder:text-text-secondary focus-visible:ring-2 focus-visible:ring-text-primary disabled:cursor-not-allowed disabled:opacity-50 ${disabledFillClasses}`;
+const filled =
+  'rounded-lg border border-border-light bg-surface-chat px-3 py-2 text-sm text-text-primary placeholder:text-field-placeholder focus-visible:ring-2 focus-visible:ring-text-primary';
 
 /** The form field on the secondary surface, the fill a settings panel's inputs take, so a
  *  textarea set among them reads as one of the set. */
@@ -27,7 +28,7 @@ const fieldFilled = `${fieldBase} bg-surface-secondary`;
  *  type scale, and a max height that eases as the draft collapses. `data-listening` hides the
  *  caret and placeholder while dictation stands in for them; `data-locked` stops selection. */
 const composer =
-  'composer-text m-0 w-full resize-none overflow-y-auto bg-transparent px-5 py-3.25 md:py-3.5 placeholder:text-text-tertiary scrollbar-hover focus:outline-hidden focus:ring-0 focus:ring-offset-0 transition-[max-height] duration-200 motion-reduce:transition-none disabled:cursor-not-allowed data-listening:caret-transparent data-listening:placeholder:text-transparent data-locked:select-none';
+  'composer-text m-0 w-full resize-none overflow-y-auto bg-transparent px-5 py-3.25 md:py-3.5 placeholder:text-field-placeholder scrollbar-hover focus:outline-hidden focus:ring-0 focus:ring-offset-0 transition-[max-height] duration-200 motion-reduce:transition-none disabled:cursor-not-allowed data-listening:caret-transparent data-listening:placeholder:text-transparent data-locked:select-none';
 
 /** A short text typed in a floating card, which draws the frame. The type is large enough on a
  *  phone that focusing it does not zoom the page. */

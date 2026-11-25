@@ -86,8 +86,15 @@ beforeEach(async () => {
 });
 
 const mockEnsureTarsGroupPrincipal = jest.fn();
+/** The pwc_tars accounts the share directory lists; a principal is only ever read from here. */
+let mockTarsAccounts = [];
+const mockRefreshTarsDirectory = jest.fn(async () => ({ users: mockTarsAccounts, groups: [] }));
 jest.mock('~/server/services/tarsSharing', () => ({
   ensureGroupPrincipal: (...args) => mockEnsureTarsGroupPrincipal(...args),
+  directory: {
+    get: async () => ({ users: mockTarsAccounts, groups: [] }),
+    refresh: (...args) => mockRefreshTarsDirectory(...args),
+  },
 }));
 
 // Mock getUserPrincipals to avoid depending on the actual implementation
@@ -404,40 +411,65 @@ describe('PermissionService', () => {
   });
 
   describe('tars principal provisioning', () => {
-    beforeEach(async () => {
-      await User.deleteMany({ email: /tars-principal/i });
+    const account = (id, fields = {}) => ({
+      id,
+      username: id,
+      email: null,
+      display_name: null,
+      status: 'active',
+      ...fields,
+    });
+    const tarsUser = (idOnTheSource, fields = {}) => ({
+      type: PrincipalType.USER,
+      source: 'tars',
+      idOnTheSource,
+      ...fields,
     });
 
-    test('creates a shadow user for a pwc_tars account not seen locally before', async () => {
-      const principalId = await ensurePrincipalExists({
-        type: PrincipalType.USER,
-        name: 'Tars New User',
-        email: 'tars-principal-new@example.com',
-        source: 'tars',
-        idOnTheSource: 'tars-account-new',
-      });
+    beforeEach(async () => {
+      await User.deleteMany({ email: /tars-principal/i });
+      mockTarsAccounts = [];
+      mockRefreshTarsDirectory.mockClear();
+    });
+
+    test('creates a shadow user from the pwc_tars account, not from the request', async () => {
+      mockTarsAccounts = [
+        account('tars-account-new', {
+          email: 'Tars-Principal-New@example.com',
+          display_name: 'Tars New User',
+        }),
+      ];
+
+      const principalId = await ensurePrincipalExists(
+        tarsUser('tars-account-new', {
+          name: 'Someone Else',
+          email: 'tars-principal-spoofed@example.com',
+        }),
+      );
 
       const created = await User.findById(principalId).lean();
       expect(created.provider).toBe('tars');
       expect(created.tarsId).toBe('tars-account-new');
       expect(created.idOnTheSource).toBe('tars-account-new');
       expect(created.emailVerified).toBe(false);
+      expect(created.name).toBe('Tars New User');
+      expect(created.email).toBe('tars-principal-new@example.com');
     });
 
     test('falls back to a placeholder email when the pwc_tars account has none', async () => {
-      const principalId = await ensurePrincipalExists({
-        type: PrincipalType.USER,
-        name: 'Tars No Email',
-        source: 'tars',
-        idOnTheSource: 'tars-account-no-email',
-      });
+      mockTarsAccounts = [account('tars-account-no-email', { username: 'tars-principal-plain' })];
+
+      const principalId = await ensurePrincipalExists(tarsUser('tars-account-no-email'));
 
       const created = await User.findById(principalId).lean();
       expect(created.tarsId).toBe('tars-account-no-email');
-      expect(created.email).toBe('tars no email@tars.local');
+      expect(created.email).toBe('tars-principal-plain@tars.local');
     });
 
     test('reuses the existing user already linked to the pwc_tars account', async () => {
+      mockTarsAccounts = [
+        account('tars-account-existing', { email: 'tars-principal-existing@example.com' }),
+      ];
       const existing = await User.create({
         name: 'Tars Existing User',
         email: 'tars-principal-existing@example.com',
@@ -445,40 +477,79 @@ describe('PermissionService', () => {
         tarsId: 'tars-account-existing',
       });
 
-      const principalId = await ensurePrincipalExists({
-        type: PrincipalType.USER,
-        name: 'Tars Existing User',
-        email: 'tars-principal-existing@example.com',
-        source: 'tars',
-        idOnTheSource: 'tars-account-existing',
-      });
+      const principalId = await ensurePrincipalExists(tarsUser('tars-account-existing'));
 
       expect(principalId).toBe(existing._id.toString());
       expect(await User.countDocuments({ tarsId: 'tars-account-existing' })).toBe(1);
     });
 
-    test('backfills tarsId onto a matching local user found by email', async () => {
+    test('grants to a local user with the same email without linking the account', async () => {
+      mockTarsAccounts = [
+        account('tars-account-backfill', { email: 'tars-principal-backfill@example.com' }),
+      ];
       const existing = await User.create({
         name: 'Tars Backfill User',
         email: 'tars-principal-backfill@example.com',
+        provider: 'local',
       });
 
-      const principalId = await ensurePrincipalExists({
-        type: PrincipalType.USER,
-        name: 'Tars Backfill User',
-        email: 'tars-principal-backfill@example.com',
-        source: 'tars',
-        idOnTheSource: 'tars-account-backfill',
-      });
+      const principalId = await ensurePrincipalExists(tarsUser('tars-account-backfill'));
 
       expect(principalId).toBe(existing._id.toString());
-      const updated = await User.findById(existing._id).lean();
-      expect(updated.tarsId).toBe('tars-account-backfill');
-      expect(updated.provider).toBe('tars');
-      expect(updated.idOnTheSource).toBe('tars-account-backfill');
+      const untouched = await User.findById(existing._id).lean();
+      expect(untouched.tarsId).toBeUndefined();
+      expect(untouched.idOnTheSource).toBeUndefined();
+      expect(untouched.provider).toBe('local');
+    });
+
+    test('ignores an email the request pairs with a pwc_tars account id', async () => {
+      mockTarsAccounts = [
+        account('tars-account-attacker', { email: 'tars-principal-attacker@example.com' }),
+      ];
+      const victim = await User.create({
+        name: 'Local Admin',
+        email: 'tars-principal-victim@example.com',
+        provider: 'local',
+      });
+
+      const principalId = await ensurePrincipalExists(
+        tarsUser('tars-account-attacker', { email: 'tars-principal-victim@example.com' }),
+      );
+
+      expect(principalId).not.toBe(victim._id.toString());
+      const untouched = await User.findById(victim._id).lean();
+      expect(untouched.tarsId).toBeUndefined();
+      expect(untouched.provider).toBe('local');
+    });
+
+    test('drops a share whose email already belongs to another pwc_tars account', async () => {
+      mockTarsAccounts = [
+        account('tars-account-second', { email: 'tars-principal-shared@example.com' }),
+      ];
+      await User.create({
+        name: 'First Holder',
+        email: 'tars-principal-shared@example.com',
+        provider: 'tars',
+        tarsId: 'tars-account-first',
+      });
+
+      await expect(ensurePrincipalExists(tarsUser('tars-account-second'))).rejects.toThrow(
+        'User principal not found',
+      );
+    });
+
+    test('rejects an account pwc_tars does not list as active, after one refresh', async () => {
+      await expect(ensurePrincipalExists(tarsUser('tars-account-gone'))).rejects.toThrow(
+        'User principal not found',
+      );
+      expect(mockRefreshTarsDirectory).toHaveBeenCalledTimes(1);
+      expect(await User.countDocuments({ tarsId: 'tars-account-gone' })).toBe(0);
     });
 
     test('links a pwc_tars user that predates idOnTheSource to their account id', async () => {
+      mockTarsAccounts = [
+        account('tars-account-unlinked', { email: 'tars-principal-unlinked@example.com' }),
+      ];
       const existing = await User.create({
         name: 'Tars Unlinked User',
         email: 'tars-principal-unlinked@example.com',
@@ -486,13 +557,7 @@ describe('PermissionService', () => {
         tarsId: 'tars-account-unlinked',
       });
 
-      await ensurePrincipalExists({
-        type: PrincipalType.USER,
-        name: 'Tars Unlinked User',
-        email: 'tars-principal-unlinked@example.com',
-        source: 'tars',
-        idOnTheSource: 'tars-account-unlinked',
-      });
+      await ensurePrincipalExists(tarsUser('tars-account-unlinked'));
 
       const updated = await User.findById(existing._id).lean();
       expect(updated.tarsId).toBe('tars-account-unlinked');
@@ -519,7 +584,7 @@ describe('PermissionService', () => {
           name: 'No Source Id',
           source: 'tars',
         }),
-      ).rejects.toThrow('TARS user principals must have idOnTheSource');
+      ).rejects.toThrow('User principal not found');
     });
   });
 

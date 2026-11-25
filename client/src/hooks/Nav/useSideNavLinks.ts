@@ -23,7 +23,9 @@ const SchedulePanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Schedules/SchedulePanel'),
 );
 const FilesPanel = lazyWithRecovery(() => import('~/components/SidePanel/Files/Panel'));
-const TarsMemoryPanel = lazyWithRecovery(() => import('~/components/SidePanel/Memories/Tars/Panel'));
+const TarsMemoryPanel = lazyWithRecovery(
+  () => import('~/components/SidePanel/Memories/Tars/Panel'),
+);
 
 export default function useSideNavLinks({
   hidePanel,

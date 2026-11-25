@@ -1,8 +1,8 @@
 import { useId, useMemo, useState } from 'react';
 import { Tools } from 'librechat-data-provider';
-import { ROW_GLYPH_SLOT } from '@librechat/chat/components';
-import { toolPanelSpacingClassName } from '@librechat/chat/react';
 import { Button, disclosureChevronVariants } from '@librechat/client';
+import { useLazyCollapseBody, toolPanelSpacingClassName } from '@librechat/chat/react';
+import { ToolCall, ROW_GLYPH_SLOT, useExpandCollapse } from '@librechat/chat/components';
 import {
   Info,
   Brain,
@@ -23,9 +23,8 @@ import type {
   TTarsTracePlanItem,
   TTarsTraceArtifact,
 } from 'librechat-data-provider';
-import { useLocalize, useExpandCollapse, useLazyCollapseBody } from '~/hooks';
 import { TOOL_ICONS, TOOL_LABEL_KEYS } from './tars';
-import ToolCall from './ToolCall';
+import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
 /**

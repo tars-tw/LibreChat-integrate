@@ -1,18 +1,17 @@
 import { useMemo, useState, useCallback } from 'react';
 import { Tools } from 'librechat-data-provider';
-import { parseJsonField } from '@librechat/chat';
 import { FileText, FileOutput } from 'lucide-react';
-import { TOOL_ROW_CLASSES } from '@librechat/chat/components';
-import { toolPanelSpacingClassName } from '@librechat/chat/react';
+import { parseJsonField, resolveToolCallPhase } from '@librechat/chat';
+import { TOOL_ROW_CLASSES, useExpandCollapse } from '@librechat/chat/components';
+import { useProgress, useLazyCollapseBody, toolPanelSpacingClassName } from '@librechat/chat/react';
 import type { TAttachment, PartMetadata, TTarsToolStep } from 'librechat-data-provider';
-import type { ToolCallPhase } from '~/utils/toolCallPhase';
+import type { ToolCallPhase } from '@librechat/chat';
 import type { TranslationKeys } from '~/hooks';
 import type { TarsToolCopy } from './tars';
-import { useLocalize, useProgress, useExpandCollapse, useLazyCollapseBody } from '~/hooks';
 import { getTarsToolCopy, getTarsToolDetail, getTarsToolProgress } from './tars';
-import { resolveToolCallPhase } from '~/utils/toolCallPhase';
 import ProgressText from './ProgressText';
 import MarkdownLite from './MarkdownLite';
+import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
 /**
