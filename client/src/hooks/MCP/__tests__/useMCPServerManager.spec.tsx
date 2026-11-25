@@ -57,6 +57,7 @@ jest.mock('@librechat/client', () => ({
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => mockLocalize,
+  useAuthContext: () => ({ user: mockUser }),
   useHasAccess: () => true,
   useCatalogReady: () => true,
   useMCPSelect: () => ({ mcpValues: [], setMCPValues: mockSetMCPValues }),
@@ -65,7 +66,10 @@ jest.mock('~/hooks', () => ({
 
 jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => ({ data: {} }),
-  useMCPServersQuery: () => ({ data: mockLoadedServers, isLoading: false }),
+  useMCPServersQuery: () => ({
+    data: { ...mockServers, ...mockLoadedServers },
+    isLoading: false,
+  }),
   useMCPToolsQuery: (options: unknown) => mockUseMCPToolsQuery(options),
   useTarsMcpUserSettingsQuery: () => ({ data: undefined, isError: false }),
 }));

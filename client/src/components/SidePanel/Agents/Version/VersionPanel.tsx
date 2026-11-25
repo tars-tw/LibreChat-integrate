@@ -6,9 +6,8 @@ import {
   useRevertAgentVersionMutation,
   useGetExpandedAgentByIdQuery,
 } from '~/data-provider';
-import { useWorkspace } from '~/components/Workspace/presentation';
-import BackButton from '~/components/SidePanel/BackButton';
 import { agentSaveShareError } from '~/components/Sharing/errors';
+import BackButton from '~/components/SidePanel/BackButton';
 import { isActiveVersion } from './isActiveVersion';
 import { useAgentPanelContext } from '~/Providers';
 import VersionContent from './VersionContent';

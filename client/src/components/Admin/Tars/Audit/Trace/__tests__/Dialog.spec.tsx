@@ -503,7 +503,7 @@ describe('TraceDialog', () => {
     expect(mockCopy).toHaveBeenCalledWith('m-1');
     expect(mockShowToast).not.toHaveBeenCalled();
     /** The native CopyButton confirms by relabeling itself. */
-    expect(button).toHaveAccessibleName('com_ui_copied');
+    expect(button).toHaveAccessibleName('Copied');
 
     mockCopy.mockReturnValueOnce(false);
     await user.click(button);
@@ -523,7 +523,7 @@ describe('TraceDialog', () => {
     expect(mockCopy).toHaveBeenCalledWith('c-1');
     expect(mockShowToast).not.toHaveBeenCalled();
     /** The native CopyButton confirms by relabeling itself. */
-    expect(button).toHaveAccessibleName('com_ui_copied');
+    expect(button).toHaveAccessibleName('Copied');
 
     mockCopy.mockReturnValueOnce(false);
     await user.click(button);

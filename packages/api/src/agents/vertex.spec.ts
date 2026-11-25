@@ -114,7 +114,11 @@ describe('signVertexToolCalls', () => {
 
     signVertexToolCalls(messages, Providers.VERTEXAI, 'gemini-3.5-flash(enterprise)');
 
-    expect(messages[1].additional_kwargs).toEqual({ kept: true, signatures: [SKIP, SKIP] });
+    expect(messages[1].additional_kwargs).toEqual({
+      kept: true,
+      signatures: [SKIP, SKIP],
+      __gemini_function_call_thought_signatures__: { c1: SKIP, c2: SKIP },
+    });
     expect(messages[0].additional_kwargs).not.toHaveProperty('signatures');
     expect(messages[2].additional_kwargs).not.toHaveProperty('signatures');
   });

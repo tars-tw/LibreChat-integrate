@@ -68,7 +68,7 @@ describe.each([
   const tokens = Object.keys(theme) as Array<keyof IThemeRGB>;
 
   it('covers every registry color', () => {
-    expect(tokens).toHaveLength(170);
+    expect(tokens).toHaveLength(171);
   });
 
   it('resolves every registry color to the runtime theme value', () => {
