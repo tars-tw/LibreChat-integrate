@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { execFileSync } from 'child_process';
 import type { HookInput, HookEvent } from '@librechat/agents';
 import type { PluginHookExecutionRequest } from './runtime';
 import type { PluginHookHandler } from './schema';
@@ -553,6 +554,16 @@ describe('createCommandExecutor', () => {
       process.kill(pid, 0);
     } catch {
       return true;
+    }
+    /** Without /proc (macOS), `ps` tells a zombie from a live process, as in `reaper.spec.ts`. */
+    if (process.platform !== 'linux') {
+      try {
+        return execFileSync('ps', ['-o', 'stat=', '-p', String(pid)], { encoding: 'utf8' })
+          .trim()
+          .startsWith('Z');
+      } catch {
+        return true;
+      }
     }
     try {
       const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8');

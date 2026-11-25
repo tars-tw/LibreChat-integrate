@@ -1473,14 +1473,6 @@
       "count": 2
     }
   },
-  "client/src/components/SidePanel/Agents/ModelPanel.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
-    "shadcn/no-restyle": {
-      "count": 9
-    }
-  },
   "client/src/components/SidePanel/Agents/OptionToggle.tsx": {
     "design/disabled-recipe": {
       "count": 1
@@ -1770,11 +1762,8 @@
     }
   },
   "client/src/components/Variables/Editor.tsx": {
-    "shadcn/no-arbitrary-values": {
-      "count": 2
-    },
     "shadcn/no-restyle": {
-      "count": 6
+      "count": 4
     },
     "shadcn/require-static-classes": {
       "count": 1

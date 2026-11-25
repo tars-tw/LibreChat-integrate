@@ -379,6 +379,7 @@ export default function McpSection({ item }: Props) {
   const showStatusAction =
     isReadyForAgent && statusIconProps != null && shouldShowActionButton(statusIconProps);
   const canCancel = statusIconProps?.canCancel === true;
+  const showRefresh = isWorkflowServer && isReadyForAgent;
 
   /** Close + clear the OAuth dialog once the server is ready, and don't let it
    * reopen on its own if the connection later drops. No useEffect — adjust state
@@ -486,45 +487,56 @@ export default function McpSection({ item }: Props) {
       )}
 
       <div className="flex flex-col">
-        <div className="border-border-light bg-surface-secondary flex items-center justify-between rounded-xl border px-3 py-2.5">
-          <div className="flex items-center gap-2">
-            <span
-              className={cn('size-2.5 rounded-full', statusDisplay.dotClass)}
-              aria-hidden="true"
-            />
-            <span className="text-text-primary text-sm font-medium">
-              {localize(statusDisplay.labelKey, { 0: serverDisplayName })}
-            </span>
-          </div>
-          <div className="flex items-center gap-1">
-            {isWorkflowServer && isReadyForAgent && (
-              <TooltipAnchor
-                description={localize('com_ui_tools_mcp_refresh_tools')}
-                side="top"
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    disabled={isBusy}
-                    onClick={handleRefresh}
-                    aria-label={localize('com_ui_tools_mcp_refresh_tools')}
-                    className="size-6"
-                  >
-                    <RefreshCw
-                      className={cn(
-                        'text-text-secondary size-4',
-                        isBusy && 'animate-spin motion-reduce:animate-none',
-                      )}
-                      aria-hidden="true"
-                    />
-                  </Button>
-                }
-              />
+        {(statusDisplay || showStatusAction || showRefresh) && (
+          <div
+            className={cn(
+              'flex items-center',
+              statusDisplay
+                ? 'border-border-light bg-surface-secondary justify-between rounded-xl border px-3 py-2.5'
+                : 'justify-end',
             )}
-            {isReadyForAgent && statusIconProps && <MCPServerStatusIcon {...statusIconProps} />}
+          >
+            {statusDisplay && (
+              <div className="flex items-center gap-2">
+                <span
+                  className={cn('size-2.5 rounded-full', statusDisplay.dotClass)}
+                  aria-hidden="true"
+                />
+                <span className="text-text-primary text-sm font-medium">
+                  {localize(statusDisplay.labelKey, { 0: serverDisplayName })}
+                </span>
+              </div>
+            )}
+            <div className="flex items-center gap-1">
+              {showRefresh && (
+                <TooltipAnchor
+                  description={localize('com_ui_tools_mcp_refresh_tools')}
+                  side="top"
+                  render={
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      disabled={isBusy}
+                      onClick={handleRefresh}
+                      aria-label={localize('com_ui_tools_mcp_refresh_tools')}
+                      className="size-6"
+                    >
+                      <RefreshCw
+                        className={cn(
+                          'text-text-secondary size-4',
+                          isBusy && 'animate-spin motion-reduce:animate-none',
+                        )}
+                        aria-hidden="true"
+                      />
+                    </Button>
+                  }
+                />
+              )}
+              {showStatusAction && <MCPServerStatusIcon {...statusIconProps} />}
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Connect collapses smoothly once ready. Its top spacing lives inside
          * the reveal so the parent's flex gap never leaves a hole when it's gone,

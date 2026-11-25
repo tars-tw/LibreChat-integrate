@@ -11,6 +11,7 @@ export * from './crypto';
 export * from './schema';
 export * from './utils';
 export * from './roles/changes';
+export * from './tars';
 export { createModels } from './models';
 export { createSlackWorkspaceStorage } from './methods/slackWorkspace';
 export { createSlackRouteStorage } from './methods/slackRoute';

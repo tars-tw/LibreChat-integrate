@@ -14,7 +14,7 @@ describe('TARS isError seam in MCP.js', () => {
     const source = fs
       .readFileSync(path.join(__dirname, '..', 'MCP.js'), 'utf8')
       .replace(/\s+/g, '');
-    const callAt = source.indexOf('awaitmcpManager.callTool(');
+    const callAt = source.indexOf('constresult=awaitoauthPrompt.run(()=>invokeTool(mcpManager,');
     const noteAt = source.indexOf(
       "require('@librechat/api').noteTarsMcpToolCall?.(config?.toolCall?.id,result,config?.configurable,);",
     );

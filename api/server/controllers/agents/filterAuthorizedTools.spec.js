@@ -181,6 +181,8 @@ describe('MCP Tool Authorization', () => {
 
       expect(await pending).toEqual(['web_search', `two${d}serverB`]);
       expect([...resolvedServerNames]).toEqual(['serverB']);
+    });
+
     test('should keep pwc_tars built-in tools only while TARS is configured', async () => {
       const tools = ['tars_knowledge_search', 'tars_generate_file', 'tars_unknown', 'web_search'];
       const previous = process.env.TARS_AUTH_URL;

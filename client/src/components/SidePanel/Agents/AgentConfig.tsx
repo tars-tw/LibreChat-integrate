@@ -183,7 +183,6 @@ export default function AgentConfig({
 
       {/* PROMPTS — the saved agent's own pwc_tars prompts, managed on the prompts page */}
       {showStep2 && <AgentPrompts agent_id={agent_id} />}
-
       {/* CHANNELS: where else people can talk to the agent */}
       {showStep2 && channels}
 

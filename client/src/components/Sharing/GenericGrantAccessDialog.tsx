@@ -35,8 +35,8 @@ import PeoplePickerAdminSettings from './PeoplePickerAdminSettings';
 import { mcpShareBlocks, permissionErrorKey } from './errors';
 import PublicSharingToggle from './PublicSharingToggle';
 import { SelectedPrincipalsList } from './PeoplePicker';
-import { MenuContainerContext } from './container';
 import { useGetStartupConfig } from '~/data-provider';
+import { MenuContainerContext } from './container';
 import McpShareBlocks from './McpShareBlocks';
 import { cn } from '~/utils';
 

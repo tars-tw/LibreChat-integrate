@@ -137,9 +137,13 @@ export default function VariableEditor({
             ref={expandRef}
             onClick={() => setIsDialogOpen(true)}
             aria-label={localize('com_ui_expand_editor')}
-            className="h-7 w-7 p-0 text-[#FD5108] hover:text-[#e84805]"
+            className="h-7 w-7 p-0"
           >
-            <Maximize2 className="h-4 w-4" strokeWidth={1.75} aria-hidden={true} />
+            <Maximize2
+              className="text-surface-submit h-4 w-4"
+              strokeWidth={1.75}
+              aria-hidden={true}
+            />
           </Button>
         }
       />

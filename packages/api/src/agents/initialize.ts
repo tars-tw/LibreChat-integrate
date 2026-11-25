@@ -138,6 +138,7 @@ import { createConfiguredContentInspector, inspectContent } from '../protection/
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
+import { narrowScheduledMCPTools } from '~/schedules/authorization/execution';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
 import { addTarsGeneratedFilesContext } from '~/tars/files/generated';

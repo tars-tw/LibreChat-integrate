@@ -10,9 +10,9 @@ import { getIconEndpoint, getEntity, getModelSpec } from '~/utils';
 import { useLocalize, useAuthContext, useGreeting } from '~/hooks';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import AgentContact from '~/components/Agents/AgentContact';
-import { announceGreetingSettled } from './welcome';
 import { useSelectedTarsDomain } from './Menus/Tars/domain';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
+import { announceGreetingSettled } from './welcome';
 
 const containerClassName =
   'relative flex h-full items-center justify-center rounded-full bg-presentation text-text-primary';

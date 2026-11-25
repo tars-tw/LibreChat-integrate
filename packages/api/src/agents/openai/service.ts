@@ -89,7 +89,11 @@ import {
 import { contentFilterBlockResponse, isContentFilterError } from '~/middleware/contentFilter';
 import { contentFilterUninspectableResponse } from '~/protection/files';
 import { resolveToolRoleGrants } from '../../tools/rolePermissions';
-import { getVertexToolCallSignature, reduceVertexToolSchemas } from '~/agents/vertex';
+import {
+  reduceVertexToolSchemas,
+  vertexToolCallSignatures,
+  getVertexToolCallSignature,
+} from '~/agents/vertex';
 import { createToolExecuteHandler } from '~/agents/handlers';
 import { createMCPRuntimeRequestBody } from '~/mcp/request';
 import { getUserFacingProviderError } from '../errors';
@@ -549,7 +553,7 @@ export function convertMessages(
         ...(msg.tool_calls && { tool_calls: msg.tool_calls.map(toLangChainToolCall) }),
         ...(toolCallSignature &&
           msg.tool_calls?.length && {
-            additional_kwargs: { signatures: msg.tool_calls.map(() => toolCallSignature) },
+            additional_kwargs: vertexToolCallSignatures(msg.tool_calls, toolCallSignature),
           }),
       });
     }
@@ -1216,6 +1220,8 @@ export async function createAgentChatCompletion(
         foregroundRunId: requestId,
       });
     }
+
+    const target = tracker ?? aggregator!;
 
     // Convert messages to internal format
     const messages = convertMessages(

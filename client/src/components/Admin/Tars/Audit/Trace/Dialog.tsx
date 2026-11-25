@@ -1,5 +1,6 @@
 import { Download } from 'lucide';
 import { Activity, FileSearch } from 'lucide-react';
+import { CopyButton, ActionButton } from '@librechat/chat/components';
 import {
   Alert,
   Spinner,
@@ -18,8 +19,6 @@ import {
   TraceErrorBoundary,
   TraceMessageContext,
 } from './Parts';
-import ActionButton from '~/components/Messages/Content/ActionButton';
-import CopyButton from '~/components/Messages/Content/CopyButton';
 import { useTarsAuditMessageTraceQuery } from '~/data-provider';
 import { downloadBlob } from '../../Users/helpers';
 import { buildTraceDownloadText } from './report';

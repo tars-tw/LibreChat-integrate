@@ -189,6 +189,8 @@ describe('buildCatalog', () => {
     map.set('everything', { serverName: 'everything', isConfigured: true, tools: [] });
     const mcp = buildCatalog({ ...emptyInputs, mcpServersMap: map }).find((i) => i.kind === 'mcp');
     expect(mcp?.name).toBe('everything');
+  });
+
   test("names an MCP item by its server's title, its key when it has none", () => {
     const map = new Map();
     map.set('workflow_9093417d', {

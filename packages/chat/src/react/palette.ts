@@ -48,6 +48,8 @@ export interface PaletteEntryView {
   onSelect: () => void;
   modes?: PaletteModeView[];
   status?: PaletteStatusView;
+  /** Why the entry cannot be used; shown under its dimmed label, and selecting it does nothing. */
+  unavailableReason?: string;
 }
 
 /** One upload destination. */

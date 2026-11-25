@@ -29,7 +29,7 @@ const FILLED = [
   'py-2',
   'text-sm',
   'text-text-primary',
-  'placeholder:text-text-secondary',
+  'placeholder:text-field-placeholder',
   'focus-visible:ring-2',
   'focus-visible:ring-text-primary',
 ];

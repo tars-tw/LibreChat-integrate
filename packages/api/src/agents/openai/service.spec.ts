@@ -1,12 +1,15 @@
 import { GraphEvents } from '@librechat/agents';
+import { SystemMessage } from '@langchain/core/messages';
+import { FakeChatModel } from '@langchain/core/utils/testing';
 import { isBaseMessage } from '@librechat/agents/langchain/messages';
 import { ErrorTypes, Permissions, PermissionTypes } from 'librechat-data-provider';
 import type { AIMessage, BaseMessage, ToolMessage } from '@librechat/agents/langchain/messages';
+import type { CallbackHandlerMethods } from '@langchain/core/callbacks/base';
 import type { FiltersConfig } from 'librechat-data-provider';
 import type { ChatCompletionDependencies } from './service';
 import type { ChatCompletionResponse } from './types';
 import type { EventHandler } from './handlers';
-import { createAgentChatCompletion } from './service';
+import { createAgentChatCompletion, validateRequest } from './service';
 
 jest.mock('@librechat/data-schemas', () => ({
   logger: {
@@ -107,6 +110,63 @@ describe('createAgentChatCompletion - MCP permission user propagation', () => {
       createRun: createRun as unknown as ChatCompletionDependencies['createRun'],
     };
   });
+
+  it.each([false, true])(
+    'enforces the exact model boundary for embedded callers: blocked=%s',
+    async (blocked) => {
+      deps.appConfig = {
+        filters: {
+          agentInstructions: {
+            pii: {
+              fields: ['instructions'],
+              starterPatterns: [],
+              customPatterns: [
+                { id: 'private', label: 'private value', regex: 'PRIVATE-INSTRUCTION' },
+              ],
+            },
+          },
+        },
+      };
+      let provider: jest.SpyInstance | undefined;
+      createRun.mockImplementationOnce(
+        async ({
+          modelCallbacks,
+        }: Parameters<NonNullable<ChatCompletionDependencies['createRun']>>[0]) => {
+          const model = new FakeChatModel({
+            callbacks: modelCallbacks as CallbackHandlerMethods[] | undefined,
+          });
+          provider = jest.spyOn(model, '_generate');
+          return {
+            processStream: () =>
+              model.invoke([
+                new SystemMessage(blocked ? 'PRIVATE-INSTRUCTION' : 'safe instruction'),
+              ]),
+          };
+        },
+      );
+      const req = createMockReq({ id: 'user-123' });
+      const res = createMockRes();
+      await createAgentChatCompletion(req, res, deps);
+      expect(provider).toHaveBeenCalledTimes(blocked ? 0 : 1);
+      if (blocked) expectRawFreeFilterError(res, 'PRIVATE-INSTRUCTION');
+      else expect(getResponseMock(res, 'status')).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([null, true, 'server_tool_results', ['unknown'], [3]])(
+    'rejects malformed include before execution (%j)',
+    async (include) => {
+      const req = createMockReq(
+        { id: 'user' },
+        { model: 'agent_test', messages: [{ role: 'user', content: 'hi' }], include },
+      );
+      const res = createMockRes();
+      expect(validateRequest(req.body).valid).toBe(false);
+      await createAgentChatCompletion(req, res, deps);
+      expect(getResponseMock(res, 'status')).toHaveBeenCalledWith(400);
+      expect(createRun).not.toHaveBeenCalled();
+    },
+  );
 
   it('forwards the role-bearing safe user to createRun and configurable.user', async () => {
     const req = createMockReq({
