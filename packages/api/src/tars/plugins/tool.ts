@@ -1,6 +1,6 @@
 import { logger } from '@librechat/data-schemas';
 import { tool } from '@librechat/agents/langchain/tools';
-import { isEphemeralAgentId, tarsPluginNameFromToolName } from 'librechat-data-provider';
+import { Constants, isEphemeralAgentId, tarsPluginNameFromToolName } from 'librechat-data-provider';
 import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 import type { TTarsToolSource, TTarsToolStep } from 'librechat-data-provider';
 import type { JsonSchemaType } from '@librechat/data-schemas';
@@ -15,11 +15,15 @@ import {
   TARS_SOURCE_SCOPE_GENERAL,
   TARS_KNOWLEDGE_FILES_NOTE,
 } from '~/tars/sources';
+import {
+  toTarsDataFileRefsContext,
+  isAcceptedPluginAttachment,
+  toTarsPluginFileRefsContext,
+} from '~/tars/files/sign';
 import { getTarsPluginManifest, primeTarsPluginManifests, runTarsPluginTool } from './client';
 import { langflowToolResult, LANGFLOW_TOOL_RESPONSE_FORMAT } from '~/tars/langflow/client';
 import { TARS_NOT_LINKED, tarsPluginToolFailureText } from '~/tars/failure';
 import { normalizeJsonSchema, resolveJsonSchemaRefs } from '~/mcp/zod';
-import { toTarsDataFileRefsContext } from '~/tars/files/sign';
 import { recordTarsCallUsage } from '~/tars/tools/usage';
 import { rewriteTarsAssetLinks } from '~/tars/assets';
 import { TarsRequestError } from '~/tars/client';
@@ -75,6 +79,16 @@ export interface TarsPluginToolOptions {
   dataFiles?: TarsDataFile[];
   /** Reads the thread's other attachments' text (`ctx.settings.file_input`) when the plugin runs. */
   loadFileInput?: () => Promise<string>;
+  /**
+   * Every attachment in reach of the turn. A plugin that reads documents as
+   * files (`wants_file_attachment`) is sent signed refs to the ones of a type
+   * it accepts; other plugins are sent none.
+   */
+  attachments?: TarsDataFile[];
+  /** The ids among `attachments` that came with the message being answered. */
+  requestFileIds?: readonly string[];
+  /** The conversation the call belongs to; a new chat has none yet. */
+  conversationId?: string | null;
   /** Reads the prior turns (`ctx.history`) when the plugin runs; see `loadTarsPluginHistory`. */
   loadHistory?: () => Promise<TarsHistoryMessage[]>;
   /** Relays the progress the tool reports to its card while it runs (host-bound). */
@@ -177,6 +191,29 @@ export function toTarsPluginStep(
   };
 }
 
+/**
+ * Signed refs to the documents a file-reading plugin accepts, split the way
+ * pwc_tars' own chat splits them: this message's, then the thread's earlier ones.
+ */
+export function toTarsPluginAttachmentRefs(
+  manifest: Pick<TarsPluginManifest, 'wants_file_attachment' | 'accepted_extensions'>,
+  options: Pick<TarsPluginToolOptions, 'attachments' | 'requestFileIds' | 'librechatUserId'>,
+): { uploadedFileRefs?: string; earlierFileRefs?: string } {
+  if (!manifest.wants_file_attachment) {
+    return {};
+  }
+  const accepted = (options.attachments ?? []).filter((file) =>
+    isAcceptedPluginAttachment(file.filename, manifest.accepted_extensions),
+  );
+  const current = new Set(options.requestFileIds ?? []);
+  const sign = (files: TarsDataFile[]) =>
+    toTarsPluginFileRefsContext(files, options.librechatUserId) || undefined;
+  return {
+    uploadedFileRefs: sign(accepted.filter((file) => current.has(file.id))),
+    earlierFileRefs: sign(accepted.filter((file) => !current.has(file.id))),
+  };
+}
+
 /** Attachment text is context, not a precondition: a failed read runs the plugin without it. */
 async function readFileInput(
   loadFileInput: TarsPluginToolOptions['loadFileInput'],
@@ -220,6 +257,10 @@ function sourceScopeOf(options: TarsPluginToolOptions): string {
   }
   return tarsAccessModeOf(options.domainId) ? TARS_SOURCE_SCOPE_GENERAL : TARS_SOURCE_SCOPE_CHAT;
 }
+
+/** A chat's first message carries the `new` placeholder, which names no conversation. */
+const toConversationId = (conversationId: string | null | undefined): string | undefined =>
+  conversationId && conversationId !== Constants.NEW_CONVO ? conversationId : undefined;
 
 function toErrorMessage(error: unknown): string {
   if (error instanceof TarsRequestError && error.serverMessage) {
@@ -275,6 +316,8 @@ export async function createTarsPluginTool(
           model: options.model,
           dataFileRefs: toTarsDataFileRefsContext(options.dataFiles, options.librechatUserId),
           fileInput: await readFileInput(options.loadFileInput),
+          ...toTarsPluginAttachmentRefs(manifest, options),
+          conversationId: toConversationId(options.conversationId),
           history: await readHistory(options.loadHistory),
           librechatUserId: options.librechatUserId,
           onProgress: (message) => options.reportProgress?.(message, config),
