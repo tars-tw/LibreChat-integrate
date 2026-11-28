@@ -3,7 +3,12 @@ import { tarsConfigSchema } from 'librechat-data-provider';
 import type { TTarsWorkflowFilesConfig } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { TarsFileScope } from './sign';
-import { isServableInScope, isWorkflowSpreadsheet, verifyTarsFileSignature } from './sign';
+import {
+  isServableInScope,
+  toTarsFileScope,
+  isWorkflowSpreadsheet,
+  verifyTarsFileSignature,
+} from './sign';
 import { isTarsConfigured } from '~/tars/client';
 
 const LOG_TAG = '[tars-files]';
@@ -104,11 +109,7 @@ export function pipeTarsDownload(
 
 /** `s` names the reference's scope; references without one are pwc_tars's spreadsheet refs. */
 function scopeOf(value: unknown): TarsFileScope | null {
-  const scope = queryString(value);
-  if (!scope || scope === 'data') {
-    return 'data';
-  }
-  return scope === 'workflow' ? scope : null;
+  return toTarsFileScope(queryString(value));
 }
 
 const LOG_TOKEN = /^[\w.:-]{1,128}$/;
@@ -169,13 +170,13 @@ function refusalOf(
 
 /**
  * Serves one file to a service that holds no LibreChat session: pwc_tars's
- * data tools (csv / xlsx / xls) or a Langflow flow (the attachment types it
- * reads, Excel workbooks unless `tars.workflowFiles.spreadsheets` is off). The
- * signed reference is the whole authorization: it names the file, its owner and
- * its scope, expires within minutes, and the scope decides which file types are
- * ever served. Every request is logged with the file, owner, scope and the tool
- * call (`c`) the reference was minted for, so a flow's failed download can be
- * matched to the call that sent it.
+ * data tools (csv / xlsx / xls), a Langflow flow (the attachment types it
+ * reads, Excel workbooks unless `tars.workflowFiles.spreadsheets` is off) or a
+ * pwc_tars plugin tool that takes a document (pdf). The signed reference is the
+ * whole authorization: it names the file, its owner and its scope, expires within
+ * minutes, and the scope decides which file types are ever served. Every request
+ * is logged with the file, owner, scope and the tool call (`c`) the reference was
+ * minted for, so a flow's failed download can be matched to the call that sent it.
  */
 export function createTarsFileHandler<TFile extends TarsDownloadableFile>(
   deps: TarsFileRouteDeps<TFile>,

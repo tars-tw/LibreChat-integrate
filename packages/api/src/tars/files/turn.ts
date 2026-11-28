@@ -41,6 +41,8 @@ export interface TarsTurnFiles {
   otherFiles: TarsDataFile[];
   /** Every attachment above, the message being answered first, then up the thread. */
   attachments: TarsDataFile[];
+  /** The ids among `attachments` that came with the message being answered. */
+  requestFileIds: string[];
   /**
    * The thread's text attachments' extracted text, joined for a plugin's
    * `file_input`; read only when a plugin actually runs.
@@ -91,6 +93,7 @@ const EMPTY: TarsTurnFiles = {
   imageFiles: [],
   otherFiles: [],
   attachments: [],
+  requestFileIds: [],
   loadFileInput: async () => '',
   readAttachmentText: async () => null,
   readableFileIds: new Set(),
@@ -194,6 +197,7 @@ export async function resolveTarsTurnFiles(source: TarsTurnFilesSource): Promise
     imageFiles,
     otherFiles,
     attachments,
+    requestFileIds: source.requestFileIds.filter((fileId) => byId.has(fileId)),
     loadFileInput,
     readAttachmentText,
     readableFileIds: new Set(readable.keys()),

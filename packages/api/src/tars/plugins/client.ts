@@ -101,6 +101,10 @@ export interface TarsPluginManifest {
   ends_turn: boolean;
   /** pwc_tars built-in tools this plugin does the job of; a turn that mounts it leaves them out. */
   replaces: string[];
+  /** The plugin reads an attached document as a file, not as extracted text. */
+  wants_file_attachment?: boolean;
+  /** Lower-case extensions (no dot) of the documents it reads. */
+  accepted_extensions?: string[];
 }
 
 /** One `context_fields` entry: what a built-in tool needs bound before it can run. */
@@ -148,6 +152,10 @@ const toManifest = (entry: ServiceToolEntry): TarsPluginManifest | undefined => 
     read_only: entry.read_only !== false,
     ends_turn: entry.ends_turn === true,
     replaces: entry.replaces ?? [],
+    wants_file_attachment: entry.wants_file_attachment === true,
+    accepted_extensions: Array.isArray(entry.accepted_extensions)
+      ? entry.accepted_extensions.filter((ext): ext is string => typeof ext === 'string')
+      : [],
   };
 };
 
@@ -286,6 +294,16 @@ export interface TarsPluginRunInput {
   dataFileRefs?: string;
   /** Parsed text of the conversation's other attached files (`ctx.settings.file_input`). */
   fileInput?: string;
+  /**
+   * JSON `TarsDataFileRef[]` for the documents attached to the message being
+   * answered, for a plugin that reads files; pwc_tars downloads them and hands
+   * the plugin the local paths as `ctx.settings.uploaded_file_paths`.
+   */
+  uploadedFileRefs?: string;
+  /** The same for documents attached earlier in the thread (`earlier_file_paths`). */
+  earlierFileRefs?: string;
+  /** The LibreChat conversation, kept on what the plugin records (`ctx.settings.conversation_id`). */
+  conversationId?: string;
   /** Prior turns, oldest first (`ctx.history`). */
   history?: TarsHistoryMessage[];
   /** The account the LLM gateway resolves models and quota for. */
@@ -341,6 +359,15 @@ export async function runTarsPluginTool(
   }
   if (input.fileInput) {
     settings.file_input = input.fileInput;
+  }
+  if (input.uploadedFileRefs) {
+    settings.uploaded_file_refs = input.uploadedFileRefs;
+  }
+  if (input.earlierFileRefs) {
+    settings.earlier_file_refs = input.earlierFileRefs;
+  }
+  if (input.conversationId) {
+    settings.conversation_id = input.conversationId;
   }
   if (input.question) {
     settings.question = input.question;

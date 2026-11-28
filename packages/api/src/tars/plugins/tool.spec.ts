@@ -11,7 +11,12 @@ import { Tools } from 'librechat-data-provider';
 import { invalidateTarsModelProfilesCache } from '~/tars/models';
 import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
 import { invalidateTarsPluginManifestsCache, primeTarsPluginManifests } from './client';
-import { createTarsPluginTool, formatTarsPluginResult, getTarsPluginDefinition } from './tool';
+import {
+  createTarsPluginTool,
+  formatTarsPluginResult,
+  getTarsPluginDefinition,
+  toTarsPluginAttachmentRefs,
+} from './tool';
 import type { TarsPluginRunResult } from './client';
 
 import { tarsToolStreamResponse } from '~/tars/tools/mocks';
@@ -135,6 +140,39 @@ describe('formatTarsPluginResult', () => {
     expect(formatTarsPluginResult(output({ is_error: true, content: 'no text' }))).toBe(
       'The plugin tool reported an error: no text',
     );
+  });
+});
+
+describe('toTarsPluginAttachmentRefs', () => {
+  const attachments = [
+    { id: 'new-pdf', filename: 'page3.pdf' },
+    { id: 'old-pdf', filename: 'book.PDF' },
+    { id: 'sheet', filename: 'pins.xlsx' },
+    { id: 'memo', filename: 'memo.docx' },
+  ];
+  const options = { attachments, requestFileIds: ['new-pdf', 'sheet'], librechatUserId: 'lc-1' };
+  const ids = (refs?: string) => (JSON.parse(refs ?? '[]') as { id: string }[]).map((r) => r.id);
+
+  beforeEach(() => {
+    process.env.JWT_SECRET = 'plugin-test-secret';
+  });
+
+  it('sends a file-reading plugin the documents it accepts, this message apart from earlier ones', () => {
+    const refs = toTarsPluginAttachmentRefs(
+      { wants_file_attachment: true, accepted_extensions: ['pdf'] },
+      options,
+    );
+
+    expect(ids(refs.uploadedFileRefs)).toEqual(['new-pdf']);
+    expect(ids(refs.earlierFileRefs)).toEqual(['old-pdf']);
+    expect(refs.uploadedFileRefs).toContain('s=plugin');
+  });
+
+  it('sends nothing to a plugin that does not read files', () => {
+    expect(toTarsPluginAttachmentRefs({ accepted_extensions: ['pdf'] }, options)).toEqual({});
+    expect(
+      toTarsPluginAttachmentRefs({ wants_file_attachment: true, accepted_extensions: [] }, options),
+    ).toEqual({ uploadedFileRefs: undefined, earlierFileRefs: undefined });
   });
 });
 
