@@ -1,7 +1,7 @@
 import { logger } from '@librechat/data-schemas';
 import type { Request, Response } from 'express';
 import type { TarsFileScope } from './sign';
-import { isServableInScope, verifyTarsFileSignature } from './sign';
+import { isServableInScope, toTarsFileScope, verifyTarsFileSignature } from './sign';
 import { isTarsConfigured } from '~/tars/client';
 
 /** A stored LibreChat file the route can stream. */
@@ -78,17 +78,13 @@ export function pipeTarsDownload(
 
 /** `s` names the reference's scope; references without one are pwc_tars's spreadsheet refs. */
 function scopeOf(value: unknown): TarsFileScope | null {
-  const scope = queryString(value);
-  if (!scope || scope === 'data') {
-    return 'data';
-  }
-  return scope === 'workflow' ? scope : null;
+  return toTarsFileScope(queryString(value));
 }
 
 /**
  * Serves one file to a service that holds no LibreChat session: pwc_tars's
- * data tools (csv / xlsx / xls) or a Langflow flow (the attachment types it
- * reads). The signed reference is the whole authorization: it names the file,
+ * data tools (csv / xlsx / xls), a Langflow flow (the attachment types it
+ * reads) or a pwc_tars plugin tool that takes a document (pdf). The signed reference is the whole authorization: it names the file,
  * its owner and its scope, expires within minutes, and the scope decides which
  * file types are ever served.
  */

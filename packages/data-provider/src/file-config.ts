@@ -456,6 +456,7 @@ export const codeTypeMapping: { [key: string]: string } = {
   styl: 'text/plain', // .styl - Stylus source
   toml: 'text/plain', // .toml - TOML config
   ini: 'text/plain', // .ini - INI config
+  '1': 'text/plain', // .1 - ViewDraw schematic or symbol (page3.1, nand2.sym.1), read by the pwc_tars schematic tools
   cfg: 'text/plain', // .cfg - Config file
   conf: 'text/plain', // .conf - Config file
   env: 'text/plain', // .env - Environment file

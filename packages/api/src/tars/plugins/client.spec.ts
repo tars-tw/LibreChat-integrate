@@ -52,6 +52,13 @@ const serviceTools = {
       { name: 'knowledge_search', kind: 'builtin', input_schema: { type: 'object' } },
       textStats,
       { name: 'summarize_text', kind: 'plugin', description: 'Summarize.', requires: ['llm'] },
+      {
+        name: 'read_document',
+        kind: 'plugin',
+        description: 'Read an attached document.',
+        wants_file_attachment: true,
+        accepted_extensions: ['pdf'],
+      },
     ],
     models: ['gpt-5.4-mini'],
     default_model: 'gpt-5.4-mini',
@@ -159,7 +166,7 @@ describe('primeTarsPluginManifests', () => {
     const fetchMock = mockBackend();
     const manifests = await primeTarsPluginManifests();
 
-    expect([...manifests.keys()]).toEqual(['text_stats', 'summarize_text']);
+    expect([...manifests.keys()]).toEqual(['text_stats', 'summarize_text', 'read_document']);
     expect(manifests.get('text_stats')).toEqual(
       expect.objectContaining({ display_name: 'Text Stats', input_schema: textStats.input_schema }),
     );
@@ -173,6 +180,18 @@ describe('primeTarsPluginManifests', () => {
     const [, init] = callsTo(fetchMock, '/api/langflow-service/tools')[0];
     expect((init as RequestInit).headers).toEqual(
       expect.objectContaining({ 'X-TARS-Service-Key': 'service-key' }),
+    );
+  });
+
+  it('keeps which documents a plugin reads as files', async () => {
+    mockBackend();
+    const manifests = await primeTarsPluginManifests();
+
+    expect(manifests.get('read_document')).toEqual(
+      expect.objectContaining({ wants_file_attachment: true, accepted_extensions: ['pdf'] }),
+    );
+    expect(manifests.get('text_stats')).toEqual(
+      expect.objectContaining({ wants_file_attachment: false, accepted_extensions: [] }),
     );
   });
 

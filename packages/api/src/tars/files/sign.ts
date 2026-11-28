@@ -5,14 +5,26 @@ export const TARS_FILE_ROUTE = '/api/tars/files';
 
 /**
  * What a signed reference may fetch: `data` is pwc_tars's spreadsheet tools,
- * `workflow` the attachments a Langflow flow reads. The scope is part of the
- * signature, so a spreadsheet reference can never be replayed for a PDF.
+ * `workflow` the attachments a Langflow flow reads, `plugin` the documents a
+ * pwc_tars plugin tool asked for (`wants_file_attachment`). The scope is part
+ * of the signature, so a spreadsheet reference can never be replayed for a PDF.
  */
-export type TarsFileScope = 'data' | 'workflow';
+export type TarsFileScope = 'data' | 'workflow' | 'plugin';
+
+const SCOPES: readonly TarsFileScope[] = ['data', 'workflow', 'plugin'];
+
+/** The scope a reference's `s` parameter names; null for one this route does not serve. */
+export function toTarsFileScope(value: string): TarsFileScope | null {
+  if (!value) {
+    return 'data';
+  }
+  return SCOPES.find((scope) => scope === value) ?? null;
+}
 
 const SIGNATURE_CONTEXTS: Record<TarsFileScope, string> = {
   data: 'librechat-tars-data-file',
   workflow: 'librechat-tars-workflow-file',
+  plugin: 'librechat-tars-plugin-file',
 };
 /**
  * pwc_tars fetches a file while it binds the tool call, seconds after the
@@ -53,6 +65,14 @@ const WORKFLOW_EXTENSIONS = new Set([
   'tsx',
 ]);
 
+/**
+ * The document types a plugin tool may be handed as the file itself. A plugin
+ * names the types it reads (`accepted_extensions`); only the ones listed here
+ * are ever signed or served, whatever a plugin asks for. `1` is a ViewDraw
+ * schematic or symbol file (`page3.1`, `nand2.sym.1`), plain text.
+ */
+const PLUGIN_ATTACHMENT_EXTENSIONS = new Set(['pdf', '1']);
+
 /** A LibreChat upload the pwc_tars data tools can query. */
 export interface TarsDataFile {
   /** LibreChat `file_id`. */
@@ -90,12 +110,34 @@ export function isWorkflowAttachment(filename: string | null | undefined): boole
   return hasExtension(filename, WORKFLOW_EXTENSIONS);
 }
 
+/** Whether a plugin tool can be handed this attachment as a file. */
+export function isPluginAttachment(filename: string | null | undefined): boolean {
+  return hasExtension(filename, PLUGIN_ATTACHMENT_EXTENSIONS);
+}
+
+/** Whether `filename` is a plugin attachment of one of the types the plugin reads. */
+export function isAcceptedPluginAttachment(
+  filename: string | null | undefined,
+  acceptedExtensions: readonly string[] | null | undefined,
+): boolean {
+  if (!acceptedExtensions?.length || !isPluginAttachment(filename)) {
+    return false;
+  }
+  return hasExtension(filename, new Set(acceptedExtensions.map((ext) => ext.toLowerCase())));
+}
+
 /** Whether a reference signed for `scope` may serve this file. */
 export function isServableInScope(
   scope: TarsFileScope,
   filename: string | null | undefined,
 ): boolean {
-  return scope === 'workflow' ? isWorkflowAttachment(filename) : isTarsSpreadsheet(filename);
+  if (scope === 'workflow') {
+    return isWorkflowAttachment(filename);
+  }
+  if (scope === 'plugin') {
+    return isPluginAttachment(filename);
+  }
+  return isTarsSpreadsheet(filename);
 }
 
 function sign(
@@ -165,6 +207,18 @@ export function toTarsDataFileRefsContext(
   return refs.length ? JSON.stringify(refs) : '';
 }
 
+/** The plugin-attachment refs a plugin's `*_file_refs` settings take, or `''` for none. */
+export function toTarsPluginFileRefsContext(
+  files: readonly TarsDataFile[] | null | undefined,
+  userId: string | undefined,
+): string {
+  if (!files?.length || !userId) {
+    return '';
+  }
+  const refs = signTarsFileRefs(files, userId, 'plugin');
+  return refs.length ? JSON.stringify(refs) : '';
+}
+
 export function verifyTarsFileSignature(
   { scope = 'data', fileId, userId, expires, signature }: TarsFileSignature,
   now: number = Date.now(),
@@ -172,7 +226,7 @@ export function verifyTarsFileSignature(
   if (!fileId || !userId || !Number.isSafeInteger(expires) || expires * 1000 < now) {
     return false;
   }
-  if (scope !== 'data' && scope !== 'workflow') {
+  if (!SCOPES.includes(scope)) {
     return false;
   }
   const expected = sign(scope, fileId, userId, expires);

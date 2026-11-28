@@ -2,6 +2,8 @@ import {
   signTarsFileRefs,
   isTarsSpreadsheet,
   isServableInScope,
+  isAcceptedPluginAttachment,
+  toTarsPluginFileRefsContext,
   signTarsDataFileRefs,
   verifyTarsFileSignature,
   toTarsDataFileRefsContext,
@@ -20,7 +22,7 @@ const parse = (path: string) => {
     userId: url.searchParams.get('u') ?? '',
     expires: Number(url.searchParams.get('exp')),
     signature: url.searchParams.get('sig') ?? '',
-    scope: (url.searchParams.get('s') ?? undefined) as 'workflow' | undefined,
+    scope: (url.searchParams.get('s') ?? undefined) as 'workflow' | 'plugin' | undefined,
   };
 };
 
@@ -92,6 +94,38 @@ describe('workflow scope', () => {
     expect(isServableInScope('workflow', 'sheet.xlsx')).toBe(false);
     expect(isServableInScope('data', 'spec.pdf')).toBe(false);
     expect(isServableInScope('data', 'sheet.xlsx')).toBe(true);
+  });
+});
+
+describe('plugin scope', () => {
+  const pdf = [{ id: 'doc-1', filename: 'K4A8G165WC.pdf' }];
+
+  it('signs a reference no other scope accepts', () => {
+    const [ref] = JSON.parse(toTarsPluginFileRefsContext(pdf, 'user-1'));
+    const parsed = parse(ref.path);
+
+    expect(parsed.scope).toBe('plugin');
+    expect(verifyTarsFileSignature(parsed)).toBe(true);
+    expect(verifyTarsFileSignature({ ...parsed, scope: 'workflow' })).toBe(false);
+    expect(verifyTarsFileSignature({ ...parsed, scope: 'data' })).toBe(false);
+  });
+
+  it('is empty without files or a user', () => {
+    expect(toTarsPluginFileRefsContext([], 'user-1')).toBe('');
+    expect(toTarsPluginFileRefsContext(pdf, undefined)).toBe('');
+  });
+
+  it('serves documents only, and only the types the plugin reads', () => {
+    expect(isServableInScope('plugin', 'book.PDF')).toBe(true);
+    expect(isServableInScope('plugin', 'board.png')).toBe(false);
+    expect(isServableInScope('plugin', 'sheet.xlsx')).toBe(false);
+    expect(isAcceptedPluginAttachment('book.PDF', ['pdf'])).toBe(true);
+    expect(isAcceptedPluginAttachment('book.pdf', ['docx'])).toBe(false);
+    expect(isAcceptedPluginAttachment('notes.docx', ['docx'])).toBe(false);
+    expect(isAcceptedPluginAttachment('book.pdf', [])).toBe(false);
+    expect(isServableInScope('plugin', 'page3.1')).toBe(true);
+    expect(isAcceptedPluginAttachment('nand2.sym.1', ['1'])).toBe(true);
+    expect(isAcceptedPluginAttachment('page3.1', ['pdf'])).toBe(false);
   });
 });
 

@@ -70,6 +70,17 @@ describe('createTarsFileHandler', () => {
     expect((await request(app).get(`${pathFor('sheet-1')}&s=other`)).status).toBe(403);
   });
 
+  it('serves a document to a plugin reference, and a spreadsheet to none of them', async () => {
+    const sign = (id: string, filename: string) =>
+      signTarsFileRefs([{ id, filename }], 'user-1', 'plugin')[0].path;
+
+    expect((await request(app).get(sign('doc-1', 'notes.pdf'))).status).toBe(200);
+    expect((await request(app).get(sign('sheet-1', 'sheet.xlsx'))).status).toBe(404);
+    expect(
+      (await request(app).get(sign('doc-1', 'notes.pdf').replace('s=plugin', 's=workflow'))).status,
+    ).toBe(403);
+  });
+
   it('is absent when TARS is not configured', async () => {
     delete process.env.TARS_AUTH_URL;
     expect((await request(app).get(pathFor('sheet-1'))).status).toBe(404);

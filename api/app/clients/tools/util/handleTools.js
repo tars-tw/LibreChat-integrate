@@ -507,6 +507,9 @@ const loadTools = async ({
         model: agent?.model,
         dataFiles: getTarsTurnFiles(options.req)?.dataFiles,
         loadFileInput: getTarsTurnFiles(options.req)?.loadFileInput,
+        attachments: getTarsTurnFiles(options.req)?.attachments,
+        requestFileIds: getTarsTurnFiles(options.req)?.requestFileIds,
+        conversationId: options.req?.body?.conversationId,
         loadHistory: () =>
           loadTarsPluginHistory({
             conversationId: options.req?.body?.conversationId,
