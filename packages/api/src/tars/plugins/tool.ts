@@ -68,8 +68,11 @@ export interface TarsPluginToolOptions {
   tarsUserId?: string;
   /** Active 專用腦 the plugin was switched on for. */
   domainId?: string | number | null;
-  /** The agent the turn runs; a saved one names the download links of the files a plugin reads. */
-  agentId?: string;
+  /**
+   * The agent the turn runs; a saved one names the download links of the files a plugin
+   * reads and is the only one named to the plugin.
+   */
+  agentId?: string | null;
   /** Model the chat turn runs on; a plugin that needs a model inherits it. */
   model?: string;
   librechatUserId?: string;
@@ -259,6 +262,10 @@ function sourceScopeOf(options: TarsPluginToolOptions): string {
 }
 
 /** A chat's first message carries the `new` placeholder, which names no conversation. */
+/** A saved agent's id; a plain model chat runs under an ephemeral agent, which owns nothing. */
+const toSavedAgentId = (agentId: string | null | undefined): string | undefined =>
+  agentId && !isEphemeralAgentId(agentId) ? agentId : undefined;
+
 const toConversationId = (conversationId: string | null | undefined): string | undefined =>
   conversationId && conversationId !== Constants.NEW_CONVO ? conversationId : undefined;
 
@@ -313,6 +320,7 @@ export async function createTarsPluginTool(
           question: options.question,
           tarsUserId,
           domainId: options.domainId,
+          agentId: toSavedAgentId(options.agentId),
           model: options.model,
           dataFileRefs: toTarsDataFileRefsContext(options.dataFiles, options.librechatUserId),
           fileInput: await readFileInput(options.loadFileInput),

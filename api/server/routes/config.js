@@ -13,6 +13,8 @@ const {
   getCloudFrontConfig,
   isTarsMcpEnabled,
   isTarsMemoryEnabled,
+  isTarsEdaEnabled,
+  getTarsEdaJobPollMs,
   getTarsMemoryRefreshMs,
   getAppConfigOptionsFromUser,
   resolveBuildInfo,
@@ -423,6 +425,8 @@ router.get('/', async function (req, res) {
       ...(tarsVersion ? { tarsVersion } : {}),
       tarsMemoryEnabled: isTarsMemoryEnabled(appConfig?.config?.tars),
       tarsMemoryRefreshMs: getTarsMemoryRefreshMs(appConfig?.config?.tars),
+      tarsEdaEnabled: isTarsEdaEnabled(appConfig?.config?.tars),
+      tarsEdaJobPollMs: getTarsEdaJobPollMs(appConfig?.config?.tars),
       openAINativeWebSearch: isOpenAINativeWebSearchEnabled(appConfig),
     };
 

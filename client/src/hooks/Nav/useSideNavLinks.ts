@@ -13,6 +13,7 @@ import {
   Paperclip,
   NotebookPen,
   ScrollText,
+  CircuitBoard,
   CalendarClock,
   ArrowRightToLine,
 } from 'lucide-react';
@@ -34,6 +35,7 @@ const FilesPanel = lazyWithRecovery(() => import('~/components/SidePanel/Files/P
 const TarsMemoryPanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Memories/Tars/Panel'),
 );
+const TarsEdaPanel = lazyWithRecovery(() => import('~/components/SidePanel/Eda/Panel'));
 
 export default function useSideNavLinks({
   hidePanel,
@@ -44,6 +46,7 @@ export default function useSideNavLinks({
   includeHidePanel = true,
   workspace = false,
   tarsMemoryEnabled = false,
+  tarsEdaEnabled = false,
 }: {
   hidePanel?: () => void;
   keyProvided: boolean;
@@ -55,6 +58,8 @@ export default function useSideNavLinks({
   includeHidePanel?: boolean;
   workspace?: boolean;
   tarsMemoryEnabled?: boolean;
+  /** Whether one of the user's brains offers a schematic (EDA) screen. */
+  tarsEdaEnabled?: boolean;
 }) {
   const hasAccessToPrompts = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
@@ -192,6 +197,16 @@ export default function useSideNavLinks({
       });
     }
 
+    if (tarsEdaEnabled) {
+      links.push({
+        title: 'com_ui_tars_eda_title',
+        label: '',
+        icon: CircuitBoard,
+        id: 'tars-eda',
+        Component: TarsEdaPanel,
+      });
+    }
+
     if (includeHidePanel && hidePanel) {
       links.push({
         title: 'com_sidepanel_hide_panel',
@@ -220,6 +235,7 @@ export default function useSideNavLinks({
     interfaceConfig.schedules,
     interfaceConfig.memories,
     tarsMemoryEnabled,
+    tarsEdaEnabled,
     hasAccessToMemories,
     hasAccessToReadMemories,
     includeHidePanel,
