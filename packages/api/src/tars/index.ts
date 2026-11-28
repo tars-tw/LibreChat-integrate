@@ -9,6 +9,7 @@ export * from './chat';
 export * from './client';
 export * from './domains';
 export * from './duplicate';
+export * from './eda';
 export * from './replay';
 export * from './directory';
 export * from './embedding';

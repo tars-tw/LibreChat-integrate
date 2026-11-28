@@ -15,6 +15,8 @@ const {
   isTarsMcpEnabled,
   isTarsMemoryEnabled,
   isTarsMessageReplayEnabled,
+  isTarsEdaEnabled,
+  getTarsEdaJobPollMs,
   getTarsMemoryRefreshMs,
   getAppConfigOptionsFromUser,
   resolveBuildInfo,
@@ -448,6 +450,8 @@ router.get('/', async function (req, res) {
       tarsMemoryEnabled: isTarsMemoryEnabled(appConfig?.config?.tars),
       tarsMessageReplayEnabled: isTarsMessageReplayEnabled(appConfig?.config?.tars),
       tarsMemoryRefreshMs: getTarsMemoryRefreshMs(appConfig?.config?.tars),
+      tarsEdaEnabled: isTarsEdaEnabled(appConfig?.config?.tars),
+      tarsEdaJobPollMs: getTarsEdaJobPollMs(appConfig?.config?.tars),
       openAINativeWebSearch: isOpenAINativeWebSearchEnabled(appConfig),
     };
 

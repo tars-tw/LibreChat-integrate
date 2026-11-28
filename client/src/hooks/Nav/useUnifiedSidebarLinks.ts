@@ -11,10 +11,17 @@ import {
   resolveSidebarPresentation,
   resolveConfiguredSidebarPresentation,
 } from '~/store/sidebarPresentation';
-import { useGetEndpointsQuery, useGetStartupConfig, useInsightsAccessQuery } from '~/data-provider';
+import {
+  useTarsDomainsQuery,
+  useGetStartupConfig,
+  useTarsEdaAgentsQuery,
+  useGetEndpointsQuery,
+  useInsightsAccessQuery,
+} from '~/data-provider';
 import useLibraryAccess, { LIBRARY_PATH } from '~/components/Exhibit/library/access';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
 import { insightsAvailable } from '~/components/Insights/available';
+import { tarsEdaOwners } from '~/components/SidePanel/Eda/owners';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
 import { toPanelLinks, toWorkspaceLinks } from './workspaceLinks';
 import { useAuthContext, useProjectsAccess } from '~/hooks';
@@ -63,12 +70,27 @@ export default function useUnifiedSidebarLinks() {
     enabled: !!user && insightsFeatureEnabled,
   });
 
+  /** Shown to a user with an agent or a brain that carries the schematic tools, whatever the chat is on. */
+  const { data: tarsEdaAgents } = useTarsEdaAgentsQuery({
+    enabled: startupConfig?.tarsEdaEnabled === true,
+  });
+  const { data: tarsDomains } = useTarsDomainsQuery({
+    enabled: startupConfig?.tarsEdaEnabled === true,
+  });
+  const tarsEdaEnabled = useMemo(
+    () =>
+      startupConfig?.tarsEdaEnabled === true &&
+      tarsEdaOwners(tarsDomains, tarsEdaAgents).length > 0,
+    [startupConfig?.tarsEdaEnabled, tarsDomains, tarsEdaAgents],
+  );
+
   const sideNavLinks = useSideNavLinks({
     interfaceConfig,
     endpointsConfig,
     includeHidePanel: false,
     workspace: presentation === 'workspace',
     tarsMemoryEnabled: startupConfig?.tarsMemoryEnabled === true,
+    tarsEdaEnabled,
   });
   const links = useMemo(() => {
     const conversationLink: NavLink = {
