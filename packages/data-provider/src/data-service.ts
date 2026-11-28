@@ -40,6 +40,7 @@ import type { CodeSetupAttempt, CodeSetupApprovalRequest } from './codeSetup';
 import type { TFileConfig } from './file-config';
 import type { TTarsMemory } from './tars';
 import type * as tl from './types/tools';
+import type * as eda from './types/eda';
 import type * as t from './types';
 import {
   responseReviewDecisionReceiptSchema,
@@ -3451,6 +3452,65 @@ export const updateTarsMemoryPreferences = (preferences: {
 
 export const deleteTarsMemory = (id: string): Promise<{ id: string }> => {
   return request.delete(endpoints.tarsMemory(id));
+};
+
+/* pwc_tars schematic (EDA) screens */
+export const getTarsEdaAgents = (): Promise<eda.TTarsEdaAgentOwner[]> => {
+  return request.get(endpoints.tarsEdaAgents());
+};
+
+export const getTarsEdaRecords = (ownerId: string): Promise<eda.TTarsEdaRecord[]> => {
+  return request.get(endpoints.tarsEdaRecords(ownerId));
+};
+
+export const deleteTarsEdaRecord = (
+  id: string,
+  agentId?: string | null,
+): Promise<{ id: string }> => {
+  return request.delete(endpoints.tarsEdaRecord(id, agentId));
+};
+
+export const downloadTarsEdaRecord = (id: string, agentId?: string | null): Promise<Blob> => {
+  return request.get(endpoints.tarsEdaRecordDownload(id, agentId), { responseType: 'blob' });
+};
+
+export const getTarsEdaFiles = (ownerId: string): Promise<eda.TTarsEdaFile[]> => {
+  return request.get(endpoints.tarsEdaFiles(ownerId));
+};
+
+export const uploadTarsEdaFiles = (
+  ownerId: string,
+  data: FormData,
+): Promise<eda.TTarsEdaFileUpload> => {
+  return request.postMultiPart(endpoints.tarsEdaFiles(ownerId), data);
+};
+
+export const deleteTarsEdaFile = (id: string, agentId?: string | null): Promise<{ id: string }> => {
+  return request.delete(endpoints.tarsEdaFile(id, agentId));
+};
+
+export const downloadTarsEdaFile = (id: string, agentId?: string | null): Promise<Blob> => {
+  return request.get(endpoints.tarsEdaFileDownload(id, agentId), { responseType: 'blob' });
+};
+
+/** Runs one rules command of pwc_tars's engine for the user; `TResult` is that command's reply. */
+export const runTarsEdaRuleCommand = <TResult>(
+  command: string,
+  ownerId: string,
+  args: eda.TTarsEdaRuleArgs = {},
+): Promise<TResult> => {
+  return request.post(endpoints.tarsEdaRuleCommand(command, ownerId), args);
+};
+
+export const downloadTarsEdaTruthFile = (
+  ownerId: string,
+  document: string,
+  page: number,
+  stamp?: string,
+): Promise<Blob> => {
+  return request.get(endpoints.tarsEdaTruthFile(ownerId, document, page, stamp), {
+    responseType: 'blob',
+  });
 };
 
 /* Memories */

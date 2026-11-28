@@ -504,6 +504,7 @@ const loadTools = async ({
         toolName: tool,
         tarsUserId: options.req?.user?.tarsId,
         domainId: options.req?.body?.domain_id,
+        agentId: agent?.id,
         model: agent?.model,
         dataFiles: getTarsTurnFiles(options.req)?.dataFiles,
         loadFileInput: getTarsTurnFiles(options.req)?.loadFileInput,

@@ -6,8 +6,15 @@ import { BarChart3, MessagesSquare, Workflow } from 'lucide-react';
 import { useUserKeyQuery } from 'librechat-data-provider/react-query';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
-import { useGetEndpointsQuery, useGetStartupConfig, useInsightsAccessQuery } from '~/data-provider';
+import {
+  useTarsDomainsQuery,
+  useGetStartupConfig,
+  useTarsEdaAgentsQuery,
+  useGetEndpointsQuery,
+  useInsightsAccessQuery,
+} from '~/data-provider';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
+import { tarsEdaOwners } from '~/components/SidePanel/Eda/owners';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
 import { getRoutePanelLinks } from './routePanels';
 import { useAuthContext } from '~/hooks';
@@ -50,6 +57,20 @@ export default function useUnifiedSidebarLinks() {
     [keyExpiry.expiresAt, userProvidesKey],
   );
 
+  /** Shown to a user with an agent or a brain that carries the schematic tools, whatever the chat is on. */
+  const { data: tarsEdaAgents } = useTarsEdaAgentsQuery({
+    enabled: startupConfig?.tarsEdaEnabled === true,
+  });
+  const { data: tarsDomains } = useTarsDomainsQuery({
+    enabled: startupConfig?.tarsEdaEnabled === true,
+  });
+  const tarsEdaEnabled = useMemo(
+    () =>
+      startupConfig?.tarsEdaEnabled === true &&
+      tarsEdaOwners(tarsDomains, tarsEdaAgents).length > 0,
+    [startupConfig?.tarsEdaEnabled, tarsDomains, tarsEdaAgents],
+  );
+
   const allSideNavLinks = useSideNavLinks({
     keyProvided,
     endpoint,
@@ -57,6 +78,7 @@ export default function useUnifiedSidebarLinks() {
     endpointsConfig,
     includeHidePanel: false,
     tarsMemoryEnabled: startupConfig?.tarsMemoryEnabled === true,
+    tarsEdaEnabled,
   });
   const sideNavLinks = useMemo(
     () => getRoutePanelLinks(location.pathname, allSideNavLinks),

@@ -8,6 +8,7 @@ import type {
   TTarsEmbeddingSplitBy,
   TTarsEmbeddingGroupBy,
 } from './types/tars';
+import type { TTarsEdaFeatures } from './types/eda';
 import { Tools } from './types/tools';
 
 /** A share target is not assigned tools the agent uses; `blocked` lists who lacks what. */
@@ -430,6 +431,61 @@ export const parseTarsPluginFunctions = (
   }
   return entries;
 };
+
+/** pwc_tars plugin tools that carry the schematic (EDA) screens. */
+export const TARS_EDA_CONVERT_TOOL = 'eda_pdf_to_netlist';
+export const TARS_EDA_RULES_TOOL = 'eda_rule_workshop';
+
+/** `domain_functions` keys an admin hides one schematic screen with; absent reads as shown. */
+const EDA_TAB_KEYS = {
+  records: 'chat_tab:eda_records',
+  rules: 'chat_tab:eda_rules',
+  files: 'chat_tab:domain_files',
+} as const;
+
+/**
+ * The schematic screens a brain shows, by pwc_tars's own rule: a screen needs its tool
+ * switched on, and its `chat_tab:*` entry not switched off.
+ */
+export const tarsEdaFeatures = (domainFunctions: string | null | undefined): TTarsEdaFeatures => {
+  const block = parseDomainFunctionsBlock(domainFunctions);
+  const toolOn = (name: string): boolean => {
+    const entry = block[`${TARS_PLUGIN_FUNCTION_PREFIX}${name}`];
+    return isRecord(entry) && entry.enabled === true;
+  };
+  const tabOn = (key: string): boolean => {
+    const entry = block[key];
+    return !(isRecord(entry) && entry.enabled === false);
+  };
+  const convert = toolOn(TARS_EDA_CONVERT_TOOL);
+  return {
+    records: convert && tabOn(EDA_TAB_KEYS.records),
+    rules: toolOn(TARS_EDA_RULES_TOOL) && tabOn(EDA_TAB_KEYS.rules),
+    files: convert && tabOn(EDA_TAB_KEYS.files),
+  };
+};
+
+/**
+ * The schematic screens a saved agent shows: those whose tool the agent carries. An agent
+ * has no `chat_tab:*` switches, so carrying the tool is the whole rule.
+ */
+export const tarsEdaAgentFeatures = (
+  tools: readonly string[] | null | undefined,
+): TTarsEdaFeatures => {
+  const carries = (name: string): boolean => (tools ?? []).includes(tarsPluginToolName(name));
+  const convert = carries(TARS_EDA_CONVERT_TOOL);
+  return { records: convert, rules: carries(TARS_EDA_RULES_TOOL), files: convert };
+};
+
+/** A saved agent's id as pwc_tars accepts it for the schematic data the agent owns. */
+const TARS_EDA_AGENT_OWNER = /^agent_[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Whether the owner of schematic data is a saved agent (its id) rather than a brain (a
+ * number). The screens carry one owner string, since the two never look alike.
+ */
+export const isTarsEdaAgentOwner = (owner: string | null | undefined): owner is string =>
+  typeof owner === 'string' && TARS_EDA_AGENT_OWNER.test(owner);
 
 /** Plugin tools a brain offers in chat (switched on by the admin). */
 export const enabledTarsPluginFunctions = (
@@ -965,6 +1021,21 @@ export const tarsConfigSchema = z.object({
       panelRefreshMs: z.number().int().min(0).max(3600000).default(30000),
     })
     .prefault({}),
+  /** pwc_tars's schematic-to-netlist screens (rules, conversion records, schematic library). */
+  eda: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** How often a screen re-reads a running job (impact check, baseline, order advice). */
+      jobPollMs: z.number().int().min(500).max(60000).default(3000),
+      /** Largest file the schematic library accepts; pwc_tars refuses above 100 MB itself. */
+      maxUploadBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(100 * 1024 * 1024)
+        .default(100 * 1024 * 1024),
+    })
+    .prefault({}),
   /** Chat mirrors and token usage reports that failed while pwc_tars was down or slow, kept in
    *  Mongo and sent again by the cluster leader. Off, a failed write is only logged. */
   outbox: z
@@ -1013,6 +1084,7 @@ export interface TTarsMemory {
 }
 
 export type TTarsMemoryAssistConfig = z.infer<typeof tarsConfigSchema>['memoryAssist'];
+export type TTarsEdaConfig = z.infer<typeof tarsConfigSchema>['eda'];
 export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflowFiles'];
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];

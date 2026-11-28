@@ -69,6 +69,19 @@ const ASSET_DIRECTORIES = new Map<string, AssetDirectory>([
       ]),
     },
   ],
+  /** Schematic conversions and rule example pictures, on pwc_tars's EDA volume. */
+  [
+    'eda',
+    {
+      disposition: 'attachment',
+      types: new Map([
+        ['zip', 'application/zip'],
+        ['png', 'image/png'],
+      ]),
+    },
+  ],
+  /** Where a pwc_tars without the EDA volume writes its conversions. */
+  ['eda_output', { disposition: 'attachment', types: new Map([['zip', 'application/zip']]) }],
 ]);
 
 /**

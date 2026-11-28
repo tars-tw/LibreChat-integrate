@@ -4246,6 +4246,10 @@ export type TStartupConfig = {
   tarsMemoryEnabled?: boolean;
   /** How often an open memory panel re-reads the list, in ms; `0` turns it off */
   tarsMemoryRefreshMs?: number;
+  /** Whether pwc_tars's schematic (EDA) screens serve this deployment */
+  tarsEdaEnabled?: boolean;
+  /** How often a schematic screen re-reads a running job, in ms */
+  tarsEdaJobPollMs?: number;
   /** Whether OpenAI models run the web search switch on OpenAI's own tool (`endpoints.openAI.nativeWebSearch`) */
   openAINativeWebSearch?: boolean;
   /** pwc_tars SSO status, used to offer the LDAP login option on the login page */

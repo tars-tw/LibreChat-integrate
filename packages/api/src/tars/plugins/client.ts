@@ -267,6 +267,12 @@ export interface TarsPluginRunInput {
   tarsUserId?: string;
   /** The active 專用腦 (`ctx.settings.domain_id`). */
   domainId?: string | number | null;
+  /**
+   * The saved agent the turn runs under (`ctx.settings.agent_id`), which a plugin keeps on
+   * what it records so the data belongs to the agent instead of the brain. The turn itself
+   * is the proof the user may use that agent.
+   */
+  agentId?: string;
   /** The model the chat turn runs on, as LibreChat names it. */
   model?: string;
   /**
@@ -360,6 +366,9 @@ export async function runTarsPluginTool(
   const domainId = toDomainId(input.domainId);
   if (domainId !== undefined) {
     settings.domain_id = domainId;
+  }
+  if (input.agentId) {
+    settings.agent_id = input.agentId;
   }
 
   const data = await runTarsServiceTool<TarsPluginRunResult>(

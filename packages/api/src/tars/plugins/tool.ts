@@ -1,6 +1,6 @@
 import { logger } from '@librechat/data-schemas';
 import { tool } from '@librechat/agents/langchain/tools';
-import { Constants, tarsPluginNameFromToolName } from 'librechat-data-provider';
+import { Constants, isEphemeralAgentId, tarsPluginNameFromToolName } from 'librechat-data-provider';
 import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 import type { JsonSchemaType } from '@librechat/data-schemas';
 import type { TTarsToolStep } from 'librechat-data-provider';
@@ -61,6 +61,8 @@ export interface TarsPluginToolOptions {
   tarsUserId?: string;
   /** Active 專用腦 the plugin was switched on for. */
   domainId?: string | number | null;
+  /** The agent the turn runs under; only a saved one is named to the plugin. */
+  agentId?: string | null;
   /** Model the chat turn runs on; a plugin that needs a model inherits it. */
   model?: string;
   librechatUserId?: string;
@@ -231,6 +233,10 @@ async function readHistory(
 }
 
 /** A chat's first message carries the `new` placeholder, which names no conversation. */
+/** A saved agent's id; a plain model chat runs under an ephemeral agent, which owns nothing. */
+const toSavedAgentId = (agentId: string | null | undefined): string | undefined =>
+  agentId && !isEphemeralAgentId(agentId) ? agentId : undefined;
+
 const toConversationId = (conversationId: string | null | undefined): string | undefined =>
   conversationId && conversationId !== Constants.NEW_CONVO ? conversationId : undefined;
 
@@ -277,6 +283,7 @@ export async function createTarsPluginTool(
           question: options.question,
           tarsUserId,
           domainId: options.domainId,
+          agentId: toSavedAgentId(options.agentId),
           model: options.model,
           dataFileRefs: toTarsDataFileRefsContext(options.dataFiles, options.librechatUserId),
           fileInput: await readFileInput(options.loadFileInput),

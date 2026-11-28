@@ -243,6 +243,26 @@ describe('createTarsPluginTool', () => {
     });
   });
 
+  it('names a saved agent to the plugin, and never the ephemeral one of a plain chat', async () => {
+    const settingsFor = async (agentId: string) => {
+      const fetchMock = mockBackend({ status: 200, body: { success: true, data: output() } });
+      const tool = await createTarsPluginTool({
+        toolName: 'tars_plugin_summarize_text',
+        tarsUserId: 'tars-user-1',
+        domainId: 100,
+        agentId,
+      });
+      await tool?.invoke({ sentences: 2 });
+      /** The spy is shared across the two runs, so the run just made is the last call. */
+      const call = fetchMock.mock.calls
+        .filter(([url]) => String(url).endsWith('/summarize_text/stream'))
+        .pop();
+      return JSON.parse(String((call?.[1] as RequestInit).body)).settings;
+    };
+    await expect(settingsFor('agent_abc')).resolves.toMatchObject({ agent_id: 'agent_abc' });
+    await expect(settingsFor('ephemeral')).resolves.not.toHaveProperty('agent_id');
+  });
+
   it('sends the spreadsheets as signed refs and reads file_input and history on call', async () => {
     process.env.JWT_SECRET = 'plugin-test-secret';
     const fetchMock = mockBackend({ status: 200, body: { success: true, data: output() } });

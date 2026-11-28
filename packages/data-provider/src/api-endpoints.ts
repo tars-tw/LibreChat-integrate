@@ -2,6 +2,7 @@ import type { StartupConfigContext } from './config';
 import type { AssistantsEndpoint } from './schemas';
 import type * as t from './types';
 import { ResourceType } from './accessPermissions';
+import { isTarsEdaAgentOwner } from './tars';
 import * as q from './types/queries';
 
 let BASE_URL = '';
@@ -1000,6 +1001,46 @@ export const passkeyLoginVerify = () => `${passkeys()}/login/verify`;
 export const tarsMemories = () => `${BASE_URL}/api/tars/memory`;
 export const tarsMemoryPreferences = () => `${tarsMemories()}/preferences`;
 export const tarsMemory = (id: string) => `${tarsMemories()}/${encodeURIComponent(id)}`;
+
+/* pwc_tars schematic (EDA) screens */
+const tarsEda = () => `${BASE_URL}/api/tars/eda`;
+/** The data's owner: a saved agent (`agent_id`) or a brain (`domain_id`). */
+const edaOwnerParam = (ownerId: string): 'agent_id' | 'domain_id' =>
+  isTarsEdaAgentOwner(ownerId) ? 'agent_id' : 'domain_id';
+const edaOwnerQuery = (ownerId: string) =>
+  `${edaOwnerParam(ownerId)}=${encodeURIComponent(ownerId)}`;
+/** A row an agent owns is reached by naming that agent; a brain's row needs nothing more. */
+const edaAgentSuffix = (agentId?: string | null) =>
+  agentId ? `?agent_id=${encodeURIComponent(agentId)}` : '';
+export const tarsEdaAgents = () => `${tarsEda()}/agents`;
+export const tarsEdaRecords = (ownerId: string) => `${tarsEda()}/records?${edaOwnerQuery(ownerId)}`;
+export const tarsEdaRecord = (id: string, agentId?: string | null) =>
+  `${tarsEda()}/records/${encodeURIComponent(id)}${edaAgentSuffix(agentId)}`;
+export const tarsEdaRecordDownload = (id: string, agentId?: string | null) =>
+  `${tarsEda()}/records/${encodeURIComponent(id)}/download${edaAgentSuffix(agentId)}`;
+export const tarsEdaFiles = (ownerId: string) => `${tarsEda()}/files?${edaOwnerQuery(ownerId)}`;
+export const tarsEdaFile = (id: string, agentId?: string | null) =>
+  `${tarsEda()}/files/${encodeURIComponent(id)}${edaAgentSuffix(agentId)}`;
+export const tarsEdaFileDownload = (id: string, agentId?: string | null) =>
+  `${tarsEda()}/files/${encodeURIComponent(id)}/download${edaAgentSuffix(agentId)}`;
+export const tarsEdaRuleCommand = (command: string, ownerId: string) =>
+  `${tarsEda()}/rules/${encodeURIComponent(command)}?${edaOwnerQuery(ownerId)}`;
+export const tarsEdaTruthFile = (
+  ownerId: string,
+  document: string,
+  page: number,
+  stamp?: string,
+) => {
+  const query = new URLSearchParams({
+    [edaOwnerParam(ownerId)]: ownerId,
+    document,
+    page: String(page),
+  });
+  if (stamp) {
+    query.set('stamp', stamp);
+  }
+  return `${tarsEda()}/truth-file?${query.toString()}`;
+};
 
 /* Memories */
 export const memories = () => `${BASE_URL}/api/memories`;

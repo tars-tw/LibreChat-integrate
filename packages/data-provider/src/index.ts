@@ -72,6 +72,7 @@ export * from './types/background';
 export * from './types/pullRequest';
 export * from './types/queuedTurns';
 export * from './types/tars';
+export * from './types/eda';
 export * from './tars';
 /* access permissions */
 export * from './accessPermissions';
