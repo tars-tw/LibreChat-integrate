@@ -101,6 +101,7 @@ jest.mock('@librechat/api', () => ({
   createAgentManagementReadHandlers: mockCreateAgentManagementReadHandlers,
   createAgentManagementUpdateHandler: mockCreateAgentManagementUpdateHandler,
   withTarsAgentPromptCleanup: (deleteAgent) => deleteAgent,
+  withTarsAgentEdaCleanup: (deleteAgent) => deleteAgent,
 }));
 jest.mock('~/server/middleware', () => {
   const middleware = {

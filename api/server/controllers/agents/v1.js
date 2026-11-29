@@ -61,6 +61,7 @@ const {
   forgetTarsAgentPrompts,
   recordTarsAgentAudit,
   tarsDuplicateAgentName,
+  forgetTarsAgentEdaData,
 } = require('@librechat/api');
 const {
   Tools,
@@ -870,6 +871,7 @@ const deleteAgentHandler = async (req, res) => {
     });
 
     forgetTarsAgentPrompts(id);
+    forgetTarsAgentEdaData(id);
     return res.json({ message: 'Agent deleted' });
   } catch (error) {
     logger.error('[/Agents/:id] Error deleting Agent', error);

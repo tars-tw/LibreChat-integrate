@@ -22,6 +22,7 @@ const {
   resolveToolRoleGrants,
   toUpdatableAgent,
   withTarsAgentPromptCleanup,
+  withTarsAgentEdaCleanup,
 } = require('@librechat/api');
 const {
   checkBan,
@@ -65,7 +66,7 @@ const deleteHandler = createAgentManagementDeleteHandler({
   getAgentWithVersionCount: db.getAgentWithVersionCount,
   checkPermission,
   hasCapability,
-  deleteAgent: withTarsAgentPromptCleanup(deleteAgentWithFiles),
+  deleteAgent: withTarsAgentEdaCleanup(withTarsAgentPromptCleanup(deleteAgentWithFiles)),
 });
 const fileHandlers = createAgentManagementFileHandlers({
   getRoleByName: db.getRoleByName,
