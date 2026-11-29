@@ -5,7 +5,14 @@ jest.mock('@librechat/data-schemas', () => ({
 import { tarsEdaFeatures } from 'librechat-data-provider';
 import type { Response } from 'express';
 import { rewriteTarsAssetLinks } from './assets';
-import { createTarsEdaHandlers, isTarsEdaEnabled, runTarsEdaRuleCommand } from './eda';
+import { logger } from '@librechat/data-schemas';
+import {
+  isTarsEdaEnabled,
+  createTarsEdaHandlers,
+  runTarsEdaRuleCommand,
+  forgetTarsAgentEdaData,
+  withTarsAgentEdaCleanup,
+} from './eda';
 
 const SECRET = 'test-secret';
 
@@ -45,6 +52,7 @@ describe('tars eda', () => {
     process.env.TARS_JWT_SECRET = SECRET;
     process.env.JWT_SECRET = 'relay-secret';
     fetchMock = jest.spyOn(global, 'fetch');
+    jest.mocked(logger.warn).mockClear();
   });
 
   afterEach(() => {
@@ -154,6 +162,53 @@ describe('tars eda', () => {
         /^\/api\/tars\/static\/eda\/previews\/a\.png\?sig=/,
       );
       expect(catalog.items[1].example_link).toBeNull();
+    });
+  });
+
+  describe('when an agent is deleted', () => {
+    const paths = () =>
+      fetchMock.mock.calls.map(([url, init]) => `${init.method} ${new URL(String(url)).pathname}`);
+
+    it('drops its library and its conversions', async () => {
+      fetchMock.mockResolvedValue(reply(200, { deleted_count: 2 }));
+      await forgetTarsAgentEdaData('agent_a');
+      expect(paths()).toEqual([
+        'DELETE /api/domain_files/agent/agent_a',
+        'DELETE /api/eda_conversion_records/agent/agent_a',
+      ]);
+    });
+
+    it('goes on to the conversions when the library fails, and only logs it', async () => {
+      fetchMock
+        .mockResolvedValueOnce(reply(500, { error: 'boom' }))
+        .mockResolvedValueOnce(reply(200, { deleted_count: 1 }));
+      await expect(forgetTarsAgentEdaData('agent_a')).resolves.toBeUndefined();
+      expect(paths()).toHaveLength(2);
+      expect(logger.warn).toHaveBeenCalledTimes(1);
+    });
+
+    it('takes a pwc_tars without the schematic routes as nothing to drop', async () => {
+      fetchMock.mockResolvedValue(reply(404, { error: 'not found' }));
+      await forgetTarsAgentEdaData('agent_a');
+      expect(logger.warn).not.toHaveBeenCalled();
+    });
+
+    it('asks nothing for an id that is not a saved agent', async () => {
+      await forgetTarsAgentEdaData('ephemeral');
+      await forgetTarsAgentEdaData('../100');
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('cleans up only after a delete that removed the agent', async () => {
+      fetchMock.mockResolvedValue(reply(200, { deleted_count: 0 }));
+      const missing = withTarsAgentEdaCleanup(async (_search: { id: string }) => null);
+      await missing({ id: 'agent_x' });
+      expect(fetchMock).not.toHaveBeenCalled();
+
+      const removed = withTarsAgentEdaCleanup(async (search: { id: string }) => search);
+      expect(await removed({ id: 'agent_a' })).toEqual({ id: 'agent_a' });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(paths()).toHaveLength(2);
     });
   });
 

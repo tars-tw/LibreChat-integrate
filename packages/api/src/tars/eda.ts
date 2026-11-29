@@ -267,6 +267,43 @@ export async function runTarsEdaRuleCommand(
   return command === 'rule.catalog' && isCatalog(result) ? withExampleLinks(result) : result;
 }
 
+/** The pwc_tars routes that drop everything an agent owns: its library, then its conversions. */
+const AGENT_DATA_PATHS = ['/api/domain_files/agent', '/api/eda_conversion_records/agent'];
+
+/**
+ * Drops a deleted agent's schematic library and conversions. Best-effort and never rejects:
+ * the agent is already gone, so a failure is only logged and leaves rows nobody can reach.
+ * A pwc_tars without the schematic routes answers 404, which is nothing to drop.
+ */
+export async function forgetTarsAgentEdaData(agentId: string, baseUrl?: string): Promise<void> {
+  if (!isTarsEdaAgentOwner(agentId) || !isTarsConfigured(baseUrl)) {
+    return;
+  }
+  for (const path of AGENT_DATA_PATHS) {
+    try {
+      await tarsFetch(`${path}/${agentId}`, { method: 'DELETE', baseUrl });
+    } catch (error) {
+      if (error instanceof TarsRequestError && error.status === 404) {
+        continue;
+      }
+      logger.warn(`[tars-eda] Failed to drop ${path} of deleted agent ${agentId}`, error);
+    }
+  }
+}
+
+/** Wraps an agent delete so a successful one also drops the agent's schematic data. */
+export function withTarsAgentEdaCleanup<TSearch extends { id: string }, TResult>(
+  deleteAgent: (search: TSearch) => Promise<TResult | null>,
+): (search: TSearch) => Promise<TResult | null> {
+  return async (search) => {
+    const deleted = await deleteAgent(search);
+    if (deleted) {
+      void forgetTarsAgentEdaData(search.id);
+    }
+    return deleted;
+  };
+}
+
 type EdaRequest = Request & {
   user?: { tarsId?: string };
   config?: { config?: { tars?: EdaConfig } };

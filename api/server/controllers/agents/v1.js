@@ -58,6 +58,7 @@ const {
   getSdkAgentWriteErrorStatus,
   isPersistableTarsTool,
   forgetTarsAgentPrompts,
+  forgetTarsAgentEdaData,
 } = require('@librechat/api');
 const {
   Time,
@@ -1819,6 +1820,7 @@ const deleteAgentHandler = async (req, res) => {
     }
     await db.deleteAgent({ id });
     forgetTarsAgentPrompts(id);
+    forgetTarsAgentEdaData(id);
     return res.json({ message: 'Agent deleted' });
   } catch (error) {
     logger.error('[/Agents/:id] Error deleting Agent', error);
