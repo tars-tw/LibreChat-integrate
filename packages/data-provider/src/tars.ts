@@ -101,6 +101,18 @@ export const TARS_PROTOCOL_DEFAULT_PORTS: Record<TTarsFileProtocol, number> = {
   NFS: 2049,
 };
 
+/**
+ * How long a document-group connection test, and the knowledge-base import's
+ * file listing, wait on pwc_tars: sys_config `FILE_SERVER_TIMEOUT_SECONDS`.
+ * nginx in front of LibreChat and pwc_tars gives up at 600 seconds.
+ */
+export const TARS_FILE_SERVER_TIMEOUT = {
+  key: 'FILE_SERVER_TIMEOUT_SECONDS',
+  defaultSeconds: 300,
+  minSeconds: 30,
+  maxSeconds: 600,
+} as const;
+
 export const isTarsFileProtocol = (value: unknown): value is TTarsFileProtocol =>
   TARS_FILE_PROTOCOLS.includes(value as TTarsFileProtocol);
 

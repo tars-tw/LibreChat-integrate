@@ -15,6 +15,7 @@ import {
   fileSystemTestErrorReply,
   testTarsFileSystemConnection,
 } from './filesystems';
+import { invalidateTarsSysConfigCache } from './sysconfig';
 import { TarsRequestError } from './client';
 
 const BASE_URL = 'http://tars.test';
@@ -163,6 +164,40 @@ describe('testTarsFileSystemConnection', () => {
     expect(result).toEqual({ files: ['reports/q1.pdf'], unreadableDirs: [] });
   });
 
+  it('asks for one folder only when told to, and relays what that folder holds', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+      buildResponse(200, {
+        files: ['a.pdf'],
+        folders: ['2026', 'archive'],
+        folder_count: 2,
+        file_count: 640,
+        truncated: true,
+        file_limit: 500,
+      }),
+    );
+
+    const result = await testTarsFileSystemConnection(
+      { ...smbInput, account: 'svc_files', password: 'smb-secret', oneLevel: true },
+      BASE_URL,
+    );
+
+    expect(bodyOf(fetchMock).depth).toBe(1);
+    expect(result).toEqual({
+      files: ['a.pdf'],
+      unreadableDirs: [],
+      fileLimit: 500,
+      folders: ['2026', 'archive'],
+      folderCount: 2,
+      fileCount: 640,
+    });
+
+    await testTarsFileSystemConnection(
+      { ...smbInput, account: 'svc_files', password: 'smb-secret' },
+      BASE_URL,
+    );
+    expect(bodyOf(fetchMock, 1)).not.toHaveProperty('depth');
+  });
+
   it('relays the subdirectories pwc_tars could not read', async () => {
     const skipped = [{ path: 'reports/secret', reason: 'STATUS_ACCESS_DENIED' }];
     jest
@@ -245,6 +280,50 @@ describe('testTarsFileSystemConnection', () => {
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(bodyOf(fetchMock).account).toBeNull();
+  });
+});
+
+describe('how long a connection test waits', () => {
+  beforeEach(() => {
+    process.env.TARS_AUTH_URL = BASE_URL;
+    invalidateTarsSysConfigCache();
+  });
+
+  afterEach(() => {
+    delete process.env.TARS_AUTH_URL;
+    invalidateTarsSysConfigCache();
+  });
+
+  const answer = (timeout?: string) =>
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (url) =>
+        String(url).endsWith('/api/settings/list_sys_configs')
+          ? buildResponse(
+              200,
+              timeout != null
+                ? [{ key: 'FILE_SERVER_TIMEOUT_SECONDS', value: timeout, status: 'active' }]
+                : [],
+            )
+          : buildResponse(200, { files: [] }),
+      );
+
+  const waits = async (timeout?: string): Promise<number[]> => {
+    answer(timeout);
+    const timers = jest.spyOn(global, 'setTimeout');
+    await testTarsFileSystemConnection(
+      { ...smbInput, account: 'svc_files', password: 'smb-secret' },
+      BASE_URL,
+    );
+    return timers.mock.calls.map(([, ms]) => Number(ms));
+  };
+
+  it('waits as long as sys_config FILE_SERVER_TIMEOUT_SECONDS says', async () => {
+    expect(await waits('120')).toContain(120000);
+  });
+
+  it('waits five minutes when the parameter is not set', async () => {
+    expect(await waits()).toContain(300000);
   });
 });
 

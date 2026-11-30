@@ -19,7 +19,7 @@ import {
   useTarsFileSystemFilesQuery,
   useTarsFileSystemSourcesQuery,
 } from '~/data-provider';
-import { FILE_SYSTEM_DEFAULT_CHUNK, chunkSettingsInvalid } from './helpers';
+import { FILE_SYSTEM_DEFAULT_CHUNK, chunkSettingsInvalid, fileListingError } from './helpers';
 import { discoverFolders } from '../../FileSystems/helpers';
 import { relayedError } from '../helpers';
 import { LevelSelect } from './Level';
@@ -373,7 +373,7 @@ export default function FileSystemImportDialog({
           <div className="space-y-2 text-center">
             <p className={`text-sm ${failed ? 'text-pwc-danger' : 'text-text-secondary'}`}>
               {failed
-                ? (relayedError(filesQuery.error) ?? localize('com_ui_tars_kb_ds_connect_failed'))
+                ? fileListingError(filesQuery.error, localize)
                 : localize('com_ui_tars_kb_ds_browse_hint')}
             </p>
             <Button
