@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { TARS_FILE_PROTOCOLS } from 'librechat-data-provider';
 import { AlertTriangle, CheckCircle2, PlugZap, XCircle } from 'lucide-react';
+import { TARS_FILE_PROTOCOLS, TARS_FILE_SERVER_TIMEOUT } from 'librechat-data-provider';
 import {
   Button,
   Input,
@@ -29,15 +29,12 @@ import {
   portInvalid,
   saveBlockers,
   protocolIcon,
-  toFileRows,
-  folderOptions,
   missingFolder,
   listsNfsExports,
   listsSmbShares,
   groupPathLabel,
   toFileSystemForm,
   fileServerTestPath,
-  folderWithinTested,
 } from './helpers';
 import {
   useCreateTarsFileSystemMutation,
@@ -72,6 +69,11 @@ interface TestedFolder {
 const isTimeout = (error: unknown): boolean =>
   (error as { response?: { status?: number } })?.response?.status === 504;
 
+/** How long the test waited before giving up; sys_config sets it, so the reply says. */
+const waitedSeconds = (error: unknown): number =>
+  (error as { response?: { data?: { timeoutSeconds?: number } } })?.response?.data
+    ?.timeoutSeconds ?? TARS_FILE_SERVER_TIMEOUT.defaultSeconds;
+
 /**
  * Create or edit a document group.
  *
@@ -102,7 +104,8 @@ export default function FileSystemModal({
   const [form, setForm] = useState<FileSystemForm>(original ?? emptyFileSystemForm);
   const [tested, setTested] = useState<TestedFolder | null>(null);
   /** The folder being browsed. Browsing never changes the group path. */
-  const [location, setLocation] = useState('/');
+  /** A test has reached the server once, so a folder that cannot be opened keeps the browser on screen. */
+  const [connected, setConnected] = useState(false);
 
   const kbOptions = useMemo(() => knowledgeBasePickerOptions(knowledgeBases), [knowledgeBases]);
 
@@ -136,6 +139,7 @@ export default function FileSystemModal({
   const resetConnectionTest = () => {
     testMutation.reset();
     setTested(null);
+    setConnected(false);
   };
 
   const setConnectionField = <K extends keyof FileSystemForm>(key: K, value: FileSystemForm[K]) => {
@@ -198,13 +202,16 @@ export default function FileSystemModal({
       listExports: listsNfsExports({ protocol: form.protocol, path }),
     };
     setTested(next);
-    setLocation(next.listExports ? '/' : groupPathLabel(next.path));
-    testMutation.mutate({
-      ...inputPayload(),
-      path: next.path,
-      listExports: next.listExports,
-      fileSystemId: fileSystem?.id,
-    });
+    testMutation.mutate(
+      {
+        ...inputPayload(),
+        path: next.path,
+        listExports: next.listExports,
+        fileSystemId: fileSystem?.id,
+        oneLevel: true,
+      },
+      { onSuccess: () => setConnected(true) },
+    );
   };
 
   const testConnection = () => runTest(form.path);
@@ -230,36 +237,15 @@ export default function FileSystemModal({
   };
 
   const testResult = testMutation.isSuccess ? testMutation.data : undefined;
-  /** Set when pwc_tars listed only this many files of the tested folder. */
-  const fileLimit = testResult?.fileLimit;
   const testedPath = tested?.path ?? '/';
   const sharesListed = listsSmbShares(form.protocol, testedPath);
 
-  const rows = useMemo(
-    () => toFileRows(form.protocol, testedPath, testResult?.files ?? []),
-    [form.protocol, testedPath, testResult],
-  );
+  /** The folder on screen: the one last tested, or `/` for an NFS server's export list. */
+  const location = tested == null || tested.listExports ? '/' : groupPathLabel(tested.path);
 
-  const folders = useMemo(
-    () =>
-      testResult == null
-        ? []
-        : folderOptions(form.protocol, testedPath, testResult.files, testResult.exports),
-    [form.protocol, testedPath, testResult],
-  );
-  /**
-   * Opens a folder: at once when the last test walked it, otherwise by testing
-   * there. A share or export list is names only, so whatever is picked from it
-   * is tested; NFS's `/` is the export list itself.
-   */
-  const navigate = (path: string) => {
-    const walked = testResult != null && !sharesListed && tested?.listExports !== true;
-    if (walked && folderWithinTested(form.protocol, testedPath, path) != null) {
-      setLocation(groupPathLabel(path));
-      return;
-    }
+  /** Every folder is read when it is opened; NFS's `/` is the export list itself. */
+  const navigate = (path: string) =>
     runTest(form.protocol === 'NFS' && groupPathLabel(path) === '/' ? '' : path);
-  };
 
   const successMessage = () => {
     if (tested?.listExports === true) {
@@ -269,18 +255,22 @@ export default function FileSystemModal({
     }
     if (sharesListed) {
       return localize('com_ui_tars_fs_test_success_shares', {
-        0: String(testResult?.files.length ?? 0),
+        0: String(testResult?.folderCount ?? testResult?.folders?.length ?? 0),
       });
     }
-    if (fileLimit != null) {
-      return localize('com_ui_tars_fs_test_success_partial', { 0: String(rows.length) });
-    }
-    return localize('com_ui_tars_fs_test_success', { 0: String(rows.length) });
+    return localize('com_ui_tars_fs_test_success_folder', {
+      0: String(testResult?.folderCount ?? 0),
+      1: String(testResult?.fileCount ?? 0),
+    });
   };
 
   const testError = () =>
     isTimeout(testMutation.error)
-      ? localize('com_ui_tars_fs_test_timeout')
+      ? localize('com_ui_tars_fs_test_timeout', {
+          0: String(waitedSeconds(testMutation.error)),
+          1: TARS_FILE_SERVER_TIMEOUT.key,
+          2: String(TARS_FILE_SERVER_TIMEOUT.maxSeconds),
+        })
       : (errorMessage(testMutation.error) ?? localize('com_ui_tars_db_test_failed'));
 
   const unreadableDirs = testResult?.unreadableDirs ?? [];
@@ -557,12 +547,6 @@ export default function FileSystemModal({
                   </div>
                 )}
 
-                {fileLimit != null && (
-                  <p className="text-text-secondary text-xs">
-                    {localize('com_ui_tars_fs_test_partial')}
-                  </p>
-                )}
-
                 {testMutation.isError && !testsFromRoot && (
                   <Button variant="link" onClick={testFromRoot} className="h-auto p-0 text-xs">
                     {localize('com_ui_tars_fs_test_from_root')}
@@ -587,16 +571,14 @@ export default function FileSystemModal({
                   </div>
                 )}
 
-                {testResult != null && (
+                {tested != null && connected && (
                   <Explorer
                     protocol={form.protocol}
-                    testedPath={testedPath}
-                    listedExports={tested?.listExports === true}
-                    sharesListed={sharesListed}
-                    exports={testResult.exports}
-                    rows={rows}
-                    folders={folders}
                     location={location}
+                    listedExports={tested.listExports}
+                    listing={testResult}
+                    reading={testMutation.isLoading}
+                    unreadable={testMutation.isError}
                     groupPath={form.path}
                     onNavigate={navigate}
                     onSetGroupPath={(path) => set('path', path)}

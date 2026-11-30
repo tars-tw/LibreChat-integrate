@@ -25,6 +25,7 @@ const {
   saveTarsKnowledgeBaseSecurity,
   requireTarsKnowledgeBase,
   fileSystemTestErrorReply,
+  getTarsFileServerTimeoutSeconds,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -257,7 +258,15 @@ router.get('/knowledge-bases/:id/file-systems/:fsId/files', async (req, res) => 
     return res.json({ files });
   } catch (error) {
     logger.error('[GET /api/tars/knowledge-bases/:id/file-systems/:fsId/files] Failed', error);
-    return relayTarsError(res, error, 'Failed to list pwc_tars file server files');
+    /** Like the connection test: the file server's own reason is relayed, a timeout names its wait. */
+    const { status, error: message } = fileSystemTestErrorReply(
+      error,
+      'Failed to list pwc_tars file server files',
+    );
+    const timeoutSeconds = status === 504 ? await getTarsFileServerTimeoutSeconds() : undefined;
+    return res
+      .status(status)
+      .json({ error: message, ...(timeoutSeconds ? { timeoutSeconds } : {}) });
   }
 });
 

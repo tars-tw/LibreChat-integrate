@@ -11,13 +11,8 @@ import type {
 import type { TarsFileSystemSource, TarsRawFileSystem } from './datasets';
 import type { TarsErrorReply } from './client';
 import { tarsFetch, tarsErrorReply, TarsRequestError } from './client';
+import { getTarsFileServerTimeoutSeconds } from './fileServerTimeout';
 import { toSafeFileSystem } from './datasets';
-
-/**
- * Walking a share over SMB or SFTP is a real network round trip through
- * pwc_tars, which the default 15s client timeout cuts short.
- */
-const CONNECT_TIMEOUT_MS = 60000;
 
 export interface TarsFileSystemInput {
   name: string;
@@ -41,9 +36,13 @@ interface ConnectionTestResponse {
   files?: string[];
   exports?: string[];
   unreadable_dirs?: TTarsUnreadableDir[];
-  /** SMB: the listing stopped at `file_limit` files and more remain. */
+  /** SMB, and every one-level test: the listing stopped at `file_limit` entries and more remain. */
   truncated?: boolean;
   file_limit?: number;
+  /** One-level tests (`depth: 1`) only. */
+  folders?: string[];
+  folder_count?: number;
+  file_count?: number;
 }
 
 interface FileSystemListResponse {
@@ -191,7 +190,7 @@ export async function deleteTarsFileSystem(
  * servers do not export.
  */
 export async function testTarsFileSystemConnection(
-  input: TarsFileSystemInput & { fileSystemId?: string; listExports?: boolean },
+  input: TarsFileSystemInput & { fileSystemId?: string; listExports?: boolean; oneLevel?: boolean },
   baseUrl?: string,
 ): Promise<TTarsFileSystemConnectionTest> {
   let credentials = credentialsFor(input);
@@ -214,9 +213,11 @@ export async function testTarsFileSystemConnection(
     };
   }
 
+  /** A slow file server is a real network round trip through pwc_tars; sys_config sets how long it gets. */
+  const timeoutSeconds = await getTarsFileServerTimeoutSeconds();
   const data = await tarsFetch<ConnectionTestResponse>('/api/dataset_file_system/test_connection', {
     method: 'POST',
-    timeoutMs: CONNECT_TIMEOUT_MS,
+    timeoutMs: timeoutSeconds * 1000,
     baseUrl,
     body: {
       protocol: input.protocol,
@@ -228,6 +229,7 @@ export async function testTarsFileSystemConnection(
       hostname: tarsProtocolUsesHostName(input.protocol) ? (input.hostName ?? null) : null,
       list_exports: input.protocol === 'NFS' && input.listExports === true,
       is_sync_all: true,
+      ...(input.oneLevel === true ? { depth: 1 } : {}),
     },
   });
 
@@ -238,6 +240,13 @@ export async function testTarsFileSystemConnection(
     unreadableDirs: data?.unreadable_dirs ?? [],
     ...(Array.isArray(nfsExports) ? { exports: nfsExports } : {}),
     ...(data?.truncated === true ? { fileLimit: data.file_limit ?? files.length } : {}),
+    ...(Array.isArray(data?.folders)
+      ? {
+          folders: data.folders,
+          folderCount: data.folder_count ?? data.folders.length,
+          fileCount: data.file_count ?? files.length,
+        }
+      : {}),
   };
 }
 
