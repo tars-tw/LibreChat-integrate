@@ -69,6 +69,12 @@ export const formatDateTime = (value: string | null | undefined, locale: string)
   });
 };
 
+/** `YYYY-MM-DD` in the browser's own timezone, which is what `<input type="date">` reads. */
+export const toDateValue = (date: Date): string => {
+  const offset = date.getTimezoneOffset() * 60000;
+  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
+};
+
 /** Byte-order mark: without it Excel reads the CJK columns as mojibake. */
 const BOM = '\uFEFF';
 

@@ -2,7 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button, Spinner } from '@librechat/client';
 import { ChevronLeft, ChevronRight, Download, Inbox, RefreshCw } from 'lucide-react';
 import type { TTarsTicket } from 'librechat-data-provider';
-import { downloadBlob, formatDateTime, toCsvBlob } from '../Users/helpers';
+import { downloadBlob, formatDateTime, toCsvBlob, toDateValue } from '../Users/helpers';
 import { badgeClasses, ticketBadge } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -96,7 +96,7 @@ export default function History({
       String(ticket.attachments?.length ?? 0),
       formatDateTime(ticket.created_at, locale),
     ]);
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const stamp = toDateValue(new Date()).replace(/-/g, '');
     downloadBlob(toCsvBlob(headers, rows), `SupportTickets_${stamp}.csv`);
   };
 
