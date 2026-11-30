@@ -1,4 +1,10 @@
-import { fileListingError } from '../helpers';
+import {
+  folderTrail,
+  listingRootOf,
+  bindingFolderOf,
+  fileListingError,
+  fileListingCutShort,
+} from '../helpers';
 
 /** Spells out every argument, so a message shows the wait it names. */
 const localize = ((key: string, params?: Record<string, string>) =>
@@ -39,5 +45,74 @@ describe('fileListingError', () => {
     expect(fileListingError(new Error('Network Error'), localize)).toBe(
       'com_ui_tars_kb_ds_connect_failed',
     );
+  });
+});
+
+describe('fileListingCutShort', () => {
+  it('names the limit when a folder holds too many files to list', () => {
+    expect(
+      fileListingCutShort(
+        { stoppedBy: 'limit', found: 1501, limit: 1500, elapsedSeconds: 3 },
+        localize,
+      ),
+    ).toBe('com_ui_tars_kb_ds_too_many_files 1500');
+  });
+
+  it('names how long it read and what it found when time ran out', () => {
+    expect(
+      fileListingCutShort(
+        { stoppedBy: 'time', found: 820, limit: 1500, elapsedSeconds: 295 },
+        localize,
+      ),
+    ).toBe('com_ui_tars_kb_ds_listing_unfinished 295 820');
+  });
+});
+
+describe('listingRootOf', () => {
+  it('counts SMB from the share, SFTP from /, FTP and NFS from the group path', () => {
+    expect(listingRootOf('SMB', '/docs/reports')).toBe('reports');
+    expect(listingRootOf('SMB', 'docs')).toBe('');
+    expect(listingRootOf('sftp', '/upload/reports')).toBe('upload/reports');
+    expect(listingRootOf('SFTP', '/')).toBe('');
+    expect(listingRootOf('FTP', '/reports')).toBe('');
+    expect(listingRootOf('NFS', '/mnt/data')).toBe('');
+  });
+});
+
+describe('bindingFolderOf', () => {
+  it('reads a stored directory back as the folder the picker and the import write', () => {
+    expect(bindingFolderOf('SMB', '/docs/reports', 'docs/reports/2026')).toBe('reports/2026');
+    expect(bindingFolderOf('SFTP', '/upload/reports', '/upload/reports/2026')).toBe(
+      'upload/reports/2026',
+    );
+    expect(bindingFolderOf('FTP', '/reports', '/reports/2026')).toBe('2026');
+    expect(bindingFolderOf('NFS', '/mnt/data', '/mnt/data/a/b')).toBe('a/b');
+    expect(bindingFolderOf('SMB', 'docs\\reports', 'docs\\reports\\2026')).toBe('reports/2026');
+  });
+
+  it("treats no directory, or the group's own path, as the whole group", () => {
+    expect(bindingFolderOf('SMB', '/docs/reports', null)).toBe('');
+    expect(bindingFolderOf('SMB', '/docs/reports', 'docs/reports')).toBe('');
+    expect(bindingFolderOf('SFTP', '/upload', '/upload')).toBe('');
+    expect(bindingFolderOf('FTP', '/reports', '/reports')).toBe('');
+  });
+
+  it('gives up on a directory outside the group rather than binding the wrong folder', () => {
+    expect(bindingFolderOf('FTP', '/reports', '/other/2026')).toBe('');
+  });
+});
+
+describe('folderTrail', () => {
+  it('walks from the group path down to the folder, each step written like the folder', () => {
+    expect(folderTrail('', 'a/b')).toEqual([
+      { name: 'a', folder: 'a' },
+      { name: 'b', folder: 'a/b' },
+    ]);
+    expect(folderTrail('reports', 'reports/2026/q1')).toEqual([
+      { name: '2026', folder: 'reports/2026' },
+      { name: 'q1', folder: 'reports/2026/q1' },
+    ]);
+    expect(folderTrail('reports', '')).toEqual([]);
+    expect(folderTrail('reports', 'reports')).toEqual([]);
   });
 });

@@ -6,9 +6,8 @@ const {
   createTarsFileSystem,
   updateTarsFileSystem,
   deleteTarsFileSystem,
-  fileSystemTestErrorReply,
+  fileSystemErrorResponse,
   testTarsFileSystemConnection,
-  getTarsFileServerTimeoutSeconds,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -107,15 +106,11 @@ router.post('/data-sources/file-systems/test', async (req, res) => {
     return res.json(result);
   } catch (error) {
     logger.error('[POST /api/tars/data-sources/file-systems/test] Failed', error);
-    const { status, error: message } = fileSystemTestErrorReply(
+    const { status, body } = await fileSystemErrorResponse(
       error,
       'Failed to connect to the file server',
     );
-    /** The form names how long it waited, which an admin sets in sys_config. */
-    const timeoutSeconds = status === 504 ? await getTarsFileServerTimeoutSeconds() : undefined;
-    return res
-      .status(status)
-      .json({ error: message, ...(timeoutSeconds ? { timeoutSeconds } : {}) });
+    return res.status(status).json(body);
   }
 });
 
