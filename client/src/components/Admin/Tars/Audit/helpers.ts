@@ -1,5 +1,6 @@
 import type { TTarsAuditMessage } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
+import { toDateValue } from '../Users/helpers';
 
 /** A column the operator can show or hide. `locked` columns are always on. */
 export interface AuditColumn {
@@ -201,12 +202,6 @@ export const feedbackTotals = (rows: AuditRow[]): { likes: number; dislikes: num
     }),
     { likes: 0, dislikes: 0 },
   );
-
-/** `YYYY-MM-DD` in the browser's own timezone, which is what `<input type="date">` reads. */
-export const toDateValue = (date: Date): string => {
-  const offset = date.getTimezoneOffset() * 60000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 10);
-};
 
 /** The original report opened on the last seven days; keep that muscle memory. */
 export const defaultDateRange = (): { start: string; end: string } => {

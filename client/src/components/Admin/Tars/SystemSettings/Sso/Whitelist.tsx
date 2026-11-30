@@ -8,7 +8,7 @@ import {
   useUpdateTarsSsoConfigMutation,
 } from '~/data-provider';
 import { connectionPayload, usernamesToWhitelist, whitelistToUsernames } from '../helpers';
-import { downloadBlob, toCsvBlob } from '../../Users/helpers';
+import { downloadBlob, toCsvBlob, toDateValue } from '../../Users/helpers';
 import { useLocalize } from '~/hooks';
 import LdapTreeModal from './Tree';
 
@@ -112,10 +112,7 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
       localize('com_auth_email'),
     ];
     const csvRows = rows.map((user) => [user.username, user.ou ?? '', user.email ?? '']);
-    downloadBlob(
-      toCsvBlob(headers, csvRows),
-      `TARS_whitelist_${new Date().toISOString().slice(0, 10)}.csv`,
-    );
+    downloadBlob(toCsvBlob(headers, csvRows), `TARS_whitelist_${toDateValue(new Date())}.csv`);
   };
 
   const handleBrowse = () => {

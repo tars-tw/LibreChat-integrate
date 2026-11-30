@@ -3,7 +3,7 @@ import { Inbox } from 'lucide-react';
 import { Spinner } from '@librechat/client';
 import type { AuditColumn, AuditRow, CellFormat } from './helpers';
 import type { ResponsePair } from './ResponseDialog';
-import { downloadBlob, formatDateTime, toCsvBlob } from '../Users/helpers';
+import { downloadBlob, formatDateTime, toCsvBlob, toDateValue } from '../Users/helpers';
 import { agentLabel, cellText, PAGE_SIZES } from './helpers';
 import { useLocalize } from '~/hooks';
 import Toolbar from './Toolbar';
@@ -67,7 +67,7 @@ export default function AuditTable({
   const exportCsv = () => {
     const headers = columns.map((column) => localize(column.labelKey));
     const body = rows.map((row) => columns.map((column) => cellText(row, column, format)));
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const stamp = toDateValue(new Date()).replace(/-/g, '');
     downloadBlob(toCsvBlob(headers, body), `${exportName}_${stamp}.csv`);
   };
 
