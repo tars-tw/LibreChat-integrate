@@ -9,6 +9,8 @@ type MutationOptions = { onSuccess?: () => void; onError?: (error: unknown) => v
 const mockImport = jest.fn();
 const mockShowToast = jest.fn();
 const options: { import?: MutationOptions } = {};
+/** Set to make browsing fail with this error. */
+let mockListingError: unknown = null;
 
 const FILES = ['demo_ftp.txt', 'test/demo_ftp.txt', 'test/deep/test_ftp.txt', 'test2/demo_ftp.txt'];
 const LIMITS: TTarsDatasetLimits = {
@@ -22,10 +24,20 @@ jest.mock('~/data-provider', () => ({
     data: [{ id: 'fs-1', name: 'FTP_Demo', mount_type: 'FTP' }],
     isLoading: false,
   }),
-  useTarsFileSystemFilesQuery: (_kb: string, browseId: string | null) =>
-    browseId
+  useTarsFileSystemFilesQuery: (_kb: string, browseId: string | null) => {
+    if (browseId && mockListingError != null) {
+      return {
+        data: undefined,
+        isSuccess: false,
+        isFetching: false,
+        isError: true,
+        error: mockListingError,
+      };
+    }
+    return browseId
       ? { data: FILES, isSuccess: true, isFetching: false, isError: false }
-      : { data: undefined, isSuccess: false, isFetching: false, isError: false },
+      : { data: undefined, isSuccess: false, isFetching: false, isError: false };
+  },
   useImportTarsFileSystemMutation: (_kb: string, opts: MutationOptions) => {
     options.import = opts;
     return { mutate: mockImport, isLoading: false };
@@ -92,6 +104,7 @@ const importButton = () => screen.getByRole('button', { name: 'com_ui_tars_kb_ds
 beforeEach(() => {
   mockImport.mockClear();
   mockShowToast.mockClear();
+  mockListingError = null;
 });
 
 describe('FileSystemImportDialog', () => {
@@ -257,5 +270,15 @@ describe('FileSystemImportDialog', () => {
       message: '已經重複關聯，如要更新請先取消其他關聯',
       status: 'error',
     });
+  });
+
+  it('says how long it waited when listing the files timed out', async () => {
+    mockListingError = { response: { status: 504, data: { timeoutSeconds: 240 } } };
+    const user = userEvent.setup();
+    renderDialog();
+    await browse(user);
+
+    expect(screen.getByText('com_ui_tars_kb_ds_list_timeout 240')).toBeInTheDocument();
+    expect(screen.queryByText(/Failed to list/)).not.toBeInTheDocument();
   });
 });

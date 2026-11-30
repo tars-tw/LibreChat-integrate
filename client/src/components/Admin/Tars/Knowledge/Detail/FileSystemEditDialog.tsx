@@ -12,10 +12,9 @@ import {
   Switch,
 } from '@librechat/client';
 import type { TTarsDatasetFileSystemLink, TTarsDatasetLimits } from 'librechat-data-provider';
-import { chunkSettingsInvalid, fileSystemLabel, recordedChunk } from './helpers';
+import { chunkSettingsInvalid, fileListingError, fileSystemLabel, recordedChunk } from './helpers';
 import { useTarsFileSystemFilesQuery } from '~/data-provider';
 import { discoverFolders } from '../../FileSystems/helpers';
-import { relayedError } from '../helpers';
 import { useLocalize } from '~/hooks';
 
 /** `Dropdown` skips an option whose value is `''`, so "the whole source" needs its own value. */
@@ -164,7 +163,7 @@ export default function FileSystemEditDialog({
     if (filesQuery.isError) {
       return (
         <p className="text-text-destructive text-sm">
-          {relayedError(filesQuery.error) ?? localize('com_ui_tars_kb_ds_connect_failed')}
+          {fileListingError(filesQuery.error, localize)}
         </p>
       );
     }

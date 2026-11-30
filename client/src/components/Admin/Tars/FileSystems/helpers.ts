@@ -247,34 +247,6 @@ export const listsNfsExports = (form: Pick<FileSystemForm, 'protocol' | 'path'>)
 export const listsSmbShares = (protocol: TTarsFileProtocol, testedPath: string): boolean =>
   protocol === 'SMB' && segmentsOf(fileServerTestPath(protocol, testedPath)).length === 0;
 
-/** Appends a folder discovered relative to `root` back onto it, e.g. `/` + `reports` → `/reports`. */
-export const buildFullFolderPath = (root: string, relativeDir: string): string => {
-  const normalisedRoot = root !== '' && root !== '/' ? root.replace(/\/+$/, '') : '';
-  if (relativeDir === '') {
-    return normalisedRoot === '' ? '/' : normalisedRoot;
-  }
-  return normalisedRoot === '' ? `/${relativeDir}` : `${normalisedRoot}/${relativeDir}`;
-};
-
-/**
- * A reported file, relative to the tested path. pwc_tars reports FTP and NFS
- * relative to it already, SFTP with the tested path as a prefix, and SMB
- * relative to the share root — so a test of `share/sub` comes back as `sub/…`.
- */
-const relativeToTested = (
-  protocol: TTarsFileProtocol,
-  testedPath: string,
-  file: string,
-): string => {
-  const root = fileServerTestPath(protocol, testedPath);
-  const prefix =
-    protocol === 'SMB' ? segmentsOf(root).slice(1).join('/') : root.replace(/\/+$/, '');
-  const relative = protocol === 'SMB' ? file.replace(/\\/g, '/').replace(/^\/+/, '') : file;
-  return prefix !== '' && relative.startsWith(`${prefix}/`)
-    ? relative.slice(prefix.length + 1)
-    : relative;
-};
-
 const toRow = (relative: string): FileRow => {
   const cut = relative.lastIndexOf('/');
   return {
@@ -282,23 +254,6 @@ const toRow = (relative: string): FileRow => {
     directory: cut === -1 ? '' : relative.slice(0, cut),
   };
 };
-
-/**
- * Splits the paths pwc_tars walked into a name and its folder, relative to the
- * tested path, so a deep tree is readable without a horizontal scrollbar. A
- * directory reported as its own entry (trailing `/`) is dropped rather than
- * shown as a nameless file, and SMB's share list is not files at all.
- */
-export const toFileRows = (
-  protocol: TTarsFileProtocol,
-  testedPath: string,
-  files: string[],
-): FileRow[] =>
-  listsSmbShares(protocol, testedPath)
-    ? []
-    : files
-        .filter((file) => !file.endsWith('/'))
-        .map((file) => toRow(relativeToTested(protocol, testedPath, file)));
 
 /** Every folder along the way to each directory, one path segment at a time. */
 const foldersAlong = (directories: string[]): string[] => {
@@ -323,80 +278,6 @@ export const discoverFolders = (files: string[]): string[] =>
       .filter((file) => !file.endsWith('/'))
       .map((file) => toRow(file.replace(/\\/g, '/')).directory),
   );
-
-/** Every folder above `path`, not itself: `/a/b/c` → `/`, `/a`, `/a/b`. */
-const ancestorFolders = (path: string): string[] => {
-  const segments = segmentsOf(path);
-  return segments.map((_, index) => `/${segments.slice(0, index).join('/')}`);
-};
-
-/** Segment by segment, so a folder always sorts right before its own subfolders. */
-const compareFolderPaths = (a: string, b: string): number => {
-  const left = segmentsOf(a);
-  const right = segmentsOf(b);
-  for (let i = 0; i < Math.min(left.length, right.length); i++) {
-    const order = left[i].localeCompare(right[i]);
-    if (order !== 0) {
-      return order;
-    }
-  }
-  return left.length - right.length;
-};
-
-/**
- * The folders a test lets the form pick, as full paths: every folder above the
- * tested one, the tested one, and every folder found beneath it (SMB at `/`:
- * each share). NFS can only mount what the server exports, so it lists the
- * exports and keeps only folders inside one; without an export list it keeps
- * the tested folder and what lies under it.
- */
-export const folderOptions = (
-  protocol: TTarsFileProtocol,
-  testedPath: string,
-  files: string[],
-  nfsExports?: string[],
-): string[] => {
-  const root = fileServerTestPath(protocol, testedPath);
-  const current = buildFullFolderPath(root, '');
-  const found = listsSmbShares(protocol, testedPath)
-    ? Array.from(new Set(files))
-    : foldersAlong(toFileRows(protocol, testedPath, files).map(({ directory }) => directory));
-  const candidates = [
-    ...ancestorFolders(current),
-    current,
-    ...found.map((folder) => buildFullFolderPath(root, folder)),
-  ];
-
-  let options = candidates;
-  if (protocol === 'NFS') {
-    options =
-      nfsExports != null
-        ? [
-            ...nfsExports,
-            ...candidates.filter((path) =>
-              nfsExports.some(
-                (item) => item === '/' || path === item || path.startsWith(`${item}/`),
-              ),
-            ),
-          ]
-        : candidates.filter(
-            (path) => path === current || path.startsWith(current === '/' ? '/' : `${current}/`),
-          );
-  }
-  return Array.from(new Set(options)).sort(compareFolderPaths);
-};
-
-/** The folders directly inside `location`, out of the full paths a test offers. */
-export const childFolders = (folders: string[], location: string): string[] => {
-  const parent = segmentsOf(location);
-  return folders.filter((folder) => {
-    const segments = segmentsOf(folder);
-    return (
-      segments.length === parent.length + 1 &&
-      parent.every((segment, index) => segments[index] === segment)
-    );
-  });
-};
 
 /** Every folder from the root down to `location`: `/a/b` → `/`, `/a`, `/a/b`. */
 export const breadcrumbOf = (location: string): { name: string; path: string }[] => {
@@ -430,24 +311,4 @@ export const groupPathBlocker = (
     return 'nfs_export';
   }
   return null;
-};
-
-/**
- * `folder` relative to the tested folder — `''` for the tested folder itself —
- * or `null` when it lies outside it (an ancestor or another export), where the
- * last test saw none of its files. Both are compared as `groupPathLabel` spells
- * them, since SMB stores its share with or without a leading slash.
- */
-export const folderWithinTested = (
-  protocol: TTarsFileProtocol,
-  testedPath: string,
-  folder: string,
-): string | null => {
-  const current = groupPathLabel(fileServerTestPath(protocol, testedPath));
-  const target = groupPathLabel(folder);
-  if (target === current) {
-    return '';
-  }
-  const prefix = current === '/' ? '/' : `${current}/`;
-  return target.startsWith(prefix) ? target.slice(prefix.length) : null;
 };

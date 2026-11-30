@@ -11,6 +11,7 @@ import {
   fetchTarsKnowledgeBaseDatasets,
   fetchTarsDatabaseTables,
   fetchTarsFileSystemSources,
+  fetchTarsFileSystemFiles,
   importTarsFileSystemDataset,
   refreshTarsFileSystemDataset,
   importTarsWebsiteDataset,
@@ -18,6 +19,7 @@ import {
   unbindTarsDatabase,
   fetchTarsWebsiteChunks,
 } from './datasets';
+import { invalidateTarsSysConfigCache } from './sysconfig';
 
 const BASE_URL = 'http://tars.test';
 
@@ -177,6 +179,46 @@ describe('fetchTarsFileSystemSources', () => {
     const sources = await fetchTarsFileSystemSources('user-1', 'kb-1', BASE_URL);
 
     expect(sources.map((source) => source.directory_path)).toEqual(['public/2026', null]);
+  });
+});
+
+describe('fetchTarsFileSystemFiles', () => {
+  beforeEach(() => {
+    process.env.TARS_AUTH_URL = BASE_URL;
+    invalidateTarsSysConfigCache();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete process.env.TARS_AUTH_URL;
+    invalidateTarsSysConfigCache();
+  });
+
+  it('lists the whole tree, waiting as long as sys_config FILE_SERVER_TIMEOUT_SECONDS says', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+      const path = new URL(String(url)).pathname;
+      if (path === '/api/settings/list_sys_configs') {
+        return buildResponse(200, [
+          { key: 'FILE_SERVER_TIMEOUT_SECONDS', value: '240', status: 'active' },
+        ]);
+      }
+      if (path === '/api/dataset_file_system/get_dataset_file_systems') {
+        return buildResponse(200, {
+          dataset_file_systems: [{ id: 'fs-1', mount_type: 'SMB', host: 'nas', path: 'docs' }],
+        });
+      }
+      return buildResponse(200, { files: ['docs/a.pdf', 'docs/2026/b.pdf'] });
+    });
+    const timers = jest.spyOn(global, 'setTimeout');
+
+    const files = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', BASE_URL);
+
+    expect(files).toEqual(['docs/a.pdf', 'docs/2026/b.pdf']);
+    const testCall = fetchMock.mock.calls.findIndex(([url]) =>
+      String(url).endsWith('/api/dataset_file_system/test_connection'),
+    );
+    expect(bodyOf(fetchMock, testCall)).not.toHaveProperty('depth');
+    expect(timers.mock.calls.map(([, ms]) => ms)).toContain(240000);
   });
 });
 
