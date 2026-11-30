@@ -94,6 +94,30 @@ export function mapEndpoints(endpointsConfig: t.TEndpointsConfig) {
   );
 }
 
+/** Providers whose key an admin keeps in 模型金鑰管理 (pwc_tars sys_config). */
+const TARS_KEYED_PROVIDERS = new Set<string>([
+  EModelEndpoint.openAI,
+  EModelEndpoint.anthropic,
+  EModelEndpoint.google,
+]);
+
+/**
+ * Whether a pwc_tars-linked deployment holds no key for this provider, so the model pickers
+ * leave it out. The server reports `userProvide: false` once 模型金鑰管理 has a usable key
+ * (Google: a Gemini key or a Vertex AI service account), so one still awaiting a user key has none.
+ */
+export function isTarsProviderKeyMissing(
+  endpointsConfig: t.TEndpointsConfig | null | undefined,
+  endpoint: string,
+  tarsAuth: boolean | undefined,
+): boolean {
+  return (
+    tarsAuth === true &&
+    TARS_KEYED_PROVIDERS.has(endpoint) &&
+    getEndpointField(endpointsConfig, endpoint, 'userProvide') === true
+  );
+}
+
 const firstLocalConvoKey = LocalStorageKeys.LAST_CONVO_SETUP + '_0';
 
 /**

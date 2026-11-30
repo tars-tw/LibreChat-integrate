@@ -60,9 +60,9 @@ import {
   getInstructionsPromptErrorCode,
   instructionsPromptErrorKeys,
 } from './instructionsPromptUtils';
+import { createProviderOption, isTarsProviderKeyMissing, getDefaultAgentFormValues } from '~/utils';
 import { useSelectAgent, useLocalize, useAuthContext, useHasAccess, useEndpoints } from '~/hooks';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
-import { createProviderOption, getDefaultAgentFormValues } from '~/utils';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
@@ -633,9 +633,10 @@ export default function AgentPanel() {
         (key) =>
           !isAssistantsEndpoint(key) &&
           (allowedProviders.size === 0 || allowedProviders.has(key)) &&
-          key !== EModelEndpoint.agents,
+          key !== EModelEndpoint.agents &&
+          !isTarsProviderKeyMissing(endpointsConfig, key, startupConfig?.tarsAuth),
       ),
-    [endpointsConfig, allowedProviders],
+    [endpointsConfig, allowedProviders, startupConfig?.tarsAuth],
   );
   const providers = useMemo(
     () => providerEndpoints.map((provider) => createProviderOption(provider)),

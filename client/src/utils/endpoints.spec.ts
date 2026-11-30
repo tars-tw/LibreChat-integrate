@@ -7,6 +7,7 @@ import {
   getEndpointsFilter,
   getSpecAgentAvatarURL,
   mapEndpoints,
+  isTarsProviderKeyMissing,
   normalizeModelSpecs,
   switchesInPlace,
 } from './endpoints';
@@ -90,6 +91,34 @@ describe('mapEndpoints', () => {
   it('returns sorted available endpoints', () => {
     const expectedOrder = [EModelEndpoint.openAI, EModelEndpoint.google, 'Mistral'];
     expect(mapEndpoints(mockEndpointsConfig)).toEqual(expectedOrder);
+  });
+});
+
+describe('isTarsProviderKeyMissing', () => {
+  const keyed: TEndpointsConfig = {
+    [EModelEndpoint.openAI]: { userProvide: true, order: 0 },
+    [EModelEndpoint.google]: { userProvide: false, order: 1 },
+    [EModelEndpoint.anthropic]: { userProvide: true, order: 2 },
+    vLLM: { type: EModelEndpoint.custom, userProvide: true, order: 3 },
+  };
+
+  it('flags a keyed provider still awaiting a user key on a TARS deployment', () => {
+    expect(isTarsProviderKeyMissing(keyed, EModelEndpoint.openAI, true)).toBe(true);
+    expect(isTarsProviderKeyMissing(keyed, EModelEndpoint.anthropic, true)).toBe(true);
+  });
+
+  it('keeps a provider whose key the server reports as covered', () => {
+    expect(isTarsProviderKeyMissing(keyed, EModelEndpoint.google, true)).toBe(false);
+  });
+
+  it('never flags an endpoint 模型金鑰管理 does not key', () => {
+    expect(isTarsProviderKeyMissing(keyed, 'vLLM', true)).toBe(false);
+  });
+
+  it('leaves user-provided keys alone without TARS', () => {
+    expect(isTarsProviderKeyMissing(keyed, EModelEndpoint.openAI, false)).toBe(false);
+    expect(isTarsProviderKeyMissing(keyed, EModelEndpoint.openAI, undefined)).toBe(false);
+    expect(isTarsProviderKeyMissing(undefined, EModelEndpoint.openAI, true)).toBe(false);
   });
 });
 
