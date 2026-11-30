@@ -532,8 +532,12 @@ export const tarsWebsite = (id: string) => `${tarsWebsitesBase()}/${encodeURICom
 export const tarsKnowledgeBaseFileSystems = (id: string) => `${tarsKb(id)}/file-systems`;
 export const tarsKnowledgeBaseFileSystem = (id: string, fsId: string) =>
   `${tarsKb(id)}/file-systems/${encodeURIComponent(fsId)}`;
-export const tarsKnowledgeBaseFileSystemFiles = (id: string, fsId: string) =>
-  `${tarsKnowledgeBaseFileSystem(id, fsId)}/files`;
+const folderQuery = (folder?: string) =>
+  folder != null && folder !== '' ? `?folder=${encodeURIComponent(folder)}` : '';
+export const tarsKnowledgeBaseFileSystemFiles = (id: string, fsId: string, folder?: string) =>
+  `${tarsKnowledgeBaseFileSystem(id, fsId)}/files${folderQuery(folder)}`;
+export const tarsKnowledgeBaseFileSystemFolder = (id: string, fsId: string, folder?: string) =>
+  `${tarsKnowledgeBaseFileSystem(id, fsId)}/folder${folderQuery(folder)}`;
 export const tarsKnowledgeBaseFileSystemRefresh = (id: string, fsId: string) =>
   `${tarsKnowledgeBaseFileSystem(id, fsId)}/refresh`;
 export const tarsKnowledgeBaseFileSystemRebuild = (id: string, fsId: string) =>

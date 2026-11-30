@@ -719,6 +719,44 @@ export type TTarsFileSystemImportInput = {
   dataSecurityLevelId?: string;
 };
 
+/** Why a document group's file listing stopped before the end of its folder. */
+export type TTarsFileListingStop = 'limit' | 'time';
+
+/**
+ * The files of one folder of a document group, for the knowledge-base import.
+ * `folder` and every path are written the way pwc_tars writes import paths, so
+ * a folder goes back as `selectedFolder` unchanged; `rootFolder` is the group's
+ * own path written the same way.
+ */
+export type TTarsFileSystemFileListing = {
+  files: string[];
+  folder: string;
+  rootFolder: string;
+  /** The listing stopped early (more than `limit` files, or out of time); `files` is then empty. */
+  tooMany: boolean;
+  stoppedBy: TTarsFileListingStop | null;
+  /** Files counted, past `limit` when there were too many. */
+  found: number;
+  limit: number;
+  elapsedSeconds: number;
+};
+
+/** One folder of a document group read one level deep, written like `TTarsFileSystemFileListing`. */
+export type TTarsFileSystemFolder = {
+  folder: string;
+  rootFolder: string;
+  folders: string[];
+  folderCount: number;
+  files: string[];
+  fileCount: number;
+};
+
+/** An import pwc_tars started; with `background` it imports everything after answering. */
+export type TTarsFileSystemImportResult = {
+  success: boolean;
+  background: boolean;
+};
+
 /** A manual sync of one document group. */
 export type TTarsFileSystemSyncInput = {
   associationId?: string;
