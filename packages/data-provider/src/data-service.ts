@@ -2020,15 +2020,27 @@ export const getTarsFileSystemSources = (
   return request.get(endpoints.tarsKnowledgeBaseFileSystems(id));
 };
 
-export const getTarsFileSystemFiles = (id: string, fsId: string): Promise<{ files: string[] }> => {
-  return request.get(endpoints.tarsKnowledgeBaseFileSystemFiles(id, fsId));
+export const getTarsFileSystemFiles = (
+  id: string,
+  fsId: string,
+  folder?: string,
+): Promise<t.TTarsFileSystemFileListing> => {
+  return request.get(endpoints.tarsKnowledgeBaseFileSystemFiles(id, fsId, folder));
+};
+
+export const getTarsFileSystemFolder = (
+  id: string,
+  fsId: string,
+  folder?: string,
+): Promise<t.TTarsFileSystemFolder> => {
+  return request.get(endpoints.tarsKnowledgeBaseFileSystemFolder(id, fsId, folder));
 };
 
 export const importTarsFileSystemDataset = (
   id: string,
   fsId: string,
   data: t.TTarsFileSystemImportInput,
-): Promise<{ success: boolean }> => {
+): Promise<t.TTarsFileSystemImportResult> => {
   return request.post(endpoints.tarsKnowledgeBaseFileSystem(id, fsId), data);
 };
 

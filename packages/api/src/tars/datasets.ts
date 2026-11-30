@@ -1,6 +1,9 @@
 import type {
+  TTarsFileSystemFolder,
+  TTarsFileListingStop,
   TTarsFileSystemSyncInput,
   TTarsFileSystemSyncResult,
+  TTarsFileSystemFileListing,
   TTarsFileSystemSyncFailure,
 } from 'librechat-data-provider';
 import type { TarsDocument, TarsKnowledgeBase } from './knowledge';
@@ -495,19 +498,13 @@ export async function fetchTarsFileSystemSources(
   return (data?.dataset_file_systems ?? []).map(toSafeFileSystem);
 }
 
-/**
- * Lists what a file server currently holds
- * (`POST /api/dataset_file_system/test_connection`).
- *
- * Like the database variant, the credentials are looked up here so they never
- * reach the browser. pwc_tars only walks the tree when `is_sync_all` is set.
- */
-export async function fetchTarsFileSystemFiles(
+/** A group's connection as pwc_tars stores it; the credentials never leave this server. */
+async function fetchRawFileSystemSource(
   tarsId: string,
   knowledgeBaseId: string,
   fileSystemId: string,
   baseUrl?: string,
-): Promise<string[]> {
+): Promise<TarsRawFileSystem> {
   const sources = await tarsFetch<{ dataset_file_systems?: TarsRawFileSystem[] }>(
     '/api/dataset_file_system/get_dataset_file_systems',
     { query: { user_id: tarsId, knowledge_base_ids: knowledgeBaseId }, baseUrl },
@@ -516,10 +513,35 @@ export async function fetchTarsFileSystemFiles(
   if (source == null) {
     throw new Error(`pwc_tars has no file system ${fileSystemId}`);
   }
+  return source;
+}
 
-  /** The whole tree is walked, so a large share takes as long as sys_config allows. */
+/** What `test_connection` answers for a folder of a group (`folder`, `limit_files`, `depth`). */
+interface RawFolderReading {
+  files?: string[];
+  folder?: string;
+  root_folder?: string;
+  too_many?: boolean;
+  stopped_by?: TTarsFileListingStop | null;
+  found?: number;
+  limit?: number;
+  elapsed_seconds?: number;
+  folders?: string[];
+  folder_count?: number;
+  file_count?: number;
+}
+
+/** Reads a folder of a group through `POST /api/dataset_file_system/test_connection`. */
+async function readGroupFolder(
+  tarsId: string,
+  knowledgeBaseId: string,
+  fileSystemId: string,
+  request: { folder: string } & ({ limit_files: true } | { depth: 1 }),
+  baseUrl?: string,
+): Promise<RawFolderReading | undefined> {
+  const source = await fetchRawFileSystemSource(tarsId, knowledgeBaseId, fileSystemId, baseUrl);
   const timeoutSeconds = await getTarsFileServerTimeoutSeconds();
-  const data = await tarsFetch<{ files?: string[] }>('/api/dataset_file_system/test_connection', {
+  return tarsFetch<RawFolderReading>('/api/dataset_file_system/test_connection', {
     method: 'POST',
     timeoutMs: timeoutSeconds * 1000,
     baseUrl,
@@ -532,9 +554,70 @@ export async function fetchTarsFileSystemFiles(
       password: source.password,
       hostname: source.host_name,
       is_sync_all: true,
+      ...request,
     },
   });
-  return data?.files ?? [];
+}
+
+/**
+ * The files of one folder of a group, for picking what to import. pwc_tars
+ * stops once there are more than `MAX_FILES_LIMIT` (no more can be picked at
+ * once) or its wait runs out, and then reports only how many it found, so a
+ * share of hundreds of thousands of files answers in seconds. An older
+ * pwc_tars lists everything and reports nothing more.
+ */
+export async function fetchTarsFileSystemFiles(
+  tarsId: string,
+  knowledgeBaseId: string,
+  fileSystemId: string,
+  folder = '',
+  baseUrl?: string,
+): Promise<TTarsFileSystemFileListing> {
+  const data = await readGroupFolder(
+    tarsId,
+    knowledgeBaseId,
+    fileSystemId,
+    { folder, limit_files: true },
+    baseUrl,
+  );
+  const files = data?.files ?? [];
+  return {
+    files,
+    folder: data?.folder ?? folder,
+    rootFolder: data?.root_folder ?? '',
+    tooMany: data?.too_many === true,
+    stoppedBy: data?.stopped_by ?? null,
+    found: data?.found ?? files.length,
+    limit: data?.limit ?? files.length,
+    elapsedSeconds: data?.elapsed_seconds ?? 0,
+  };
+}
+
+/** One folder of a group, one level deep, for choosing the folder to bind. */
+export async function fetchTarsFileSystemFolder(
+  tarsId: string,
+  knowledgeBaseId: string,
+  fileSystemId: string,
+  folder = '',
+  baseUrl?: string,
+): Promise<TTarsFileSystemFolder> {
+  const data = await readGroupFolder(
+    tarsId,
+    knowledgeBaseId,
+    fileSystemId,
+    { folder, depth: 1 },
+    baseUrl,
+  );
+  const folders = data?.folders ?? [];
+  const files = data?.files ?? [];
+  return {
+    folder: data?.folder ?? folder,
+    rootFolder: data?.root_folder ?? '',
+    folders,
+    folderCount: data?.folder_count ?? folders.length,
+    files,
+    fileCount: data?.file_count ?? files.length,
+  };
 }
 
 /** One file to import, by the path the file server reported, with its chunk overrides. */
@@ -582,32 +665,37 @@ export async function importTarsFileSystemDataset(
   tarsId: string,
   input: TarsFileSystemImportInput,
   baseUrl?: string,
-): Promise<void> {
-  await tarsFetch('/api/knowledge_detail/upload_file_server_files', {
-    method: 'POST',
-    timeoutMs: FILE_SERVER_IMPORT_TIMEOUT_MS,
-    baseUrl,
-    body: {
-      user_id: tarsId,
-      knowledge_base_id: input.knowledgeBaseId,
-      dataset_file_system_id: input.fileSystemId,
-      name: input.name,
-      is_sync_all: input.syncAll === true,
-      is_upload_only: input.uploadOnly === true,
-      file_settings: Object.fromEntries(
-        (input.files ?? []).map(({ path, chunkSize, overlap }) => [path, { chunkSize, overlap }]),
-      ),
-      /** Left out unless given, so pwc_tars records no setting and keeps its 1000/100 default. */
-      ...(input.chunkSize != null ? { chunk_size: input.chunkSize } : {}),
-      ...(input.overlap != null ? { overlap: input.overlap } : {}),
-      selected_folder: input.selectedFolder ?? '',
-      tags: input.tags ?? '',
-      ...(input.existingAssociationId
-        ? { existing_association_id: input.existingAssociationId }
-        : {}),
-      ...(input.dataSecurityLevelId ? { data_security_level_id: input.dataSecurityLevelId } : {}),
+): Promise<{ background: boolean }> {
+  /** Taking everything, pwc_tars answers 202 once the binding exists and imports in the background. */
+  const data = await tarsFetch<{ background?: boolean }>(
+    '/api/knowledge_detail/upload_file_server_files',
+    {
+      method: 'POST',
+      timeoutMs: FILE_SERVER_IMPORT_TIMEOUT_MS,
+      baseUrl,
+      body: {
+        user_id: tarsId,
+        knowledge_base_id: input.knowledgeBaseId,
+        dataset_file_system_id: input.fileSystemId,
+        name: input.name,
+        is_sync_all: input.syncAll === true,
+        is_upload_only: input.uploadOnly === true,
+        file_settings: Object.fromEntries(
+          (input.files ?? []).map(({ path, chunkSize, overlap }) => [path, { chunkSize, overlap }]),
+        ),
+        /** Left out unless given, so pwc_tars records no setting and keeps its 1000/100 default. */
+        ...(input.chunkSize != null ? { chunk_size: input.chunkSize } : {}),
+        ...(input.overlap != null ? { overlap: input.overlap } : {}),
+        selected_folder: input.selectedFolder ?? '',
+        tags: input.tags ?? '',
+        ...(input.existingAssociationId
+          ? { existing_association_id: input.existingAssociationId }
+          : {}),
+        ...(input.dataSecurityLevelId ? { data_security_level_id: input.dataSecurityLevelId } : {}),
+      },
     },
-  });
+  );
+  return { background: data?.background === true };
 }
 
 /** The parts of pwc_tars's sync reply the knowledge-base page reports. */

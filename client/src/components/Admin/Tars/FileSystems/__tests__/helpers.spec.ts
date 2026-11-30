@@ -5,7 +5,6 @@ import {
   groupPathLabel,
   listsSmbShares,
   listsNfsExports,
-  discoverFolders,
   groupPathBlocker,
   fileServerTestPath,
 } from '../helpers';
@@ -82,16 +81,5 @@ describe('groupPathBlocker', () => {
     expect(groupPathBlocker('NFS', '/mnt/data/nfs_data', false)).toBeNull();
     expect(groupPathBlocker('FTP', '/', false)).toBeNull();
     expect(groupPathBlocker('SFTP', '/', false)).toBeNull();
-  });
-});
-
-describe('discoverFolders', () => {
-  it('lists every folder along the way, for the knowledge-base import dialog', () => {
-    expect(discoverFolders(['a/b/c.txt', '/d/e.txt', 'x\\y.txt', 'skip/'])).toEqual([
-      'a',
-      'a/b',
-      'd',
-      'x',
-    ]);
   });
 });

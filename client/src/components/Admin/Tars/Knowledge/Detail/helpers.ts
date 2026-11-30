@@ -1,5 +1,6 @@
 import { TARS_FILE_SERVER_TIMEOUT } from 'librechat-data-provider';
 import type {
+  TTarsFileSystemFileListing,
   TTarsFileSystemSyncResult,
   TTarsDatasetFileSystemLink,
   TTarsDatasetWebsite,
@@ -113,6 +114,89 @@ export const fileListingError = (error: unknown, localize: Localize): string => 
   }
   const reason = status != null && status !== 500 ? relayedError(error) : undefined;
   return reason ?? localize('com_ui_tars_kb_ds_connect_failed');
+};
+
+/**
+ * How a listing of a group's files stopped early: past the limit it found more
+ * than can be listed, out of time it found some and did not finish.
+ */
+export const fileListingCutShort = (
+  listing: Pick<TTarsFileSystemFileListing, 'stoppedBy' | 'found' | 'limit' | 'elapsedSeconds'>,
+  localize: Localize,
+): string =>
+  listing.stoppedBy === 'time'
+    ? localize('com_ui_tars_kb_ds_listing_unfinished', {
+        0: String(listing.elapsedSeconds),
+        1: String(listing.found),
+      })
+    : localize('com_ui_tars_kb_ds_too_many_files', { 0: String(listing.limit) });
+
+const pathSegments = (path: string | null | undefined): string[] =>
+  (path ?? '').replace(/\\/g, '/').split('/').filter(Boolean);
+
+/**
+ * A group's own path written the way pwc_tars writes import paths: SMB counts
+ * from the share, SFTP from `/`, FTP and NFS from the group's path itself.
+ */
+export const listingRootOf = (
+  protocol: string | null | undefined,
+  groupPath: string | null | undefined,
+): string => {
+  const kind = (protocol ?? '').toUpperCase();
+  const segments = pathSegments(groupPath);
+  if (kind === 'SMB') {
+    return segments.slice(1).join('/');
+  }
+  return kind === 'SFTP' ? segments.join('/') : '';
+};
+
+/** A stored directory written from the listing root: pwc_tars puts the share, or the group's path, in front. */
+const folderFromDirectory = (
+  kind: string,
+  groupPath: string | null | undefined,
+  directory: string[],
+) => {
+  if (kind === 'SMB') {
+    return directory.slice(1).join('/');
+  }
+  if (kind === 'SFTP') {
+    return directory.join('/');
+  }
+  const base = pathSegments(groupPath);
+  const inside = base.every((segment, index) => directory[index] === segment);
+  return inside ? directory.slice(base.length).join('/') : '';
+};
+
+/**
+ * The folder a binding's stored directory is, written the way the folder picker
+ * and the import write it; `''` is the group's own path.
+ */
+export const bindingFolderOf = (
+  protocol: string | null | undefined,
+  groupPath: string | null | undefined,
+  directoryPath: string | null | undefined,
+): string => {
+  const directory = pathSegments(directoryPath);
+  if (directory.length === 0) {
+    return '';
+  }
+  const kind = (protocol ?? '').toUpperCase();
+  const folder = folderFromDirectory(kind, groupPath, directory);
+  return folder === listingRootOf(kind, groupPath) ? '' : folder;
+};
+
+/** The folders from the group's own path (`root`) down to `folder`, each written like `folder`. */
+export const folderTrail = (root: string, folder: string): { name: string; folder: string }[] => {
+  if (folder === '' || folder === root) {
+    return [];
+  }
+  const relative =
+    root !== '' && folder.startsWith(`${root}/`) ? folder.slice(root.length + 1) : folder;
+  const names = relative.split('/').filter(Boolean);
+  return names.map((name, index) => {
+    const tail = names.slice(0, index + 1).join('/');
+    return { name, folder: root === '' ? tail : `${root}/${tail}` };
+  });
 };
 
 /**
