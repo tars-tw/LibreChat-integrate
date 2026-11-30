@@ -1,3 +1,4 @@
+import { TARS_FILE_SERVER_TIMEOUT } from 'librechat-data-provider';
 import type {
   TTarsFileSystemSyncResult,
   TTarsDatasetFileSystemLink,
@@ -5,6 +6,7 @@ import type {
   TTarsDatasetLimits,
 } from 'librechat-data-provider';
 import type { TranslationKeys, useLocalize } from '~/hooks';
+import { relayedError, relayedStatus } from '../helpers';
 
 /** pwc_tars `Document.status` codes (backend `sys_const.py`). */
 export const DOC_STATUS = {
@@ -91,6 +93,27 @@ export const recordedChunk = (link: TTarsDatasetFileSystemLink) => ({
 });
 
 export type Localize = ReturnType<typeof useLocalize>;
+
+/**
+ * Why a file server's files could not be listed. A timeout names how long it
+ * waited (sys_config sets it); a reason pwc_tars or the file server gave reads
+ * as given; anything else, the route's English fallback included, reads as
+ * "could not reach the source".
+ */
+export const fileListingError = (error: unknown, localize: Localize): string => {
+  const status = relayedStatus(error);
+  if (status === 504) {
+    const waited = (error as { response?: { data?: { timeoutSeconds?: number } } })?.response?.data
+      ?.timeoutSeconds;
+    return localize('com_ui_tars_kb_ds_list_timeout', {
+      0: String(waited ?? TARS_FILE_SERVER_TIMEOUT.defaultSeconds),
+      1: TARS_FILE_SERVER_TIMEOUT.key,
+      2: String(TARS_FILE_SERVER_TIMEOUT.maxSeconds),
+    });
+  }
+  const reason = status != null && status !== 500 ? relayedError(error) : undefined;
+  return reason ?? localize('com_ui_tars_kb_ds_connect_failed');
+};
 
 /**
  * The folder a binding reads from. A binding without one takes the file

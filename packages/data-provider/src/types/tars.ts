@@ -580,6 +580,12 @@ export type TTarsFileSystemTestInput = TTarsFileSystemInput & {
   fileSystemId?: string;
   /** NFS only: list the server's exports instead of walking `path`. */
   listExports?: boolean;
+  /**
+   * Read only the tested folder — its subfolders and the files directly in
+   * it — instead of every level beneath, so a share holding tens of thousands
+   * of files still answers in seconds.
+   */
+  oneLevel?: boolean;
 };
 
 /** A subdirectory the walk skipped, with pwc_tars' one-line reason. */
@@ -602,6 +608,14 @@ export type TTarsFileSystemConnectionTest = {
    * more: the test only proves the share can be reached, a sync reads them all.
    */
   fileLimit?: number;
+  /**
+   * One-level tests only: the folder's subfolders (on SMB at `/`, its disk
+   * shares) and how many subfolders and importable files it holds in all,
+   * since each list stops at `fileLimit`. `files` then holds names only.
+   */
+  folders?: string[];
+  folderCount?: number;
+  fileCount?: number;
 };
 
 /** System-wide ceilings the upload forms must respect. */
