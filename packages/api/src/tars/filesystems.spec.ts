@@ -13,6 +13,7 @@ import {
   updateTarsFileSystem,
   deleteTarsFileSystem,
   fileSystemTestErrorReply,
+  fileSystemErrorResponse,
   testTarsFileSystemConnection,
 } from './filesystems';
 import { invalidateTarsSysConfigCache } from './sysconfig';
@@ -392,6 +393,32 @@ describe('fileSystemTestErrorReply', () => {
     expect(fileSystemTestErrorReply(new TarsRequestError(500, TEST_PATH), FALLBACK)).toEqual({
       status: 500,
       error: FALLBACK,
+    });
+  });
+});
+
+describe('fileSystemErrorResponse', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('names the wait on a timeout, which sys_config sets', async () => {
+    const timeout = Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
+
+    await expect(fileSystemErrorResponse(timeout, 'Failed to list')).resolves.toEqual({
+      status: 504,
+      body: { error: 'Failed to list', timeoutSeconds: 300 },
+    });
+  });
+
+  it("relays the file server's reason and adds nothing else", async () => {
+    const refused = new TarsRequestError(
+      400,
+      '/api/dataset_file_system/test_connection',
+      '連線失敗: 帳號或密碼錯誤',
+    );
+
+    await expect(fileSystemErrorResponse(refused, 'Failed to list')).resolves.toEqual({
+      status: 400,
+      body: { error: '連線失敗: 帳號或密碼錯誤' },
     });
   });
 });

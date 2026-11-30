@@ -276,3 +276,18 @@ export function fileSystemTestErrorReply(error: unknown, fallback: string): Tars
   }
   return tarsErrorReply(error, fallback);
 }
+
+/** A file-server failure as a route answers it; a timeout also names the wait, which sys_config sets. */
+export async function fileSystemErrorResponse(
+  error: unknown,
+  fallback: string,
+): Promise<{ status: number; body: { error: string; timeoutSeconds?: number } }> {
+  const { status, error: message } = fileSystemTestErrorReply(error, fallback);
+  if (status !== 504) {
+    return { status, body: { error: message } };
+  }
+  return {
+    status,
+    body: { error: message, timeoutSeconds: await getTarsFileServerTimeoutSeconds() },
+  };
+}
