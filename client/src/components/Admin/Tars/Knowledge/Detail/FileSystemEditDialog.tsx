@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Eye, Search } from 'lucide-react';
 import {
+  Alert,
   Button,
   Checkbox,
   Input,
@@ -227,15 +228,13 @@ export default function FileSystemEditDialog({
       );
     }
     if (filesQuery.isError || listing == null) {
-      return (
-        <p className="text-text-destructive text-sm">
-          {fileListingError(filesQuery.error, localize)}
-        </p>
-      );
+      return <Alert variant="error">{fileListingError(filesQuery.error, localize)}</Alert>;
     }
     if (listing.tooMany) {
       return (
-        <p className="text-status-warning text-sm">{fileListingCutShort(listing, localize)}</p>
+        <Alert variant="warning" role="note">
+          {fileListingCutShort(listing, localize)}
+        </Alert>
       );
     }
     return (

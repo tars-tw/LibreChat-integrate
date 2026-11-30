@@ -77,7 +77,7 @@
   },
   "client/src/components/Admin/Tars/FileSystems/Modal.tsx": {
     "shadcn/no-raw-colors": {
-      "count": 14
+      "count": 13
     },
     "shadcn/no-restyle": {
       "count": 3
