@@ -28,6 +28,7 @@ import type {
   TTarsFileSystemTestInput,
   TTarsWebsiteImportInput,
   TTarsFileSystemImportInput,
+  TTarsFileSystemImportResult,
   TTarsFileSystemSyncInput,
   TTarsFileSystemSyncResult,
   TTarsDatasetLevelInput,
@@ -521,7 +522,7 @@ export const useSaveTarsKnowledgeBaseChatPermissionsMutation = (
 export const useImportTarsFileSystemMutation = (
   knowledgeBaseId: string,
   options?: UseMutationOptions<
-    { success: boolean },
+    TTarsFileSystemImportResult,
     unknown,
     { fileSystemId: string; data: TTarsFileSystemImportInput }
   >,

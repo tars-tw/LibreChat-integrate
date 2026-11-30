@@ -19,36 +19,24 @@ import {
   useTarsFileSystemFilesQuery,
   useTarsFileSystemSourcesQuery,
 } from '~/data-provider';
-import { FILE_SYSTEM_DEFAULT_CHUNK, chunkSettingsInvalid, fileListingError } from './helpers';
-import { discoverFolders } from '../../FileSystems/helpers';
+import {
+  FILE_SYSTEM_DEFAULT_CHUNK,
+  fileListingCutShort,
+  chunkSettingsInvalid,
+  fileListingError,
+} from './helpers';
 import { relayedError } from '../helpers';
+import FolderPicker from './FolderPicker';
 import { LevelSelect } from './Level';
 import { useLocalize } from '~/hooks';
 
-/**
- * `Dropdown` treats an option value of `''` as "nothing selected" and skips
- * rendering its label, so "bind the whole source" needs a value that is not empty.
- */
-const WHOLE_SOURCE = '__all__';
-
-/**
- * A listed file's folder, without the leading slash `discoverFolders` drops,
- * so the two compare on every protocol.
- */
+/** A listed file's folder, without a leading slash. */
 const directoryOf = (file: string): string => {
   const cut = file.lastIndexOf('/');
   return cut === -1 ? '' : file.slice(0, cut).replace(/^\/+/, '');
 };
 
 const fileNameOf = (file: string): string => file.slice(file.lastIndexOf('/') + 1);
-
-const isInFolder = (file: string, folder: string): boolean => {
-  if (folder === '') {
-    return true;
-  }
-  const directory = directoryOf(file);
-  return directory === folder || directory.startsWith(`${folder}/`);
-};
 
 /** A file's own chunking where it departs from the group's; unset fields follow the group. */
 type ChunkOverride = { chunkSize?: number; overlap?: number };
@@ -57,8 +45,11 @@ type ChunkOverride = { chunkSize?: number; overlap?: number };
  * Binds a document group to this knowledge base, the way pwc_tars' own form does.
  *
  * The folder picked here is recorded on the binding: the import and every
- * scheduled sync after it stay inside that folder. Within it, either every file
- * is taken — and later syncs keep adding new ones — or only the files ticked.
+ * scheduled sync after it stay inside that folder. It is chosen one level at a
+ * time, so a share of any size opens at once. Within it, either every file is
+ * taken — pwc_tars then imports in the background and later syncs keep adding
+ * new ones — or only the files ticked, which needs the folder listed; a folder
+ * holding more than can be ticked reports how many files it found instead.
  * The group's chunking is recorded too, so files a sync finds later get the
  * same; a listed file can override it for itself.
  */
@@ -88,11 +79,12 @@ export default function FileSystemImportDialog({
   const [selected, setSelected] = useState<string[]>([]);
   const [overrides, setOverrides] = useState<Record<string, ChunkOverride>>({});
   const [filter, setFilter] = useState('');
-  const [folder, setFolder] = useState(WHOLE_SOURCE);
-  /** Only set once asked, so opening the dialog does not walk a remote tree. */
-  const [browseId, setBrowseId] = useState<string | null>(null);
+  /** Written the way pwc_tars writes import paths; `''` binds the group's own path. */
+  const [folder, setFolder] = useState('');
+  /** Only set once asked, so choosing a folder does not walk a remote tree. */
+  const [listingId, setListingId] = useState<string | null>(null);
 
-  const filesQuery = useTarsFileSystemFilesQuery(knowledgeBaseId, browseId);
+  const filesQuery = useTarsFileSystemFilesQuery(knowledgeBaseId, listingId, folder);
 
   /** A server already linked here stays listed: each folder is its own association. */
   const available = useMemo(() => sourcesQuery.data ?? [], [sourcesQuery.data]);
@@ -103,21 +95,10 @@ export default function FileSystemImportDialog({
     }
   }, [available, sourceId]);
 
-  const browsed = browseId === sourceId && filesQuery.isSuccess;
-  const boundFolder = browsed && folder !== WHOLE_SOURCE ? folder : '';
-
-  const folders = useMemo(() => discoverFolders(filesQuery.data ?? []), [filesQuery.data]);
-  const folderOptions = useMemo(
-    () => [
-      { value: WHOLE_SOURCE, label: localize('com_ui_tars_kb_ds_whole_source') },
-      ...folders.map((value) => ({ value, label: value })),
-    ],
-    [folders, localize],
-  );
-
+  const listing = listingId === sourceId ? filesQuery.data : undefined;
   const scopedFiles = useMemo(
-    () => (filesQuery.data ?? []).filter((file) => isInFolder(file, boundFolder)),
-    [filesQuery.data, boundFolder],
+    () => (listing != null && !listing.tooMany ? listing.files : []),
+    [listing],
   );
 
   const visibleFiles = useMemo(() => {
@@ -128,8 +109,13 @@ export default function FileSystemImportDialog({
   }, [scopedFiles, filter]);
 
   const importMutation = useImportTarsFileSystemMutation(knowledgeBaseId, {
-    onSuccess: () => {
-      showToast({ message: localize('com_ui_tars_kb_ds_imported'), status: 'success' });
+    onSuccess: ({ background }) => {
+      showToast({
+        message: localize(
+          background ? 'com_ui_tars_kb_ds_import_background' : 'com_ui_tars_kb_ds_imported',
+        ),
+        status: 'success',
+      });
       onClose();
     },
     onError: (error) =>
@@ -141,16 +127,18 @@ export default function FileSystemImportDialog({
 
   const changeSource = (value: string) => {
     setSourceId(value);
-    setBrowseId(null);
+    setListingId(null);
     setSelected([]);
     setOverrides({});
-    setFolder(WHOLE_SOURCE);
+    setFolder('');
   };
 
   /** A tick outside the new folder would import a file the binding no longer covers. */
   const changeFolder = (value: string) => {
     setFolder(value);
+    setListingId(null);
     setSelected([]);
+    setOverrides({});
   };
 
   const toggle = (file: string) =>
@@ -210,7 +198,7 @@ export default function FileSystemImportDialog({
         uploadOnly,
         chunkSize,
         overlap,
-        selectedFolder: boundFolder,
+        selectedFolder: folder,
         files: filesToSend.map((path) => ({ path, ...settingsOf(path) })),
         ...(levelId != null ? { dataSecurityLevelId: levelId } : {}),
       },
@@ -346,18 +334,57 @@ export default function FileSystemImportDialog({
           {scope()}
         </section>
 
-        {/* Downloading and embedding happen before the response returns. */}
-        <p className="text-text-secondary text-xs">{localize('com_ui_tars_kb_ds_import_slow')}</p>
+        <p className="text-text-secondary text-xs">
+          {localize(
+            syncAll ? 'com_ui_tars_kb_ds_import_background_hint' : 'com_ui_tars_kb_ds_import_slow',
+          )}
+        </p>
       </>
     );
   };
 
+  /** The folder to bind, then how much of it to take. */
+  const scope = () => (
+    <>
+      <div className="space-y-1.5">
+        <Label>{localize('com_ui_tars_kb_ds_bind_folder')}</Label>
+        {sourceId !== '' && (
+          <FolderPicker
+            knowledgeBaseId={knowledgeBaseId}
+            fileSystemId={sourceId}
+            folder={folder}
+            onChange={changeFolder}
+          />
+        )}
+      </div>
+      {syncAllSwitch()}
+      {fileList()}
+    </>
+  );
+
   /**
-   * Not browsed yet, browsing, or listed. Taking everything needs no listing —
-   * it binds the whole source — but choosing a folder or files does.
+   * Not listed yet, listing, too many to list, or listed. Taking everything
+   * needs no listing; it only lets a file keep its own chunking.
    */
-  const scope = () => {
-    if (browseId === sourceId && filesQuery.isFetching) {
+  const fileList = () => {
+    if (listingId !== sourceId) {
+      return (
+        <div className="space-y-2 text-center">
+          <p className="text-text-secondary text-sm">
+            {localize(syncAll ? 'com_ui_tars_kb_ds_list_optional' : 'com_ui_tars_kb_ds_list_hint')}
+          </p>
+          <Button
+            variant="outline"
+            onClick={() => setListingId(sourceId)}
+            disabled={sourceId === ''}
+          >
+            <Eye className="size-4" aria-hidden />
+            {localize('com_ui_tars_kb_ds_browse')}
+          </Button>
+        </div>
+      );
+    }
+    if (filesQuery.isFetching) {
       return (
         <div className="text-text-secondary flex h-24 items-center justify-center gap-2 text-sm">
           <Spinner className="size-4" />
@@ -365,60 +392,20 @@ export default function FileSystemImportDialog({
         </div>
       );
     }
-
-    if (!browsed) {
-      const failed = browseId === sourceId && filesQuery.isError;
+    if (filesQuery.isError || listing == null) {
       return (
-        <>
-          <div className="space-y-2 text-center">
-            <p className={`text-sm ${failed ? 'text-pwc-danger' : 'text-text-secondary'}`}>
-              {failed
-                ? fileListingError(filesQuery.error, localize)
-                : localize('com_ui_tars_kb_ds_browse_hint')}
-            </p>
-            <Button
-              variant="outline"
-              onClick={() => setBrowseId(sourceId)}
-              disabled={sourceId === ''}
-              className="gap-1.5"
-            >
-              <Eye className="size-4" aria-hidden />
-              {localize('com_ui_tars_kb_ds_browse')}
-            </Button>
-          </div>
-          {syncAllSwitch()}
-        </>
+        <p className="text-text-destructive text-center text-sm">
+          {fileListingError(filesQuery.error, localize)}
+        </p>
       );
     }
-
+    if (listing.tooMany) {
+      return (
+        <p className="text-status-warning text-sm">{fileListingCutShort(listing, localize)}</p>
+      );
+    }
     return (
       <>
-        <div className="space-y-1.5">
-          <Label id="tars-fs-folder-label">{localize('com_ui_tars_kb_ds_bind_folder')}</Label>
-          {folders.length > 0 && (
-            <Dropdown
-              value={folder}
-              onChange={changeFolder}
-              options={folderOptions}
-              aria-labelledby="tars-fs-folder-label"
-              searchable={folderOptions.length > 8}
-              searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-              searchEmptyText={localize('com_ui_no_results_found')}
-              sizeClasses="w-full"
-              className="w-full"
-            />
-          )}
-          <p
-            className={`text-xs ${boundFolder !== '' ? 'text-brand-primary' : 'text-text-secondary'}`}
-          >
-            {boundFolder !== ''
-              ? localize('com_ui_tars_kb_ds_folder_bound_hint', { 0: boundFolder })
-              : localize('com_ui_tars_kb_ds_whole_source_hint')}
-          </p>
-        </div>
-
-        {syncAllSwitch()}
-
         {syncAll && (
           <p className="text-text-secondary text-sm">
             {localize('com_ui_tars_kb_ds_sync_all_count', { 0: String(scopedFiles.length) })}
@@ -434,7 +421,7 @@ export default function FileSystemImportDialog({
       <div className="flex items-center justify-between gap-3">
         <Label htmlFor="tars-fs-sync-all" className="text-sm">
           {localize(
-            boundFolder !== ''
+            folder !== ''
               ? 'com_ui_tars_kb_ds_sync_all_folder'
               : 'com_ui_tars_kb_ds_sync_all_source',
           )}

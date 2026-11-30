@@ -12,6 +12,7 @@ import {
   fetchTarsDatabaseTables,
   fetchTarsFileSystemSources,
   fetchTarsFileSystemFiles,
+  fetchTarsFileSystemFolder,
   importTarsFileSystemDataset,
   refreshTarsFileSystemDataset,
   importTarsWebsiteDataset,
@@ -194,8 +195,9 @@ describe('fetchTarsFileSystemFiles', () => {
     invalidateTarsSysConfigCache();
   });
 
-  it('lists the whole tree, waiting as long as sys_config FILE_SERVER_TIMEOUT_SECONDS says', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
+  /** pwc_tars answers the sys_config read, the group lookup, then the folder read with `reading`. */
+  const answer = (reading: Record<string, unknown>) =>
+    jest.spyOn(global, 'fetch').mockImplementation(async (url) => {
       const path = new URL(String(url)).pathname;
       if (path === '/api/settings/list_sys_configs') {
         return buildResponse(200, [
@@ -204,21 +206,134 @@ describe('fetchTarsFileSystemFiles', () => {
       }
       if (path === '/api/dataset_file_system/get_dataset_file_systems') {
         return buildResponse(200, {
-          dataset_file_systems: [{ id: 'fs-1', mount_type: 'SMB', host: 'nas', path: 'docs' }],
+          dataset_file_systems: [
+            { id: 'fs-1', mount_type: 'SMB', host: 'nas', path: '/docs/reports', password: 'pw' },
+          ],
         });
       }
-      return buildResponse(200, { files: ['docs/a.pdf', 'docs/2026/b.pdf'] });
+      return buildResponse(200, reading);
+    });
+
+  const readingBody = (fetchMock: jest.SpyInstance) =>
+    bodyOf(
+      fetchMock,
+      fetchMock.mock.calls.findIndex(([url]) =>
+        String(url).endsWith('/api/dataset_file_system/test_connection'),
+      ),
+    );
+
+  it('lists one folder, stopping at MAX_FILES_LIMIT and waiting as long as sys_config says', async () => {
+    const fetchMock = answer({
+      files: ['reports/2026/a.pdf'],
+      folder: 'reports/2026',
+      root_folder: 'reports',
+      too_many: false,
+      stopped_by: null,
+      found: 1,
+      limit: 1500,
+      elapsed_seconds: 0,
     });
     const timers = jest.spyOn(global, 'setTimeout');
 
-    const files = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', BASE_URL);
-
-    expect(files).toEqual(['docs/a.pdf', 'docs/2026/b.pdf']);
-    const testCall = fetchMock.mock.calls.findIndex(([url]) =>
-      String(url).endsWith('/api/dataset_file_system/test_connection'),
+    const listing = await fetchTarsFileSystemFiles(
+      'user-1',
+      'kb-1',
+      'fs-1',
+      'reports/2026',
+      BASE_URL,
     );
-    expect(bodyOf(fetchMock, testCall)).not.toHaveProperty('depth');
+
+    expect(listing).toEqual({
+      files: ['reports/2026/a.pdf'],
+      folder: 'reports/2026',
+      rootFolder: 'reports',
+      tooMany: false,
+      stoppedBy: null,
+      found: 1,
+      limit: 1500,
+      elapsedSeconds: 0,
+    });
+    expect(readingBody(fetchMock)).toMatchObject({
+      path: '/docs/reports',
+      password: 'pw',
+      is_sync_all: true,
+      limit_files: true,
+      folder: 'reports/2026',
+    });
+    expect(readingBody(fetchMock)).not.toHaveProperty('depth');
     expect(timers.mock.calls.map(([, ms]) => ms)).toContain(240000);
+  });
+
+  it('reports how many files a crowded folder holds instead of listing them', async () => {
+    answer({
+      files: [],
+      folder: 'reports',
+      root_folder: 'reports',
+      too_many: true,
+      stopped_by: 'limit',
+      found: 1501,
+      limit: 1500,
+      elapsed_seconds: 3,
+    });
+
+    const listing = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', '', BASE_URL);
+
+    expect(listing).toMatchObject({
+      files: [],
+      tooMany: true,
+      stoppedBy: 'limit',
+      found: 1501,
+      limit: 1500,
+    });
+  });
+
+  it('reads an older pwc_tars that lists everything and says nothing more', async () => {
+    answer({ files: ['a.pdf', 'b.pdf'] });
+
+    const listing = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', '', BASE_URL);
+
+    expect(listing).toEqual({
+      files: ['a.pdf', 'b.pdf'],
+      folder: '',
+      rootFolder: '',
+      tooMany: false,
+      stoppedBy: null,
+      found: 2,
+      limit: 2,
+      elapsedSeconds: 0,
+    });
+  });
+
+  it('reads a folder one level deep for choosing the folder to bind', async () => {
+    const fetchMock = answer({
+      folders: ['2026'],
+      folder_count: 1,
+      files: ['q1.pdf'],
+      file_count: 1,
+      folder: 'reports',
+      root_folder: 'reports',
+    });
+
+    const folder = await fetchTarsFileSystemFolder('user-1', 'kb-1', 'fs-1', '', BASE_URL);
+
+    expect(folder).toEqual({
+      folder: 'reports',
+      rootFolder: 'reports',
+      folders: ['2026'],
+      folderCount: 1,
+      files: ['q1.pdf'],
+      fileCount: 1,
+    });
+    expect(readingBody(fetchMock)).toMatchObject({ depth: 1, folder: '' });
+    expect(readingBody(fetchMock)).not.toHaveProperty('limit_files');
+  });
+
+  it('refuses a group this knowledge base may not use', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { dataset_file_systems: [] }));
+
+    await expect(fetchTarsFileSystemFolder('user-1', 'kb-1', 'fs-9', '', BASE_URL)).rejects.toThrow(
+      'pwc_tars has no file system fs-9',
+    );
   });
 });
 
@@ -250,6 +365,23 @@ describe('importTarsFileSystemDataset', () => {
       chunk_size: 800,
       overlap: 80,
       selected_folder: 'finance/2026',
+    });
+  });
+
+  it('says when pwc_tars took everything to import in the background', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(buildResponse(202, { background: true, association_id: 'a-1' }))
+      .mockResolvedValueOnce(buildResponse(200, { message: 'done' }));
+    const input = { knowledgeBaseId: 'kb-1', fileSystemId: 'fs-1', name: 'Reports' };
+
+    await expect(
+      importTarsFileSystemDataset('user-1', { ...input, syncAll: true }, BASE_URL),
+    ).resolves.toEqual({
+      background: true,
+    });
+    await expect(importTarsFileSystemDataset('user-1', input, BASE_URL)).resolves.toEqual({
+      background: false,
     });
   });
 

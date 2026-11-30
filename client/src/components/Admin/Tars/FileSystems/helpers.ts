@@ -137,11 +137,6 @@ export const filterFileSystems = (
   });
 };
 
-export interface FileRow {
-  name: string;
-  directory: string;
-}
-
 /**
  * The path a connection test walks: the folder on the form, or `/` before one
  * is picked. SMB paths may be typed with Windows backslashes.
@@ -246,38 +241,6 @@ export const listsNfsExports = (form: Pick<FileSystemForm, 'protocol' | 'path'>)
 /** SMB tested at `/` answers with the server's share names rather than files. */
 export const listsSmbShares = (protocol: TTarsFileProtocol, testedPath: string): boolean =>
   protocol === 'SMB' && segmentsOf(fileServerTestPath(protocol, testedPath)).length === 0;
-
-const toRow = (relative: string): FileRow => {
-  const cut = relative.lastIndexOf('/');
-  return {
-    name: cut === -1 ? relative : relative.slice(cut + 1),
-    directory: cut === -1 ? '' : relative.slice(0, cut),
-  };
-};
-
-/** Every folder along the way to each directory, one path segment at a time. */
-const foldersAlong = (directories: string[]): string[] => {
-  const folders = new Set<string>();
-  directories.forEach((directory) => {
-    let acc = '';
-    segmentsOf(directory).forEach((segment) => {
-      acc = acc === '' ? segment : `${acc}/${segment}`;
-      folders.add(acc);
-    });
-  });
-  return Array.from(folders).sort((a, b) => a.localeCompare(b));
-};
-
-/**
- * Every folder along the way to any of `files` — what lets a folder be picked
- * from a list instead of typed by hand.
- */
-export const discoverFolders = (files: string[]): string[] =>
-  foldersAlong(
-    files
-      .filter((file) => !file.endsWith('/'))
-      .map((file) => toRow(file.replace(/\\/g, '/')).directory),
-  );
 
 /** Every folder from the root down to `location`: `/a/b` → `/`, `/a`, `/a/b`. */
 export const breadcrumbOf = (location: string): { name: string; path: string }[] => {

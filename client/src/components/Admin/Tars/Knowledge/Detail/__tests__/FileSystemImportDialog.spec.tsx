@@ -1,16 +1,21 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, render, screen } from '@testing-library/react';
-import type { TTarsDatasetLimits } from 'librechat-data-provider';
+import type { TTarsDatasetLimits, TTarsFileSystemFolder } from 'librechat-data-provider';
 import FileSystemImportDialog from '../FileSystemImportDialog';
 
-type MutationOptions = { onSuccess?: () => void; onError?: (error: unknown) => void };
+type MutationOptions = {
+  onSuccess?: (result: { success: boolean; background: boolean }) => void;
+  onError?: (error: unknown) => void;
+};
 
 const mockImport = jest.fn();
 const mockShowToast = jest.fn();
 const options: { import?: MutationOptions } = {};
-/** Set to make browsing fail with this error. */
+/** Set to make listing fail with this error. */
 let mockListingError: unknown = null;
+/** Set to make listing stop early, as pwc_tars does past MAX_FILES_LIMIT. */
+let mockTooMany = false;
 
 const FILES = ['demo_ftp.txt', 'test/demo_ftp.txt', 'test/deep/test_ftp.txt', 'test2/demo_ftp.txt'];
 const LIMITS: TTarsDatasetLimits = {
@@ -19,24 +24,52 @@ const LIMITS: TTarsDatasetLimits = {
   max_overlap: 300,
 };
 
+const folderOf = (folder: string): TTarsFileSystemFolder => {
+  const prefix = folder === '' ? '' : `${folder}/`;
+  const below = FILES.filter((file) => file.startsWith(prefix)).map((file) =>
+    file.slice(prefix.length),
+  );
+  const folders = [
+    ...new Set(below.filter((rest) => rest.includes('/')).map((rest) => rest.split('/')[0])),
+  ];
+  const files = below.filter((rest) => !rest.includes('/'));
+  return {
+    folder,
+    rootFolder: '',
+    folders,
+    folderCount: folders.length,
+    files,
+    fileCount: files.length,
+  };
+};
+
 jest.mock('~/data-provider', () => ({
   useTarsFileSystemSourcesQuery: () => ({
-    data: [{ id: 'fs-1', name: 'FTP_Demo', mount_type: 'FTP' }],
+    data: [{ id: 'fs-1', name: 'FTP_Demo', mount_type: 'FTP', path: '/' }],
     isLoading: false,
   }),
-  useTarsFileSystemFilesQuery: (_kb: string, browseId: string | null) => {
-    if (browseId && mockListingError != null) {
-      return {
-        data: undefined,
-        isSuccess: false,
-        isFetching: false,
-        isError: true,
-        error: mockListingError,
-      };
+  useTarsFileSystemFolderQuery: (_kb: string, _fsId: string, folder: string) => ({
+    data: folderOf(folder),
+    isLoading: false,
+    isError: false,
+  }),
+  useTarsFileSystemFilesQuery: (_kb: string, listingId: string | null, folder: string) => {
+    if (!listingId) {
+      return { data: undefined, isSuccess: false, isFetching: false, isError: false };
     }
-    return browseId
-      ? { data: FILES, isSuccess: true, isFetching: false, isError: false }
-      : { data: undefined, isSuccess: false, isFetching: false, isError: false };
+    if (mockListingError != null) {
+      return { data: undefined, isFetching: false, isError: true, error: mockListingError };
+    }
+    const files = FILES.filter((file) => folder === '' || file.startsWith(`${folder}/`));
+    const data = mockTooMany
+      ? { files: [], tooMany: true, stoppedBy: 'limit', found: 1501, limit: 1500 }
+      : { files, tooMany: false, stoppedBy: null, found: files.length, limit: 1500 };
+    return {
+      data: { ...data, folder, rootFolder: '', elapsedSeconds: 2 },
+      isSuccess: true,
+      isFetching: false,
+      isError: false,
+    };
   },
   useImportTarsFileSystemMutation: (_kb: string, opts: MutationOptions) => {
     options.import = opts;
@@ -91,32 +124,34 @@ const renderDialog = () =>
     />,
   );
 
-const browse = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.type(screen.getByLabelText(/com_ui_tars_kb_ds_group_name/), 'Reports');
-  await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' }));
-};
+const nameGroup = (user: ReturnType<typeof userEvent.setup>) =>
+  user.type(screen.getByLabelText(/com_ui_tars_kb_ds_group_name/), 'Reports');
+const openFolder = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click(screen.getByRole('button', { name }));
+const listFiles = (user: ReturnType<typeof userEvent.setup>) =>
+  user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' }));
 
 const tick = (file: string) =>
   screen.getByRole('checkbox', { name: `com_ui_tars_kb_ds_select_item ${file}` });
-const folderPicker = () => screen.getByRole('combobox', { name: 'com_ui_tars_kb_ds_bind_folder' });
 const importButton = () => screen.getByRole('button', { name: 'com_ui_tars_kb_ds_import' });
+const location = () => screen.getByRole('navigation', { name: 'com_ui_tars_fs_location' });
 
 beforeEach(() => {
   mockImport.mockClear();
   mockShowToast.mockClear();
   mockListingError = null;
+  mockTooMany = false;
 });
 
 describe('FileSystemImportDialog', () => {
-  it('binds the chosen folder and imports only the files ticked inside it', async () => {
+  it('binds the folder opened in the picker and imports only the files ticked in it', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+    await nameGroup(user);
 
-    await user.selectOptions(folderPicker(), 'test');
-    expect(
-      screen.queryByRole('checkbox', { name: 'com_ui_tars_kb_ds_select_item test2/demo_ftp.txt' }),
-    ).not.toBeInTheDocument();
+    await openFolder(user, 'test');
+    expect(screen.getByText('com_ui_tars_kb_ds_folder_bound_hint test')).toBeInTheDocument();
+    await listFiles(user);
     expect(screen.getAllByRole('row')).toHaveLength(3);
 
     await user.click(tick('test/deep/test_ftp.txt'));
@@ -136,24 +171,42 @@ describe('FileSystemImportDialog', () => {
     });
   });
 
-  it('drops ticks from the previous folder when the bound folder changes', async () => {
+  it('walks back up through the breadcrumb to the whole source', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+
+    await openFolder(user, 'test');
+    await openFolder(user, 'deep');
+    expect(location()).toHaveTextContent('deep');
+    expect(screen.getByText('com_ui_tars_kb_ds_folder_bound_hint test/deep')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_whole_source' }));
+    expect(screen.getByText('com_ui_tars_kb_ds_whole_source_hint')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'test' })).toBeInTheDocument();
+  });
+
+  it('drops the listing and its ticks when the bound folder changes', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await listFiles(user);
 
     await user.click(tick('test2/demo_ftp.txt'));
     expect(importButton()).toBeEnabled();
 
-    await user.selectOptions(folderPicker(), 'test');
+    await openFolder(user, 'test');
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' })).toBeInTheDocument();
     expect(importButton()).toBeDisabled();
   });
 
   it('ticks every listed file in the folder at once', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+    await nameGroup(user);
+    await openFolder(user, 'test');
+    await listFiles(user);
 
-    await user.selectOptions(folderPicker(), 'test');
     await user.click(screen.getByRole('checkbox', { name: 'com_ui_tars_kb_ds_select_all' }));
     await user.click(importButton());
 
@@ -165,7 +218,8 @@ describe('FileSystemImportDialog', () => {
   it("sends a file's own chunking and lets the rest follow the group's", async () => {
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+    await nameGroup(user);
+    await listFiles(user);
 
     await user.click(tick('demo_ftp.txt'));
     await user.click(tick('test2/demo_ftp.txt'));
@@ -192,10 +246,13 @@ describe('FileSystemImportDialog', () => {
   it('takes every file in the bound folder, sending only the ones given their own chunking', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+    await nameGroup(user);
 
-    await user.selectOptions(folderPicker(), 'test');
+    await openFolder(user, 'test');
     await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    expect(screen.getByText('com_ui_tars_kb_ds_list_optional')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_kb_ds_import_background_hint')).toBeInTheDocument();
+    await listFiles(user);
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
 
     const own = screen.getByLabelText('com_ui_tars_kb_overlap test/demo_ftp.txt');
@@ -210,20 +267,54 @@ describe('FileSystemImportDialog', () => {
     });
   });
 
-  it('binds the whole source when everything is taken without browsing', async () => {
+  it('takes everything without listing anything', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.type(screen.getByLabelText(/com_ui_tars_kb_ds_group_name/), 'Reports');
+    await nameGroup(user);
     await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
     await user.click(importButton());
 
-    expect(mockImport.mock.calls[0][0].data).toMatchObject({ syncAll: true, selectedFolder: '' });
+    expect(mockImport.mock.calls[0][0].data).toMatchObject({
+      syncAll: true,
+      selectedFolder: '',
+      files: [],
+    });
+  });
+
+  it('says how many files a crowded folder holds instead of listing them', async () => {
+    mockTooMany = true;
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await listFiles(user);
+
+    expect(screen.getByText('com_ui_tars_kb_ds_too_many_files 1500')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+    expect(importButton()).toBeDisabled();
+
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    expect(importButton()).toBeEnabled();
+  });
+
+  it('says it is importing in the background when pwc_tars took everything', () => {
+    renderDialog();
+    act(() => options.import?.onSuccess?.({ success: true, background: true }));
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_kb_ds_import_background',
+      status: 'success',
+    });
+
+    act(() => options.import?.onSuccess?.({ success: true, background: false }));
+    expect(mockShowToast).toHaveBeenLastCalledWith({
+      message: 'com_ui_tars_kb_ds_imported',
+      status: 'success',
+    });
   });
 
   it('leaves the level out unless one is chosen', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.type(screen.getByLabelText(/com_ui_tars_kb_ds_group_name/), 'Reports');
+    await nameGroup(user);
     await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
     await user.click(importButton());
 
@@ -233,7 +324,7 @@ describe('FileSystemImportDialog', () => {
   it('sends the level chosen for the new group', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.type(screen.getByLabelText(/com_ui_tars_kb_ds_group_name/), 'Reports');
+    await nameGroup(user);
     await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
     await user.selectOptions(
       screen.getByRole('combobox', { name: 'com_ui_tars_kb_level_default' }),
@@ -247,7 +338,8 @@ describe('FileSystemImportDialog', () => {
   it('refuses chunking pwc_tars would reject', async () => {
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+    await nameGroup(user);
+    await listFiles(user);
     await user.click(tick('demo_ftp.txt'));
 
     const overlap = screen.getByLabelText('com_ui_tars_kb_overlap demo_ftp.txt');
@@ -276,7 +368,8 @@ describe('FileSystemImportDialog', () => {
     mockListingError = { response: { status: 504, data: { timeoutSeconds: 240 } } };
     const user = userEvent.setup();
     renderDialog();
-    await browse(user);
+    await nameGroup(user);
+    await listFiles(user);
 
     expect(screen.getByText('com_ui_tars_kb_ds_list_timeout 240')).toBeInTheDocument();
     expect(screen.queryByText(/Failed to list/)).not.toBeInTheDocument();

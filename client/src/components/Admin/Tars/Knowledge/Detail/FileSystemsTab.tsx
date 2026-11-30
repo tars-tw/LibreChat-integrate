@@ -212,8 +212,13 @@ export default function FileSystemsTab({
    * this stays up here where it is not unmounted with them.
    */
   const editMutation = useImportTarsFileSystemMutation(knowledgeBaseId, {
-    onSuccess: () =>
-      showToast({ message: localize('com_ui_tars_kb_ds_edit_done'), status: 'success' }),
+    onSuccess: ({ background }) =>
+      showToast({
+        message: localize(
+          background ? 'com_ui_tars_kb_ds_import_background' : 'com_ui_tars_kb_ds_edit_done',
+        ),
+        status: 'success',
+      }),
     onError: (error) =>
       showToast({
         message: relayedError(error) ?? localize('com_ui_tars_kb_ds_edit_failed'),

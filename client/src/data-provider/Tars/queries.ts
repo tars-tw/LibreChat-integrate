@@ -36,7 +36,9 @@ import type {
   TTarsSchedule,
   TTarsDatabasePrompt,
   TTarsFileSystemSource,
+  TTarsFileSystemFolder,
   TTarsFileSystemsResponse,
+  TTarsFileSystemFileListing,
   TTarsWebsitesResponse,
   TTarsMcpUserServer,
   TTarsPromptsResponse,
@@ -360,23 +362,38 @@ export const useTarsFileSystemSourcesQuery = (
   );
 };
 
-/** What a file server currently holds, for the import picker. */
+/** Reading a remote folder is slow and may fail on a locked folder; neither is worth repeating. */
+const remoteFolderOptions = { refetchOnWindowFocus: false, retry: false } as const;
+
+/**
+ * The files of one folder of a group, for picking what to import; asked for
+ * only once `fileSystemId` is given. Past MAX_FILES_LIMIT it says how many it
+ * found instead of listing them.
+ */
 export const useTarsFileSystemFilesQuery = (
   knowledgeBaseId: string,
-  fileSystemId?: string | null,
-  config?: UseQueryOptions<{ files: string[] }, unknown, string[]>,
-): QueryObserverResult<string[]> => {
-  return useQuery<{ files: string[] }, unknown, string[]>(
-    [QueryKeys.tarsFileSystemFiles, knowledgeBaseId, fileSystemId],
-    () => dataService.getTarsFileSystemFiles(knowledgeBaseId, fileSystemId ?? ''),
-    {
-      enabled: fileSystemId != null && fileSystemId !== '',
-      select: (data) => data.files ?? [],
-      /** Walking the remote tree is slow; do not repeat it on a focus change. */
-      refetchOnWindowFocus: false,
-      retry: false,
-      ...config,
-    },
+  fileSystemId: string | null | undefined,
+  folder: string,
+  config?: UseQueryOptions<TTarsFileSystemFileListing>,
+): QueryObserverResult<TTarsFileSystemFileListing> => {
+  return useQuery<TTarsFileSystemFileListing>(
+    [QueryKeys.tarsFileSystemFiles, knowledgeBaseId, fileSystemId, folder],
+    () => dataService.getTarsFileSystemFiles(knowledgeBaseId, fileSystemId ?? '', folder),
+    { enabled: fileSystemId != null && fileSystemId !== '', ...remoteFolderOptions, ...config },
+  );
+};
+
+/** One folder of a group, one level deep, for choosing the folder to bind. */
+export const useTarsFileSystemFolderQuery = (
+  knowledgeBaseId: string,
+  fileSystemId: string | null | undefined,
+  folder: string,
+  config?: UseQueryOptions<TTarsFileSystemFolder>,
+): QueryObserverResult<TTarsFileSystemFolder> => {
+  return useQuery<TTarsFileSystemFolder>(
+    [QueryKeys.tarsFileSystemFolder, knowledgeBaseId, fileSystemId, folder],
+    () => dataService.getTarsFileSystemFolder(knowledgeBaseId, fileSystemId ?? '', folder),
+    { enabled: fileSystemId != null && fileSystemId !== '', ...remoteFolderOptions, ...config },
   );
 };
 

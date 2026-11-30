@@ -14,6 +14,7 @@ const {
   updateTarsDatabasePrompt,
   fetchTarsFileSystemSources,
   fetchTarsFileSystemFiles,
+  fetchTarsFileSystemFolder,
   importTarsFileSystemDataset,
   refreshTarsFileSystemDataset,
   rebuildTarsFileSystemDataset,
@@ -25,7 +26,7 @@ const {
   saveTarsKnowledgeBaseSecurity,
   requireTarsKnowledgeBase,
   fileSystemTestErrorReply,
-  getTarsFileServerTimeoutSeconds,
+  fileSystemErrorResponse,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -247,26 +248,54 @@ router.get('/knowledge-bases/:id/file-systems', async (req, res) => {
   }
 });
 
+const folderOf = (req) => (typeof req.query.folder === 'string' ? req.query.folder : '');
+
 /**
  * @route GET /api/tars/knowledge-bases/:id/file-systems/:fsId/files
- * @desc What the file server currently holds, for the import picker.
+ * @desc The files of one folder of the group (`?folder=`), for the import picker;
+ *       past MAX_FILES_LIMIT only how many were found.
  * @access 知識庫清單 (kb.list) or pwc_tars admin
  */
 router.get('/knowledge-bases/:id/file-systems/:fsId/files', async (req, res) => {
   try {
-    const files = await fetchTarsFileSystemFiles(req.user.tarsId, req.params.id, req.params.fsId);
-    return res.json({ files });
+    const listing = await fetchTarsFileSystemFiles(
+      req.user.tarsId,
+      req.params.id,
+      req.params.fsId,
+      folderOf(req),
+    );
+    return res.json(listing);
   } catch (error) {
     logger.error('[GET /api/tars/knowledge-bases/:id/file-systems/:fsId/files] Failed', error);
-    /** Like the connection test: the file server's own reason is relayed, a timeout names its wait. */
-    const { status, error: message } = fileSystemTestErrorReply(
+    const { status, body } = await fileSystemErrorResponse(
       error,
       'Failed to list pwc_tars file server files',
     );
-    const timeoutSeconds = status === 504 ? await getTarsFileServerTimeoutSeconds() : undefined;
-    return res
-      .status(status)
-      .json({ error: message, ...(timeoutSeconds ? { timeoutSeconds } : {}) });
+    return res.status(status).json(body);
+  }
+});
+
+/**
+ * @route GET /api/tars/knowledge-bases/:id/file-systems/:fsId/folder
+ * @desc One folder of the group (`?folder=`), one level deep, for choosing the folder to bind.
+ * @access 知識庫清單 (kb.list) or pwc_tars admin
+ */
+router.get('/knowledge-bases/:id/file-systems/:fsId/folder', async (req, res) => {
+  try {
+    const folder = await fetchTarsFileSystemFolder(
+      req.user.tarsId,
+      req.params.id,
+      req.params.fsId,
+      folderOf(req),
+    );
+    return res.json(folder);
+  } catch (error) {
+    logger.error('[GET /api/tars/knowledge-bases/:id/file-systems/:fsId/folder] Failed', error);
+    const { status, body } = await fileSystemErrorResponse(
+      error,
+      'Failed to read pwc_tars file server folder',
+    );
+    return res.status(status).json(body);
   }
 });
 
@@ -293,7 +322,7 @@ router.post('/knowledge-bases/:id/file-systems/:fsId', async (req, res) => {
   }
 
   try {
-    await importTarsFileSystemDataset(req.user.tarsId, {
+    const { background } = await importTarsFileSystemDataset(req.user.tarsId, {
       knowledgeBaseId: req.params.id,
       fileSystemId: req.params.fsId,
       name,
@@ -309,7 +338,7 @@ router.post('/knowledge-bases/:id/file-systems/:fsId', async (req, res) => {
       dataSecurityLevelId:
         typeof dataSecurityLevelId === 'string' ? dataSecurityLevelId : undefined,
     });
-    return res.status(201).json({ success: true });
+    return res.status(201).json({ success: true, background });
   } catch (error) {
     logger.error('[POST /api/tars/knowledge-bases/:id/file-systems/:fsId] Failed', error);
     return relayTarsError(res, error, 'Failed to import pwc_tars document group');
