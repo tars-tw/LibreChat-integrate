@@ -181,10 +181,10 @@
   },
   "client/src/components/Admin/Tars/Knowledge/Detail/FileSystemImportDialog.tsx": {
     "shadcn/no-raw-colors": {
-      "count": 4
+      "count": 2
     },
     "shadcn/no-restyle": {
-      "count": 2
+      "count": 1
     }
   },
   "client/src/components/Admin/Tars/Knowledge/Detail/GroupDocumentsDialog.tsx": {

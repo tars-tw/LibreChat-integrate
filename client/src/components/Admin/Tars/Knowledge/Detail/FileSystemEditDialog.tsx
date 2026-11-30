@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { Eye, Search } from 'lucide-react';
 import {
   Button,
   Checkbox,
-  Dropdown,
   Input,
   Label,
   OGDialog,
@@ -12,13 +11,17 @@ import {
   Switch,
 } from '@librechat/client';
 import type { TTarsDatasetFileSystemLink, TTarsDatasetLimits } from 'librechat-data-provider';
-import { chunkSettingsInvalid, fileListingError, fileSystemLabel, recordedChunk } from './helpers';
-import { useTarsFileSystemFilesQuery } from '~/data-provider';
-import { discoverFolders } from '../../FileSystems/helpers';
+import {
+  recordedChunk,
+  bindingFolderOf,
+  fileSystemLabel,
+  fileListingError,
+  fileListingCutShort,
+  chunkSettingsInvalid,
+} from './helpers';
+import { useTarsFileSystemFilesQuery, useTarsFileSystemSourcesQuery } from '~/data-provider';
+import FolderPicker from './FolderPicker';
 import { useLocalize } from '~/hooks';
-
-/** `Dropdown` skips an option whose value is `''`, so "the whole source" needs its own value. */
-const WHOLE_SOURCE = '__all__';
 
 /** A file's own chunking where it departs from the association's; unset fields follow it. */
 type ChunkOverride = { chunkSize?: number; overlap?: number };
@@ -33,19 +36,13 @@ const directoryOf = (file: string): string => {
 
 const fileNameOf = (file: string): string => file.slice(file.lastIndexOf('/') + 1);
 
-const isInFolder = (file: string, folder: string): boolean => {
-  if (folder === '') {
-    return true;
-  }
-  const directory = directoryOf(file);
-  return directory === folder || directory.startsWith(`${folder}/`);
-};
-
 /**
  * Re-points one document-group association at another folder, or at a different
- * set of files, each with its own chunking. The association's schedule and its
- * recorded chunking are kept; the caller sends the request and closes this
- * dialog, so the work carries on in the background.
+ * set of files, each with its own chunking. The folder is chosen one level at a
+ * time from the one stored, and files are listed only when asked, so a large
+ * share opens at once. The association's schedule and its recorded chunking are
+ * kept; the caller sends the request and closes this dialog, so the work carries
+ * on in the background.
  */
 export default function FileSystemEditDialog({
   knowledgeBaseId,
@@ -63,32 +60,31 @@ export default function FileSystemEditDialog({
   const localize = useLocalize();
 
   const base = useMemo(() => recordedChunk(link), [link]);
-  const currentFolder = (link.directory_path ?? '').replace(/^\/+/, '');
-  const [folder, setFolder] = useState(currentFolder === '' ? WHOLE_SOURCE : currentFolder);
+  const sourcesQuery = useTarsFileSystemSourcesQuery(knowledgeBaseId);
+  const source = sourcesQuery.data?.find((row) => row.id === link.dataset_file_system_id);
+  /** pwc_tars stores the directory with the group's path in front; the picker counts from the listing root. */
+  const storedFolder = useMemo(
+    () => bindingFolderOf(source?.mount_type, source?.path, link.directory_path),
+    [source, link.directory_path],
+  );
+  const [chosenFolder, setChosenFolder] = useState<string | null>(null);
+  const folder = chosenFolder ?? storedFolder;
   const [syncAll, setSyncAll] = useState(link.is_sync_all === true);
   const [selected, setSelected] = useState<string[]>([]);
   const [overrides, setOverrides] = useState<Record<string, ChunkOverride>>({});
   const [filter, setFilter] = useState('');
+  /** Only set once asked, so choosing a folder does not walk a remote tree. */
+  const [listed, setListed] = useState(false);
 
-  const filesQuery = useTarsFileSystemFilesQuery(knowledgeBaseId, link.dataset_file_system_id);
-  const allFiles = useMemo(() => filesQuery.data ?? [], [filesQuery.data]);
-
-  const boundFolder = folder === WHOLE_SOURCE ? '' : folder;
-  const folders = useMemo(() => discoverFolders(allFiles), [allFiles]);
-  const folderOptions = useMemo(() => {
-    const values =
-      currentFolder !== '' && !folders.includes(currentFolder)
-        ? [currentFolder, ...folders]
-        : folders;
-    return [
-      { value: WHOLE_SOURCE, label: localize('com_ui_tars_kb_ds_whole_source') },
-      ...values.map((value) => ({ value, label: value })),
-    ];
-  }, [folders, currentFolder, localize]);
-
+  const filesQuery = useTarsFileSystemFilesQuery(
+    knowledgeBaseId,
+    listed ? link.dataset_file_system_id : null,
+    folder,
+  );
+  const listing = listed ? filesQuery.data : undefined;
   const scopedFiles = useMemo(
-    () => allFiles.filter((file) => isInFolder(file, boundFolder)),
-    [allFiles, boundFolder],
+    () => (listing != null && !listing.tooMany ? listing.files : []),
+    [listing],
   );
   const visibleFiles = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -99,8 +95,10 @@ export default function FileSystemEditDialog({
 
   /** A tick outside the new folder would pull in a file the association no longer covers. */
   const changeFolder = (value: string) => {
-    setFolder(value);
+    setChosenFolder(value);
+    setListed(false);
     setSelected([]);
+    setOverrides({});
   };
 
   const toggle = (file: string) =>
@@ -126,10 +124,10 @@ export default function FileSystemEditDialog({
     setOverrides((prev) => ({ ...prev, [file]: { ...prev[file], ...patch } }));
 
   /**
-   * Taking everything still sends the whole listing: pwc_tars checks its file
-   * limit against the files in the request, so leaving them out would skip it.
+   * Taking everything sends only the files given their own chunking: pwc_tars
+   * reads the folder itself, in the background, and gives the rest the binding's.
    */
-  const filesToSend = syncAll ? scopedFiles : selected;
+  const filesToSend = syncAll ? scopedFiles.filter((file) => overrides[file] != null) : selected;
 
   const invalidFiles = new Set(
     filesToSend.filter((file) => {
@@ -138,32 +136,31 @@ export default function FileSystemEditDialog({
     }),
   );
 
-  const canConfirm = filesQuery.isSuccess && filesToSend.length > 0 && invalidFiles.size === 0;
+  const canConfirm = source != null && (syncAll || selected.length > 0) && invalidFiles.size === 0;
 
   const submit = () => {
     if (!canConfirm) {
       return;
     }
     onConfirm({
-      folder: boundFolder,
+      folder,
       syncAll,
       files: filesToSend.map((path) => ({ path, ...settingsOf(path) })),
     });
   };
 
   const body = () => {
-    if (filesQuery.isLoading || filesQuery.isFetching) {
+    if (sourcesQuery.isLoading) {
       return (
-        <div className="text-text-secondary flex h-32 items-center justify-center gap-2 text-sm">
-          <Spinner className="size-4" />
-          {localize('com_ui_tars_kb_ds_connecting')}
+        <div className="flex h-32 items-center justify-center">
+          <Spinner />
         </div>
       );
     }
-    if (filesQuery.isError) {
+    if (source == null) {
       return (
         <p className="text-text-destructive text-sm">
-          {fileListingError(filesQuery.error, localize)}
+          {localize('com_ui_tars_kb_ds_source_unavailable')}
         </p>
       );
     }
@@ -171,32 +168,20 @@ export default function FileSystemEditDialog({
     return (
       <>
         <div className="space-y-1.5">
-          <Label id="tars-fs-edit-folder-label">{localize('com_ui_tars_kb_ds_bind_folder')}</Label>
-          <Dropdown
-            value={folder}
+          <Label>{localize('com_ui_tars_kb_ds_bind_folder')}</Label>
+          <FolderPicker
+            knowledgeBaseId={knowledgeBaseId}
+            fileSystemId={link.dataset_file_system_id}
+            folder={folder}
             onChange={changeFolder}
-            options={folderOptions}
-            aria-labelledby="tars-fs-edit-folder-label"
-            searchable={folderOptions.length > 8}
-            searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-            searchEmptyText={localize('com_ui_no_results_found')}
-            sizeClasses="w-full"
-            className="w-full"
           />
-          <p
-            className={`text-xs ${boundFolder !== '' ? 'text-accent-primary' : 'text-text-secondary'}`}
-          >
-            {boundFolder !== ''
-              ? localize('com_ui_tars_kb_ds_folder_bound_hint', { 0: boundFolder })
-              : localize('com_ui_tars_kb_ds_whole_source_hint')}
-          </p>
         </div>
 
         <div className="border-border-light space-y-1 border-t pt-3">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="tars-fs-edit-sync-all" className="text-sm">
               {localize(
-                boundFolder !== ''
+                folder !== ''
                   ? 'com_ui_tars_kb_ds_sync_all_folder'
                   : 'com_ui_tars_kb_ds_sync_all_source',
               )}
@@ -213,6 +198,48 @@ export default function FileSystemEditDialog({
           </p>
         </div>
 
+        {fileList()}
+      </>
+    );
+  };
+
+  /** Not listed yet, listing, too many to list, or listed. */
+  const fileList = () => {
+    if (!listed) {
+      return (
+        <div className="space-y-2 text-center">
+          <p className="text-text-secondary text-sm">
+            {localize(syncAll ? 'com_ui_tars_kb_ds_list_optional' : 'com_ui_tars_kb_ds_list_hint')}
+          </p>
+          <Button variant="outline" onClick={() => setListed(true)}>
+            <Eye className="size-4" aria-hidden />
+            {localize('com_ui_tars_kb_ds_browse')}
+          </Button>
+        </div>
+      );
+    }
+    if (filesQuery.isFetching) {
+      return (
+        <div className="text-text-secondary flex h-24 items-center justify-center gap-2 text-sm">
+          <Spinner className="size-4" />
+          {localize('com_ui_tars_kb_ds_connecting')}
+        </div>
+      );
+    }
+    if (filesQuery.isError || listing == null) {
+      return (
+        <p className="text-text-destructive text-sm">
+          {fileListingError(filesQuery.error, localize)}
+        </p>
+      );
+    }
+    if (listing.tooMany) {
+      return (
+        <p className="text-status-warning text-sm">{fileListingCutShort(listing, localize)}</p>
+      );
+    }
+    return (
+      <>
         <div className="flex items-center gap-2">
           <div className="border-border-control focus-within:border-border-heavy flex min-w-0 flex-1 items-center rounded-lg border ps-3">
             <Search className="text-text-secondary size-4 shrink-0" aria-hidden />
@@ -355,7 +382,9 @@ export default function FileSystemEditDialog({
             <p className="text-text-secondary text-xs">
               {localize('com_ui_tars_kb_ds_edit_current', {
                 0:
-                  currentFolder === '' ? localize('com_ui_tars_kb_ds_whole_source') : currentFolder,
+                  (link.directory_path ?? '') === ''
+                    ? localize('com_ui_tars_kb_ds_whole_source')
+                    : (link.directory_path ?? ''),
               })}
             </p>
             <p className="text-text-destructive text-xs">
