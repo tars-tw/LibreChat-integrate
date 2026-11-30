@@ -21,6 +21,7 @@ import { useModelSelectorChatContext } from './ModelSelectorChatContext';
 import { useAgentsMapContext, useLiveAnnouncer } from '~/Providers';
 import useSelectMention from '~/hooks/Input/useSelectMention';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
+import { isTarsProviderKeyMissing } from '~/utils';
 import useModelSpecs from '~/hooks/Agents/specs';
 import { pickModelNames } from './labels';
 import { filterItems } from './utils';
@@ -166,6 +167,9 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     const byValue = new Map<string, Endpoint>();
     const custom: Endpoint[] = [];
     for (const endpoint of allowedEndpoints) {
+      if (isTarsProviderKeyMissing(endpointsConfig, endpoint.value, startupConfig?.tarsAuth)) {
+        continue;
+      }
       if (ORDERED_MODEL_ENDPOINTS.has(endpoint.value)) {
         byValue.set(endpoint.value, endpoint);
         continue;
@@ -175,7 +179,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       }
     }
     return [...MODEL_ENDPOINT_ORDER.flatMap((value) => byValue.get(value) ?? []), ...custom];
-  }, [allowedEndpoints, endpointsConfig]);
+  }, [allowedEndpoints, endpointsConfig, startupConfig?.tarsAuth]);
 
   const getModelDisplayName = useCallback(
     (endpoint: Endpoint, model: string): string => {
