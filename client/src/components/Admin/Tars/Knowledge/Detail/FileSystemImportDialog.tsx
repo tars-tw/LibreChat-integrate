@@ -334,11 +334,13 @@ export default function FileSystemImportDialog({
           {scope()}
         </section>
 
-        <p className="text-text-secondary text-xs">
-          {localize(
-            syncAll ? 'com_ui_tars_kb_ds_import_background_hint' : 'com_ui_tars_kb_ds_import_slow',
-          )}
-        </p>
+        {syncAll ? (
+          <Alert variant="info" role="note">
+            {localize('com_ui_tars_kb_ds_import_background_hint')}
+          </Alert>
+        ) : (
+          <p className="text-text-secondary text-xs">{localize('com_ui_tars_kb_ds_import_slow')}</p>
+        )}
       </>
     );
   };
@@ -393,15 +395,13 @@ export default function FileSystemImportDialog({
       );
     }
     if (filesQuery.isError || listing == null) {
-      return (
-        <p className="text-text-destructive text-center text-sm">
-          {fileListingError(filesQuery.error, localize)}
-        </p>
-      );
+      return <Alert variant="error">{fileListingError(filesQuery.error, localize)}</Alert>;
     }
     if (listing.tooMany) {
       return (
-        <p className="text-status-warning text-sm">{fileListingCutShort(listing, localize)}</p>
+        <Alert variant="warning" role="note">
+          {fileListingCutShort(listing, localize)}
+        </Alert>
       );
     }
     return (
