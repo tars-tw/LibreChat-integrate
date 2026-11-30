@@ -39,6 +39,7 @@ import {
   toNameMap,
   isAdAccount,
   toCsvBlob,
+  toDateValue,
   downloadBlob,
   formatDateTime,
   resolveRoleNames,
@@ -233,10 +234,7 @@ export default function UserManager() {
       formatDateTime(user.created_at, i18n.language),
       formatDateTime(user.last_login_at, i18n.language),
     ]);
-    downloadBlob(
-      toCsvBlob(headers, csvRows),
-      `TARS_users_${new Date().toISOString().slice(0, 10)}.csv`,
-    );
+    downloadBlob(toCsvBlob(headers, csvRows), `TARS_users_${toDateValue(new Date())}.csv`);
 
     /**
      * The CSV is built here, so pwc_tars only learns of the export from this
