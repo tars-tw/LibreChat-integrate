@@ -4,6 +4,7 @@ import type {
   TTarsFileSystemSyncFailure,
 } from 'librechat-data-provider';
 import type { TarsDocument, TarsKnowledgeBase } from './knowledge';
+import { getTarsFileServerTimeoutSeconds } from './fileServerTimeout';
 import { tarsFetch } from './client';
 
 /**
@@ -516,9 +517,11 @@ export async function fetchTarsFileSystemFiles(
     throw new Error(`pwc_tars has no file system ${fileSystemId}`);
   }
 
+  /** The whole tree is walked, so a large share takes as long as sys_config allows. */
+  const timeoutSeconds = await getTarsFileServerTimeoutSeconds();
   const data = await tarsFetch<{ files?: string[] }>('/api/dataset_file_system/test_connection', {
     method: 'POST',
-    timeoutMs: CONNECT_TIMEOUT_MS,
+    timeoutMs: timeoutSeconds * 1000,
     baseUrl,
     body: {
       protocol: source.mount_type,
