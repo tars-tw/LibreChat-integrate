@@ -6,8 +6,8 @@ import type { TTarsActionLog, TTarsActionLogQuery } from 'librechat-data-provide
 import type { TimelineTarget } from './TimelineDialog';
 import type { OpsFilterState } from './Filters';
 import { useTarsOperationLogOptionsQuery, useTarsOperationLogsQuery } from '~/data-provider';
+import { actionConfig, moduleLabel, toLocalInput, EXPORT_LIMIT } from './helpers';
 import { downloadBlob, formatDateTime, toCsvBlob } from '../Users/helpers';
-import { actionConfig, moduleLabel, EXPORT_LIMIT } from './helpers';
 import Filters, { initialOpsFilters } from './Filters';
 import TimelineDialog from './TimelineDialog';
 import DetailDialog from './DetailDialog';
@@ -141,7 +141,7 @@ export default function OperationsManager() {
           log.trace_id ?? '',
         ];
       });
-      const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+      const stamp = toLocalInput(new Date()).slice(0, 10).replace(/-/g, '');
       downloadBlob(toCsvBlob(headers, rows), `SystemAuditReport_${stamp}.csv`);
 
       if (total > EXPORT_LIMIT) {
