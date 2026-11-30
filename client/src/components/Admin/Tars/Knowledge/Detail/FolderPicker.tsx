@@ -1,5 +1,5 @@
-import { Spinner } from '@librechat/client';
-import { ChevronRight, Folder } from 'lucide-react';
+import { Alert, Spinner } from '@librechat/client';
+import { FolderChips, LocationBar } from '../../FileSystems/Browse';
 import { useTarsFileSystemFolderQuery } from '~/data-provider';
 import { fileListingError, folderTrail } from './helpers';
 import { useLocalize } from '~/hooks';
@@ -44,9 +44,7 @@ export default function FolderPicker({
       );
     }
     if (query.isError || reading == null) {
-      return (
-        <p className="text-text-destructive text-xs">{fileListingError(query.error, localize)}</p>
-      );
+      return <Alert variant="error">{fileListingError(query.error, localize)}</Alert>;
     }
     if (folders.length === 0) {
       return (
@@ -55,28 +53,18 @@ export default function FolderPicker({
     }
     return (
       <>
-        <ul className="flex flex-wrap gap-1.5" aria-label={localize('com_ui_tars_fs_subfolders')}>
-          {folders.map((name) => (
-            <li key={name}>
-              <button
-                type="button"
-                onClick={() => onChange(childOf(reading.folder, name))}
-                className="border-border-light hover:bg-surface-hover text-text-primary flex max-w-[18rem] items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
-                title={name}
-              >
-                <Folder className="text-text-secondary size-3.5 shrink-0" aria-hidden />
-                <span className="truncate">{name}</span>
-              </button>
-            </li>
-          ))}
-        </ul>
+        <FolderChips
+          label={localize('com_ui_tars_fs_subfolders')}
+          folders={folders.map((name) => ({ key: childOf(reading.folder, name), name }))}
+          onOpen={onChange}
+        />
         {reading.folderCount > folders.length && (
-          <p className="text-text-tertiary text-xs">
+          <Alert variant="warning" role="note">
             {localize('com_ui_tars_fs_folders_truncated', {
               0: String(folders.length),
               1: String(reading.folderCount),
             })}
-          </p>
+          </Alert>
         )}
       </>
     );
@@ -84,37 +72,18 @@ export default function FolderPicker({
 
   return (
     <div className="space-y-2">
-      <nav
-        aria-label={localize('com_ui_tars_fs_location')}
-        className="flex min-w-0 flex-wrap items-center gap-0.5 text-sm"
-      >
-        {[{ name: localize('com_ui_tars_kb_ds_whole_source'), folder: '' }, ...trail].map(
-          (step, index, steps) => (
-            <span key={step.folder} className="flex min-w-0 items-center gap-0.5">
-              {index > 0 && <ChevronRight className="text-text-tertiary size-3.5" aria-hidden />}
-              {index === steps.length - 1 ? (
-                <span className="text-text-primary font-medium break-all" aria-current="page">
-                  {step.name}
-                </span>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => onChange(step.folder)}
-                  className="text-text-secondary hover:text-text-primary break-all hover:underline"
-                >
-                  {step.name}
-                </button>
-              )}
-            </span>
-          ),
+      <LocationBar
+        label={localize('com_ui_tars_fs_location')}
+        steps={[{ name: localize('com_ui_tars_kb_ds_whole_source'), folder: '' }, ...trail].map(
+          (step) => ({ key: step.folder, name: step.name, onOpen: () => onChange(step.folder) }),
         )}
-      </nav>
+      />
       {levels()}
-      <p className={`text-xs ${folder !== '' ? 'text-accent-primary' : 'text-text-secondary'}`}>
+      <Alert variant="info" role="note">
         {folder !== ''
           ? localize('com_ui_tars_kb_ds_folder_bound_hint', { 0: label })
           : localize('com_ui_tars_kb_ds_whole_source_hint')}
-      </p>
+      </Alert>
     </div>
   );
 }
