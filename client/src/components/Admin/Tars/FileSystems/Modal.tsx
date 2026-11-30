@@ -531,7 +531,7 @@ export default function FileSystemModal({
                   </Button>
 
                   {testMutation.isSuccess && (
-                    <span className="text-pwc-success flex items-center gap-1.5 text-sm">
+                    <span className="text-status-success flex items-center gap-1.5 text-sm">
                       <CheckCircle2 className="size-4" aria-hidden />
                       {successMessage()}
                     </span>
