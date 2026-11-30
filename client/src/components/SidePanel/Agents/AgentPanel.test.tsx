@@ -105,6 +105,9 @@ jest.mock('librechat-data-provider/react-query', () => ({
 }));
 
 jest.mock('~/utils', () => ({
+  isTarsProviderKeyMissing:
+    jest.requireActual<typeof import('~/utils/endpoints')>('~/utils/endpoints')
+      .isTarsProviderKeyMissing,
   createProviderOption: jest.fn((provider: string) => ({ value: provider, label: provider })),
   getDefaultAgentFormValues: jest.fn(() => ({
     id: '',
