@@ -11,7 +11,7 @@ import {
   conversationCellText,
   CONVERSATION_PAGE_SIZE,
 } from './helpers';
-import { downloadBlob, formatDateTime, toCsvBlob } from '../Users/helpers';
+import { downloadBlob, formatDateTime, toCsvBlob, toDateValue } from '../Users/helpers';
 import { useLocalize } from '~/hooks';
 import Toolbar from './Toolbar';
 import AuditCell from './Cell';
@@ -221,7 +221,7 @@ export default function ConversationTable({
         ...columns.map((column) => cellText(row, column, format)),
       ]);
     });
-    const stamp = new Date().toISOString().slice(0, 10).replace(/-/g, '');
+    const stamp = toDateValue(new Date()).replace(/-/g, '');
     downloadBlob(toCsvBlob(headers, body), `${exportName}_${stamp}.csv`);
   };
 

@@ -39,7 +39,13 @@ import {
   useTarsUserGroupsQuery,
   useDeleteTarsRoleMutation,
 } from '~/data-provider';
-import { toCsvBlob, downloadBlob, previewNames, formatDateTime } from '../Users/helpers';
+import {
+  toCsvBlob,
+  toDateValue,
+  downloadBlob,
+  previewNames,
+  formatDateTime,
+} from '../Users/helpers';
 import { adminMenuLeafKeys } from '~/components/Nav/Tars/AdminMenu';
 import { StatusBadge } from '../Users/Fields';
 import RoleUsageModal from './UsageModal';
@@ -184,10 +190,7 @@ export default function RoleManager() {
         formatDateTime(role.created_at, i18n.language),
       ];
     });
-    downloadBlob(
-      toCsvBlob(headers, csvRows),
-      `TARS_roles_${new Date().toISOString().slice(0, 10)}.csv`,
-    );
+    downloadBlob(toCsvBlob(headers, csvRows), `TARS_roles_${toDateValue(new Date())}.csv`);
 
     /**
      * The CSV is built here, so pwc_tars only learns of the export from this

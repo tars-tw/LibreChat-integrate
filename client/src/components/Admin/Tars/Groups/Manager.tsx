@@ -24,11 +24,18 @@ import {
 } from '@librechat/client';
 import type { TTarsUserGroupWithMembers } from 'librechat-data-provider';
 import {
+  toNameMap,
+  toCsvBlob,
+  toDateValue,
+  downloadBlob,
+  previewNames,
+  formatDateTime,
+} from '../Users/helpers';
+import {
   useTarsUsersQuery,
   useTarsUserGroupsQuery,
   useDeleteTarsUserGroupMutation,
 } from '~/data-provider';
-import { toNameMap, toCsvBlob, downloadBlob, previewNames, formatDateTime } from '../Users/helpers';
 import { memberCount, groupRoleNames, isGroupEnabled, usersLosingAccess } from './helpers';
 import { StatusBadge, NameList } from '../Users/Fields';
 import GroupMembersModal from './Members';
@@ -162,10 +169,7 @@ export default function GroupManager() {
       String(memberCount(group)),
       formatDateTime(group.created_at, i18n.language),
     ]);
-    downloadBlob(
-      toCsvBlob(headers, csvRows),
-      `TARS_groups_${new Date().toISOString().slice(0, 10)}.csv`,
-    );
+    downloadBlob(toCsvBlob(headers, csvRows), `TARS_groups_${toDateValue(new Date())}.csv`);
 
     /**
      * The CSV is built here, so pwc_tars only learns of the export from this
