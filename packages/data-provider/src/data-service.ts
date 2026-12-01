@@ -1984,6 +1984,34 @@ export const saveTarsKnowledgeBaseChatPermissions = (
   return request.put(endpoints.tarsKnowledgeBaseChatPermissions(id), data);
 };
 
+export const getTarsKnowledgeBaseDownloadPermissions = (
+  id: string,
+): Promise<t.TTarsDownloadSettingsResponse> => {
+  return request.get(endpoints.tarsKnowledgeBaseDownloadPermissions(id));
+};
+
+export const saveTarsKnowledgeBaseDownloadPermissions = (
+  id: string,
+  data: t.TTarsDownloadSavePayload,
+): Promise<{ result: t.TTarsDownloadSaveResult }> => {
+  return request.put(endpoints.tarsKnowledgeBaseDownloadPermissions(id), data);
+};
+
+/** Which of an answer's cited-file links the signed-in user may download now. */
+export const getTarsSourceAccess = (links: string[]): Promise<t.TTarsSourceAccessResponse> => {
+  return request.post(endpoints.tarsSourceAccess(), { links });
+};
+
+/** One cited file, fetched as the signed-in user; `link` is the relay link the answer carries. */
+export const getTarsSourceFile = (link: string): Promise<AxiosResponse<Blob>> => {
+  return request.getResponse(`${endpoints.apiBaseUrl()}${link}`, {
+    responseType: 'blob',
+    headers: {
+      Accept: 'application/octet-stream',
+    },
+  });
+};
+
 export const getTarsKnowledgeBaseModelBindings = (
   id: string,
 ): Promise<t.TTarsKnowledgeBaseModelBindings> => {

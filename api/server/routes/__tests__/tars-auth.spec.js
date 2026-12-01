@@ -18,6 +18,9 @@ jest.mock('@librechat/api', () => {
     generateCheckAccess: () => (req, res, next) => next(),
     createTarsMemoryHandlers: () =>
       new Proxy({}, { get: () => (req, res) => res.json({ memories: [] }) }),
+    createTarsSourcePermit: () => jest.fn(),
+    createTarsSourceFileHandler: () => (req, res) => res.sendStatus(204),
+    createTarsSourceAccessHandler: () => (req, res) => res.json({ allowed: [] }),
   };
   return new Proxy(stubs, {
     get: (target, key) => {
@@ -108,6 +111,20 @@ const collectRoutes = (stack) =>
 const toUrl = (path) => `/api/tars${path.replace(/[:*][A-Za-z]+/g, '1')}`;
 
 const user = (fields) => JSON.stringify({ id: 'user-1', tarsId: 7, ...fields });
+
+describe('/api/tars/kb-files', () => {
+  const app = express();
+  app.use(express.json());
+  app.use('/api/tars/kb-files', require('../tars/sources'));
+
+  it.each([
+    ['get', '/api/tars/kb-files/agent_1/kb1/d1?sig=x'],
+    ['post', '/api/tars/kb-files/access'],
+  ])('needs a signed-in user for %s %s', async (method, path) => {
+    expect((await request(app)[method](path)).status).toBe(401);
+    expect((await request(app)[method](path).set('x-test-user', user({}))).status).not.toBe(401);
+  });
+});
 
 describe('/api/tars auth gates', () => {
   const app = express();
@@ -246,6 +263,8 @@ describe('/api/tars auth gates', () => {
       ['get', '/knowledge-bases/kb1/documents', { id: 'kb1' }],
       ['put', '/knowledge-bases/kb1', { id: 'kb1' }],
       ['get', '/knowledge-bases/kb1/chat-permissions', { id: 'kb1' }],
+      ['get', '/knowledge-bases/kb1/download-permissions', { id: 'kb1' }],
+      ['put', '/knowledge-bases/kb1/download-permissions', { id: 'kb1' }],
       ['get', '/knowledge-bases/kb1/datasets', { id: 'kb1' }],
       ['post', '/knowledge-bases/kb1/datasets/batch-delete', { id: 'kb1' }],
     ])('checks the knowledge base of %s %s', async (method, path, params) => {

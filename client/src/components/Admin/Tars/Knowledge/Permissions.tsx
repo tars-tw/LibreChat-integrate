@@ -1,21 +1,17 @@
 import { useState } from 'react';
 import { CopyPlus } from 'lucide-react';
 import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '@librechat/client';
+import type { AccessKind, PrincipalLists } from './helpers';
 import type { PickerOption } from '../Audit/Picker';
-import type { AccessKind } from './helpers';
+import type { DownloadValue } from './Download';
+import type { TranslationKeys } from '~/hooks';
+import { DownloadFields, downloadPrincipalsOf } from './Download';
 import { ACCESS_LABEL_KEYS } from './Access';
 import { useLocalize } from '~/hooks';
+import { listSize } from './helpers';
 import Picker from '../Audit/Picker';
 
-/** One of a knowledge base's two lists, as the pickers edit it. */
-export interface PrincipalLists {
-  users: string[];
-  groups: string[];
-}
-
-export const EMPTY_LISTS: PrincipalLists = { users: [], groups: [] };
-
-const listSize = (lists: PrincipalLists): number => lists.users.length + lists.groups.length;
+type PermissionTab = AccessKind | 'download';
 
 const union = (current: string[], added: string[]): string[] => [
   ...current,
@@ -27,16 +23,18 @@ const addsSomething = (target: PrincipalLists, source: PrincipalLists): boolean 
   source.users.some((id) => !target.users.includes(id)) ||
   source.groups.some((id) => !target.groups.includes(id));
 
-/** Loading the chat list before an edit; `error` leaves it untouched on save. */
+/** Loading the chat list or download setting before an edit; `error` leaves it untouched on save. */
 export type ChatListStatus = 'ready' | 'loading' | 'error';
 
 /**
- * The two lists of a knowledge base, side by side in one card:
+ * A knowledge base's access settings, as tabs of one card:
  *
  * - 管理權限 (`knowledge_base.allowed_*`): who sees the knowledge base in 知識庫清單 and
- *   manages its files. Admin-only, so anyone else sees only the chat tab.
+ *   manages its files. Admin-only, so anyone else sees only the other two tabs.
  * - 聊天使用 (`km_permission`): who may use it in chat. Admins and the knowledge base's
  *   managers set it; nobody is on it until someone is added, admins included.
+ * - 檔案下載 (`km_download_setting`): who may download the files its answers cite, which
+ *   its document groups and files may each narrow or open up.
  */
 export default function KnowledgePermissions({
   canManageAccess,
@@ -50,6 +48,9 @@ export default function KnowledgePermissions({
   groupOptions,
   chatUserOptions,
   chatGroupOptions,
+  download,
+  onDownloadChange,
+  downloadStatus,
 }: {
   canManageAccess: boolean;
   manage: PrincipalLists;
@@ -64,17 +65,49 @@ export default function KnowledgePermissions({
   /** The pickable users plus disabled ones already on the chat list, which may only go. */
   chatUserOptions: PickerOption[];
   chatGroupOptions: PickerOption[];
+  download: DownloadValue;
+  onDownloadChange: (update: (prev: DownloadValue) => DownloadValue) => void;
+  downloadStatus: ChatListStatus;
 }) {
   const localize = useLocalize();
-  const [tab, setTab] = useState<AccessKind>('manage');
+  const [tab, setTab] = useState<PermissionTab>(canManageAccess ? 'manage' : 'chat');
   const chatReady = chatStatus === 'ready';
 
-  const tabLabel = (kind: AccessKind, count: number) => (
+  const tabLabel = (label: string, badge: string | number | null) => (
     <>
-      {localize(ACCESS_LABEL_KEYS[kind])}
-      <span className="bg-surface-tertiary text-text-secondary ml-1.5 rounded-full px-1.5 text-xs tabular-nums">
-        {count}
-      </span>
+      {label}
+      {badge != null && (
+        <span className="bg-surface-tertiary text-text-secondary ml-1.5 rounded-full px-1.5 text-xs tabular-nums">
+          {badge}
+        </span>
+      )}
+    </>
+  );
+  const accessLabel = (kind: AccessKind, count: number) =>
+    tabLabel(localize(ACCESS_LABEL_KEYS[kind]), count);
+
+  let downloadBadge: string | number | null = null;
+  if (download.mode === 'specific') {
+    downloadBadge = downloadPrincipalsOf(download).length;
+  } else if (download.mode === 'all' || download.mode === 'deny') {
+    downloadBadge = localize(
+      download.mode === 'all' ? 'com_ui_tars_kb_dl_short_all' : 'com_ui_tars_kb_dl_short_deny',
+    );
+  }
+
+  const statusLine = (status: ChatListStatus, failedKey: TranslationKeys) => (
+    <>
+      {status === 'loading' && (
+        <div className="text-text-secondary flex items-center gap-2 text-xs" role="status">
+          <Spinner className="size-4" />
+          {localize('com_ui_loading')}
+        </div>
+      )}
+      {status === 'error' && (
+        <p className="text-status-error text-xs" role="alert">
+          {localize(failedKey)}
+        </p>
+      )}
     </>
   );
 
@@ -105,17 +138,7 @@ export default function KnowledgePermissions({
   const chatFields = (
     <div className="space-y-3">
       <p className="text-text-secondary text-xs">{localize('com_ui_tars_kb_chat_hint')}</p>
-      {chatStatus === 'loading' && (
-        <div className="text-text-secondary flex items-center gap-2 text-xs" role="status">
-          <Spinner className="size-4" />
-          {localize('com_ui_loading')}
-        </div>
-      )}
-      {chatStatus === 'error' && (
-        <p className="text-status-error text-xs" role="alert">
-          {localize('com_ui_tars_kb_chat_load_failed')}
-        </p>
-      )}
+      {statusLine(chatStatus, 'com_ui_tars_kb_chat_load_failed')}
       <Picker
         id="tars-kb-chat-users"
         label={localize('com_ui_tars_kb_chat_users')}
@@ -155,38 +178,47 @@ export default function KnowledgePermissions({
     </div>
   );
 
-  if (!canManageAccess) {
-    return (
-      <section className="border-border-light min-w-0 self-start rounded-lg border px-6 pt-4 pb-6">
-        <h3 className="text-text-primary mb-3 text-sm font-medium">
-          {tabLabel('chat', listSize(chat))}
-        </h3>
-        {chatFields}
-      </section>
-    );
-  }
+  const downloadFields = (
+    <div className="space-y-3">
+      <p className="text-text-secondary text-xs">{localize('com_ui_tars_kb_dl_hint')}</p>
+      {statusLine(downloadStatus, 'com_ui_tars_kb_dl_load_failed')}
+      <DownloadFields
+        idPrefix="tars-kb-download"
+        targetType="knowledge_base"
+        value={download}
+        onChange={onDownloadChange}
+        disabled={downloadStatus !== 'ready'}
+      />
+    </div>
+  );
 
   return (
     <section
       className="border-border-light min-w-0 self-start rounded-lg border"
       aria-label={localize('com_ui_tars_kb_permissions')}
     >
-      <Tabs value={tab} onValueChange={(value) => setTab(value as AccessKind)}>
+      <Tabs value={tab} onValueChange={(value) => setTab(value as PermissionTab)}>
         <div className="space-y-2 px-6 pt-4">
           <h3 className="text-text-primary text-sm font-medium">
             {localize('com_ui_tars_kb_permissions')}
           </h3>
           <TabsList variant="underline">
-            <TabsTrigger value="manage" variant="underline">
-              {tabLabel('manage', listSize(manage))}
-            </TabsTrigger>
+            {canManageAccess && (
+              <TabsTrigger value="manage" variant="underline">
+                {accessLabel('manage', listSize(manage))}
+              </TabsTrigger>
+            )}
             <TabsTrigger value="chat" variant="underline">
-              {tabLabel('chat', listSize(chat))}
+              {accessLabel('chat', listSize(chat))}
+            </TabsTrigger>
+            <TabsTrigger value="download" variant="underline">
+              {tabLabel(localize('com_ui_tars_kb_download_tab'), downloadBadge)}
             </TabsTrigger>
           </TabsList>
         </div>
-        <TabsContent value="manage">{manageFields}</TabsContent>
+        {canManageAccess && <TabsContent value="manage">{manageFields}</TabsContent>}
         <TabsContent value="chat">{chatFields}</TabsContent>
+        <TabsContent value="download">{downloadFields}</TabsContent>
       </Tabs>
     </section>
   );

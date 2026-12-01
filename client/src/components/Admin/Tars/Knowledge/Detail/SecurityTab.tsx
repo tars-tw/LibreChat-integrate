@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { UserPlus } from 'lucide-react';
+import { Search, UserPlus } from 'lucide-react';
 import { Button, Input, Spinner, useToastContext } from '@librechat/client';
 import type {
   TTarsPrincipalInfo,
@@ -73,26 +73,34 @@ function LevelCard({
 
   return (
     <section className="space-y-3" aria-labelledby={`tars-security-${level.id}`}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="min-w-0 space-y-1">
-          <h3 id={`tars-security-${level.id}`} className="text-sm font-medium">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          <h3 id={`tars-security-${level.id}`} className="shrink-0 text-sm font-medium">
             <LevelChip levels={levels} levelId={level.id} />
           </h3>
           {level.description != null && (
-            <p className="text-text-secondary text-xs">{level.description}</p>
+            <p className="text-text-secondary min-w-0 truncate text-xs" title={level.description}>
+              {level.description}
+            </p>
           )}
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {assigned && (
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder={localize('com_ui_tars_kb_security_search')}
-              aria-label={localize('com_ui_tars_kb_security_search')}
-              className="min-w-[14rem]"
-            />
+            <div className="relative w-56 sm:w-64">
+              <Search
+                className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                aria-hidden
+              />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder={localize('com_ui_tars_kb_security_search')}
+                aria-label={localize('com_ui_tars_kb_security_search')}
+                variant="search"
+              />
+            </div>
           )}
-          <Button variant="outline" onClick={() => setAssigning(true)}>
+          <Button variant="outline" onClick={() => setAssigning(true)} className="shrink-0">
             <UserPlus className="size-4" aria-hidden />
             {localize('com_ui_tars_kb_security_assign')}
           </Button>

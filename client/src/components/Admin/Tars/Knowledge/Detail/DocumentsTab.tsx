@@ -5,6 +5,7 @@ import type {
   TTarsDatasetLimits,
   TTarsDataSecurityLevel,
 } from 'librechat-data-provider';
+import type { DownloadSettings } from './Download';
 import {
   useDeleteTarsDocumentMutation,
   useReprocessTarsDocumentMutation,
@@ -15,6 +16,7 @@ import { docStatusMeta, formatCount, matchesName } from './helpers';
 import DocumentDetailsDialog from './DocumentDetailsDialog';
 import Pagination, { usePagination } from '../Pagination';
 import { useLocalize, useTarsAdminAccess } from '~/hooks';
+import DownloadDialog, { DownloadChip } from './Download';
 import DocumentRowActions from './DocumentRowActions';
 import { formatDateTime } from '../../Users/helpers';
 import SourceIcon, { sourceLabel } from './Source';
@@ -32,6 +34,7 @@ export default function DocumentsTab({
   knowledgeBaseId,
   documents,
   levels,
+  downloads,
   limits,
   locale,
   onRefresh,
@@ -42,6 +45,7 @@ export default function DocumentsTab({
   knowledgeBaseId: string;
   documents: TTarsDocument[];
   levels: TTarsDataSecurityLevel[];
+  downloads: DownloadSettings;
   limits: TTarsDatasetLimits;
   locale: string;
   onRefresh: () => void;
@@ -63,6 +67,8 @@ export default function DocumentsTab({
   const [details, setDetails] = useState<TTarsDocument | null>(null);
   const [leveling, setLeveling] = useState<TTarsDocument | null>(null);
   const [levelingSelected, setLevelingSelected] = useState(false);
+  const [downloading, setDownloading] = useState<TTarsDocument | null>(null);
+  const [downloadingSelected, setDownloadingSelected] = useState(false);
 
   const visible = useMemo(
     () =>
@@ -167,6 +173,7 @@ export default function DocumentsTab({
         isRefreshing={isRefreshing}
         selectedCount={selected.length}
         onBatchLevel={() => setLevelingSelected(true)}
+        onBatchDownload={downloads.loaded ? () => setDownloadingSelected(true) : undefined}
         onBatchDelete={() => {
           onBatchDelete(selected);
           setSelected([]);
@@ -185,7 +192,7 @@ export default function DocumentsTab({
         </p>
       ) : (
         <div className="border-border-light overflow-x-auto rounded-lg border">
-          <table className="w-full min-w-[62rem] border-collapse text-sm">
+          <table className="w-full min-w-[68rem] border-collapse text-sm">
             <thead className="bg-surface-secondary">
               <tr className="text-text-secondary text-left whitespace-nowrap">
                 <th className="w-10 px-3 py-2">
@@ -205,6 +212,7 @@ export default function DocumentsTab({
                 </th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_status')}</th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_level')}</th>
+                <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_download_tab')}</th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_ds_words')}</th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_tokens')}</th>
                 <th className="px-3 py-2 font-medium">
@@ -237,6 +245,13 @@ export default function DocumentsTab({
                   <td className="px-3 py-1.5">
                     <LevelChip levels={levels} levelId={doc.data_security_level_id} />
                   </td>
+                  <td className="px-3 py-1.5">
+                    <DownloadChip
+                      settings={downloads}
+                      own={downloads.documents.get(doc.id)}
+                      groupId={doc.dataset_file_system_to_knowledge_base_id}
+                    />
+                  </td>
                   <td className="text-text-secondary px-3 py-1.5 tabular-nums">
                     {formatCount(doc.word_count)}
                   </td>
@@ -254,6 +269,7 @@ export default function DocumentsTab({
                       onViewChunks={() => onViewChunks(doc)}
                       onRename={() => setRenaming(doc)}
                       onSetLevel={() => setLeveling(doc)}
+                      onSetDownload={downloads.loaded ? () => setDownloading(doc) : undefined}
                       onReprocess={() => setReprocessing(doc)}
                       onRetryStuck={
                         isTarsAdmin ? () => retryStuckOneMutation.mutate(doc.id) : undefined
@@ -339,6 +355,28 @@ export default function DocumentsTab({
           targets={{ documentIds: selected }}
           onSaved={() => setSelected([])}
           onClose={() => setLevelingSelected(false)}
+        />
+      )}
+
+      {downloading != null && (
+        <DownloadDialog
+          knowledgeBaseId={knowledgeBaseId}
+          targetType="document"
+          targetIds={[downloading.id]}
+          name={downloading.filename}
+          current={downloads.documents.get(downloading.id) ?? null}
+          onClose={() => setDownloading(null)}
+        />
+      )}
+
+      {downloadingSelected && (
+        <DownloadDialog
+          knowledgeBaseId={knowledgeBaseId}
+          targetType="document"
+          targetIds={selected}
+          name={localize('com_ui_tars_kb_level_selected', { 0: String(selected.length) })}
+          onSaved={() => setSelected([])}
+          onClose={() => setDownloadingSelected(false)}
         />
       )}
 

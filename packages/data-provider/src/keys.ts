@@ -57,6 +57,8 @@ export enum QueryKeys {
   tarsKnowledgeBaseDatasets = 'tarsKnowledgeBaseDatasets',
   tarsKnowledgeBaseSecurity = 'tarsKnowledgeBaseSecurity',
   tarsKnowledgeBaseChatPermissions = 'tarsKnowledgeBaseChatPermissions',
+  tarsKnowledgeBaseDownloadPermissions = 'tarsKnowledgeBaseDownloadPermissions',
+  tarsSourceAccess = 'tarsSourceAccess',
   tarsChatKnowledgeBases = 'tarsChatKnowledgeBases',
   tarsSchedules = 'tarsSchedules',
   tarsDatabases = 'tarsDatabases',

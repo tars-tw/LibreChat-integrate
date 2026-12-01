@@ -1,3 +1,4 @@
+import type { TTarsDownloadMode } from 'librechat-data-provider';
 import { tarsFetch, getTarsBaseUrl, TarsRequestError, readTarsErrorMessage } from './client';
 import { invalidateTarsManagedKnowledgeBasesCache } from './managed';
 
@@ -34,6 +35,10 @@ export interface TarsKnowledgeBase {
   /** Size of the chat list (`km_permission`), disabled principals included. */
   chat_user_count?: number;
   chat_user_group_count?: number;
+  /** The knowledge base's own download setting (`km_download_setting`); `inherit` when it has none. */
+  download_mode?: TTarsDownloadMode;
+  download_user_count?: number;
+  download_user_group_count?: number;
 }
 
 /** A selectable model option for the knowledge-base upload form. */
