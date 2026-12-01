@@ -1,12 +1,22 @@
 import { Button, Checkbox } from '@librechat/client';
 import { Pencil, BookText, Trash2 } from 'lucide-react';
 import type { TTarsKnowledgeBase } from 'librechat-data-provider';
-import AccessSummary, { ACCESS_LABEL_KEYS } from './Access';
 import Pagination, { usePagination } from './Pagination';
 import { DEFAULT_MAX_RETRIEVE } from './helpers';
 import { DownloadSummary } from './Download';
 import { useLocalize } from '~/hooks';
+import AccessSummary from './Access';
 import DatasetStats from './Stats';
+import { cn } from '~/utils';
+
+/**
+ * The tick box and name stay at the start and the actions at the end while a narrow
+ * screen scrolls the columns between them. Sticky cells need a background of their own.
+ */
+const STICKY_START = 'sticky left-0 z-10';
+const STICKY_NAME = 'sticky left-10 z-10';
+const STICKY_END = 'sticky right-0 z-10';
+const ROW_BG = 'bg-surface-primary group-hover:bg-surface-hover';
 
 /**
  * The list view of the knowledge-base list.
@@ -42,14 +52,26 @@ export default function KnowledgeTable({
       selected.includes(id) ? selected.filter((value) => value !== id) : [...selected, id],
     );
 
+  /** The three lists as short labelled lines, so one column holds what used to take three. */
+  const access = (kb: TTarsKnowledgeBase) => (
+    <div className="grid w-max grid-cols-[auto_auto] items-center gap-x-2 gap-y-0.5 text-xs">
+      <span className="text-text-tertiary">{localize('com_ui_tars_kb_access_manage_short')}</span>
+      <AccessSummary knowledgeBase={kb} kind="manage" />
+      <span className="text-text-tertiary">{localize('com_ui_tars_kb_access_chat_short')}</span>
+      <AccessSummary knowledgeBase={kb} kind="chat" />
+      <span className="text-text-tertiary">{localize('com_ui_tars_kb_access_download_short')}</span>
+      <DownloadSummary knowledgeBase={kb} />
+    </div>
+  );
+
   return (
     <div className="space-y-3">
       <div className="border-border-light overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[78rem] border-collapse text-sm">
+        <table className="w-full min-w-[52rem] border-collapse text-sm">
           <thead className="bg-surface-secondary">
             <tr className="text-text-secondary text-left whitespace-nowrap">
               {selection != null && (
-                <th className="w-10 px-3 py-2">
+                <th className={cn(STICKY_START, 'bg-surface-secondary w-10 px-3 py-2')}>
                   <Checkbox
                     checked={allSelected}
                     onCheckedChange={(checked) =>
@@ -59,22 +81,31 @@ export default function KnowledgeTable({
                   />
                 </th>
               )}
-              <th className="w-[18%] px-3 py-2 font-medium">{localize('com_ui_tars_kb_name')}</th>
-              <th className="w-[24%] px-3 py-2 font-medium">{localize('com_ui_description')}</th>
-              <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_llm_model')}</th>
-              <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_max_retrieve')}</th>
+              <th
+                className={cn(
+                  selection != null ? STICKY_NAME : STICKY_START,
+                  'bg-surface-secondary w-[28%] min-w-[11rem] px-3 py-2 font-medium',
+                )}
+              >
+                {localize('com_ui_tars_kb_name')}
+              </th>
+              <th className="px-3 py-2 font-medium">
+                {localize('com_ui_tars_kb_llm_model_summary')}
+              </th>
               <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_datasets')}</th>
-              <th className="px-3 py-2 font-medium">{localize(ACCESS_LABEL_KEYS.manage)}</th>
-              <th className="px-3 py-2 font-medium">{localize(ACCESS_LABEL_KEYS.chat)}</th>
-              <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_download_tab')}</th>
-              <th className="px-3 py-2 text-right font-medium">{localize('com_ui_actions')}</th>
+              <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_access_column')}</th>
+              <th
+                className={cn(STICKY_END, 'bg-surface-secondary px-3 py-2 text-right font-medium')}
+              >
+                {localize('com_ui_actions')}
+              </th>
             </tr>
           </thead>
           <tbody>
             {paged.rows.map((kb) => (
-              <tr key={kb.id} className="border-border-light hover:bg-surface-hover border-t">
+              <tr key={kb.id} className="group border-border-light border-t">
                 {selection != null && (
-                  <td className="px-3 py-1.5">
+                  <td className={cn(STICKY_START, ROW_BG, 'px-3 py-2')}>
                     <Checkbox
                       checked={selected.includes(kb.id)}
                       onCheckedChange={() => toggle(kb.id)}
@@ -82,7 +113,13 @@ export default function KnowledgeTable({
                     />
                   </td>
                 )}
-                <td className="max-w-0 px-3 py-1.5">
+                <td
+                  className={cn(
+                    selection != null ? STICKY_NAME : STICKY_START,
+                    ROW_BG,
+                    'max-w-0 px-3 py-2',
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => onOpen(kb)}
@@ -91,29 +128,33 @@ export default function KnowledgeTable({
                   >
                     {kb.name}
                   </button>
+                  {kb.description != null && kb.description !== '' && (
+                    <span
+                      className="text-text-secondary block truncate text-xs"
+                      title={kb.description}
+                    >
+                      {kb.description}
+                    </span>
+                  )}
                 </td>
-                <td className="text-text-secondary max-w-0 px-3 py-1.5">
-                  <span className="block truncate" title={kb.description ?? undefined}>
-                    {kb.description ?? '—'}
+                <td className={cn(ROW_BG, 'max-w-[14rem] px-3 py-2')}>
+                  <span
+                    className="text-text-primary block truncate whitespace-nowrap"
+                    title={kb.llm_model ?? undefined}
+                  >
+                    {kb.llm_model ?? '—'}
+                  </span>
+                  <span className="text-text-secondary block text-xs whitespace-nowrap tabular-nums">
+                    {localize('com_ui_tars_kb_max_retrieve_short', {
+                      0: String(kb.max_retrieve_count ?? DEFAULT_MAX_RETRIEVE),
+                    })}
                   </span>
                 </td>
-                <td className="text-text-secondary px-3 py-1.5">{kb.llm_model ?? '—'}</td>
-                <td className="text-text-secondary px-3 py-1.5 tabular-nums">
-                  {kb.max_retrieve_count ?? DEFAULT_MAX_RETRIEVE}
-                </td>
-                <td className="px-3 py-1.5 whitespace-nowrap">
+                <td className={cn(ROW_BG, 'px-3 py-2 whitespace-nowrap')}>
                   <DatasetStats knowledgeBase={kb} />
                 </td>
-                <td className="px-3 py-1.5">
-                  <AccessSummary knowledgeBase={kb} kind="manage" />
-                </td>
-                <td className="px-3 py-1.5">
-                  <AccessSummary knowledgeBase={kb} kind="chat" />
-                </td>
-                <td className="px-3 py-1.5">
-                  <DownloadSummary knowledgeBase={kb} />
-                </td>
-                <td className="px-3 py-1.5">
+                <td className={cn(ROW_BG, 'px-3 py-2')}>{access(kb)}</td>
+                <td className={cn(STICKY_END, ROW_BG, 'px-3 py-2')}>
                   <div className="flex justify-end">
                     <Button
                       variant="ghost"

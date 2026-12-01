@@ -240,7 +240,8 @@ export default function FileSystemImportDialog({
               searchable={available.length > 8}
               searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
               searchEmptyText={localize('com_ui_no_results_found')}
-              sizeClasses="w-full"
+              variant="field"
+              sameWidth
               className="w-full"
             />
           </div>
@@ -257,22 +258,28 @@ export default function FileSystemImportDialog({
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <Label id={levelLabelId}>{localize('com_ui_tars_kb_level_default')}</Label>
-          <LevelSelect
-            labelId={levelLabelId}
-            levels={levels}
-            value={levelId}
-            onChange={setLevelId}
-          />
-          <p className="text-text-secondary text-xs">
-            {localize('com_ui_tars_kb_level_import_hint')}
+        {/**
+         * What every file of the group is processed with, in one compact card: the three
+         * values the binding records side by side, one shared note, then 只儲存不處理.
+         */}
+        <section
+          className="border-border-light space-y-3 rounded-lg border p-3"
+          aria-labelledby="tars-fs-processing-title"
+        >
+          <p id="tars-fs-processing-title" className="text-text-primary text-sm font-medium">
+            {localize('com_ui_tars_kb_ds_processing')}
           </p>
-        </div>
-
-        <div className="space-y-1.5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-1.5">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="min-w-0 space-y-1.5">
+              <Label id={levelLabelId}>{localize('com_ui_tars_kb_level_default')}</Label>
+              <LevelSelect
+                labelId={levelLabelId}
+                levels={levels}
+                value={levelId}
+                onChange={setLevelId}
+              />
+            </div>
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="tars-fs-chunk">{localize('com_ui_tars_kb_chunk_size')}</Label>
               <Input
                 id="tars-fs-chunk"
@@ -284,7 +291,7 @@ export default function FileSystemImportDialog({
                 aria-invalid={invalidChunk}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <Label htmlFor="tars-fs-overlap">{localize('com_ui_tars_kb_overlap')}</Label>
               <Input
                 id="tars-fs-overlap"
@@ -306,15 +313,17 @@ export default function FileSystemImportDialog({
             </p>
           )}
           <p className="text-text-secondary text-xs">
-            {localize('com_ui_tars_kb_ds_chunk_recorded_hint')}
+            {localize('com_ui_tars_kb_ds_processing_hint')}
           </p>
-        </div>
-
-        <div className="border-border-light space-y-2 rounded-lg border p-3">
-          <div className="flex items-center justify-between gap-3">
-            <Label htmlFor="tars-fs-upload-only" className="text-sm">
-              {localize('com_ui_tars_kb_ds_upload_only')}
-            </Label>
+          <div className="border-border-light flex items-center justify-between gap-3 border-t pt-3">
+            <div className="min-w-0">
+              <Label htmlFor="tars-fs-upload-only" className="text-sm">
+                {localize('com_ui_tars_kb_ds_upload_only')}
+              </Label>
+              <p className="text-text-secondary text-xs">
+                {localize('com_ui_tars_kb_ds_upload_only_hint')}
+              </p>
+            </div>
             <Switch
               id="tars-fs-upload-only"
               checked={uploadOnly}
@@ -322,10 +331,7 @@ export default function FileSystemImportDialog({
               aria-label={localize('com_ui_tars_kb_ds_upload_only')}
             />
           </div>
-          <p className="text-text-secondary text-xs">
-            {localize('com_ui_tars_kb_ds_upload_only_hint')}
-          </p>
-        </div>
+        </section>
 
         <section className="border-border-light space-y-3 rounded-lg border p-3">
           <p className="text-text-primary text-sm font-medium">
