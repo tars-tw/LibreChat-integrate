@@ -689,6 +689,13 @@ describe('createDeploymentSkillMethods', () => {
       name: 'analysis-kit',
       alwaysApply: false,
     });
+    /** Its updatedAt is the file's mtime: pinned below the DB rows so the order does not depend on today. */
+    const deploymentUpdatedAt = new Date('2026-11-30T00:00:00.000Z');
+    await fs.promises.utimes(
+      path.join(root, 'config/skills/analysis-kit/SKILL.md'),
+      deploymentUpdatedAt,
+      deploymentUpdatedAt,
+    );
     await initializeDeploymentSkills({
       projectRoot: root,
       env: { [DEPLOYMENT_SKILLS_DIR_ENV]: 'config/skills' },
