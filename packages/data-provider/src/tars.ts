@@ -286,6 +286,33 @@ export const isTarsSourceDownloadEnabled = (
 ): boolean => agent?.tars_source_download === true && hasTarsKnowledgeSearch(agent.tools);
 
 /**
+ * Where LibreChat relays the files a knowledge search cites:
+ * `/api/tars/kb-files/<scope>/<knowledge base>/<document>?sig=`. The scope is the saved
+ * agent's id, or one of the two below for a chat without one.
+ */
+export const TARS_SOURCE_ROUTE = '/api/tars/kb-files';
+/** A link minted in a 通用腦 chat, where the general knowledge base is open to every active user. */
+export const TARS_SOURCE_SCOPE_GENERAL = '_general';
+/** A link minted in any other chat without a saved agent. */
+export const TARS_SOURCE_SCOPE_CHAT = '_chat';
+
+/** Whether a link came from a saved agent rather than a chat without one. */
+export const isTarsSourceAgentScope = (scope: string): boolean =>
+  scope !== TARS_SOURCE_SCOPE_GENERAL && scope !== TARS_SOURCE_SCOPE_CHAT;
+
+/** Whether a link points at the cited-file relay. */
+export const isTarsSourceLink = (url: string | undefined | null): boolean =>
+  typeof url === 'string' && url.startsWith(`${TARS_SOURCE_ROUTE}/`);
+
+/** The scope a relay link was minted in, read without checking its signature. */
+export function tarsSourceLinkScope(url: string | undefined | null): string | undefined {
+  if (!isTarsSourceLink(url)) {
+    return undefined;
+  }
+  return (url as string).slice(TARS_SOURCE_ROUTE.length + 1).split('/')[0] || undefined;
+}
+
+/**
  * pwc_tars plugin tools (`tars_tool_sdk`). An admin switches each plugin on per
  * brain inside `sys_domain.domain_functions` under `plugin:<name>`, next to the
  * built-in features; the chat only offers what that block enables. The helpers

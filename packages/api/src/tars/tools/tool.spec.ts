@@ -127,6 +127,15 @@ const kbDocuments: Record<string, object[]> = {
     },
   ],
   'kb-docs': [],
+  kmgeneral: [
+    {
+      id: 'doc-general-tiger',
+      filename: 'TigerairTaiwan.pdf',
+      knowledge_base_ids: 'kmgeneral',
+      file_path: 'apps/static/uploads/kmgeneral/manual/TigerairTaiwan.pdf',
+      status: 2,
+    },
+  ],
 };
 
 type ToolRun = { status: number; body: unknown; progress?: string[] };
@@ -275,14 +284,23 @@ describe('createTarsBuiltinTool', () => {
     });
 
     const message = await invoke(builtin, 'tars_knowledge_search', { query: '台北 成田 班機' });
-    expect(message.content).toBe('[1] source: TigerairTaiwan.pdf ...');
+    expect(String(message.content).startsWith('[1] source: TigerairTaiwan.pdf ...\n\n')).toBe(true);
     expect(message.artifact?.[Tools.tars_trace]).toEqual({
       trace: [],
       step: {
         tool: 'knowledge_search',
         ok: true,
         summary: '2 chunks',
-        sources: [{ filename: 'TigerairTaiwan.pdf', chunks: 2, excerpt: sourceContent }],
+        sources: [
+          {
+            filename: 'TigerairTaiwan.pdf',
+            chunks: 2,
+            excerpt: sourceContent,
+            url: expect.stringMatching(
+              /^\/api\/tars\/kb-files\/_chat\/kb-general\/doc-tiger\?sig=/,
+            ),
+          },
+        ],
       },
     });
     expect(String(toolCallOf(fetchMock)?.[0])).toBe(
@@ -303,7 +321,11 @@ describe('createTarsBuiltinTool', () => {
         { filename: 'https://www.tigerairtw.com/zh-tw', content: 'page', type: 'knowledge' },
       ],
     });
-    const searchAs = (options: { sourceDownload?: boolean; agentId?: string }) =>
+    const searchAs = (options: {
+      agentId?: string;
+      agentKnowledgeBases?: { rag_agent: string[] };
+      domainId?: number;
+    }) =>
       createTarsBuiltinTool({
         toolName: 'tars_knowledge_search',
         tarsUserId: USER_ID,
@@ -311,30 +333,46 @@ describe('createTarsBuiltinTool', () => {
         agentTools: ['tars_knowledge_search'],
         ...options,
       });
+    const urlOf = (message: Awaited<ReturnType<typeof invoke>>, index = 0) =>
+      message.artifact?.[Tools.tars_trace]?.step?.sources?.[index].url;
 
-    it('links each cited stored file and asks the model for the names verbatim', async () => {
+    it('links each cited stored file under the saved agent, whatever its switch', async () => {
       mockBackend(citing);
-      const builtin = await searchAs({ agentId: 'agent_hr', sourceDownload: true });
+      const builtin = await searchAs({
+        agentId: 'agent_hr',
+        agentKnowledgeBases: { rag_agent: ['kb-general'] },
+      });
 
       const message = await invoke(builtin, 'tars_knowledge_search', { query: '班機' });
-      const sources = message.artifact?.[Tools.tars_trace]?.step?.sources;
-      expect(sources?.[0].url).toMatch(
+      expect(urlOf(message)).toMatch(
         /^\/api\/tars\/kb-files\/agent_hr\/kb-general\/doc-tiger\?sig=[\w-]{22}$/,
       );
-      expect(sources?.[1].url).toBeUndefined();
+      expect(urlOf(message, 1)).toBeUndefined();
       expect(message.content).toContain('資料來源');
+      expect(message.content).toContain('使用者有下載權限的檔案');
       expect(message.content).toContain('- TigerairTaiwan.pdf');
       expect(message.content).not.toContain('/api/tars/kb-files');
     });
 
-    it('leaves the search untouched while the switch is off or the chat has no saved agent', async () => {
-      const fetchMock = mockBackend(citing);
-      for (const options of [{ agentId: 'agent_hr' }, { sourceDownload: true }]) {
-        const builtin = await searchAs(options);
-        const message = await invoke(builtin, 'tars_knowledge_search', { query: '班機' });
-        expect(message.content).toBe('[1] source: TigerairTaiwan.pdf ...');
-        expect(message.artifact?.[Tools.tars_trace]?.step?.sources?.[0].url).toBeUndefined();
-      }
+    it('scopes a chat without a saved agent as a plain chat, or 通用腦 on the general brain', async () => {
+      mockBackend(citing);
+
+      const plain = await invoke(await searchAs({}), 'tars_knowledge_search', { query: '班機' });
+      expect(urlOf(plain)).toMatch(/^\/api\/tars\/kb-files\/_chat\/kb-general\/doc-tiger\?sig=/);
+
+      const general = await invoke(await searchAs({ domainId: 100 }), 'tars_knowledge_search', {
+        query: '班機',
+      });
+      expect(urlOf(general)).toMatch(
+        /^\/api\/tars\/kb-files\/_general\/kmgeneral\/doc-general-tiger\?sig=/,
+      );
+    });
+
+    it('mints nothing for a failed search', async () => {
+      const fetchMock = mockBackend(ok({ is_error: true, content: 'boom', sources: [] }));
+      const message = await invoke(await searchAs({}), 'tars_knowledge_search', { query: '班機' });
+
+      expect(message.content).not.toContain('資料來源');
       const listed = fetchMock.mock.calls.some(([url]) =>
         String(url).includes('/api/knowledge_detail/get_files_by_id'),
       );

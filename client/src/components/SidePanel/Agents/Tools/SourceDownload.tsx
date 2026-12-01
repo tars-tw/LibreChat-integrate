@@ -16,9 +16,10 @@ const SWITCH_ID = 'agent-tars-source-download';
 const LABEL_ID = `${SWITCH_ID}-label`;
 
 /**
- * 參考資料下載 — lets the files a knowledge search cites be downloaded from the
- * answer's 資料來源 line. Only meaningful with the knowledge search equipped,
- * so it is shown only then.
+ * 參考資料下載 — the default for whether the files a knowledge search cites can be
+ * downloaded from the answer's 資料來源 line, used where the knowledge base, document
+ * group and file set nothing. Only meaningful with the knowledge search equipped, so it
+ * is shown only then.
  */
 export default function SourceDownload() {
   const localize = useLocalize();

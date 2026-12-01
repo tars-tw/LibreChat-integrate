@@ -150,16 +150,32 @@ export async function resolveTarsChatPromptAgent<TId, TUser extends { id?: strin
   if (!agent) {
     return null;
   }
-  const allowed =
+  const allowed = await canViewTarsAgent(user, agent._id, deps);
+  return allowed ? { id: agent.id, name: agent.name || agent.id } : null;
+}
+
+/**
+ * Whether the user may view the agent (`_id`): the manage-agents capability, which every
+ * agent route also lets past the ACL, or a VIEW grant on it (direct, group or public).
+ */
+export async function canViewTarsAgent<TId, TUser extends { id?: string; role?: string }>(
+  user: TUser | null | undefined,
+  agentObjectId: TId,
+  deps: Pick<TarsPromptAgentAccessDeps<TId, TUser>, 'hasCapability' | 'checkPermission'>,
+): Promise<boolean> {
+  if (!user?.id) {
+    return false;
+  }
+  return (
     (await canManageAllAgents(user, deps.hasCapability)) ||
     (await deps.checkPermission({
       userId: user.id,
       role: user.role,
       resourceType: ResourceType.AGENT,
-      resourceId: agent._id,
+      resourceId: agentObjectId,
       requiredPermission: PermissionBits.VIEW,
-    }));
-  return allowed ? { id: agent.id, name: agent.name || agent.id } : null;
+    }))
+  );
 }
 
 /**

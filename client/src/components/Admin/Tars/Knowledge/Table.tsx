@@ -4,6 +4,7 @@ import type { TTarsKnowledgeBase } from 'librechat-data-provider';
 import AccessSummary, { ACCESS_LABEL_KEYS } from './Access';
 import Pagination, { usePagination } from './Pagination';
 import { DEFAULT_MAX_RETRIEVE } from './helpers';
+import { DownloadSummary } from './Download';
 import { useLocalize } from '~/hooks';
 import DatasetStats from './Stats';
 
@@ -44,7 +45,7 @@ export default function KnowledgeTable({
   return (
     <div className="space-y-3">
       <div className="border-border-light overflow-x-auto rounded-lg border">
-        <table className="w-full min-w-[72rem] border-collapse text-sm">
+        <table className="w-full min-w-[78rem] border-collapse text-sm">
           <thead className="bg-surface-secondary">
             <tr className="text-text-secondary text-left whitespace-nowrap">
               {selection != null && (
@@ -65,6 +66,7 @@ export default function KnowledgeTable({
               <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_datasets')}</th>
               <th className="px-3 py-2 font-medium">{localize(ACCESS_LABEL_KEYS.manage)}</th>
               <th className="px-3 py-2 font-medium">{localize(ACCESS_LABEL_KEYS.chat)}</th>
+              <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_download_tab')}</th>
               <th className="px-3 py-2 text-right font-medium">{localize('com_ui_actions')}</th>
             </tr>
           </thead>
@@ -107,6 +109,9 @@ export default function KnowledgeTable({
                 </td>
                 <td className="px-3 py-1.5">
                   <AccessSummary knowledgeBase={kb} kind="chat" />
+                </td>
+                <td className="px-3 py-1.5">
+                  <DownloadSummary knowledgeBase={kb} />
                 </td>
                 <td className="px-3 py-1.5">
                   <div className="flex justify-end">

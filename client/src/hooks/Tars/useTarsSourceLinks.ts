@@ -1,30 +1,25 @@
 import { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
-import { Tools } from 'librechat-data-provider';
+import {
+  Tools,
+  isAgentsEndpoint,
+  tarsSourceLinkScope,
+  isTarsSourceAgentScope,
+} from 'librechat-data-provider';
 import type { TAttachment, TMessage } from 'librechat-data-provider';
-import { useGetAgentByIdQuery, useGetMessagesByConvoId } from '~/data-provider';
+import { useGetMessagesByConvoId, useTarsSourceAccessQuery } from '~/data-provider';
 import { messageAttachmentsMapAtom } from '~/hooks/SSE/atoms';
 import { useMessageContext } from '~/Providers';
 
-/** The relay route the knowledge search signs its links for (`TARS_SOURCE_ROUTE`). */
-const SOURCE_ROUTE = '/api/tars/kb-files/';
 /** Where an answer lists the files it drew on; only names after it are linked. */
 const SOURCES_KEYWORD = '資料來源';
-/** The switch is re-read by the relay on every download; the link shown may lag this long. */
-const AGENT_STALE_MS = 30_000;
+/** How many links one answer asks the relay about (its cap). */
+const MAX_LINKS = 200;
 
 type SourceLinks = ReadonlyMap<string, string>;
 
 /** Whether an answer lists its sources, the only text the links are added to. */
 export const hasTarsSourcesKeyword = (text: string): boolean => text.includes(SOURCES_KEYWORD);
-
-/** The agent a relay link was minted for: `/api/tars/kb-files/<agent>/<kb>/<doc>?sig=`. */
-export function tarsSourceLinkAgent(url: string): string | undefined {
-  if (!url.startsWith(SOURCE_ROUTE)) {
-    return undefined;
-  }
-  return url.slice(SOURCE_ROUTE.length).split('/')[0] || undefined;
-}
 
 function addLinks(links: Map<string, string>, attachments: TAttachment[] | undefined): void {
   for (const attachment of attachments ?? []) {
@@ -40,17 +35,29 @@ function addLinks(links: Map<string, string>, attachments: TAttachment[] | undef
 }
 
 /**
+ * The saved agent an answer came from, or null for a chat without one. An answer still
+ * streaming is not in the cache yet, so its own search's link tells.
+ */
+function answerAgentOf(current: TMessage | undefined, firstLink: string | undefined) {
+  if (!current) {
+    const scope = tarsSourceLinkScope(firstLink);
+    return scope && isTarsSourceAgentScope(scope) ? scope : null;
+  }
+  return isAgentsEndpoint(current.endpoint) ? (current.model ?? null) : null;
+}
+
+/**
  * The cited files an answer may link, by file name: what its own searches
  * found, then what the answers above it found (its parent chain, never a
  * sibling branch), so a follow-up that answers from an earlier search keeps
- * the links. The nearest search wins a name. Only links minted for the agent
- * that wrote this answer count; `agentId` is that agent.
+ * the links. The nearest search wins a name. Only links minted where this
+ * answer was written count: the same saved agent, or a chat without one.
  */
 export function collectTarsSourceLinks(
   messages: readonly TMessage[] | undefined,
   messageId: string,
   liveAttachments?: TAttachment[],
-): { agentId?: string; links: Map<string, string> } {
+): Map<string, string> {
   const links = new Map<string, string>();
   addLinks(links, liveAttachments);
   const byId = new Map((messages ?? []).map((message) => [message.messageId, message]));
@@ -61,14 +68,15 @@ export function collectTarsSourceLinks(
     addLinks(links, message.attachments);
     message = message.parentMessageId ? byId.get(message.parentMessageId) : undefined;
   }
-  const agentId =
-    current?.model ?? tarsSourceLinkAgent(links.values().next().value ?? '') ?? undefined;
+  const agentId = answerAgentOf(current, links.values().next().value);
   for (const [filename, url] of links) {
-    if (tarsSourceLinkAgent(url) !== agentId) {
+    const scope = tarsSourceLinkScope(url);
+    const fits = scope != null && (isTarsSourceAgentScope(scope) ? scope === agentId : !agentId);
+    if (!fits) {
       links.delete(filename);
     }
   }
-  return { agentId, links };
+  return links;
 }
 
 const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -115,9 +123,11 @@ export function linkTarsSources(text: string, links: SourceLinks): string {
 }
 
 /**
- * An answer's text with the files under its 資料來源 linked for download,
- * while the agent that wrote it still offers them (參考資料下載). Text without
- * searched files comes back untouched. Reads the conversation from the chat's
+ * An answer's text with the files under its 資料來源 linked for download, only
+ * those the signed-in user may download now (file, document group and
+ * knowledge-base settings, then the agent's 參考資料下載 switch; the relay
+ * decides). Text without searched files comes back untouched, and so does an
+ * answer while the decision is pending. Reads the conversation from the chat's
  * caches, so it is only mounted for an answer that has a 資料來源.
  */
 export default function useTarsSourceLinks(text: string): string {
@@ -126,14 +136,18 @@ export default function useTarsSourceLinks(text: string): string {
   const attachmentsMap = useAtomValue(messageAttachmentsMapAtom);
   const liveAttachments = attachmentsMap[messageId];
 
-  const { agentId, links } = useMemo(
+  const links = useMemo(
     () => collectTarsSourceLinks(messages, messageId, liveAttachments),
     [messages, messageId, liveAttachments],
   );
-  const { data: agent } = useGetAgentByIdQuery(links.size > 0 ? agentId : undefined, {
-    staleTime: AGENT_STALE_MS,
-  });
-  const enabled = agent?.tars_source_download === true;
+  const urls = useMemo(() => [...new Set(links.values())].slice(0, MAX_LINKS), [links]);
+  const { data: allowed } = useTarsSourceAccessQuery(urls);
 
-  return useMemo(() => (enabled ? linkTarsSources(text, links) : text), [enabled, text, links]);
+  return useMemo(() => {
+    if (!allowed || allowed.size === 0) {
+      return text;
+    }
+    const permitted = new Map([...links].filter(([, url]) => allowed.has(url)));
+    return linkTarsSources(text, permitted);
+  }, [allowed, text, links]);
 }

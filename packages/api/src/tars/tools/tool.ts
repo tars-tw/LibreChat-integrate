@@ -5,7 +5,6 @@ import {
   tarsToolSwitchOf,
   tarsBuiltinToolOf,
   isTarsBuiltinToolName,
-  isTarsSourceDownloadEnabled,
 } from 'librechat-data-provider';
 import type {
   AgentCapabilities,
@@ -31,6 +30,11 @@ import {
   resolveLangflowModelName,
   LANGFLOW_TOOL_RESPONSE_FORMAT,
 } from '~/tars/langflow/client';
+import {
+  resolveTarsSourceLinks,
+  TARS_SOURCE_SCOPE_CHAT,
+  TARS_SOURCE_SCOPE_GENERAL,
+} from '~/tars/sources';
 import { listTarsRagKnowledgeBases, resolveTarsKnowledgeBaseIds } from '~/tars/rag/client';
 import { getTarsBuiltinManifest, primeTarsBuiltinManifests } from '~/tars/plugins/client';
 import { TARS_DATABASE_SWITCH_TOOL, tarsBuiltinToolCapability } from './names';
@@ -41,7 +45,6 @@ import { tarsAccessModeOf, tarsSwitchScope } from '~/tars/scope';
 import { toTarsDataFileRefsContext } from '~/tars/files/sign';
 import { resolveTarsDatabaseId } from '~/tars/agent/client';
 import { listTarsSqlDatabases } from '~/tars/sql/client';
-import { resolveTarsSourceLinks } from '~/tars/sources';
 import { recordTarsToolAuditTrace } from './auditTrace';
 import { rewriteTarsAssetLinks } from '~/tars/assets';
 import { recordTarsCallUsage } from './usage';
@@ -171,8 +174,6 @@ export interface TarsBuiltinToolOptions {
   agentTools?: readonly string[];
   /** The saved agent the turn runs; the download links of cited files name it. */
   agentId?: string;
-  /** The agent's 參考資料下載 switch (`tars_source_download`). */
-  sourceDownload?: boolean;
   /** The thread's spreadsheets (csv / xlsx / xls LibreChat uploads). */
   dataFiles?: TarsDataFile[] | null;
   /** Model the chat turn runs on; a tool that calls a model itself inherits it. */
@@ -333,8 +334,8 @@ function sourceNamesNote(links: ReadonlyMap<string, string>): string | undefined
   }
   const names = [...links.keys()].map((name) => `- ${name}`).join('\n');
   return (
-    '以下來源檔案可供使用者下載。回覆最後請以「資料來源：」列出引用的檔案，' +
-    `檔名照下列寫法一字不差（副檔名可省略），系統會自動加上下載連結：\n${names}`
+    '回覆最後請以「資料來源：」列出引用的檔案，檔名照下列寫法一字不差（副檔名可省略），' +
+    `使用者有下載權限的檔案，系統會自動加上下載連結：\n${names}`
   );
 }
 
@@ -425,9 +426,21 @@ function toStep(
 }
 
 /**
- * Download links for the files a knowledge search cited, by file name. Only
- * for a saved agent whose 參考資料下載 switch is on; empty otherwise, which
- * leaves the answer exactly as it was without the switch.
+ * Where a turn's cited files were found, which the relay decides downloads from: the saved
+ * agent (its 參考資料下載 switch is the fallback), else 通用腦 or a plain chat, which have none.
+ */
+const sourceScopeOf = (options: TarsBuiltinToolOptions): string => {
+  if (options.agentKnowledgeBases && options.agentId) {
+    return options.agentId;
+  }
+  return tarsAccessModeOf(scopeOf(options)) ? TARS_SOURCE_SCOPE_GENERAL : TARS_SOURCE_SCOPE_CHAT;
+};
+
+/**
+ * Signed links for the stored files a knowledge search cited, by file name, minted on every
+ * search: who may open them is decided when the answer is shown and again on download (file
+ * > document group > knowledge base > the agent's switch), so a setting changed later
+ * reaches past answers too.
  */
 function sourceLinksFor(
   builtin: TTarsBuiltinTool,
@@ -435,18 +448,12 @@ function sourceLinksFor(
   context: TarsBuiltinToolContext,
   options: TarsBuiltinToolOptions,
 ): Promise<Map<string, string>> {
-  const enabled =
-    builtin === TARS_BUILTIN_TOOLS.tars_knowledge_search &&
-    !result.is_error &&
-    isTarsSourceDownloadEnabled({
-      tools: options.agentTools,
-      tars_source_download: options.sourceDownload,
-    });
-  if (!enabled || !options.agentId || !context.knowledge_base_ids) {
+  const searched = builtin === TARS_BUILTIN_TOOLS.tars_knowledge_search && !result.is_error;
+  if (!searched || !context.knowledge_base_ids) {
     return Promise.resolve(new Map());
   }
   return resolveTarsSourceLinks({
-    agentId: options.agentId,
+    scope: sourceScopeOf(options),
     knowledgeBaseIds: context.knowledge_base_ids.split(','),
     filenames: result.sources
       .filter((source) => source.type !== 'web')

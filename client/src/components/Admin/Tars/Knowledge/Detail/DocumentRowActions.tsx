@@ -1,5 +1,14 @@
 import { Button } from '@librechat/client';
-import { Info, Layers, Pencil, RefreshCw, ShieldCheck, Trash2, Wrench } from 'lucide-react';
+import {
+  Info,
+  Layers,
+  Pencil,
+  Wrench,
+  Trash2,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+} from 'lucide-react';
 import type { TTarsDocument } from 'librechat-data-provider';
 import { DOC_STATUS } from './helpers';
 import { useLocalize } from '~/hooks';
@@ -16,6 +25,7 @@ export default function DocumentRowActions({
   onViewChunks,
   onRename,
   onSetLevel,
+  onSetDownload,
   onReprocess,
   onRetryStuck,
   onDelete,
@@ -26,6 +36,8 @@ export default function DocumentRowActions({
   onViewChunks: () => void;
   onRename: () => void;
   onSetLevel: () => void;
+  /** Hidden while the download settings are not read yet. */
+  onSetDownload?: () => void;
   onReprocess: () => void;
   /** Admin-only, as in pwc_tars; omitted for anyone else, which hides the button. */
   onRetryStuck?: () => void;
@@ -74,6 +86,17 @@ export default function DocumentRowActions({
       >
         <ShieldCheck className="size-4" aria-hidden />
       </Button>
+      {onSetDownload != null && (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={onSetDownload}
+          aria-label={localize('com_ui_tars_kb_dl_set')}
+          title={localize('com_ui_tars_kb_dl_set')}
+        >
+          <Download className="size-4" aria-hidden />
+        </Button>
+      )}
       <Button
         variant="ghost"
         size="icon-xs"

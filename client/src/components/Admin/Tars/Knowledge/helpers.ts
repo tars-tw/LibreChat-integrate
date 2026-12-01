@@ -1,6 +1,7 @@
 import { Database, FileText, Globe, Server } from 'lucide-react';
 import type {
   TTarsKnowledgeBase,
+  TTarsPrincipalInfo,
   TTarsKnowledgeBaseGroup,
   TTarsKnowledgeBaseUser,
 } from 'librechat-data-provider';
@@ -108,3 +109,50 @@ export const relayedError = (error: unknown): string | undefined =>
 /** The HTTP status a failed `/api/tars` call answered with; 504 means pwc_tars ran out of time. */
 export const relayedStatus = (error: unknown): number | undefined =>
   (error as { response?: { status?: number } })?.response?.status;
+
+/** A list of users and groups, as the access pickers edit it. */
+export interface PrincipalLists {
+  users: string[];
+  groups: string[];
+}
+
+export const EMPTY_LISTS: PrincipalLists = { users: [], groups: [] };
+
+export const listSize = (lists: PrincipalLists): number => lists.users.length + lists.groups.length;
+
+export const listsOf = (principals: TTarsPrincipalInfo[] | undefined): PrincipalLists => ({
+  users: (principals ?? []).filter((p) => p.principal_type === 'user').map((p) => p.principal_id),
+  groups: (principals ?? []).filter((p) => p.principal_type === 'group').map((p) => p.principal_id),
+});
+
+const sameIds = (a: string[], b: string[]): boolean =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
+export const sameLists = (a: PrincipalLists, b: PrincipalLists): boolean =>
+  sameIds(a.users, b.users) && sameIds(a.groups, b.groups);
+
+export const toPrincipals = ({ users, groups }: PrincipalLists) => [
+  ...users.map((principal_id) => ({ principal_type: 'user' as const, principal_id })),
+  ...groups.map((principal_id) => ({ principal_type: 'group' as const, principal_id })),
+];
+
+/**
+ * The pickers list active users and groups only. A principal already on a list but
+ * missing there (a disabled one) joins its options, marked, so it shows by name and can
+ * be taken off.
+ */
+export const withAssigned = (
+  options: PickerOption[],
+  assigned: TTarsPrincipalInfo[] | undefined,
+  type: TTarsPrincipalInfo['principal_type'],
+  disabledLabel: (name: string) => string,
+): PickerOption[] => {
+  const known = new Set(options.map((option) => option.value));
+  const extra = (assigned ?? [])
+    .filter((p) => p.principal_type === type && !known.has(p.principal_id))
+    .map((p) => {
+      const name = p.name || p.principal_id;
+      return { value: p.principal_id, label: p.is_active ? name : disabledLabel(name) };
+    });
+  return extra.length > 0 ? [...options, ...extra] : options;
+};

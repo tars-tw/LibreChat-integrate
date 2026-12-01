@@ -14,9 +14,8 @@ function LinkedText({ text, ...props }: SourcedTextProps) {
 }
 
 /**
- * A text part whose 資料來源 file names link to their downloads (Agent
- * 「參考資料下載」). Every other text renders as before, without reading the
- * conversation.
+ * A text part whose 資料來源 file names link to the downloads the user may
+ * make. Every other text renders as before, without reading the conversation.
  */
 const SourcedText = memo(function SourcedText(props: SourcedTextProps) {
   if (props.isCreatedByUser || !hasTarsSourcesKeyword(props.text)) {
