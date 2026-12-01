@@ -2,6 +2,7 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, render, screen, within } from '@testing-library/react';
 import type { TTarsDatasetFileSystemLink } from 'librechat-data-provider';
+import { downloadSettingsOf } from '../Download';
 import FileSystemsTab from '../FileSystemsTab';
 
 type RefreshOptions = {
@@ -24,6 +25,7 @@ jest.mock('~/data-provider', () => ({
   },
   useReprocessTarsFileSystemMutation: () => mockIdleMutation,
   useUnlinkTarsFileSystemMutation: () => mockIdleMutation,
+  useSaveTarsKnowledgeBaseDownloadPermissionsMutation: () => mockIdleMutation,
 }));
 
 jest.mock('@librechat/client', () => ({
@@ -64,6 +66,7 @@ const renderTab = (onBatchUnlink = jest.fn()) => {
       links={[link('fs-1', 'FTP_Demo'), link('fs-2', 'SMB_Demo'), link('fs-3', 'SFTP_Demo')]}
       documents={[]}
       levels={[]}
+      downloads={downloadSettingsOf([])}
       limits={LIMITS}
       locale="zh-Hant"
       onRefresh={jest.fn()}
@@ -106,6 +109,37 @@ describe('FileSystemsTab batch unlink', () => {
     await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_unlink' }));
 
     expect(onBatchUnlink).toHaveBeenCalledWith(['link-fs-1', 'link-fs-2', 'link-fs-3']);
+  });
+});
+
+describe('FileSystemsTab download', () => {
+  it('shows what each group follows and sets the ticked ones together', async () => {
+    const user = userEvent.setup();
+    renderTab();
+
+    expect(screen.getAllByText('com_ui_tars_kb_dl_by_agent')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /com_ui_tars_kb_dl_set\s*\d/ })).toBeNull();
+    await user.click(tick('FTP_Demo'));
+    await user.click(tick('SMB_Demo'));
+    await user.click(screen.getByRole('button', { name: /com_ui_tars_kb_dl_set\s*2/ }));
+
+    expect(screen.getByText('com_ui_tars_kb_level_selected 2')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_kb_dl_group_note')).toBeInTheDocument();
+  });
+});
+
+describe('FileSystemsTab row actions', () => {
+  it('keeps view and sync on the row and the rest in the 「⋯」 menu', async () => {
+    const user = userEvent.setup();
+    renderTab();
+    const row = tick('FTP_Demo').closest('tr') as HTMLElement;
+
+    expect(within(row).getByRole('button', { name: 'com_ui_tars_kb_ds_sync' })).toBeInTheDocument();
+    expect(within(row).queryByRole('button', { name: 'com_ui_tars_kb_ds_unlink' })).toBeNull();
+    await user.click(within(row).getByRole('button', { name: 'com_ui_more_options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'com_ui_tars_kb_ds_unlink' }));
+
+    expect(screen.getByText('com_ui_tars_kb_ds_unlink_confirm FTP_Demo')).toBeInTheDocument();
   });
 });
 

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Spinner,
@@ -15,7 +15,9 @@ import {
   useTarsKnowledgeBaseDatasetsQuery,
   useTarsKnowledgeBaseSecurityQuery,
   useBatchDeleteTarsDatasetsMutation,
+  useTarsKnowledgeBaseDownloadSettingsQuery,
 } from '~/data-provider';
+import { downloadSettingsOf } from './Download';
 import FileSystemsTab from './FileSystemsTab';
 import SchedulesTab from './SchedulesTab';
 import DatabasesTab from './DatabasesTab';
@@ -41,6 +43,8 @@ export default function KnowledgeDetailManager({ knowledgeBaseId }: { knowledgeB
 
   const datasetsQuery = useTarsKnowledgeBaseDatasetsQuery(knowledgeBaseId);
   const securityQuery = useTarsKnowledgeBaseSecurityQuery(knowledgeBaseId);
+  const downloadQuery = useTarsKnowledgeBaseDownloadSettingsQuery(knowledgeBaseId);
+  const downloads = useMemo(() => downloadSettingsOf(downloadQuery.data), [downloadQuery.data]);
   const [chunkSource, setChunkSource] = useState<ChunkSource | null>(null);
 
   const batchDeleteMutation = useBatchDeleteTarsDatasetsMutation(knowledgeBaseId, {
@@ -70,7 +74,11 @@ export default function KnowledgeDetailManager({ knowledgeBaseId }: { knowledgeB
   const data = datasetsQuery.data;
   const levels = securityQuery.data ?? [];
   const locale = i18n.language;
-  const refresh = () => void datasetsQuery.refetch();
+  /** A rebuild or sync can move file settings over to new rows, so both are read again. */
+  const refresh = () => {
+    void datasetsQuery.refetch();
+    void downloadQuery.refetch();
+  };
   const isRefreshing = datasetsQuery.isFetching;
 
   const count = (value: number) => (value > 0 ? ` (${value})` : '');
@@ -122,6 +130,7 @@ export default function KnowledgeDetailManager({ knowledgeBaseId }: { knowledgeB
             knowledgeBaseId={knowledgeBaseId}
             documents={data?.documents ?? []}
             levels={levels}
+            downloads={downloads}
             limits={
               data?.limits ?? { max_upload_counts: 5, max_chunk_size: 30000, max_overlap: 300 }
             }
@@ -167,6 +176,7 @@ export default function KnowledgeDetailManager({ knowledgeBaseId }: { knowledgeB
             links={data?.file_systems ?? []}
             documents={data?.documents ?? []}
             levels={levels}
+            downloads={downloads}
             limits={
               data?.limits ?? { max_upload_counts: 5, max_chunk_size: 30000, max_overlap: 300 }
             }

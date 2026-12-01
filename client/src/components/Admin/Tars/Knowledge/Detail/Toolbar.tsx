@@ -1,5 +1,5 @@
 import { Button, Dropdown, Input, Spinner } from '@librechat/client';
-import { Plus, RotateCw, Search, ShieldCheck, Trash2, Wrench } from 'lucide-react';
+import { Download, Plus, RotateCw, Search, ShieldCheck, Trash2, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { useLocalize } from '~/hooks';
 
@@ -14,6 +14,7 @@ export default function Toolbar({
   isRefreshing,
   selectedCount,
   onBatchLevel,
+  onBatchDownload,
   onBatchDelete,
   batchDeleteLabel,
   onRetryStuck,
@@ -33,6 +34,8 @@ export default function Toolbar({
   selectedCount?: number;
   /** Omit on tabs whose rows carry no data security level. */
   onBatchLevel?: () => void;
+  /** Omit on tabs whose rows carry no download setting. */
+  onBatchDownload?: () => void;
   onBatchDelete?: () => void;
   /** Overrides 「刪除所選」 where the batch action unlinks rather than deletes. */
   batchDeleteLabel?: string;
@@ -95,6 +98,16 @@ export default function Toolbar({
         <Button variant="outline" onClick={onBatchLevel}>
           <ShieldCheck className="size-4" aria-hidden />
           {localize('com_ui_tars_kb_level_set')}
+          <span className="bg-surface-tertiary rounded-full px-1.5 text-xs tabular-nums">
+            {selectedCount}
+          </span>
+        </Button>
+      )}
+
+      {onBatchDownload != null && (selectedCount ?? 0) > 0 && (
+        <Button variant="outline" onClick={onBatchDownload}>
+          <Download className="size-4" aria-hidden />
+          {localize('com_ui_tars_kb_dl_set')}
           <span className="bg-surface-tertiary rounded-full px-1.5 text-xs tabular-nums">
             {selectedCount}
           </span>
