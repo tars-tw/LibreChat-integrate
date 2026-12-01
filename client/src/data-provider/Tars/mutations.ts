@@ -37,6 +37,8 @@ import type {
   TTarsDataSecurityAssignmentSaveResult,
   TTarsKnowledgeBaseChatSaveResult,
   TTarsKnowledgeBaseChatSavePayload,
+  TTarsDownloadSaveResult,
+  TTarsDownloadSavePayload,
   TTarsDatasetBatchDelete,
   TTarsSchedule,
   TTarsScheduleInput,
@@ -513,6 +515,36 @@ export const useSaveTarsKnowledgeBaseChatPermissionsMutation = (
         ]);
         queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBases]);
         queryClient.invalidateQueries([QueryKeys.tarsChatKnowledgeBases]);
+        options?.onSuccess?.(...args);
+      },
+    },
+  );
+};
+
+type DownloadPermissionSave = { knowledgeBaseId: string; data: TTarsDownloadSavePayload };
+type DownloadPermissionSaveResponse = { result: TTarsDownloadSaveResult };
+
+/**
+ * Sets the download setting of a knowledge base, or of some of its document groups or files.
+ * The id travels with each call, so the create dialog can save it for a knowledge base it
+ * has only just created. The list's summary shows the knowledge base's own setting.
+ */
+export const useSaveTarsKnowledgeBaseDownloadPermissionsMutation = (
+  options?: UseMutationOptions<DownloadPermissionSaveResponse, unknown, DownloadPermissionSave>,
+): UseMutationResult<DownloadPermissionSaveResponse, unknown, DownloadPermissionSave> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    ({ knowledgeBaseId, data }: DownloadPermissionSave) =>
+      dataService.saveTarsKnowledgeBaseDownloadPermissions(knowledgeBaseId, data),
+    {
+      ...options,
+      onSuccess: (...args) => {
+        const [, { knowledgeBaseId }] = args;
+        queryClient.invalidateQueries([
+          QueryKeys.tarsKnowledgeBaseDownloadPermissions,
+          knowledgeBaseId,
+        ]);
+        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBases]);
         options?.onSuccess?.(...args);
       },
     },

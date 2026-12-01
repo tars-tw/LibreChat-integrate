@@ -79,7 +79,7 @@ describe('resolveTarsSourceLinks', () => {
   it('links each cited stored file by its exact name', async () => {
     const links = await resolveTarsSourceLinks(
       {
-        agentId: 'agent_1',
+        scope: 'agent_1',
         knowledgeBaseIds: [HR],
         filenames: [
           'XX公司人力資源管理辦法（臺灣）.docx',
@@ -94,13 +94,13 @@ describe('resolveTarsSourceLinks', () => {
     expect([...links.keys()]).toEqual(['XX公司人力資源管理辦法（臺灣）.docx']);
     const url = new URL(links.get('XX公司人力資源管理辦法（臺灣）.docx') ?? '', 'http://x');
     expect(url.pathname).toBe(`/api/tars/kb-files/agent_1/${HR}/d1`);
-    const ref = { agentId: 'agent_1', knowledgeBaseId: HR, documentId: 'd1' };
+    const ref = { scope: 'agent_1', knowledgeBaseId: HR, documentId: 'd1' };
     expect(hasValidTarsSourceSignature(ref, url.searchParams.get('sig') ?? undefined)).toBe(true);
   });
 
   it('names the knowledge base that holds the file, and skips a name several hold', async () => {
     const links = await resolveTarsSourceLinks(
-      { agentId: 'agent_1', knowledgeBaseIds: [HR, FTP], filenames: ['demo_ftp.txt', '共用.pdf'] },
+      { scope: 'agent_1', knowledgeBaseIds: [HR, FTP], filenames: ['demo_ftp.txt', '共用.pdf'] },
       list,
     );
 
@@ -113,7 +113,7 @@ describe('resolveTarsSourceLinks', () => {
       throw new Error('down');
     });
     const links = await resolveTarsSourceLinks(
-      { agentId: 'agent_1', knowledgeBaseIds: [HR], filenames: ['共用.pdf'] },
+      { scope: 'agent_1', knowledgeBaseIds: [HR], filenames: ['共用.pdf'] },
       failing,
     );
     expect(links.size).toBe(0);
@@ -123,7 +123,7 @@ describe('resolveTarsSourceLinks', () => {
   });
 
   it('reuses a knowledge base listing across searches of one answer', async () => {
-    const input = { agentId: 'agent_1', knowledgeBaseIds: [HR], filenames: ['共用.pdf'] };
+    const input = { scope: 'agent_1', knowledgeBaseIds: [HR], filenames: ['共用.pdf'] };
     await resolveTarsSourceLinks(input, list);
     await resolveTarsSourceLinks(input, list);
     expect(list).toHaveBeenCalledTimes(1);

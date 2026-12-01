@@ -491,6 +491,9 @@ export const tarsKnowledgeBaseDatasetsLevel = (id: string) => `${tarsKb(id)}/dat
 export const tarsKnowledgeBaseSecurity = (id: string) => `${tarsKb(id)}/data-security`;
 export const tarsChatKnowledgeBases = () => `${BASE_URL}/api/tars/chat-knowledge-bases`;
 export const tarsKnowledgeBaseChatPermissions = (id: string) => `${tarsKb(id)}/chat-permissions`;
+export const tarsKnowledgeBaseDownloadPermissions = (id: string) =>
+  `${tarsKb(id)}/download-permissions`;
+export const tarsSourceAccess = () => `${BASE_URL}/api/tars/kb-files/access`;
 export const tarsKnowledgeBaseSecurityLevel = (id: string, levelId: string) =>
   `${tarsKnowledgeBaseSecurity(id)}/${encodeURIComponent(levelId)}`;
 export const tarsSchedules = (knowledgeBaseId?: string) =>

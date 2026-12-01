@@ -1,6 +1,11 @@
 import React, { memo, useMemo, useRef, useEffect } from 'react';
 import { strongDirection } from '@librechat/chat';
-import { PermissionTypes, Permissions, apiBaseUrl } from 'librechat-data-provider';
+import {
+  PermissionTypes,
+  Permissions,
+  apiBaseUrl,
+  isTarsSourceLink,
+} from 'librechat-data-provider';
 import type { Element, ElementContent } from 'hast';
 import {
   handleDoubleClick,
@@ -13,6 +18,7 @@ import { useMessagePartsHost } from '~/Providers/MessagePartsHostContext';
 import { useCodeBlockContext, useMediaContext } from '~/Providers';
 import CodeBlock from '~/components/Messages/Content/CodeBlock';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
+import TarsSourceAnchor from './TarsSourceAnchor';
 import { useFileDownload } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 
@@ -139,6 +145,10 @@ export const a: React.ElementType = memo(function MarkdownAnchor({ href, childre
 
   const { refetch: downloadFile } = useFileDownload(user?.id ?? '', file_id, { direct: false });
   const props: { target?: string; onClick?: React.MouseEventHandler } = { target: '_blank' };
+
+  if (isTarsSourceLink(href)) {
+    return <TarsSourceAnchor href={href}>{children}</TarsSourceAnchor>;
+  }
 
   if (!file_id || !filename) {
     return (

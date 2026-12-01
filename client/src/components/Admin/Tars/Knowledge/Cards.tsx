@@ -2,6 +2,7 @@ import { Button } from '@librechat/client';
 import { Library, BookText, Pencil, Search, Trash2 } from 'lucide-react';
 import type { TTarsKnowledgeBase } from 'librechat-data-provider';
 import { DEFAULT_MAX_RETRIEVE } from './helpers';
+import { DownloadSummary } from './Download';
 import { useLocalize } from '~/hooks';
 import AccessSummary from './Access';
 import DatasetStats from './Stats';
@@ -96,11 +97,15 @@ export default function KnowledgeCards({
             </div>
           </div>
 
+          {/**
+           * One line under the name, the full text on hover. A card without a description
+           * keeps the line empty, so every card in a row is the same height.
+           */}
           <p
-            className="text-text-secondary line-clamp-2 min-h-[2.5rem] text-sm"
+            className="text-text-secondary min-h-5 truncate pl-7 text-sm"
             title={kb.description ?? undefined}
           >
-            {kb.description ?? ''}
+            {kb.description?.trim() ?? ''}
           </p>
 
           <div className="border-border-light mt-auto space-y-2 border-t pt-3">
@@ -108,6 +113,7 @@ export default function KnowledgeCards({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <AccessSummary knowledgeBase={kb} kind="manage" withIcon />
               <AccessSummary knowledgeBase={kb} kind="chat" withIcon />
+              <DownloadSummary knowledgeBase={kb} withIcon />
             </div>
           </div>
         </div>
