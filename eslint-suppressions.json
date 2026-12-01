@@ -433,10 +433,7 @@
   },
   "client/src/components/Admin/Tars/SystemSettings/Sso/index.tsx": {
     "shadcn/no-arbitrary-values": {
-      "count": 2
-    },
-    "shadcn/no-raw-colors": {
-      "count": 6
+      "count": 1
     }
   },
   "client/src/components/Admin/Tars/TokenQuota/ConfigModal.tsx": {

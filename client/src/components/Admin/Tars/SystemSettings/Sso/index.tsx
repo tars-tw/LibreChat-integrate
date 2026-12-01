@@ -1,23 +1,34 @@
 import { useState } from 'react';
+import { MenuButton } from '@ariakit/react';
+import { useTranslation } from 'react-i18next';
 import {
+  Chip,
   Button,
   Switch,
   Spinner,
   OGDialog,
+  DropdownPopup,
   OGDialogTemplate,
   useToastContext,
 } from '@librechat/client';
 import {
   Plus,
+  Users,
+  Server,
   Pencil,
   Trash2,
   Unlink,
+  Network,
+  ShieldCheck,
   CalendarClock,
-  ChevronDown,
   ChevronRight,
   DownloadCloud,
+  MoreHorizontal,
 } from 'lucide-react';
 import type { TTarsSsoConfig } from 'librechat-data-provider';
+import type { LucideIcon } from 'lucide-react';
+import type { ReactNode } from 'react';
+import type { MenuItemProps } from '~/common';
 import {
   useTarsSsoConfigsQuery,
   useTarsLdapTreeMutation,
@@ -26,23 +37,111 @@ import {
   useDeleteTarsSsoConfigMutation,
 } from '~/data-provider';
 import { isSsoConfigEnabled, whitelistToUsernames } from '../helpers';
+import { formatDateTime } from '../../Users/helpers';
 import ImportPreviewModal from './ImportPreview';
 import useGroupSourceLabel from './source';
 import SyncScheduleModal from './Schedule';
 import WhitelistPanel from './Whitelist';
 import { useLocalize } from '~/hooks';
 import SsoConfigModal from './Modal';
+import { cn } from '~/utils';
 import Card from '../Card';
 
 const errorMessage = (error: unknown): string | undefined =>
   (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
 
-function Detail({ label, value }: { label: string; value: string }) {
+type DetailRow = { label: string; value: ReactNode; mono?: boolean };
+
+/** One titled group of a connection's settings, label above value. */
+function DetailSection({
+  icon: Icon,
+  title,
+  rows,
+}: {
+  icon: LucideIcon;
+  title: string;
+  rows: DetailRow[];
+}) {
   return (
-    <div>
-      <p className="text-text-secondary text-xs font-medium">{label}</p>
-      <p className="text-text-primary mt-0.5 text-sm break-all">{value || '—'}</p>
-    </div>
+    <section className="border-border-light space-y-3 rounded-lg border p-3">
+      <h4 className="text-text-primary flex items-center gap-2 text-sm font-medium">
+        <Icon className="text-accent-primary size-4" aria-hidden />
+        {title}
+      </h4>
+      <dl className="divide-border-light divide-y">
+        {rows.map((row) => {
+          const empty = row.value === '' || row.value == null;
+          return (
+            <div
+              key={row.label}
+              className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[7rem_minmax(0,1fr)] sm:items-center sm:gap-3"
+            >
+              <dt className="text-text-secondary text-xs">{row.label}</dt>
+              <dd className="min-w-0 text-sm">
+                {empty && <span className="text-text-tertiary">—</span>}
+                {!empty && row.mono === true && (
+                  <code className="bg-surface-secondary text-text-primary rounded px-1.5 py-0.5 font-mono text-xs break-all">
+                    {row.value}
+                  </code>
+                )}
+                {!empty && row.mono !== true && (
+                  <span className="text-text-primary font-medium break-all">{row.value}</span>
+                )}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
+/** The quiet actions of a connection: removing what it synced, and deleting it. */
+function MoreActions({
+  menuId,
+  onUnlink,
+  onDelete,
+}: {
+  menuId: string;
+  onUnlink: () => void;
+  onDelete: () => void;
+}) {
+  const localize = useLocalize();
+  const [open, setOpen] = useState(false);
+  const more = localize('com_ui_more_options');
+  const items: MenuItemProps[] = [
+    {
+      id: 'unlink',
+      label: localize('com_ui_tars_sso_unlink'),
+      icon: <Unlink aria-hidden />,
+      onClick: onUnlink,
+    },
+    { separate: true },
+    {
+      id: 'delete',
+      label: localize('com_ui_delete'),
+      icon: <Trash2 aria-hidden />,
+      onClick: onDelete,
+      className: 'text-text-destructive',
+    },
+  ];
+  return (
+    <DropdownPopup
+      menuId={menuId}
+      portal
+      focusLoop
+      unmountOnHide
+      isOpen={open}
+      setIsOpen={setOpen}
+      items={items}
+      trigger={
+        <Button variant="ghost" size="icon-xs" asChild aria-label={more} title={more}>
+          <MenuButton>
+            <MoreHorizontal className="size-4" aria-hidden />
+          </MenuButton>
+        </Button>
+      }
+    />
   );
 }
 
@@ -52,6 +151,7 @@ function Detail({ label, value }: { label: string; value: string }) {
  */
 export default function SsoCard() {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
   const { showToast } = useToastContext();
   const groupSourceLabel = useGroupSourceLabel();
   const { data: configs = [], isLoading } = useTarsSsoConfigsQuery();
@@ -131,127 +231,152 @@ export default function SsoCard() {
         configs.map((config) => {
           const expanded = expandedId === config.id;
           const enabled = isSsoConfigEnabled(config);
+          const whitelistCount = whitelistToUsernames(config.ldap_whitelist_users).length;
+          const lastSync = formatDateTime(config.last_execute_at, i18n.language);
+          const startImport = () => {
+            setPreviewingImport(config);
+            importTreeMutation.mutate({
+              config_id: config.id,
+              no_group_label: localize('com_ui_tars_sso_no_group_value_label'),
+            });
+          };
           return (
-            <div key={config.id} className="border-border-light rounded-lg border">
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+            <div
+              key={config.id}
+              className={cn(
+                'border-border-light overflow-hidden rounded-xl border transition-shadow',
+                expanded && 'shadow-sm',
+              )}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <button
                   type="button"
                   aria-expanded={expanded}
                   onClick={() => setExpandedId(expanded ? null : config.id)}
-                  className="flex min-w-0 items-center gap-2 text-left"
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
                 >
-                  {expanded ? (
-                    <ChevronDown className="icon-sm text-text-secondary" />
-                  ) : (
-                    <ChevronRight className="icon-sm text-text-secondary" />
-                  )}
-                  <span className="text-text-primary truncate font-medium">
-                    {config.ldap_name || config.ldap_server_address || config.id}
+                  <ChevronRight
+                    className={cn(
+                      'icon-sm text-text-secondary shrink-0 transition-transform',
+                      expanded && 'rotate-90',
+                    )}
+                    aria-hidden
+                  />
+                  <span className="bg-surface-secondary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                    <Network className="text-accent-primary size-5" aria-hidden />
                   </span>
-                  <span className="text-text-secondary truncate font-mono text-xs">
-                    {config.ldap_server_address}:{config.ldap_server_port}
-                  </span>
-                  <span
-                    className={`rounded-full px-2 py-0.5 text-xs whitespace-nowrap ${
-                      enabled
-                        ? 'bg-green-100 text-green-700 dark:bg-green-900/50 dark:text-green-300'
-                        : 'bg-surface-tertiary text-text-secondary'
-                    }`}
-                  >
-                    {enabled
-                      ? localize('com_ui_tars_users_enabled')
-                      : localize('com_ui_tars_users_disabled')}
+                  <span className="min-w-0">
+                    <span className="flex flex-wrap items-center gap-2">
+                      <span className="text-text-primary truncate font-medium">
+                        {config.ldap_name || config.ldap_server_address || config.id}
+                      </span>
+                      <Chip tone={enabled ? 'success' : 'neutral'}>
+                        {enabled
+                          ? localize('com_ui_tars_users_enabled')
+                          : localize('com_ui_tars_users_disabled')}
+                      </Chip>
+                    </span>
+                    <span className="text-text-secondary mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs">
+                      <span className="font-mono">
+                        {config.ldap_server_address}:{config.ldap_server_port}
+                      </span>
+                      <span>
+                        {localize('com_ui_tars_sso_last_sync')} {lastSync || '—'}
+                      </span>
+                    </span>
                   </span>
                 </button>
                 <div className="flex items-center gap-1">
-                  <button
-                    type="button"
+                  {config.ldap_enable_whitelist && (
+                    <Chip
+                      tone="info"
+                      className="mr-2"
+                      leading={<ShieldCheck className="size-3.5 shrink-0" aria-hidden />}
+                    >
+                      {localize('com_ui_tars_sso_whitelist_badge', { count: whitelistCount })}
+                    </Chip>
+                  )}
+                  <Button variant="outline" size="sm" onClick={startImport}>
+                    <DownloadCloud className="text-accent-primary size-4" aria-hidden />
+                    {localize('com_ui_tars_sso_import')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setScheduling(config)}
                     aria-label={localize('com_ui_tars_sso_schedule')}
                     title={localize('com_ui_tars_sso_schedule')}
-                    onClick={() => setScheduling(config)}
-                    className="hover:bg-surface-tertiary rounded p-1.5 text-[rgb(var(--pwc-info-cyan))]"
                   >
-                    <CalendarClock className="icon-sm" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={localize('com_ui_tars_sso_import')}
-                    title={localize('com_ui_tars_sso_import')}
-                    onClick={() => {
-                      setPreviewingImport(config);
-                      importTreeMutation.mutate({
-                        config_id: config.id,
-                        no_group_label: localize('com_ui_tars_sso_no_group_value_label'),
-                      });
-                    }}
-                    className="hover:bg-surface-tertiary text-brand-primary rounded p-1.5"
-                  >
-                    <DownloadCloud className="icon-sm" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={localize('com_ui_tars_sso_unlink')}
-                    title={localize('com_ui_tars_sso_unlink')}
-                    onClick={() => setUnlinking(config)}
-                    className="hover:bg-surface-tertiary rounded p-1.5 text-[rgb(var(--pwc-info))]"
-                  >
-                    <Unlink className="icon-sm" />
-                  </button>
-                  <button
-                    type="button"
+                    <CalendarClock
+                      className="size-4 text-[rgb(var(--pwc-info-cyan))]"
+                      aria-hidden
+                    />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    onClick={() => setEditing(config)}
                     aria-label={localize('com_ui_edit')}
                     title={localize('com_ui_edit')}
-                    onClick={() => setEditing(config)}
-                    className="text-text-secondary hover:bg-surface-tertiary hover:text-text-primary rounded p-1.5"
                   >
-                    <Pencil className="icon-sm" />
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={localize('com_ui_delete')}
-                    title={localize('com_ui_delete')}
-                    onClick={() => setDeleting(config)}
-                    className="hover:bg-surface-tertiary rounded p-1.5 text-red-500"
-                  >
-                    <Trash2 className="icon-sm" />
-                  </button>
+                    <Pencil className="size-4" aria-hidden />
+                  </Button>
+                  <MoreActions
+                    menuId={`tars-sso-actions-${config.id}`}
+                    onUnlink={() => setUnlinking(config)}
+                    onDelete={() => setDeleting(config)}
+                  />
                 </div>
               </div>
 
               {expanded && (
-                <div className="border-border-light space-y-4 border-t p-3">
-                  <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <Detail
-                      label={localize('com_ui_tars_sso_base_dn')}
-                      value={config.ldap_base_dn ?? ''}
+                <div className="border-border-light space-y-4 border-t p-4">
+                  <div className="grid gap-3 lg:grid-cols-2">
+                    <DetailSection
+                      icon={Server}
+                      title={localize('com_ui_tars_sso_section_connection')}
+                      rows={[
+                        {
+                          label: localize('com_ui_tars_sso_base_dn'),
+                          value: config.ldap_base_dn ?? '',
+                          mono: true,
+                        },
+                        {
+                          label: localize('com_ui_tars_sso_admin_dn'),
+                          value: config.ldap_admin_dn ?? '',
+                          mono: true,
+                        },
+                        {
+                          label: localize('com_ui_tars_sso_search_attribute'),
+                          value: config.ldap_search_attribute ?? '',
+                          mono: true,
+                        },
+                      ]}
                     />
-                    <Detail
-                      label={localize('com_ui_tars_sso_search_attribute')}
-                      value={config.ldap_search_attribute ?? ''}
-                    />
-                    <Detail
-                      label={localize('com_ui_tars_sso_admin_dn')}
-                      value={config.ldap_admin_dn ?? ''}
-                    />
-                    <Detail
-                      label={localize('com_ui_tars_sso_group_source')}
-                      value={groupSourceLabel(config.ldap_group_attribute)}
-                    />
-                    <Detail
-                      label={localize('com_ui_tars_sso_whitelist_enable')}
-                      value={
-                        config.ldap_enable_whitelist
-                          ? localize('com_ui_yes')
-                          : localize('com_ui_no')
-                      }
-                    />
-                    <Detail
-                      label={localize('com_ui_tars_sso_whitelist_count_label')}
-                      value={String(whitelistToUsernames(config.ldap_whitelist_users).length)}
-                    />
-                    <Detail
-                      label={localize('com_ui_tars_sso_last_sync')}
-                      value={config.last_execute_at ?? ''}
+                    <DetailSection
+                      icon={Users}
+                      title={localize('com_ui_tars_sso_section_accounts')}
+                      rows={[
+                        {
+                          label: localize('com_ui_tars_sso_group_source'),
+                          value: groupSourceLabel(config.ldap_group_attribute),
+                        },
+                        {
+                          label: localize('com_ui_tars_sso_whitelist_enable'),
+                          value: (
+                            <Chip tone={config.ldap_enable_whitelist ? 'info' : 'neutral'}>
+                              {config.ldap_enable_whitelist
+                                ? localize('com_ui_yes')
+                                : localize('com_ui_no')}
+                            </Chip>
+                          ),
+                        },
+                        {
+                          label: localize('com_ui_tars_sso_whitelist_count_label'),
+                          value: String(whitelistCount),
+                        },
+                        { label: localize('com_ui_tars_sso_last_sync'), value: lastSync },
+                      ]}
                     />
                   </div>
                   <WhitelistPanel config={config} />

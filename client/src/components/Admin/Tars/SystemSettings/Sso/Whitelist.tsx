@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, ListTree, Search, Trash2, UserX } from 'lucide-react';
-import { Input, Button, Dropdown, Spinner, useToastContext } from '@librechat/client';
+import { Download, ListTree, Search, Trash2, UserCheck, UserX } from 'lucide-react';
+import { Chip, Input, Button, Dropdown, Spinner, useToastContext } from '@librechat/client';
 import type { TTarsSsoConfig, TTarsWhitelistUser } from 'librechat-data-provider';
 import {
   useTarsLdapTreeMutation,
@@ -128,7 +128,17 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
   };
 
   return (
-    <div className="space-y-3">
+    <section className="space-y-3" aria-labelledby={`tars-whitelist-title-${config.id}`}>
+      <h4
+        id={`tars-whitelist-title-${config.id}`}
+        className="text-text-primary flex items-center gap-2 text-sm font-medium"
+      >
+        <UserCheck className="text-accent-primary size-4" aria-hidden />
+        {localize('com_ui_tars_sso_whitelist_title')}
+        <Chip tone="neutral">
+          {localize('com_ui_tars_sso_whitelist_count', { count: usernames.length })}
+        </Chip>
+      </h4>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="relative w-56 max-w-full">
           <Search className="icon-sm text-text-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
@@ -143,9 +153,6 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <span className="bg-surface-tertiary text-text-secondary rounded-full px-2 py-0.5 text-xs">
-            {localize('com_ui_tars_sso_whitelist_count', { count: usernames.length })}
-          </span>
           <Button variant="outline" onClick={handleBrowse} disabled={treeMutation.isLoading}>
             {treeMutation.isLoading ? (
               <Spinner className="icon-sm mr-1" />
@@ -196,7 +203,7 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
                           onClick={() =>
                             saveList(usernames.filter((name) => name !== user.username))
                           }
-                          className="text-text-secondary hover:bg-surface-tertiary hover:text-text-primary rounded p-1.5"
+                          className="text-text-destructive hover:bg-surface-tertiary rounded p-1.5"
                         >
                           <Trash2 className="icon-sm" />
                         </button>
@@ -263,6 +270,6 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
           onOpenChange={(open) => !open && setTreeOpen(false)}
         />
       )}
-    </div>
+    </section>
   );
 }
