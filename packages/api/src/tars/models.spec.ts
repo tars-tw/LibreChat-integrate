@@ -203,11 +203,14 @@ describe('getTarsModelProfileNames', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('fails open to null on a cold cache without retrying within the TTL', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('down'));
+  it('fails open to null on a cold cache and asks again on the next read', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce(buildResponse(200, modelList(['gpt-4o'])));
     await expect(getTarsModelProfileNames()).resolves.toBeNull();
-    await expect(getTarsModelProfileNames()).resolves.toBeNull();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await expect(getTarsModelProfileNames()).resolves.toEqual(['gpt-4o']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('serves from cache within the TTL and refetches after it expires', async () => {

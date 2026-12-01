@@ -201,9 +201,12 @@ export async function resolveLangflowServiceKey(): Promise<string | undefined> {
  * list the model selector is filtered by, so the normal picker can only produce
  * a match — and the canonical spelling is what gets sent. `logLabel` keeps each
  * caller's fallback line greppable under its own tag. Saved agents and
- * assistants bypass that selector filter, and the filter fails open while
- * pwc_tars is unreachable, so an unmatched model falls back to the default
- * rather than letting pwc_tars reject the whole call.
+ * assistants bypass that selector filter, so a model the list does not hold
+ * falls back to the default rather than letting pwc_tars reject the whole call.
+ *
+ * When the list cannot be read at all, the chat model is sent as is: pwc_tars
+ * matches it itself and rejects a name it does not know, so a slow or briefly
+ * unreachable list never moves the call onto another model unnoticed.
  */
 export async function resolveLangflowModelName(
   chatModel: string | undefined,
@@ -213,9 +216,15 @@ export async function resolveLangflowModelName(
     return undefined;
   }
   const profiles = await getTarsModelProfileNames();
-  const match = profiles?.find((name) => name.toLowerCase() === chatModel.toLowerCase());
+  if (!profiles) {
+    logger.warn(
+      `[${logLabel}] pwc_tars model_profile list is unavailable; sending chat model "${chatModel}" unchecked`,
+    );
+    return chatModel;
+  }
+  const match = profiles.find((name) => name.toLowerCase() === chatModel.toLowerCase());
   if (!match) {
-    logger.debug(
+    logger.warn(
       `[${logLabel}] Chat model "${chatModel}" is not a pwc_tars model_profile; falling back to the pwc_tars default`,
     );
   }
