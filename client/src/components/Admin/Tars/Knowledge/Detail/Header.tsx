@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { ChevronLeft, Info, Search, Sliders } from 'lucide-react';
-import { Button, OGDialog, OGDialogTemplate } from '@librechat/client';
+import { Button, Chip, OGDialog, OGDialogTemplate } from '@librechat/client';
+import { ChevronLeft, FileText, Hash, Info, Search, Sliders } from 'lucide-react';
 import type {
   TTarsKnowledgeBase,
   TTarsDatasetStats,
   TTarsDatasetLimits,
 } from 'librechat-data-provider';
+import type { LucideIcon } from 'lucide-react';
 import { DEFAULT_MAX_RETRIEVE } from '../helpers';
 import ModelsDialog from './ModelsDialog';
 import { formatCount } from './helpers';
@@ -36,10 +37,27 @@ export default function Header({
     </div>
   );
 
+  /** One setting beside the name: a label in the secondary ink, its value in the primary. */
+  const meta = (icon: LucideIcon, value: string, label?: string) => {
+    const Icon = icon;
+    const text = label != null ? `${label} ${value}` : value;
+    return (
+      <Chip tone="surface" title={text}>
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+          <Icon className="text-brand-primary size-3.5 shrink-0" aria-hidden />
+          {label != null && <span>{label}</span>}
+          <span className="text-text-primary font-medium tabular-nums">{value}</span>
+        </span>
+      </Chip>
+    );
+  };
+
+  const name = knowledgeBase?.name ?? '—';
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-start gap-2">
           <Button
             variant="ghost"
             size="icon"
@@ -51,9 +69,32 @@ export default function Header({
             <ChevronLeft className="size-5" aria-hidden />
           </Button>
 
-          <h1 className="text-text-primary truncate text-2xl font-semibold">
-            {knowledgeBase?.name ?? '—'}
-          </h1>
+          {/**
+           * The name and its settings share a line while they fit; a long name keeps the
+           * line to itself (truncated, full name on hover) and the settings wrap beneath it.
+           */}
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1.5 pt-0.5">
+            <h1
+              className="text-text-primary max-w-full min-w-0 truncate text-2xl font-semibold"
+              title={name}
+            >
+              {name}
+            </h1>
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              {meta(Sliders, knowledgeBase?.llm_model ?? '—')}
+              {meta(
+                Search,
+                String(knowledgeBase?.max_retrieve_count ?? DEFAULT_MAX_RETRIEVE),
+                localize('com_ui_tars_kb_max_retrieve'),
+              )}
+              {meta(
+                FileText,
+                formatCount(stats.document_count),
+                localize('com_ui_tars_kb_documents'),
+              )}
+              {meta(Hash, formatCount(stats.total_token_count), localize('com_ui_tars_kb_tokens'))}
+            </div>
+          </div>
         </div>
 
         <div className="flex shrink-0 items-center gap-1">
@@ -76,24 +117,6 @@ export default function Header({
       {knowledgeBase?.description != null && knowledgeBase.description !== '' && (
         <p className="text-text-secondary pl-12 text-sm break-words">{knowledgeBase.description}</p>
       )}
-
-      <div className="text-text-secondary flex flex-wrap items-center gap-x-6 gap-y-1 pl-12 text-sm">
-        <span className="flex items-center gap-1.5">
-          <Sliders className="text-brand-primary size-3.5" aria-hidden />
-          {knowledgeBase?.llm_model ?? '—'}
-        </span>
-        <span className="flex items-center gap-1.5">
-          <Search className="text-brand-primary size-3.5" aria-hidden />
-          {localize('com_ui_tars_kb_max_retrieve')}:{' '}
-          {knowledgeBase?.max_retrieve_count ?? DEFAULT_MAX_RETRIEVE}
-        </span>
-        <span>
-          {localize('com_ui_tars_kb_documents')}: {formatCount(stats.document_count)}
-        </span>
-        <span>
-          {localize('com_ui_tars_kb_tokens')}: {formatCount(stats.total_token_count)}
-        </span>
-      </div>
 
       {showInfo && (
         <OGDialog open={true} onOpenChange={(open) => !open && setShowInfo(false)}>
