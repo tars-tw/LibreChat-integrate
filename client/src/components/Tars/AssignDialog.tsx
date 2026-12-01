@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react';
+import { useId, useMemo, useState, useEffect } from 'react';
 import { User, Users, Trash2 } from 'lucide-react';
 import { PrincipalType } from 'librechat-data-provider';
 import { Chip, Button, Spinner, OGDialog, OGDialogTemplate } from '@librechat/client';
@@ -51,7 +51,7 @@ const fromDirectory = (principal: TPrincipal): TTarsPrincipalInfo => ({
 });
 
 /** The assignees plus directory picks not already among them. */
-const withPeople = (
+export const withPeople = (
   assignees: TTarsPrincipalInfo[],
   people: TPrincipal[],
 ): TTarsPrincipalInfo[] => {
@@ -153,6 +153,65 @@ export function AssigneeTable({
   );
 }
 
+/**
+ * The directory picker above the current assignees, as the assign dialog shows it; the
+ * host keeps the list. `null` assignees are still loading.
+ */
+export function AssigneeEditor({
+  assignees,
+  onChange,
+  onPendingChange,
+  emptyText,
+  title,
+}: {
+  assignees: TTarsPrincipalInfo[] | null;
+  onChange: (assignees: TTarsPrincipalInfo[]) => void;
+  /** People checked in the picker but not added with its Add button yet. */
+  onPendingChange?: (people: TPrincipal[]) => void;
+  /** Shown while nobody is assigned. */
+  emptyText: string;
+  /** Defaults to 指派對象. */
+  title?: string;
+}) {
+  const localize = useLocalize();
+  const titleId = useId();
+  const rows = useMemo(() => [...(assignees ?? [])].sort(byTypeThenName), [assignees]);
+  const isReady = assignees != null;
+
+  const remove = (assignee: TTarsPrincipalInfo) =>
+    onChange(
+      (assignees ?? []).filter(
+        (entry) => permissionPrincipalKey(entry) !== permissionPrincipalKey(assignee),
+      ),
+    );
+
+  return (
+    <section className="space-y-3" aria-labelledby={titleId}>
+      <h3 id={titleId} className="text-text-primary text-sm font-medium">
+        {title ?? localize('com_ui_tars_mcp_assignees')}
+      </h3>
+      <DirectoryPeoplePicker
+        onAddPeople={(people) => onChange(withPeople(assignees ?? [], people))}
+        onPendingChange={onPendingChange}
+        excludeIds={(assignees ?? []).map((entry) => entry.principal_id)}
+        columnHeightClassName={PICKER_COLUMN_HEIGHT}
+      />
+
+      {!isReady && (
+        <div className="flex h-20 items-center justify-center">
+          <Spinner />
+        </div>
+      )}
+      {isReady && rows.length === 0 && (
+        <p className="border-border-medium text-text-secondary rounded-lg border border-dashed py-6 text-center text-sm">
+          {emptyText}
+        </p>
+      )}
+      {isReady && rows.length > 0 && <AssigneeTable rows={rows} onRemove={remove} />}
+    </section>
+  );
+}
+
 interface AssignDialogProps {
   title: string;
   hint: string;
@@ -190,18 +249,6 @@ export default function AssignDialog({
     }
   }, [assignees, saved]);
 
-  const rows = useMemo(() => [...(assignees ?? [])].sort(byTypeThenName), [assignees]);
-
-  const addPeople = (people: TPrincipal[]) =>
-    setAssignees((prev) => withPeople(prev ?? [], people));
-
-  const remove = (assignee: TTarsPrincipalInfo) =>
-    setAssignees((prev) =>
-      (prev ?? []).filter(
-        (entry) => permissionPrincipalKey(entry) !== permissionPrincipalKey(assignee),
-      ),
-    );
-
   const isReady = assignees != null;
 
   return (
@@ -215,29 +262,12 @@ export default function AssignDialog({
           <div className="space-y-4 pr-1">
             <p className="text-text-secondary text-xs">{hint}</p>
 
-            <section className="space-y-3" aria-labelledby="tars-assignees-title">
-              <h3 id="tars-assignees-title" className="text-text-primary text-sm font-medium">
-                {localize('com_ui_tars_mcp_assignees')}
-              </h3>
-              <DirectoryPeoplePicker
-                onAddPeople={addPeople}
-                onPendingChange={setPending}
-                excludeIds={(assignees ?? []).map((entry) => entry.principal_id)}
-                columnHeightClassName={PICKER_COLUMN_HEIGHT}
-              />
-
-              {!isReady && (
-                <div className="flex h-20 items-center justify-center">
-                  <Spinner />
-                </div>
-              )}
-              {isReady && rows.length === 0 && (
-                <p className="border-border-medium text-text-secondary rounded-lg border border-dashed py-6 text-center text-sm">
-                  {emptyText}
-                </p>
-              )}
-              {isReady && rows.length > 0 && <AssigneeTable rows={rows} onRemove={remove} />}
-            </section>
+            <AssigneeEditor
+              assignees={assignees}
+              onChange={setAssignees}
+              onPendingChange={setPending}
+              emptyText={emptyText}
+            />
           </div>
         }
         buttons={

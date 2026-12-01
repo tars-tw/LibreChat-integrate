@@ -11,32 +11,48 @@ import {
 } from '@librechat/client';
 import type {
   TTarsKnowledgeBase,
-  TTarsPrincipalInfo,
   TTarsKnowledgeBaseUser,
   TTarsKnowledgeBaseGroup,
 } from 'librechat-data-provider';
-import type { ChatListStatus, PrincipalLists } from './Permissions';
-import type { PickerOption } from '../Audit/Picker';
+import type { ChatListStatus } from './Permissions';
+import type { DownloadValue } from './Download';
+import type { PrincipalLists } from './helpers';
 import {
   useTarsModelOptionsQuery,
   useUpdateTarsKnowledgeBaseMutation,
   useUploadTarsKnowledgeBaseMutation,
   useTarsKnowledgeBaseChatAssigneesQuery,
+  useTarsKnowledgeBaseDownloadSettingsQuery,
   useSaveTarsKnowledgeBaseChatPermissionsMutation,
+  useSaveTarsKnowledgeBaseDownloadPermissionsMutation,
 } from '~/data-provider';
 import {
-  DEFAULT_MAX_RETRIEVE,
+  listsOf,
+  sameLists,
+  EMPTY_LISTS,
+  toPrincipals,
   relayedError,
-  groupPickerOptions,
+  withAssigned,
   userPickerOptions,
+  groupPickerOptions,
+  DEFAULT_MAX_RETRIEVE,
 } from './helpers';
-import KnowledgePermissions, { EMPTY_LISTS } from './Permissions';
+import {
+  downloadValueOf,
+  downloadPrincipalsOf,
+  isDownloadValueChanged,
+  isDownloadValueComplete,
+} from './Download';
+import KnowledgePermissions from './Permissions';
 import { useLocalize } from '~/hooks';
 
 const NAME_MIN = 2;
 const NAME_MAX = 40;
 const RETRIEVE_MIN = 1;
 const RETRIEVE_MAX = 100;
+
+/** A knowledge base with no download setting of its own follows the agent's switch. */
+const INHERIT_DOWNLOAD: DownloadValue = downloadValueOf('inherit');
 
 interface FormState {
   name: string;
@@ -56,43 +72,6 @@ const emptyForm: FormState = {
   llmModel: '',
   embeddingModel: '',
   rerankModel: '',
-};
-
-const listsOf = (principals: TTarsPrincipalInfo[]): PrincipalLists => ({
-  users: principals.filter((p) => p.principal_type === 'user').map((p) => p.principal_id),
-  groups: principals.filter((p) => p.principal_type === 'group').map((p) => p.principal_id),
-});
-
-const sameIds = (a: string[], b: string[]): boolean =>
-  a.length === b.length && a.every((id) => b.includes(id));
-
-const sameLists = (a: PrincipalLists, b: PrincipalLists): boolean =>
-  sameIds(a.users, b.users) && sameIds(a.groups, b.groups);
-
-const toPrincipals = ({ users, groups }: PrincipalLists) => [
-  ...users.map((principal_id) => ({ principal_type: 'user' as const, principal_id })),
-  ...groups.map((principal_id) => ({ principal_type: 'group' as const, principal_id })),
-];
-
-/**
- * The pickers list active users and groups only. A principal already on the chat list
- * but missing there (a disabled one) joins its options, marked, so it shows by name
- * and can be taken off.
- */
-const withAssigned = (
-  options: PickerOption[],
-  assigned: TTarsPrincipalInfo[] | undefined,
-  type: TTarsPrincipalInfo['principal_type'],
-  disabledLabel: (name: string) => string,
-): PickerOption[] => {
-  const known = new Set(options.map((option) => option.value));
-  const extra = (assigned ?? [])
-    .filter((p) => p.principal_type === type && !known.has(p.principal_id))
-    .map((p) => {
-      const name = p.name || p.principal_id;
-      return { value: p.principal_id, label: p.is_active ? name : disabledLabel(name) };
-    });
-  return extra.length > 0 ? [...options, ...extra] : options;
 };
 
 /**
@@ -141,6 +120,17 @@ export default function KnowledgeModal({
 
   const chatQuery = useTarsKnowledgeBaseChatAssigneesQuery(knowledgeBase?.id ?? null);
 
+  const [download, setDownload] = useState<DownloadValue>(INHERIT_DOWNLOAD);
+  /** The download setting as loaded; `null` until it is, so a save never overwrites it unread. */
+  const [downloadLoaded, setDownloadLoaded] = useState<DownloadValue | null>(
+    isEdit ? null : INHERIT_DOWNLOAD,
+  );
+  const downloadQuery = useTarsKnowledgeBaseDownloadSettingsQuery(knowledgeBase?.id ?? null);
+  const storedDownload = useMemo(
+    () => downloadQuery.data?.find((setting) => setting.target_type === 'knowledge_base'),
+    [downloadQuery.data],
+  );
+
   const modelsQuery = useTarsModelOptionsQuery({ enabled: !isEdit });
 
   const userOptions = useMemo(() => userPickerOptions(users), [users]);
@@ -158,6 +148,24 @@ export default function KnowledgeModal({
     () => withAssigned(groupOptions, chatQuery.data, 'group', disabledLabel),
     [groupOptions, chatQuery.data, disabledLabel],
   );
+
+  useEffect(() => {
+    if (!isEdit || downloadLoaded != null || downloadQuery.data == null) {
+      return;
+    }
+    const value = storedDownload
+      ? downloadValueOf(storedDownload.mode, storedDownload.principals)
+      : INHERIT_DOWNLOAD;
+    setDownload(value);
+    setDownloadLoaded(value);
+  }, [isEdit, downloadLoaded, downloadQuery.data, storedDownload]);
+
+  let downloadStatus: ChatListStatus = 'loading';
+  if (downloadLoaded != null) {
+    downloadStatus = 'ready';
+  } else if (downloadQuery.isError) {
+    downloadStatus = 'error';
+  }
 
   useEffect(() => {
     if (!isEdit || chatLoaded != null || chatQuery.data == null) {
@@ -221,6 +229,7 @@ export default function KnowledgeModal({
   const uploadMutation = useUploadTarsKnowledgeBaseMutation();
   const updateMutation = useUpdateTarsKnowledgeBaseMutation();
   const chatMutation = useSaveTarsKnowledgeBaseChatPermissionsMutation();
+  const downloadMutation = useSaveTarsKnowledgeBaseDownloadPermissionsMutation();
 
   const trimmedName = form.name.trim();
   const retrieveCount = Number(form.maxRetrieveCount);
@@ -229,12 +238,18 @@ export default function KnowledgeModal({
     !Number.isInteger(retrieveCount) ||
     retrieveCount < RETRIEVE_MIN ||
     retrieveCount > RETRIEVE_MAX;
-  const isSaving = uploadMutation.isLoading || updateMutation.isLoading || chatMutation.isLoading;
+  const isSaving =
+    uploadMutation.isLoading ||
+    updateMutation.isLoading ||
+    chatMutation.isLoading ||
+    downloadMutation.isLoading;
   const canSave =
     !nameInvalid &&
     !retrieveInvalid &&
     (isEdit || form.llmModel !== '') &&
     chatStatus !== 'loading' &&
+    downloadStatus !== 'loading' &&
+    isDownloadValueComplete(download) &&
     !isSaving;
 
   const failed = (
@@ -263,6 +278,30 @@ export default function KnowledgeModal({
     }
   };
 
+  /** Saves the download setting; on failure says so, since the knowledge base itself was saved. */
+  const saveDownload = async (knowledgeBaseId: string): Promise<boolean> => {
+    const mode = download.mode ?? 'inherit';
+    try {
+      await downloadMutation.mutateAsync({
+        knowledgeBaseId,
+        data: {
+          targetType: 'knowledge_base',
+          mode,
+          principals: downloadPrincipalsOf(download),
+        },
+      });
+      return true;
+    } catch (error) {
+      showToast({
+        message: localize('com_ui_tars_kb_dl_save_failed', {
+          0: relayedError(error) ?? localize('com_ui_tars_kb_save_failed'),
+        }),
+        status: 'error',
+      });
+      return false;
+    }
+  };
+
   const submitEdit = async (id: string) => {
     try {
       await updateMutation.mutateAsync({
@@ -283,6 +322,13 @@ export default function KnowledgeModal({
     /** An unread list is left alone; an unchanged one is not rewritten (nor audited). */
     /** On failure the dialog stays open with the edits, so saving again retries. */
     if (chatLoaded != null && !sameLists(chat, chatLoaded) && !(await saveChat(id))) {
+      return;
+    }
+    if (
+      downloadLoaded != null &&
+      isDownloadValueChanged(download, downloadLoaded) &&
+      !(await saveDownload(id))
+    ) {
       return;
     }
     saved();
@@ -318,9 +364,15 @@ export default function KnowledgeModal({
       return;
     }
     const createdId = created?.knowledge_base_id;
+    /** The base exists either way, so the dialog closes; both can be set again by editing it. */
     if (chat.users.length + chat.groups.length > 0) {
-      /** The base exists either way, so the dialog closes; the list can be set again by editing it. */
       if (typeof createdId !== 'string' || !(await saveChat(createdId))) {
+        onClose();
+        return;
+      }
+    }
+    if (download.mode != null && download.mode !== 'inherit') {
+      if (typeof createdId !== 'string' || !(await saveDownload(createdId))) {
         onClose();
         return;
       }
@@ -449,6 +501,9 @@ export default function KnowledgeModal({
                 groupOptions={groupOptions}
                 chatUserOptions={chatUserOptions}
                 chatGroupOptions={chatGroupOptions}
+                download={download}
+                onDownloadChange={setDownload}
+                downloadStatus={downloadStatus}
               />
             </div>
 

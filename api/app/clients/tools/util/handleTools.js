@@ -543,7 +543,6 @@ const loadTools = async ({
         ),
         agentTools: agent?.tools,
         agentId: agent?.id,
-        sourceDownload: agent?.tars_source_download,
         dataFiles: getTarsTurnFiles(options.req)?.dataFiles,
         model: agent?.model,
         librechatUserId: user,

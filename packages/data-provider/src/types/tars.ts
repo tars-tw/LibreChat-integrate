@@ -64,6 +64,13 @@ export type TTarsKnowledgeBase = {
   /** Size of the chat list (`km_permission`), disabled principals included. */
   chat_user_count?: number;
   chat_user_group_count?: number;
+  /**
+   * The knowledge base's own download setting (`km_download_setting`); `inherit` when it has
+   * none. Its list size counts disabled principals too.
+   */
+  download_mode?: TTarsDownloadMode;
+  download_user_count?: number;
+  download_user_group_count?: number;
 };
 
 /** A person the knowledge-base access picker offers. */
@@ -325,6 +332,60 @@ export type TTarsKnowledgeBaseChatSavePayload = TTarsModelPermissionSavePayload;
 
 export type TTarsKnowledgeBaseChatSaveResult = {
   knowledge_base_id: string;
+  user_count: number;
+  group_count: number;
+};
+
+/**
+ * Where a download setting sits (`km_download_setting.target_type`). A cited file follows the
+ * first one that has a setting: its own, then its document group's, then its knowledge base's,
+ * then the agent's 參考資料下載 switch (no agent: no download).
+ */
+export type TTarsDownloadTargetType = 'knowledge_base' | 'file_system_association' | 'document';
+
+/**
+ * - `inherit`: no setting, the level above decides
+ * - `all`: everyone who may use the knowledge base in chat (通用腦: every active user for the
+ *   general knowledge base)
+ * - `specific`: only the listed users and members of the listed enabled groups
+ * - `deny`: nobody
+ */
+export type TTarsDownloadMode = 'inherit' | 'all' | 'specific' | 'deny';
+
+/** One stored download setting; anything not listed follows the level above. */
+export type TTarsDownloadSetting = {
+  target_type: TTarsDownloadTargetType;
+  target_id: string;
+  mode: Exclude<TTarsDownloadMode, 'inherit'>;
+  /** Only for `specific`; disabled principals included, which can only be removed. */
+  principals: TTarsPrincipalInfo[];
+  updated_at: string;
+  updated_by: string | null;
+};
+
+export type TTarsDownloadSettingsResponse = { settings: TTarsDownloadSetting[] };
+
+/**
+ * Sets one or several targets of the same type at once. The knowledge-base level needs no
+ * ids; `specific` needs at least one principal, and a disabled one can only stay.
+ */
+export type TTarsDownloadSavePayload = {
+  targetType: TTarsDownloadTargetType;
+  targetIds?: string[];
+  mode: TTarsDownloadMode;
+  principals?: Array<Pick<TTarsPrincipalInfo, 'principal_type' | 'principal_id'>>;
+};
+
+/** `POST /api/tars/kb-files/access`: which of an answer's cited-file links the user may download now. */
+export type TTarsSourceAccessResponse = {
+  allowed: string[];
+};
+
+export type TTarsDownloadSaveResult = {
+  knowledge_base_id: string;
+  target_type: TTarsDownloadTargetType;
+  target_ids: string[];
+  mode: TTarsDownloadMode;
   user_count: number;
   group_count: number;
 };

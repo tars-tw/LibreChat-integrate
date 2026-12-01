@@ -291,3 +291,15 @@ export const syncResultToast = (
 /** `Intl` handles the units; this only keeps the call sites short. */
 export const formatCount = (value: number | null | undefined): string =>
   (value ?? 0).toLocaleString();
+
+/** The day only, in the reader's locale; the table shows the full time on hover. */
+export const formatDate = (value: string | null | undefined, locale: string): string => {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  return date.toLocaleDateString(locale, { year: 'numeric', month: '2-digit', day: '2-digit' });
+};
