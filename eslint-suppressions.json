@@ -202,7 +202,7 @@
   },
   "client/src/components/Admin/Tars/Knowledge/Detail/Header.tsx": {
     "shadcn/no-raw-colors": {
-      "count": 2
+      "count": 1
     },
     "shadcn/no-restyle": {
       "count": 1

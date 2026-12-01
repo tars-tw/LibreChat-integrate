@@ -97,11 +97,15 @@ export default function KnowledgeCards({
             </div>
           </div>
 
+          {/**
+           * One line under the name, the full text on hover. A card without a description
+           * keeps the line empty, so every card in a row is the same height.
+           */}
           <p
-            className="text-text-secondary line-clamp-2 min-h-[2.5rem] text-sm"
+            className="text-text-secondary min-h-5 truncate pl-7 text-sm"
             title={kb.description ?? undefined}
           >
-            {kb.description ?? ''}
+            {kb.description?.trim() ?? ''}
           </p>
 
           <div className="border-border-light mt-auto space-y-2 border-t pt-3">
