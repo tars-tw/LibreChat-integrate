@@ -28,6 +28,7 @@ import {
 } from '~/data-provider';
 import {
   listsOf,
+  listSize,
   sameLists,
   EMPTY_LISTS,
   toPrincipals,
@@ -50,6 +51,12 @@ const NAME_MIN = 2;
 const NAME_MAX = 40;
 const RETRIEVE_MIN = 1;
 const RETRIEVE_MAX = 100;
+
+/** `lists` plus whoever `added` names that it does not hold yet. */
+const withAdded = (lists: PrincipalLists, added: PrincipalLists): PrincipalLists => ({
+  users: [...lists.users, ...added.users.filter((id) => !lists.users.includes(id))],
+  groups: [...lists.groups, ...added.groups.filter((id) => !lists.groups.includes(id))],
+});
 
 /** A knowledge base with no download setting of its own follows the agent's switch. */
 const INHERIT_DOWNLOAD: DownloadValue = downloadValueOf('inherit');
@@ -115,6 +122,8 @@ export default function KnowledgeModal({
   const [file, setFile] = useState<File | null>(null);
   const [manage, setManage] = useState<PrincipalLists>(EMPTY_LISTS);
   const [chat, setChat] = useState<PrincipalLists>(EMPTY_LISTS);
+  /** Newly added managers waiting for the chat list to load, so they join it once it does. */
+  const [pendingChatAdds, setPendingChatAdds] = useState<PrincipalLists>(EMPTY_LISTS);
   /** The chat list as loaded; `null` until it is, so a save never overwrites an unread list. */
   const [chatLoaded, setChatLoaded] = useState<PrincipalLists | null>(isEdit ? null : EMPTY_LISTS);
 
@@ -172,9 +181,30 @@ export default function KnowledgeModal({
       return;
     }
     const lists = listsOf(chatQuery.data);
-    setChat(lists);
+    setChat(withAdded(lists, pendingChatAdds));
     setChatLoaded(lists);
-  }, [isEdit, chatLoaded, chatQuery.data]);
+  }, [isEdit, chatLoaded, chatQuery.data, pendingChatAdds]);
+
+  /**
+   * Whoever is newly put on the management list joins the chat list too, so a manager can
+   * use what they manage. Taking someone off the management list leaves the chat list alone,
+   * and managers already there before this edit are not added.
+   */
+  const changeManage = (next: PrincipalLists) => {
+    const added: PrincipalLists = {
+      users: next.users.filter((id) => !manage.users.includes(id)),
+      groups: next.groups.filter((id) => !manage.groups.includes(id)),
+    };
+    setManage(next);
+    if (listSize(added) === 0) {
+      return;
+    }
+    if (chatLoaded != null) {
+      setChat((prev) => withAdded(prev, added));
+    } else {
+      setPendingChatAdds((prev) => withAdded(prev, added));
+    }
+  };
 
   let chatStatus: ChatListStatus = 'loading';
   if (chatLoaded != null) {
@@ -492,11 +522,10 @@ export default function KnowledgeModal({
               <KnowledgePermissions
                 canManageAccess={canManageAccess}
                 manage={manage}
-                onManageChange={setManage}
+                onManageChange={changeManage}
                 chat={chat}
                 onChatChange={setChat}
                 chatStatus={chatStatus}
-                copySource={canManageAccess ? manage : storedManage}
                 userOptions={userOptions}
                 groupOptions={groupOptions}
                 chatUserOptions={chatUserOptions}

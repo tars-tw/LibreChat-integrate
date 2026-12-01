@@ -291,22 +291,35 @@ describe('editing as an admin', () => {
     );
   });
 
-  it('adds the management list to the chat list in one press', async () => {
+  it('adds whoever newly joins the management list to the chat list, and nobody else', async () => {
     mockChatQuery.data = [principal('user', 'u2', 'Bob')];
     renderModal();
 
-    await userEvent.click(chatTab());
-    const add = screen.getByRole('button', { name: /com_ui_tars_kb_chat_copy_manage/ });
-    await userEvent.click(add);
-    expect(add).toBeDisabled();
+    await pick('com_ui_tars_kb_manage_groups', 'Finance');
+    await pick('com_ui_tars_kb_manage_users', 'Amy');
+    expect(chatTab()).toHaveTextContent(/com_ui_tars_kb_chat_tab\s*2/);
     await save();
 
     await waitFor(() => expect(mockSaveChat).toHaveBeenCalled());
     expect(mockSaveChat.mock.calls[0][0].data.principals).toEqual([
       { principal_type: 'user', principal_id: 'u2' },
-      { principal_type: 'user', principal_id: 'u1' },
-      { principal_type: 'group', principal_id: 'g1' },
+      { principal_type: 'group', principal_id: 'g2' },
     ]);
+    expect(screen.queryByRole('button', { name: /com_ui_tars_kb_chat_copy_manage/ })).toBeNull();
+  });
+
+  it('keeps a synced manager taken off the chat list by hand off it', async () => {
+    renderModal();
+
+    await pick('com_ui_tars_kb_manage_users', 'Bob');
+    await userEvent.click(chatTab());
+    expect(screen.getByText('Bob')).toBeInTheDocument();
+    await pick('com_ui_tars_kb_chat_users', 'Bob');
+    await save();
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalled());
+    expect(mockUpdate.mock.calls[0][0].data.allowed_user_ids).toEqual(['u1', 'u2']);
+    expect(mockSaveChat).not.toHaveBeenCalled();
   });
 
   it('names a disabled assignee, so it can be taken off', async () => {
@@ -367,20 +380,33 @@ describe('editing as a knowledge base manager', () => {
     expect(chatTab()).toHaveAttribute('aria-selected', 'true');
     expect(downloadTab()).toBeInTheDocument();
     expect(screen.queryByLabelText('com_ui_tars_kb_manage_users')).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole('button', { name: /com_ui_tars_kb_chat_copy_manage/ }));
+    await pick('com_ui_tars_kb_chat_groups', 'Finance');
     await save();
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mockUpdate.mock.calls[0][0].data).not.toHaveProperty('allowed_user_ids');
     expect(mockSaveChat.mock.calls[0][0].data.principals).toEqual([
-      { principal_type: 'user', principal_id: 'u1' },
-      { principal_type: 'group', principal_id: 'g1' },
+      { principal_type: 'group', principal_id: 'g2' },
     ]);
   });
 });
 
 describe('creating', () => {
   const fillName = () => userEvent.type(screen.getByLabelText(/com_ui_tars_kb_name/), '新知識庫');
+
+  it('puts the managers picked for a new base on its chat list too', async () => {
+    const { onClose } = renderModal({ knowledgeBase: null });
+
+    await fillName();
+    await pick('com_ui_tars_kb_manage_users', 'Bob');
+    await save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockSaveChat).toHaveBeenCalledWith({
+      knowledgeBaseId: 'kb-new',
+      data: { principals: [{ principal_type: 'user', principal_id: 'u2' }] },
+    });
+  });
 
   it('saves the chat list for the id pwc_tars gives the new base', async () => {
     const { onClose } = renderModal({ knowledgeBase: null });
