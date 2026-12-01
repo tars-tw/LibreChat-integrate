@@ -14,6 +14,7 @@
     "api/server/routes/agents/__tests__/openapi.contract.spec.js": [
       "packages/api/openapi/agents.openapi.json"
     ],
+    "api/server/services/__tests__/MCP.tarsToolError.spec.js": ["api/server/services/MCP.js"],
     "api/server/services/__tests__/toolCapabilityGates.spec.js": [
       "api/app/",
       "api/server/",
@@ -34,6 +35,9 @@
     ],
     "client/src/__tests__/loadingCanvas.spec.ts": ["client/index.html"],
     "client/src/__tests__/loadingSpinner.spec.tsx": ["client/index.html"],
+    "client/src/components/Admin/Tars/Audit/Trace/__tests__/colors.spec.ts": [
+      "client/src/components/Admin/Tars/Audit/Trace/"
+    ],
     "client/src/components/Chat/Input/Composer/__tests__/semanticTokens.spec.ts": [
       "client/src/components/Chat/",
       "client/src/hooks/Input/usePaletteEntries.tsx",
@@ -78,12 +82,17 @@
     "packages/api/src/channels/deployment.spec.ts": [".env.example"],
     "packages/api/src/code/agent.spec.ts": ["api/", "packages/api/src/"],
     "packages/api/src/code/setup/bridge.spec.ts": ["vendor/code/"],
-    "packages/api/src/files/documents/crud.spec.ts": ["packages/api/src/files/documents/"],
+    "packages/api/src/files/documents/buffer.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/html.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/libreoffice.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/spreadsheet.spec.ts": ["packages/api/src/files/documents/"],
+    "packages/api/src/files/encode/fallback.spec.ts": [
+      "packages/api/src/files/documents/sample.docx"
+    ],
+    "packages/api/src/files/preview.spec.ts": ["packages/api/src/files/documents/sample.xlsx"],
     "packages/api/src/mcp/__tests__/sandbox.test.ts": ["client/public/mcp-sandbox.html"],
-    "packages/api/src/shared-links/access.model.test.ts": ["formal/authz/vectors/"],
+    "packages/api/src/mcp/files/tool.spec.ts": ["packages/api/src/files/documents/sample.docx"],
+    "packages/api/src/tars/failure.spec.ts": ["package-lock.json"],
     "packages/client/src/components/Progress.spec.tsx": ["packages/client/src/theme/tokens.css"],
     "packages/client/src/components/SegmentedMeter.spec.tsx": [
       "packages/client/src/theme/tokens.css"
