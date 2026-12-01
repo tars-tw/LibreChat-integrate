@@ -85,6 +85,22 @@ describe('resolveLangflowModelName', () => {
   it('returns undefined without a chat model', async () => {
     await expect(resolveLangflowModelName(undefined)).resolves.toBeUndefined();
   });
+
+  it('sends the chat model unchecked when the model_profile list cannot be read', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('timed out'));
+    await expect(resolveLangflowModelName('gpt-6-luna')).resolves.toBe('gpt-6-luna');
+  });
+
+  it('matches against the list again once pwc_tars answers after a failed read', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockRejectedValueOnce(new Error('timed out'))
+      .mockResolvedValueOnce(buildResponse(200, [{ model_name: 'gpt-6-luna' }]));
+    await expect(resolveLangflowModelName('GPT-6-LUNA')).resolves.toBe('GPT-6-LUNA');
+    await expect(resolveLangflowModelName('GPT-6-LUNA')).resolves.toBe('gpt-6-luna');
+    await expect(resolveLangflowModelName('claude-nonexistent')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('runLangflowCapability', () => {
