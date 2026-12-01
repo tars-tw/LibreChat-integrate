@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { CopyPlus } from 'lucide-react';
-import { Button, Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '@librechat/client';
+import { Spinner, Tabs, TabsContent, TabsList, TabsTrigger } from '@librechat/client';
 import type { AccessKind, PrincipalLists } from './helpers';
 import type { PickerOption } from '../Audit/Picker';
 import type { DownloadValue } from './Download';
@@ -12,16 +11,6 @@ import { listSize } from './helpers';
 import Picker from '../Audit/Picker';
 
 type PermissionTab = AccessKind | 'download';
-
-const union = (current: string[], added: string[]): string[] => [
-  ...current,
-  ...added.filter((id) => !current.includes(id)),
-];
-
-/** Whether adding `source` would change `target` — the add button is idle otherwise. */
-const addsSomething = (target: PrincipalLists, source: PrincipalLists): boolean =>
-  source.users.some((id) => !target.users.includes(id)) ||
-  source.groups.some((id) => !target.groups.includes(id));
 
 /** Loading the chat list or download setting before an edit; `error` leaves it untouched on save. */
 export type ChatListStatus = 'ready' | 'loading' | 'error';
@@ -43,7 +32,6 @@ export default function KnowledgePermissions({
   chat,
   onChatChange,
   chatStatus,
-  copySource,
   userOptions,
   groupOptions,
   chatUserOptions,
@@ -58,8 +46,6 @@ export default function KnowledgePermissions({
   chat: PrincipalLists;
   onChatChange: (lists: PrincipalLists) => void;
   chatStatus: ChatListStatus;
-  /** The management list the add button copies from, whether or not its tab is shown. */
-  copySource: PrincipalLists;
   userOptions: PickerOption[];
   groupOptions: PickerOption[];
   /** The pickable users plus disabled ones already on the chat list, which may only go. */
@@ -159,22 +145,6 @@ export default function KnowledgePermissions({
         disabled={!chatReady}
         chips
       />
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={() =>
-          onChatChange({
-            users: union(chat.users, copySource.users),
-            groups: union(chat.groups, copySource.groups),
-          })
-        }
-        disabled={!chatReady || !addsSomething(chat, copySource)}
-        title={localize('com_ui_tars_kb_chat_copy_manage_hint')}
-      >
-        <CopyPlus className="mr-1.5 size-4" aria-hidden />
-        {localize('com_ui_tars_kb_chat_copy_manage')}
-      </Button>
     </div>
   );
 
