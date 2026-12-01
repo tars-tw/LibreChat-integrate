@@ -1,30 +1,26 @@
 import { Tools } from 'librechat-data-provider';
 import { renderHook } from '@testing-library/react';
 import type { TAttachment, TMessage } from 'librechat-data-provider';
-import useTarsSourceLinks, {
-  linkTarsSources,
-  tarsSourceLinkAgent,
-  collectTarsSourceLinks,
-} from '../useTarsSourceLinks';
+import useTarsSourceLinks, { linkTarsSources, collectTarsSourceLinks } from '../useTarsSourceLinks';
 
 let mockMessages: TMessage[] = [];
-let mockAgent: { tars_source_download?: boolean } | undefined;
-const mockAgentQuery = jest.fn();
+let mockAllowed: ReadonlySet<string> | undefined;
+const mockAccessQuery = jest.fn();
 
 jest.mock('~/Providers', () => ({
   useMessageContext: () => ({ messageId: 'a2', conversationId: 'convo-1' }),
 }));
 jest.mock('~/data-provider', () => ({
   useGetMessagesByConvoId: () => ({ data: mockMessages }),
-  useGetAgentByIdQuery: (agentId: string | undefined) => {
-    mockAgentQuery(agentId);
-    return { data: agentId ? mockAgent : undefined };
+  useTarsSourceAccessQuery: (links: string[]) => {
+    mockAccessQuery(links);
+    return { data: links.length > 0 ? mockAllowed : undefined };
   },
 }));
 
 const TW = 'XX公司人力資源管理辦法（臺灣）.docx';
 const CN = '人力資源管理制度（中國廠區）.docx';
-const link = (agent: string, doc: string) => `/api/tars/kb-files/${agent}/kb1/${doc}?sig=abc`;
+const link = (scope: string, doc: string) => `/api/tars/kb-files/${scope}/kb1/${doc}?sig=abc`;
 
 const searchAttachment = (sources: Array<{ filename: string; url?: string }>): TAttachment =>
   ({
@@ -44,8 +40,16 @@ const message = (
   parentMessageId: string | null,
   attachments: TAttachment[] = [],
   model = 'agent_hr',
+  endpoint = 'agents',
 ): TMessage =>
-  ({ messageId, parentMessageId, model, attachments, isCreatedByUser: false }) as TMessage;
+  ({
+    messageId,
+    parentMessageId,
+    model,
+    endpoint,
+    attachments,
+    isCreatedByUser: false,
+  }) as TMessage;
 
 describe('linkTarsSources', () => {
   const links = new Map([
@@ -87,11 +91,6 @@ describe('linkTarsSources', () => {
 });
 
 describe('collectTarsSourceLinks', () => {
-  it('reads the agent from a relay link', () => {
-    expect(tarsSourceLinkAgent(link('agent_hr', 'd1'))).toBe('agent_hr');
-    expect(tarsSourceLinkAgent('/api/tars/static/quickchart/a.png')).toBeUndefined();
-  });
-
   it('collects the answer’s own links, then those of the answers it follows', () => {
     const messages = [
       message('a1', 'u1', [searchAttachment([{ filename: TW, url: link('agent_hr', 'old') }])]),
@@ -107,54 +106,86 @@ describe('collectTarsSourceLinks', () => {
       message('sibling', 'u3', [searchAttachment([{ filename: CN, url: link('agent_hr', 'd2') }])]),
     ];
 
-    const { agentId, links } = collectTarsSourceLinks(messages, 'a3');
-    expect(agentId).toBe('agent_hr');
-    expect([...links]).toEqual([[TW, link('agent_hr', 'new')]]);
+    expect([...collectTarsSourceLinks(messages, 'a3')]).toEqual([[TW, link('agent_hr', 'new')]]);
   });
 
   it('counts only links minted for the agent that wrote the answer', () => {
     const messages = [
-      message('a1', null, [searchAttachment([{ filename: TW, url: link('agent_other', 'd1') }])]),
+      message('a1', null, [
+        searchAttachment([
+          { filename: TW, url: link('agent_other', 'd1') },
+          { filename: CN, url: link('_chat', 'd2') },
+        ]),
+      ]),
       message('a2', 'a1', [], 'agent_hr'),
     ];
-    expect(collectTarsSourceLinks(messages, 'a2').links.size).toBe(0);
+    expect(collectTarsSourceLinks(messages, 'a2').size).toBe(0);
+  });
+
+  it('links a chat without an agent to the links minted there, 通用腦 or not', () => {
+    const messages = [
+      message('a1', null, [
+        searchAttachment([
+          { filename: TW, url: link('_general', 'd1') },
+          { filename: CN, url: link('agent_hr', 'd2') },
+          { filename: 'x.pdf', url: link('_chat', 'd3') },
+        ]),
+      ]),
+      message('a2', 'a1', [], 'gpt-5.4-mini', 'openAI'),
+    ];
+    expect([...collectTarsSourceLinks(messages, 'a2')]).toEqual([
+      [TW, link('_general', 'd1')],
+      ['x.pdf', link('_chat', 'd3')],
+    ]);
   });
 
   it('reads a streaming answer’s links from its live attachments', () => {
     const live = [searchAttachment([{ filename: CN, url: link('agent_hr', 'd2') }])];
-    const { agentId, links } = collectTarsSourceLinks(undefined, 'streaming', live);
-    expect(agentId).toBe('agent_hr');
-    expect(links.get(CN)).toBe(link('agent_hr', 'd2'));
+    expect(collectTarsSourceLinks(undefined, 'streaming', live).get(CN)).toBe(
+      link('agent_hr', 'd2'),
+    );
+    const chat = [searchAttachment([{ filename: CN, url: link('_general', 'd2') }])];
+    expect(collectTarsSourceLinks(undefined, 'streaming', chat).get(CN)).toBe(
+      link('_general', 'd2'),
+    );
   });
 });
 
 describe('useTarsSourceLinks', () => {
-  const answer = '*資料來源：《XX公司人力資源管理辦法（臺灣）》*';
+  const answer = '*資料來源：《XX公司人力資源管理辦法（臺灣）》、《人力資源管理制度（中國廠區）》*';
 
   beforeEach(() => {
     mockMessages = [
-      message('a1', null, [searchAttachment([{ filename: TW, url: link('agent_hr', 'd1') }])]),
+      message('a1', null, [
+        searchAttachment([
+          { filename: TW, url: link('agent_hr', 'd1') },
+          { filename: CN, url: link('agent_hr', 'd2') },
+        ]),
+      ]),
       message('a2', 'a1'),
     ];
-    mockAgentQuery.mockClear();
+    mockAccessQuery.mockClear();
   });
 
-  it('links a follow-up answer while the agent still offers its sources', () => {
-    mockAgent = { tars_source_download: true };
+  it('links only the files the relay says the user may download', () => {
+    mockAllowed = new Set([link('agent_hr', 'd1')]);
     const { result } = renderHook(() => useTarsSourceLinks(answer));
     expect(result.current).toBe(
-      `*資料來源：《[XX公司人力資源管理辦法（臺灣）](${link('agent_hr', 'd1')})》*`,
+      `*資料來源：《[XX公司人力資源管理辦法（臺灣）](${link('agent_hr', 'd1')})》、` +
+        '《人力資源管理制度（中國廠區）》*',
     );
-    expect(mockAgentQuery).toHaveBeenCalledWith('agent_hr');
+    expect(mockAccessQuery).toHaveBeenCalledWith([link('agent_hr', 'd1'), link('agent_hr', 'd2')]);
   });
 
-  it('shows plain text once the switch is off, and asks for no agent without links', () => {
-    mockAgent = { tars_source_download: false };
+  it('shows plain text while undecided or when nothing is allowed, and asks nothing without links', () => {
+    mockAllowed = undefined;
+    expect(renderHook(() => useTarsSourceLinks(answer)).result.current).toBe(answer);
+    mockAllowed = new Set();
     expect(renderHook(() => useTarsSourceLinks(answer)).result.current).toBe(answer);
 
     mockMessages = [message('a1', null), message('a2', 'a1')];
-    mockAgentQuery.mockClear();
+    mockAccessQuery.mockClear();
     expect(renderHook(() => useTarsSourceLinks(answer)).result.current).toBe(answer);
-    expect(mockAgentQuery).toHaveBeenLastCalledWith(undefined);
+    expect(mockAccessQuery).toHaveBeenLastCalledWith([]);
   });
 });

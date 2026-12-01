@@ -91,8 +91,11 @@ async function matchDocuments(
 }
 
 export interface TarsSourceLinkInput {
-  /** The agent that offers the files; the relay re-reads its switch on every download. */
-  agentId: string;
+  /**
+   * Where the files were cited: the saved agent's id, or the general / plain chat scope
+   * (`TARS_SOURCE_SCOPE_*`). The relay decides each download from it and the user's rights.
+   */
+  scope: string;
   /** The knowledge bases the search ran against. */
   knowledgeBaseIds: readonly string[];
   /** The file names the search cited, exactly as pwc_tars reports them. */
@@ -110,7 +113,7 @@ export async function resolveTarsSourceLinks(
 ): Promise<Map<string, string>> {
   const links = new Map<string, string>();
   const filenames = new Set(input.filenames.filter(Boolean));
-  if (!input.agentId || filenames.size === 0 || input.knowledgeBaseIds.length === 0) {
+  if (!input.scope || filenames.size === 0 || input.knowledgeBaseIds.length === 0) {
     return links;
   }
   try {
@@ -121,7 +124,7 @@ export async function resolveTarsSourceLinks(
         continue;
       }
       const url = tarsSourceFileUrl({
-        agentId: input.agentId,
+        scope: input.scope,
         knowledgeBaseId,
         documentId: document.id,
       });

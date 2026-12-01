@@ -1,12 +1,20 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
+import { PrincipalType } from 'librechat-data-provider';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { TTarsKnowledgeBase, TTarsPrincipalInfo } from 'librechat-data-provider';
+import type {
+  TPrincipal,
+  TTarsKnowledgeBase,
+  TTarsPrincipalInfo,
+  TTarsDownloadSetting,
+} from 'librechat-data-provider';
 import KnowledgeModal from '../Modal';
 
 const mockUpdate = jest.fn();
 const mockUpload = jest.fn();
 const mockSaveChat = jest.fn();
+const mockSaveDownload = jest.fn();
+const mockDownloadQuery: { data?: TTarsDownloadSetting[]; isError: boolean } = { isError: false };
 const mockShowToast = jest.fn();
 const mockChatQuery: { data?: TTarsPrincipalInfo[]; isError: boolean } = { isError: false };
 
@@ -31,11 +39,64 @@ jest.mock('~/data-provider', () => ({
   }),
   useTarsKnowledgeBaseChatAssigneesQuery: (id: string | null) =>
     id == null ? mockNoChatList : mockChatQuery,
+  useSaveTarsKnowledgeBaseDownloadPermissionsMutation: () => ({
+    mutateAsync: mockSaveDownload,
+    isLoading: false,
+  }),
+  useTarsKnowledgeBaseDownloadSettingsQuery: (id: string | null) =>
+    id == null ? mockNoChatList : mockDownloadQuery,
 }));
 
+/** The real one is an Ariakit select; a native one keeps these tests about the dialog. */
 jest.mock('@librechat/client', () => ({
   ...jest.requireActual('@librechat/client'),
   useToastContext: () => ({ showToast: mockShowToast }),
+  Dropdown: ({
+    value,
+    onChange,
+    options: choices,
+    placeholder,
+    disabled,
+    'aria-labelledby': labelledBy,
+  }: {
+    value: string;
+    onChange: (value: string) => void;
+    options: { value: string; label: string }[];
+    placeholder?: string;
+    disabled?: boolean;
+    'aria-labelledby'?: string;
+  }) => (
+    <select
+      value={value}
+      disabled={disabled}
+      onChange={(event) => onChange(event.target.value)}
+      aria-labelledby={labelledBy}
+    >
+      <option value="" disabled>
+        {placeholder}
+      </option>
+      {choices.map((choice) => (
+        <option key={choice.value} value={choice.value}>
+          {choice.label}
+        </option>
+      ))}
+    </select>
+  ),
+}));
+
+const mockDirectoryUser = {
+  type: PrincipalType.USER,
+  id: 'mongo-u2',
+  idOnTheSource: 'u2',
+  name: 'Bob',
+} as TPrincipal;
+
+/** Stands in for the directory combobox: one press adds the same person. */
+jest.mock('~/components/Sharing/PeoplePicker/DirectoryPeoplePicker', () => ({
+  __esModule: true,
+  default: ({ onAddPeople }: { onAddPeople: (people: TPrincipal[]) => void }) => (
+    <button type="button" data-testid="pick" onClick={() => onAddPeople([mockDirectoryUser])} />
+  ),
 }));
 
 jest.mock('~/hooks', () => ({
@@ -92,6 +153,20 @@ const renderModal = (props: Partial<React.ComponentProps<typeof KnowledgeModal>>
 
 const save = () => userEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
 const chatTab = () => screen.getByRole('tab', { name: /com_ui_tars_kb_chat_tab/ });
+const downloadTab = () => screen.getByRole('tab', { name: /com_ui_tars_kb_download_tab/ });
+const downloadMode = () => screen.getByRole('combobox', { name: 'com_ui_tars_kb_dl_mode' });
+
+const setting = (
+  mode: TTarsDownloadSetting['mode'],
+  principals: TTarsPrincipalInfo[] = [],
+): TTarsDownloadSetting => ({
+  target_type: 'knowledge_base',
+  target_id: 'kb1',
+  mode,
+  principals,
+  updated_at: '2026-12-01T00:00:00Z',
+  updated_by: null,
+});
 
 /** Opens a picker by its label, toggles one option, and closes it with its own trigger. */
 const pick = async (label: string, option: string) => {
@@ -104,8 +179,11 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockChatQuery.data = [];
   mockChatQuery.isError = false;
+  mockDownloadQuery.data = [];
+  mockDownloadQuery.isError = false;
   mockUpdate.mockResolvedValue({});
   mockSaveChat.mockResolvedValue({});
+  mockSaveDownload.mockResolvedValue({});
   mockUpload.mockResolvedValue({ knowledge_base_id: 'kb-new' });
 });
 
@@ -130,6 +208,70 @@ describe('editing as an admin', () => {
       data: expect.objectContaining({ allowed_user_ids: ['u1'], allowed_user_group_ids: ['g1'] }),
     });
     expect(mockSaveChat).not.toHaveBeenCalled();
+    expect(mockSaveDownload).not.toHaveBeenCalled();
+  });
+
+  it('saves a knowledge-base download setting of 指定, which needs someone on it', async () => {
+    const { onClose } = renderModal();
+
+    await userEvent.click(downloadTab());
+    expect(downloadMode()).toHaveValue('inherit');
+    await userEvent.selectOptions(downloadMode(), 'specific');
+    expect(screen.getByText('com_ui_tars_kb_dl_specific_empty')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+    await userEvent.click(screen.getByTestId('pick'));
+    await save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockSaveDownload).toHaveBeenCalledWith({
+      knowledgeBaseId: 'kb1',
+      data: {
+        targetType: 'knowledge_base',
+        mode: 'specific',
+        principals: [{ principal_type: 'user', principal_id: 'u2' }],
+      },
+    });
+  });
+
+  it('shows the stored setting and clears it back to 跟隨上層', async () => {
+    mockDownloadQuery.data = [setting('deny')];
+    const { onClose } = renderModal();
+
+    expect(downloadTab()).toHaveTextContent('com_ui_tars_kb_dl_short_deny');
+    await userEvent.click(downloadTab());
+    expect(downloadMode()).toHaveValue('deny');
+    await userEvent.selectOptions(downloadMode(), 'inherit');
+    await save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockSaveDownload).toHaveBeenCalledWith({
+      knowledgeBaseId: 'kb1',
+      data: { targetType: 'knowledge_base', mode: 'inherit', principals: [] },
+    });
+  });
+
+  it('names a disabled principal on the download list, so it can be taken off', async () => {
+    mockDownloadQuery.data = [setting('specific', [principal('user', 'u-old', '離職者', false)])];
+    renderModal();
+
+    await userEvent.click(downloadTab());
+
+    expect(screen.getByText('離職者')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_mcp_disabled')).toBeInTheDocument();
+  });
+
+  it('saves the base without the download setting when it could not be read', async () => {
+    mockDownloadQuery.data = undefined;
+    mockDownloadQuery.isError = true;
+    const { onClose } = renderModal();
+
+    await userEvent.click(downloadTab());
+    expect(screen.getByRole('alert')).toHaveTextContent('com_ui_tars_kb_dl_load_failed');
+    expect(downloadMode()).toBeDisabled();
+    await save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockSaveDownload).not.toHaveBeenCalled();
   });
 
   it('saves a changed chat list after the base', async () => {
@@ -216,10 +358,14 @@ describe('editing as an admin', () => {
 });
 
 describe('editing as a knowledge base manager', () => {
-  it('shows only the chat list and never sends the management list', async () => {
+  it('shows the chat and download tabs and never sends the management list', async () => {
     const { onClose } = renderModal({ canManageAccess: false });
 
-    expect(screen.queryByRole('tab')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('tab', { name: /com_ui_tars_kb_manage_tab/ }),
+    ).not.toBeInTheDocument();
+    expect(chatTab()).toHaveAttribute('aria-selected', 'true');
+    expect(downloadTab()).toBeInTheDocument();
     expect(screen.queryByLabelText('com_ui_tars_kb_manage_users')).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /com_ui_tars_kb_chat_copy_manage/ }));
     await save();
@@ -252,7 +398,7 @@ describe('creating', () => {
     });
   });
 
-  it('skips the chat list when nobody is on it', async () => {
+  it('skips the chat list and download setting when neither is set', async () => {
     const { onClose } = renderModal({ knowledgeBase: null });
 
     await fillName();
@@ -260,6 +406,22 @@ describe('creating', () => {
 
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(mockSaveChat).not.toHaveBeenCalled();
+    expect(mockSaveDownload).not.toHaveBeenCalled();
+  });
+
+  it('saves the download setting for the id pwc_tars gives the new base', async () => {
+    const { onClose } = renderModal({ knowledgeBase: null });
+
+    await fillName();
+    await userEvent.click(downloadTab());
+    await userEvent.selectOptions(downloadMode(), 'all');
+    await save();
+
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mockSaveDownload).toHaveBeenCalledWith({
+      knowledgeBaseId: 'kb-new',
+      data: { targetType: 'knowledge_base', mode: 'all', principals: [] },
+    });
   });
 
   it('closes with an error when the base was created but its chat list was not', async () => {

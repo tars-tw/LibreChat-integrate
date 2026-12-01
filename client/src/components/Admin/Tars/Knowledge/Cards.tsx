@@ -2,6 +2,7 @@ import { Button } from '@librechat/client';
 import { Library, BookText, Pencil, Search, Trash2 } from 'lucide-react';
 import type { TTarsKnowledgeBase } from 'librechat-data-provider';
 import { DEFAULT_MAX_RETRIEVE } from './helpers';
+import { DownloadSummary } from './Download';
 import { useLocalize } from '~/hooks';
 import AccessSummary from './Access';
 import DatasetStats from './Stats';
@@ -108,6 +109,7 @@ export default function KnowledgeCards({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <AccessSummary knowledgeBase={kb} kind="manage" withIcon />
               <AccessSummary knowledgeBase={kb} kind="chat" withIcon />
+              <DownloadSummary knowledgeBase={kb} withIcon />
             </div>
           </div>
         </div>

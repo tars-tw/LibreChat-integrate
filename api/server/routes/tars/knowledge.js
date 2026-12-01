@@ -23,6 +23,8 @@ const {
   forbiddenTarsKnowledgeBaseFields,
   fetchTarsKnowledgeBaseChatAssignees,
   saveTarsKnowledgeBaseChatAssignees,
+  fetchTarsDownloadSettings,
+  saveTarsDownloadSettings,
   requireTarsKnowledgeBase,
   fetchTarsChatKnowledgeBases,
 } = require('@librechat/api');
@@ -528,6 +530,36 @@ router.put('/knowledge-bases/:id/chat-permissions', async (req, res) => {
   } catch (error) {
     logger.error('[PUT /api/tars/knowledge-bases/:id/chat-permissions] Failed', error);
     return relayTarsError(res, error, 'Failed to save pwc_tars knowledge base chat permissions');
+  }
+});
+
+/**
+ * @route GET /api/tars/knowledge-bases/:id/download-permissions
+ * @desc The knowledge base's download settings: its own, its document groups' and its files'.
+ * @access Admin or the knowledge base's managers (checked by pwc_tars)
+ */
+router.get('/knowledge-bases/:id/download-permissions', async (req, res) => {
+  try {
+    const settings = await fetchTarsDownloadSettings(req.user.tarsId, req.params.id);
+    return res.json({ settings });
+  } catch (error) {
+    logger.error('[GET /api/tars/knowledge-bases/:id/download-permissions] Failed', error);
+    return relayTarsError(res, error, 'Failed to fetch pwc_tars download permissions');
+  }
+});
+
+/**
+ * @route PUT /api/tars/knowledge-bases/:id/download-permissions
+ * @desc Set the download setting of the knowledge base, or of some of its document groups or files.
+ * @access Admin or the knowledge base's managers (checked by pwc_tars)
+ */
+router.put('/knowledge-bases/:id/download-permissions', async (req, res) => {
+  try {
+    const result = await saveTarsDownloadSettings(req.user.tarsId, req.params.id, req.body ?? {});
+    return res.json({ result });
+  } catch (error) {
+    logger.error('[PUT /api/tars/knowledge-bases/:id/download-permissions] Failed', error);
+    return relayTarsError(res, error, 'Failed to save pwc_tars download permissions');
   }
 });
 

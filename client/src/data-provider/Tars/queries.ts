@@ -27,6 +27,9 @@ import type {
   TTarsDataSecurityAssignment,
   TTarsDataSecurityAssignmentsResponse,
   TTarsKnowledgeBaseChatAssigneesResponse,
+  TTarsDownloadSettingsResponse,
+  TTarsSourceAccessResponse,
+  TTarsDownloadSetting,
   TTarsChatKnowledgeBase,
   TTarsChatKnowledgeBasesResponse,
   TTarsDatabaseTables,
@@ -272,6 +275,49 @@ export const useTarsKnowledgeBaseChatAssigneesQuery = (
       enabled: knowledgeBaseId != null && knowledgeBaseId !== '',
       refetchOnWindowFocus: false,
       ...config,
+    },
+  );
+};
+
+/**
+ * A knowledge base's download settings (its own, its document groups', its files'); a target
+ * not listed follows the level above. Readable by an admin or one of its managers.
+ */
+export const useTarsKnowledgeBaseDownloadSettingsQuery = (
+  knowledgeBaseId?: string | null,
+  config?: UseQueryOptions<TTarsDownloadSettingsResponse, unknown, TTarsDownloadSetting[]>,
+): QueryObserverResult<TTarsDownloadSetting[]> => {
+  return useQuery<TTarsDownloadSettingsResponse, unknown, TTarsDownloadSetting[]>(
+    [QueryKeys.tarsKnowledgeBaseDownloadPermissions, knowledgeBaseId],
+    () => dataService.getTarsKnowledgeBaseDownloadPermissions(knowledgeBaseId ?? ''),
+    {
+      select: (data) => data.settings ?? [],
+      enabled: knowledgeBaseId != null && knowledgeBaseId !== '',
+      refetchOnWindowFocus: false,
+      ...config,
+    },
+  );
+};
+
+/** The relay re-decides every download; the links an answer shows may lag a change this long. */
+const SOURCE_ACCESS_STALE_MS = 30_000;
+
+/**
+ * Which of an answer's cited-file links the signed-in user may download now (file, document
+ * group and knowledge-base settings, then the agent's 參考資料下載 switch). Asks nothing for
+ * an answer without links.
+ */
+export const useTarsSourceAccessQuery = (
+  links: readonly string[],
+): QueryObserverResult<ReadonlySet<string>> => {
+  return useQuery<TTarsSourceAccessResponse, unknown, ReadonlySet<string>>(
+    [QueryKeys.tarsSourceAccess, ...links],
+    () => dataService.getTarsSourceAccess([...links]),
+    {
+      select: (data) => new Set(data.allowed ?? []),
+      enabled: links.length > 0,
+      staleTime: SOURCE_ACCESS_STALE_MS,
+      refetchOnWindowFocus: false,
     },
   );
 };

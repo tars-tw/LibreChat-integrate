@@ -1,12 +1,20 @@
 import { useMemo, useState } from 'react';
-import { Pencil, RefreshCcw, RotateCcw, RotateCw, Search, Unlink } from 'lucide-react';
-import { Button, Input, OGDialog, OGDialogTemplate, useToastContext } from '@librechat/client';
+import { Search, Pencil, Unlink, RotateCw, Download, RotateCcw, RefreshCcw } from 'lucide-react';
+import {
+  Input,
+  Button,
+  Checkbox,
+  OGDialog,
+  OGDialogTemplate,
+  useToastContext,
+} from '@librechat/client';
 import type {
   TTarsDocument,
   TTarsDataSecurityLevel,
   TTarsFileSystemSource,
   TTarsDatasetFileSystemLink,
 } from 'librechat-data-provider';
+import type { DownloadSettings } from './Download';
 import type { TranslationKeys } from '~/hooks';
 import {
   DOC_STATUS,
@@ -26,6 +34,7 @@ import DocumentDetailsDialog from './DocumentDetailsDialog';
 import Pagination, { usePagination } from '../Pagination';
 import GroupScheduleSection from './GroupScheduleSection';
 import { useLocalize, useTarsAdminAccess } from '~/hooks';
+import DownloadDialog, { DownloadChip } from './Download';
 import DocumentRowActions from './DocumentRowActions';
 import { formatDateTime } from '../../Users/helpers';
 import LevelDialog, { LevelChip } from './Level';
@@ -57,6 +66,7 @@ export default function GroupDocumentsDialog({
   source,
   documents,
   levels,
+  downloads,
   locale,
   isGroupBusy,
   onSync,
@@ -73,6 +83,7 @@ export default function GroupDocumentsDialog({
   source: TTarsFileSystemSource | null;
   documents: TTarsDocument[];
   levels: TTarsDataSecurityLevel[];
+  downloads: DownloadSettings;
   locale: string;
   isGroupBusy: boolean;
   onSync: () => void;
@@ -94,6 +105,9 @@ export default function GroupDocumentsDialog({
   const [reprocessing, setReprocessing] = useState<TTarsDocument | null>(null);
   const [details, setDetails] = useState<TTarsDocument | null>(null);
   const [leveling, setLeveling] = useState<TTarsDocument | null>(null);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [downloading, setDownloading] = useState<TTarsDocument | null>(null);
+  const [downloadingSelected, setDownloadingSelected] = useState(false);
 
   const groupDocuments = useMemo(
     () => documents.filter((doc) => doc.dataset_file_system_to_knowledge_base_id === link.id),
@@ -116,6 +130,18 @@ export default function GroupDocumentsDialog({
   }, [groupDocuments, statusFilter, search]);
 
   const paged = usePagination(visible);
+
+  /** A refetch can drop a file a sync removed, so stale ticks never count. */
+  const selectedIds = useMemo(() => {
+    const inGroup = new Set(groupDocuments.map((doc) => doc.id));
+    return selected.filter((id) => inGroup.has(id));
+  }, [groupDocuments, selected]);
+
+  const toggle = (id: string) =>
+    setSelected((prev) => (prev.includes(id) ? prev.filter((v) => v !== id) : [...prev, id]));
+
+  const allSelected =
+    paged.rows.length > 0 && paged.rows.every((doc) => selectedIds.includes(doc.id));
 
   const onError = () =>
     showToast({ message: localize('com_ui_tars_admin_error'), status: 'error' });
@@ -199,9 +225,9 @@ export default function GroupDocumentsDialog({
       <OGDialog open={true} onOpenChange={(open) => !open && onClose()}>
         <OGDialogTemplate
           title={localize('com_ui_tars_kb_ds_group_documents', {
-            0: `${fileSystemLabel(link)} · ${boundFolderLabel(link, source?.path, localize)}`,
+            0: `${fileSystemLabel(link).trim() || source?.name || ''} · ${boundFolderLabel(link, source?.path, localize)}`,
           })}
-          className="w-11/12 md:max-w-5xl"
+          className="w-11/12 md:max-w-6xl"
           showCloseButton={true}
           mainClassName="min-w-0"
           main={
@@ -221,18 +247,29 @@ export default function GroupDocumentsDialog({
                   ))}
                 </dl>
               </section>
-              <div className="relative w-full sm:max-w-xs">
-                <Search
-                  className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
-                  aria-hidden
-                />
-                <Input
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                  placeholder={localize('com_ui_tars_kb_ds_search')}
-                  aria-label={localize('com_ui_tars_kb_ds_search')}
-                  className="pl-9"
-                />
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative w-full sm:max-w-xs">
+                  <Search
+                    className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
+                    aria-hidden
+                  />
+                  <Input
+                    value={search}
+                    onChange={(event) => setSearch(event.target.value)}
+                    placeholder={localize('com_ui_tars_kb_ds_search')}
+                    aria-label={localize('com_ui_tars_kb_ds_search')}
+                    className="pl-9"
+                  />
+                </div>
+                {downloads.loaded && selectedIds.length > 0 && (
+                  <Button variant="outline" onClick={() => setDownloadingSelected(true)}>
+                    <Download className="size-4" aria-hidden />
+                    {localize('com_ui_tars_kb_dl_set')}
+                    <span className="bg-surface-tertiary rounded-full px-1.5 text-xs tabular-nums">
+                      {selectedIds.length}
+                    </span>
+                  </Button>
+                )}
               </div>
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
@@ -313,9 +350,18 @@ export default function GroupDocumentsDialog({
                 </p>
               ) : (
                 <div className="border-border-light overflow-x-auto rounded-lg border">
-                  <table className="w-full min-w-[54rem] border-collapse text-sm">
+                  <table className="w-full min-w-[62rem] border-collapse text-sm">
                     <thead className="bg-surface-secondary">
                       <tr className="text-text-secondary text-left whitespace-nowrap">
+                        <th className="w-10 px-3 py-2">
+                          <Checkbox
+                            checked={allSelected}
+                            onCheckedChange={(checked) =>
+                              setSelected(checked === true ? paged.rows.map((doc) => doc.id) : [])
+                            }
+                            aria-label={localize('com_ui_tars_kb_ds_select_all')}
+                          />
+                        </th>
                         <th className="w-[36%] px-3 py-2 font-medium">
                           {localize('com_ui_tars_kb_ds_name')}
                         </th>
@@ -324,6 +370,9 @@ export default function GroupDocumentsDialog({
                         </th>
                         <th className="px-3 py-2 font-medium">
                           {localize('com_ui_tars_kb_level')}
+                        </th>
+                        <th className="px-3 py-2 font-medium">
+                          {localize('com_ui_tars_kb_download_tab')}
                         </th>
                         <th className="px-3 py-2 font-medium">
                           {localize('com_ui_tars_kb_ds_words')}
@@ -345,6 +394,15 @@ export default function GroupDocumentsDialog({
                           key={doc.id}
                           className="border-border-light hover:bg-surface-hover border-t"
                         >
+                          <td className="px-3 py-1.5">
+                            <Checkbox
+                              checked={selectedIds.includes(doc.id)}
+                              onCheckedChange={() => toggle(doc.id)}
+                              aria-label={localize('com_ui_tars_kb_ds_select_item', {
+                                0: doc.filename,
+                              })}
+                            />
+                          </td>
                           <td className="max-w-0 px-3 py-1.5">
                             <span className="text-text-primary block truncate" title={doc.filename}>
                               {doc.filename}
@@ -355,6 +413,13 @@ export default function GroupDocumentsDialog({
                           </td>
                           <td className="px-3 py-1.5">
                             <LevelChip levels={levels} levelId={doc.data_security_level_id} />
+                          </td>
+                          <td className="px-3 py-1.5">
+                            <DownloadChip
+                              settings={downloads}
+                              own={downloads.documents.get(doc.id)}
+                              groupId={link.id}
+                            />
                           </td>
                           <td className="text-text-secondary px-3 py-1.5 tabular-nums">
                             {formatCount(doc.word_count)}
@@ -373,6 +438,9 @@ export default function GroupDocumentsDialog({
                               onViewChunks={() => onViewChunks(doc)}
                               onRename={() => setRenaming(doc)}
                               onSetLevel={() => setLeveling(doc)}
+                              onSetDownload={
+                                downloads.loaded ? () => setDownloading(doc) : undefined
+                              }
                               onReprocess={() => setReprocessing(doc)}
                               onRetryStuck={
                                 isTarsAdmin ? () => retryStuckOneMutation.mutate(doc.id) : undefined
@@ -459,6 +527,28 @@ export default function GroupDocumentsDialog({
           targets={{ documentIds: [leveling.id] }}
           currentLevelId={leveling.data_security_level_id ?? null}
           onClose={() => setLeveling(null)}
+        />
+      )}
+
+      {downloading != null && (
+        <DownloadDialog
+          knowledgeBaseId={knowledgeBaseId}
+          targetType="document"
+          targetIds={[downloading.id]}
+          name={downloading.filename}
+          current={downloads.documents.get(downloading.id) ?? null}
+          onClose={() => setDownloading(null)}
+        />
+      )}
+
+      {downloadingSelected && (
+        <DownloadDialog
+          knowledgeBaseId={knowledgeBaseId}
+          targetType="document"
+          targetIds={selectedIds}
+          name={localize('com_ui_tars_kb_level_selected', { 0: String(selectedIds.length) })}
+          onSaved={() => setSelected([])}
+          onClose={() => setDownloadingSelected(false)}
         />
       )}
 

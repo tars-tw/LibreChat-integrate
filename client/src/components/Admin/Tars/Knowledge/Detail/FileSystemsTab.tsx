@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Button, Checkbox, useToastContext } from '@librechat/client';
-import { Eye, Info, RefreshCcw, RotateCcw, RotateCw, ShieldCheck, Unlink } from 'lucide-react';
+import { Info } from 'lucide-react';
+import { Checkbox, useToastContext } from '@librechat/client';
 import type {
   TTarsDatasetFileSystemLink,
   TTarsDatasetLimits,
@@ -8,6 +8,7 @@ import type {
   TTarsDocument,
 } from 'librechat-data-provider';
 import type { EditValue } from './FileSystemEditDialog';
+import type { DownloadSettings } from './Download';
 import {
   useImportTarsFileSystemMutation,
   useRebuildTarsFileSystemMutation,
@@ -18,6 +19,7 @@ import {
 } from '~/data-provider';
 import {
   DOC_STATUS,
+  formatDate,
   matchesName,
   recordedChunk,
   fileSystemLabel,
@@ -30,14 +32,26 @@ import FileSystemImportDialog from './FileSystemImportDialog';
 import FileSystemEditDialog from './FileSystemEditDialog';
 import GroupDocumentsDialog from './GroupDocumentsDialog';
 import Pagination, { usePagination } from '../Pagination';
+import DownloadDialog, { DownloadChip } from './Download';
 import { relayedError, relayedStatus } from '../helpers';
 import { formatDateTime } from '../../Users/helpers';
 import LevelDialog, { LevelChip } from './Level';
 import ConfirmDialog from './ConfirmDialog';
+import GroupActions from './GroupActions';
 import StatusBadge from './StatusBadge';
 import SyncDialog from './SyncDialog';
 import { useLocalize } from '~/hooks';
 import Toolbar from './Toolbar';
+import { cn } from '~/utils';
+
+/**
+ * The tick box and name stay at the start and the actions at the end while a narrow
+ * screen scrolls the columns between them. Sticky cells need a background of their own.
+ */
+const STICKY_START = 'sticky left-0 z-10';
+const STICKY_NAME = 'sticky left-10 z-10';
+const STICKY_END = 'sticky right-0 z-10';
+const ROW_BG = 'bg-surface-primary group-hover:bg-surface-hover';
 
 /** A sync toast that lists failures or deferred deletions stays up long enough to read. */
 const SYNC_WARNING_TOAST_MS = 12000;
@@ -54,6 +68,7 @@ export default function FileSystemsTab({
   links,
   documents,
   levels,
+  downloads,
   limits,
   locale,
   onRefresh,
@@ -66,6 +81,7 @@ export default function FileSystemsTab({
   links: TTarsDatasetFileSystemLink[];
   documents: TTarsDocument[];
   levels: TTarsDataSecurityLevel[];
+  downloads: DownloadSettings;
   limits: TTarsDatasetLimits;
   locale: string;
   onRefresh: () => void;
@@ -91,6 +107,8 @@ export default function FileSystemsTab({
   const [editing, setEditing] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [leveling, setLeveling] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [levelingSelected, setLevelingSelected] = useState(false);
+  const [downloading, setDownloading] = useState<TTarsDatasetFileSystemLink | null>(null);
+  const [downloadingSelected, setDownloadingSelected] = useState(false);
 
   const visible = useMemo(
     () =>
@@ -110,6 +128,14 @@ export default function FileSystemsTab({
     () => new Map((sourcesQuery.data ?? []).map((source) => [source.id, source])),
     [sourcesQuery.data],
   );
+
+  /** A group pwc_tars saved without a name goes by its file server, then its folder. */
+  const titleOf = (link: TTarsDatasetFileSystemLink): string => {
+    const source = sourcesById.get(link.dataset_file_system_id);
+    return (
+      fileSystemLabel(link).trim() || source?.name || boundFolderLabel(link, source?.path, localize)
+    );
+  };
 
   /** The filtered list is what gets paged, so a search resets to page one
    *  by way of the clamp rather than by a separate effect. */
@@ -263,6 +289,7 @@ export default function FileSystemsTab({
         isRefreshing={isRefreshing}
         selectedCount={selectedIds.length}
         onBatchLevel={() => setLevelingSelected(true)}
+        onBatchDownload={downloads.loaded ? () => setDownloadingSelected(true) : undefined}
         onBatchDelete={() => setConfirmingBatch(true)}
         batchDeleteLabel={localize('com_ui_tars_kb_ds_batch_unlink')}
         addLabel={localize('com_ui_tars_kb_ds_import_group')}
@@ -277,10 +304,10 @@ export default function FileSystemsTab({
         </p>
       ) : (
         <div className="border-border-light overflow-x-auto rounded-lg border">
-          <table className="w-full min-w-[78rem] border-collapse text-sm">
+          <table className="w-full min-w-[52rem] border-collapse text-sm">
             <thead className="bg-surface-secondary">
               <tr className="text-text-secondary text-left whitespace-nowrap">
-                <th className="w-10 px-3 py-2">
+                <th className={cn(STICKY_START, 'bg-surface-secondary w-10 px-3 py-2')}>
                   <Checkbox
                     checked={allSelected}
                     onCheckedChange={(checked) =>
@@ -289,80 +316,91 @@ export default function FileSystemsTab({
                     aria-label={localize('com_ui_tars_kb_ds_select_all')}
                   />
                 </th>
-                <th className="w-[25%] px-3 py-2 font-medium">
+                <th
+                  className={cn(
+                    STICKY_NAME,
+                    'bg-surface-secondary w-[26%] min-w-[11rem] px-3 py-2 font-medium',
+                  )}
+                >
                   {localize('com_ui_tars_kb_ds_name')}
-                </th>
-                <th className="w-[15%] px-3 py-2 font-medium">
-                  {localize('com_ui_tars_kb_ds_file_server')}
-                </th>
-                <th className="w-[20%] px-3 py-2 font-medium">
-                  {localize('com_ui_tars_kb_ds_bind_folder')}
                 </th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_status')}</th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_level')}</th>
-                <th className="w-[4%] px-3 py-2 font-medium whitespace-nowrap">
-                  {localize('com_ui_tars_kb_ds_progress')}
-                </th>
+                <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_download_tab')}</th>
+                <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_ds_progress')}</th>
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_kb_ds_sync_mode')}</th>
-                <th className="px-3 py-2 font-medium">
-                  {localize('com_ui_tars_kb_ds_chunk_settings')}
-                </th>
                 <th className="px-3 py-2 font-medium">
                   {localize('com_ui_tars_kb_ds_created_at')}
                 </th>
-                <th className="px-3 py-2 text-right font-medium">{localize('com_ui_actions')}</th>
+                <th
+                  className={cn(
+                    STICKY_END,
+                    'bg-surface-secondary px-3 py-2 text-right font-medium',
+                  )}
+                >
+                  {localize('com_ui_actions')}
+                </th>
               </tr>
             </thead>
             <tbody>
               {paged.rows.map((link) => {
                 const counts = progress.get(link.id) ?? { done: 0, total: 0 };
                 const source = sourcesById.get(link.dataset_file_system_id);
-
                 const folder = boundFolderLabel(link, source?.path, localize);
+                const label = fileSystemLabel(link).trim();
+                const title = titleOf(link);
+                let where = '';
+                if (label) {
+                  where = [source?.name, folder].filter(Boolean).join(' · ');
+                } else if (source?.name) {
+                  where = folder;
+                }
                 return (
-                  <tr key={link.id} className="border-border-light hover:bg-surface-hover border-t">
-                    <td className="px-3 py-1.5">
+                  <tr key={link.id} className="group border-border-light border-t">
+                    <td className={cn(STICKY_START, ROW_BG, 'px-3 py-1.5')}>
                       <Checkbox
                         checked={selectedIds.includes(link.id)}
                         onCheckedChange={() => toggle(link.id)}
                         aria-label={localize('com_ui_tars_kb_ds_select_item', {
-                          0: fileSystemLabel(link),
+                          0: title,
                         })}
                       />
                     </td>
-                    <td className="max-w-0 px-3 py-1.5">
-                      <span
-                        className="text-text-primary block truncate"
-                        title={fileSystemLabel(link)}
+                    <td className={cn(STICKY_NAME, ROW_BG, 'max-w-0 px-3 py-1.5')}>
+                      <button
+                        type="button"
+                        onClick={() => setViewing(link)}
+                        className="text-text-primary block w-full truncate text-left font-medium hover:underline"
+                        title={localize('com_ui_tars_kb_ds_view')}
                       >
-                        {fileSystemLabel(link)}
-                      </span>
+                        {title}
+                      </button>
+                      {where !== '' && (
+                        <span className="text-text-secondary block truncate text-xs" title={where}>
+                          {where}
+                        </span>
+                      )}
                     </td>
-                    <td className="max-w-0 px-3 py-1.5">
-                      <span
-                        className="text-text-secondary block truncate"
-                        title={source?.name ?? ''}
-                      >
-                        {source?.name ?? '-'}
-                      </span>
-                    </td>
-                    <td className="max-w-0 px-3 py-1.5">
-                      <span className="text-text-secondary block truncate" title={folder}>
-                        {folder}
-                      </span>
-                    </td>
-                    <td className="px-3 py-1.5">
+                    <td className={cn(ROW_BG, 'px-3 py-1.5')}>
                       <StatusBadge meta={enabledStatusMeta(link.status)} />
                     </td>
-                    <td className="px-3 py-1.5">
+                    <td className={cn(ROW_BG, 'px-3 py-1.5')}>
                       <LevelChip levels={levels} levelId={link.data_security_level_id} />
                     </td>
-                    <td className="text-text-secondary px-3 py-1.5 whitespace-nowrap tabular-nums">
+                    <td className={cn(ROW_BG, 'px-3 py-1.5')}>
+                      <DownloadChip settings={downloads} own={downloads.groups.get(link.id)} />
+                    </td>
+                    <td
+                      className={cn(
+                        ROW_BG,
+                        'text-text-secondary px-3 py-1.5 whitespace-nowrap tabular-nums',
+                      )}
+                    >
                       {counts.done} / {counts.total}
                     </td>
-                    <td className="text-text-secondary px-3 py-1.5 whitespace-nowrap">
+                    <td className={cn(ROW_BG, 'text-text-secondary px-3 py-1.5 whitespace-nowrap')}>
                       {link.is_sync_all === true ? (
-                        localize('com_ui_tars_kb_ds_sync_all')
+                        <span className="block">{localize('com_ui_tars_kb_ds_sync_all')}</span>
                       ) : (
                         <span
                           className="inline-flex items-center gap-1"
@@ -375,73 +413,29 @@ export default function FileSystemsTab({
                           </span>
                         </span>
                       )}
+                      <span className="text-text-tertiary block text-xs tabular-nums">
+                        {recordedChunkLabel(link, localize)}
+                      </span>
                     </td>
-                    <td className="text-text-secondary px-3 py-1.5 whitespace-nowrap tabular-nums">
-                      {recordedChunkLabel(link, localize)}
+                    <td
+                      className={cn(ROW_BG, 'text-text-secondary px-3 py-1.5 whitespace-nowrap')}
+                      title={formatDateTime(link.created_at, locale)}
+                    >
+                      {formatDate(link.created_at, locale)}
                     </td>
-                    <td className="text-text-secondary px-3 py-1.5 whitespace-nowrap">
-                      {formatDateTime(link.created_at, locale)}
-                    </td>
-                    <td className="px-3 py-1.5">
-                      <div className="flex justify-end">
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => setViewing(link)}
-                          aria-label={localize('com_ui_tars_kb_ds_view')}
-                          title={localize('com_ui_tars_kb_ds_view')}
-                        >
-                          <Eye className="text-accent-primary size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => setLeveling(link)}
-                          aria-label={localize('com_ui_tars_kb_level_set')}
-                          title={localize('com_ui_tars_kb_level_set')}
-                        >
-                          <ShieldCheck className="size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          disabled={isBusy}
-                          onClick={() => setSyncing(link)}
-                          aria-label={localize('com_ui_tars_kb_ds_sync')}
-                          title={localize('com_ui_tars_kb_ds_sync')}
-                        >
-                          <RefreshCcw className="text-text-warning size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          disabled={isBusy}
-                          onClick={() => setReprocessingGroup(link)}
-                          aria-label={localize('com_ui_tars_kb_ds_reprocess_group')}
-                          title={localize('com_ui_tars_kb_ds_reprocess_group')}
-                        >
-                          <RotateCw className="size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          disabled={isBusy}
-                          onClick={() => setRebuilding(link)}
-                          aria-label={localize('com_ui_tars_kb_ds_rebuild')}
-                          title={localize('com_ui_tars_kb_ds_rebuild')}
-                        >
-                          <RotateCcw className="size-4" aria-hidden />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          onClick={() => setUnlinking(link)}
-                          aria-label={localize('com_ui_tars_kb_ds_unlink')}
-                          title={localize('com_ui_tars_kb_ds_unlink')}
-                        >
-                          <Unlink className="text-text-destructive size-4" aria-hidden />
-                        </Button>
-                      </div>
+                    <td className={cn(STICKY_END, ROW_BG, 'px-3 py-1.5')}>
+                      <GroupActions
+                        menuId={`tars-group-actions-${link.id}`}
+                        isBusy={isBusy}
+                        downloadsReady={downloads.loaded}
+                        onView={() => setViewing(link)}
+                        onSync={() => setSyncing(link)}
+                        onSetLevel={() => setLeveling(link)}
+                        onSetDownload={() => setDownloading(link)}
+                        onReprocess={() => setReprocessingGroup(link)}
+                        onRebuild={() => setRebuilding(link)}
+                        onUnlink={() => setUnlinking(link)}
+                      />
                     </td>
                   </tr>
                 );
@@ -466,7 +460,7 @@ export default function FileSystemsTab({
         <LevelDialog
           knowledgeBaseId={knowledgeBaseId}
           levels={levels}
-          name={fileSystemLabel(leveling)}
+          name={titleOf(leveling)}
           targets={{ fileSystemAssociationIds: [leveling.id] }}
           currentLevelId={leveling.data_security_level_id ?? null}
           note={localize('com_ui_tars_kb_level_group_note')}
@@ -483,6 +477,30 @@ export default function FileSystemsTab({
           note={localize('com_ui_tars_kb_level_group_note')}
           onSaved={() => setSelected([])}
           onClose={() => setLevelingSelected(false)}
+        />
+      )}
+
+      {downloading != null && (
+        <DownloadDialog
+          knowledgeBaseId={knowledgeBaseId}
+          targetType="file_system_association"
+          targetIds={[downloading.id]}
+          name={titleOf(downloading)}
+          current={downloads.groups.get(downloading.id) ?? null}
+          note={localize('com_ui_tars_kb_dl_group_note')}
+          onClose={() => setDownloading(null)}
+        />
+      )}
+
+      {downloadingSelected && (
+        <DownloadDialog
+          knowledgeBaseId={knowledgeBaseId}
+          targetType="file_system_association"
+          targetIds={selectedIds}
+          name={localize('com_ui_tars_kb_level_selected', { 0: String(selectedIds.length) })}
+          note={localize('com_ui_tars_kb_dl_group_note')}
+          onSaved={() => setSelected([])}
+          onClose={() => setDownloadingSelected(false)}
         />
       )}
 
@@ -508,7 +526,7 @@ export default function FileSystemsTab({
       {unlinking != null && (
         <ConfirmDialog
           title={localize('com_ui_tars_kb_ds_unlink')}
-          message={localize('com_ui_tars_kb_ds_unlink_confirm', { 0: fileSystemLabel(unlinking) })}
+          message={localize('com_ui_tars_kb_ds_unlink_confirm', { 0: titleOf(unlinking) })}
           note={localize('com_ui_tars_kb_ds_unlink_note')}
           confirmLabel={localize('com_ui_tars_kb_ds_unlink')}
           destructive
@@ -548,7 +566,7 @@ export default function FileSystemsTab({
         <ConfirmDialog
           title={localize('com_ui_tars_kb_ds_reprocess_group')}
           message={localize('com_ui_tars_kb_ds_reprocess_group_confirm', {
-            0: fileSystemLabel(reprocessingGroup),
+            0: titleOf(reprocessingGroup),
           })}
           confirmLabel={localize('com_ui_tars_kb_ds_reprocess_group')}
           isBusy={reprocessMutation.isLoading}
@@ -566,7 +584,7 @@ export default function FileSystemsTab({
         <ConfirmDialog
           title={localize('com_ui_tars_kb_ds_rebuild')}
           message={localize('com_ui_tars_kb_ds_rebuild_confirm', {
-            0: fileSystemLabel(rebuilding),
+            0: titleOf(rebuilding),
           })}
           note={localize('com_ui_tars_kb_ds_rebuild_note')}
           confirmLabel={localize('com_ui_tars_kb_ds_rebuild')}
@@ -602,6 +620,7 @@ export default function FileSystemsTab({
           source={sourcesById.get(viewing.dataset_file_system_id) ?? null}
           documents={documents}
           levels={levels}
+          downloads={downloads}
           locale={locale}
           isGroupBusy={isBusy}
           onSync={() => setSyncing(viewing)}

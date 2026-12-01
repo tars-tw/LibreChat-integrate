@@ -83,6 +83,21 @@ beforeEach(() => {
 });
 
 describe('LevelChip', () => {
+  it('gives each of the top levels its own color', () => {
+    const three = [...LEVELS, { id: '3', name: '一般機密', description: null, order: 3 }];
+    render(
+      <>
+        {three.map((level) => (
+          <LevelChip key={level.id} levels={three} levelId={level.id} />
+        ))}
+      </>,
+    );
+    const classes = three.map(
+      (level) => screen.getByText(level.name).closest('[class*="rounded-full"]')?.className,
+    );
+    expect(new Set(classes).size).toBe(3);
+  });
+
   it('shows a dash for data with no level', () => {
     render(<LevelChip levels={LEVELS} levelId={null} />);
 
