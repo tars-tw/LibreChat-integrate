@@ -238,7 +238,8 @@ async function refreshProfileNames(): Promise<string[] | null> {
       error,
     );
   } finally {
-    profileCachedAt = Date.now();
+    /** With no list to serve, the next read asks again rather than wait out the TTL. */
+    profileCachedAt = cachedProfileNames ? Date.now() : 0;
     profileInflight = null;
   }
   return cachedProfileNames;
