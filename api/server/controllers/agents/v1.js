@@ -94,6 +94,7 @@ const {
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const tarsAgentShare = require('~/server/services/tarsAgentShare');
 const { attachOwnerContacts } = require('~/server/services/Agents/ownerContact');
+const { markOwnership } = require('~/server/services/Agents/ownership');
 const { instructionsPromptAccess } = require('~/server/services/Agents/instructionsPrompt');
 const { domainParser } = require('~/server/services/ActionService');
 const { getMCPServersRegistry } = require('~/config');
@@ -1402,7 +1403,10 @@ const getListAgentsHandler = async (req, res) => {
     const publicSet = new Set(publiclyAccessibleIds.map((oid) => oid.toString()));
     /** Null for EDIT-scoped requests, where every matched agent is editable by definition. */
     const editableSet = editableIds ? new Set(editableIds) : null;
-    const agentsWithContacts = await attachOwnerContacts(agents);
+    const agentsWithContacts = await markOwnership(await attachOwnerContacts(agents), {
+      user: req.user,
+      aclIds: accessibleIds,
+    });
 
     data.data = agentsWithContacts.map((agent) => {
       if (accessibleSkillSet) {
