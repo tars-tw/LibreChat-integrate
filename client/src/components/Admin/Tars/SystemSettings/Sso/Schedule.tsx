@@ -15,6 +15,7 @@ import {
   useSaveTarsSyncScheduleMutation,
   useDeleteTarsSyncScheduleMutation,
 } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { FREQUENCY_UNITS, toScheduleInputValue } from '../helpers';
 import { useLocalize } from '~/hooks';
 
@@ -30,6 +31,7 @@ export default function SyncScheduleModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const { data: schedule, isLoading } = useTarsSyncScheduleQuery(config.id);
 
@@ -100,7 +102,9 @@ export default function SyncScheduleModal({
       <OGDialogTemplate
         title={localize('com_ui_tars_sso_schedule')}
         showCloseButton={true}
-        className="w-11/12 md:max-w-lg"
+        /* Overflow stays visible so a list can drop below this short dialog instead of being
+           clipped by its scroll box; a screen too short for the dialog scrolls it again. */
+        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
         main={
           isLoading ? (
             <div className="flex h-32 items-center justify-center">
@@ -130,10 +134,12 @@ export default function SyncScheduleModal({
                     {localize('com_ui_tars_sso_frequency_unit')}
                   </Label>
                   <Dropdown
+                    {...dropdownSearch}
                     value={unit}
                     options={unitOptions}
                     onChange={setUnit}
                     aria-labelledby="tars-schedule-unit-label"
+                    variant="field"
                     className="mt-1 w-full"
                   />
                 </div>

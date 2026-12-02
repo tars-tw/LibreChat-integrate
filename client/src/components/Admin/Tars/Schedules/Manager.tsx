@@ -4,6 +4,8 @@ import { CalendarClock, Plus, RotateCw, Search } from 'lucide-react';
 import { Button, Dropdown, Input, Label, Spinner } from '@librechat/client';
 import type { TTarsSchedule } from 'librechat-data-provider';
 import { useTarsKnowledgeBasesQuery, useTarsSchedulesQuery } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import ScheduleCreateDialog from './CreateDialog';
 import ScheduleActionDialog from './ActionDialog';
 import ScheduleLoadFailed from './LoadFailed';
@@ -22,6 +24,7 @@ const ALL = '__all__';
  */
 export default function ScheduleManager() {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { i18n } = useTranslation();
 
   const [knowledgeBaseId, setKnowledgeBaseId] = useState(ALL);
@@ -85,16 +88,14 @@ export default function ScheduleManager() {
         <div className="space-y-1.5">
           <Label id="tars-sched-kb-label">{localize('com_ui_tars_nav_kb_list')}</Label>
           <Dropdown
+            {...dropdownSearch}
             value={knowledgeBaseId}
             onChange={setKnowledgeBaseId}
             options={[
               { value: ALL, label: localize('com_ui_tars_sched_all_knowledge_bases') },
-              ...knowledgeBases.map((kb) => ({ value: kb.id, label: kb.name })),
+              ...knowledgeBasePickerOptions(knowledgeBases),
             ]}
             aria-labelledby="tars-sched-kb-label"
-            searchable={knowledgeBases.length > 8}
-            searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-            searchEmptyText={localize('com_ui_no_results_found')}
             sizeClasses="min-w-[16rem]"
           />
         </div>

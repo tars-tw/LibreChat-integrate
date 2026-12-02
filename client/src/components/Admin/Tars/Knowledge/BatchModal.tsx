@@ -14,6 +14,8 @@ import {
 } from '@librechat/client';
 import type { TTarsKnowledgeBase } from 'librechat-data-provider';
 import { useTarsKnowledgeBaseModelBindingsQuery } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import { DEFAULT_MAX_RETRIEVE } from './helpers';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
@@ -45,6 +47,7 @@ export default function BatchModal({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const queryClient = useQueryClient();
   const { showToast } = useToastContext();
 
@@ -75,10 +78,7 @@ export default function BatchModal({
     setLlmId((prev) => (prev !== '' ? prev : (llmOptions[0]?.id ?? '')));
   }, [rerankOptions, llmOptions]);
 
-  const kbOptions = useMemo(
-    () => knowledgeBases.map((kb) => ({ value: kb.id, label: kb.name })),
-    [knowledgeBases],
-  );
+  const kbOptions = useMemo(() => knowledgeBasePickerOptions(knowledgeBases), [knowledgeBases]);
 
   const retrieveCount = Number(maxRetrieveCount);
   const retrieveInvalid =
@@ -175,6 +175,7 @@ export default function BatchModal({
                 'llm',
                 localize('com_ui_tars_kb_llm_model'),
                 <Dropdown
+                  {...dropdownSearch}
                   value={llmId}
                   onChange={setLlmId}
                   options={llmOptions.map((option) => ({
@@ -182,9 +183,8 @@ export default function BatchModal({
                     label: option.name,
                   }))}
                   ariaLabel={localize('com_ui_tars_kb_llm_model')}
-                  searchable={llmOptions.length > 8}
                   disabled={!apply.llm || bindingsQuery.isFetching}
-                  sizeClasses="w-full"
+                  variant="field"
                   className="w-full"
                 />,
               )}
@@ -193,6 +193,7 @@ export default function BatchModal({
                 'rerank',
                 localize('com_ui_tars_kb_rerank_model'),
                 <Dropdown
+                  {...dropdownSearch}
                   value={rerankId}
                   onChange={setRerankId}
                   options={rerankOptions.map((option) => ({
@@ -200,9 +201,8 @@ export default function BatchModal({
                     label: option.name,
                   }))}
                   ariaLabel={localize('com_ui_tars_kb_rerank_model')}
-                  searchable={rerankOptions.length > 8}
                   disabled={!apply.rerank || bindingsQuery.isFetching}
-                  sizeClasses="w-full"
+                  variant="field"
                   className="w-full"
                 />,
               )}

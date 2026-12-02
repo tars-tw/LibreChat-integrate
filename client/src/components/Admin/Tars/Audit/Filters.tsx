@@ -25,6 +25,7 @@ import {
   distinctLabels,
   defaultDateRange,
 } from './helpers';
+import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import Picker, { type PickerOption } from './Picker';
 import { useLocalize } from '~/hooks';
 
@@ -120,7 +121,7 @@ export default function Filters({
     ];
   }, [options, missingAgents, localize]);
   const kbOptions: PickerOption[] = useMemo(
-    () => (options?.knowledge_bases ?? []).map((kb) => ({ value: kb.id, label: kb.name })),
+    () => knowledgeBasePickerOptions(options?.knowledge_bases ?? []),
     [options],
   );
 

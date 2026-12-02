@@ -211,10 +211,24 @@ export default function UserModal({
       <OGDialogTemplate
         title={isEdit ? localize('com_ui_tars_users_edit') : localize('com_ui_tars_users_add')}
         showCloseButton={true}
-        className="w-11/12 md:max-w-2xl"
+        /* Overflow stays visible so the group list can drop below the dialog instead of being
+           clipped by its scroll box; a screen too short for the dialog scrolls it again. */
+        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
         main={
-          <div className="max-h-[65vh] space-y-4 overflow-y-auto pr-1">
-            <div className="grid gap-3 md:grid-cols-2">
+          <div className="space-y-5">
+            {ldapAvailable && (
+              <div className="bg-surface-secondary flex items-center justify-between gap-4 rounded-lg px-3 py-2.5">
+                <Label htmlFor="tars-user-ad-mode">{localize('com_ui_tars_users_ad_mode')}</Label>
+                <Switch
+                  id="tars-user-ad-mode"
+                  aria-label={localize('com_ui_tars_users_ad_mode')}
+                  checked={adMode}
+                  onCheckedChange={handleAdModeChange}
+                />
+              </div>
+            )}
+
+            <div className="grid gap-4 md:grid-cols-2">
               <div>
                 <Label htmlFor="tars-user-username">
                   {localize('com_ui_tars_users_username')}
@@ -265,135 +279,128 @@ export default function UserModal({
                   onChange={(e) => set('displayName', e.target.value)}
                 />
               </div>
-            </div>
 
-            {adMode && showAdList && (
-              <div className="border-border-light rounded-lg border p-3">
-                <Label htmlFor="tars-user-ad-filter">
-                  {localize('com_ui_tars_users_ad_select')}
-                </Label>
-                <Input
-                  id="tars-user-ad-filter"
-                  className="mt-1"
-                  value={adFilter}
-                  onChange={(e) => setAdFilter(e.target.value)}
-                />
-                <div className="mt-2 max-h-40 overflow-y-auto">
-                  {adLoading && <Spinner className="icon-sm" />}
-                  {!adLoading && adCandidates.length === 0 && (
-                    <p className="text-text-secondary py-2 text-sm">
-                      {localize('com_ui_tars_users_ad_empty')}
-                    </p>
-                  )}
-                  {!adLoading &&
-                    adCandidates.map((name) => (
-                      <button
-                        key={name}
-                        type="button"
-                        onClick={() => {
-                          set('username', name);
-                          setShowAdList(false);
-                        }}
-                        className="text-text-primary hover:bg-surface-hover block w-full rounded px-2 py-1 text-left text-sm"
-                      >
-                        {name}
-                      </button>
-                    ))}
-                </div>
-              </div>
-            )}
-
-            {!adMode && (
-              <div className="grid gap-3 md:grid-cols-2">
-                <div>
-                  <Label htmlFor="tars-user-email">
-                    {localize('com_auth_email')}
-                    {!isAd && <span className="text-status-error-strong"> *</span>}
+              {adMode && showAdList && (
+                <div className="border-border-light rounded-lg border p-3 md:col-span-2">
+                  <Label htmlFor="tars-user-ad-filter">
+                    {localize('com_ui_tars_users_ad_select')}
                   </Label>
                   <Input
-                    id="tars-user-email"
-                    type="email"
+                    id="tars-user-ad-filter"
                     className="mt-1"
-                    aria-invalid={
-                      showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim())
-                    }
-                    value={form.email}
-                    disabled={isAd}
-                    onChange={(e) => set('email', e.target.value)}
+                    value={adFilter}
+                    onChange={(e) => setAdFilter(e.target.value)}
                   />
-                  {showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim()) && (
-                    <p className="text-status-error-strong mt-1 text-xs">
-                      {localize('com_ui_tars_models_required')}
-                    </p>
-                  )}
+                  <div className="mt-2 max-h-40 overflow-y-auto">
+                    {adLoading && <Spinner className="icon-sm" />}
+                    {!adLoading && adCandidates.length === 0 && (
+                      <p className="text-text-secondary py-2 text-sm">
+                        {localize('com_ui_tars_users_ad_empty')}
+                      </p>
+                    )}
+                    {!adLoading &&
+                      adCandidates.map((name) => (
+                        <button
+                          key={name}
+                          type="button"
+                          onClick={() => {
+                            set('username', name);
+                            setShowAdList(false);
+                          }}
+                          className="text-text-primary hover:bg-surface-hover block w-full rounded px-2 py-1 text-left text-sm"
+                        >
+                          {name}
+                        </button>
+                      ))}
+                  </div>
                 </div>
-                {!isEdit && (
+              )}
+
+              {!adMode && (
+                <>
                   <div>
-                    <Label htmlFor="tars-user-password">
-                      {localize('com_ui_tars_users_password')}
-                      <span className="text-status-error-strong"> *</span>
+                    <Label htmlFor="tars-user-email">
+                      {localize('com_auth_email')}
+                      {!isAd && <span className="text-status-error-strong"> *</span>}
                     </Label>
                     <Input
-                      id="tars-user-password"
-                      type="password"
+                      id="tars-user-email"
+                      type="email"
                       className="mt-1"
                       aria-invalid={
-                        showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH
+                        showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim())
                       }
-                      value={form.password}
-                      onChange={(e) => set('password', e.target.value)}
+                      value={form.email}
+                      disabled={isAd}
+                      onChange={(e) => set('email', e.target.value)}
                     />
-                    {showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH && (
+                    {showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim()) && (
                       <p className="text-status-error-strong mt-1 text-xs">
                         {localize('com_ui_tars_models_required')}
                       </p>
                     )}
                   </div>
-                )}
-              </div>
-            )}
+                  {!isEdit && (
+                    <div>
+                      <Label htmlFor="tars-user-password">
+                        {localize('com_ui_tars_users_password')}
+                        <span className="text-status-error-strong"> *</span>
+                      </Label>
+                      <Input
+                        id="tars-user-password"
+                        type="password"
+                        className="mt-1"
+                        aria-invalid={
+                          showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH
+                        }
+                        value={form.password}
+                        onChange={(e) => set('password', e.target.value)}
+                      />
+                      {showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH && (
+                        <p className="text-status-error-strong mt-1 text-xs">
+                          {localize('com_ui_tars_models_required')}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
 
-            <div className="space-y-3">
+            <div className="border-border-light grid items-start gap-x-4 gap-y-2 border-t pt-5 md:grid-cols-2">
               <RoleSelect
                 id="tars-user-role"
                 value={form.roleId}
                 roles={roles}
                 disabled={isSelf}
+                showHint={false}
                 onChange={(value) => set('roleId', value)}
               />
               <GroupSelect groups={groups} selected={form.groupIds} onToggle={toggleGroup} />
+              <p className="text-text-secondary text-xs md:col-span-2">
+                {localize('com_ui_tars_users_role_follows_group')}
+              </p>
             </div>
 
-            <div className="flex flex-wrap items-center gap-6">
-              {!adMode && (
-                <div className="flex items-center gap-2">
+            {!adMode && (
+              <div className="border-border-light flex items-center justify-between gap-4 border-t pt-5">
+                <div className="min-w-0">
                   <Label htmlFor="tars-user-enabled">{localize('com_ui_tars_users_enabled')}</Label>
-                  <Switch
-                    id="tars-user-enabled"
-                    aria-label={localize('com_ui_tars_users_enabled')}
-                    checked={form.enabled}
-                    disabled={isSelf}
-                    onCheckedChange={(checked) => set('enabled', checked)}
-                  />
+                  {isSelf && (
+                    <p className="text-text-secondary mt-1 text-xs">
+                      {localize('com_ui_tars_users_self_locked')}
+                    </p>
+                  )}
                 </div>
-              )}
-              {isSelf && (
-                <p className="text-text-secondary text-xs">
-                  {localize('com_ui_tars_users_self_locked')}
-                </p>
-              )}
-              {ldapAvailable && (
-                <div className="flex items-center gap-2">
-                  <Label htmlFor="tars-user-ad-mode">{localize('com_ui_tars_users_ad_mode')}</Label>
-                  <Switch
-                    id="tars-user-ad-mode"
-                    aria-label={localize('com_ui_tars_users_ad_mode')}
-                    checked={adMode}
-                    onCheckedChange={handleAdModeChange}
-                  />
-                </div>
-              )}
-            </div>
+                <Switch
+                  id="tars-user-enabled"
+                  aria-label={localize('com_ui_tars_users_enabled')}
+                  checked={form.enabled}
+                  disabled={isSelf}
+                  onCheckedChange={(checked) => set('enabled', checked)}
+                />
+              </div>
+            )}
           </div>
         }
         buttons={

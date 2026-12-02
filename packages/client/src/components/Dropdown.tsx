@@ -10,8 +10,7 @@ import useHeldEscape from '~/hooks/useHeldEscape';
 import { cn, disabledFillClasses } from '~/utils';
 import useTopLayer from '~/hooks/useTopLayer';
 import { focusOutlineRole } from './Focus';
-import { INPUT_VARIANTS } from './Input';
-import EmptyState from './EmptyState';
+import { useListEscape } from '~/hooks';
 import './Dropdown.css';
 
 type DropdownShape = 'default' | 'theme' | 'round';
@@ -199,6 +198,11 @@ const Dropdown: React.FC<DropdownProps> = ({
   const fieldWrapper = field ? 'popover-field-wrapper' : '';
   const raisedWrapper = inDialog ? 'popover-raised' : '';
 
+  useListEscape(isOpen, selectProps.hide, () => {
+    const { selectElement, popoverElement } = selectProps.getState();
+    return [selectElement, popoverElement];
+  });
+
   return (
     <div
       className={cn(
@@ -309,7 +313,6 @@ const Dropdown: React.FC<DropdownProps> = ({
           'popover-ui z-40 text-sm',
           '[pointer-events:auto]', // Override body's pointer-events:none when in modal
           sizeClasses,
-          className,
         )}
       >
         {searchable ? (
@@ -339,6 +342,9 @@ const Dropdown: React.FC<DropdownProps> = ({
                 <Combobox.ComboboxItem
                   key={`option-${String(option.value)}`}
                   value={String(option.value)}
+                  /* Picking an option must not type it into the search box: the box would keep
+                     it, and the list would open filtered down to that one option next time. */
+                  setValueOnClick={false}
                   className="select-item"
                   render={
                     <Select.SelectItem value={String(option.value)} data-theme={option.value} />

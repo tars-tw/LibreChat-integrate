@@ -29,6 +29,7 @@ import {
   useUpdateTarsModelProfileMutation,
 } from '~/data-provider';
 import { formatConfig, isValidConfig, joinDescription, splitDescription } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import FieldLabel from '~/components/Tars/FieldLabel';
 import useFeedback from './useFeedback';
 import { useLocalize } from '~/hooks';
@@ -134,6 +135,7 @@ export default function ModelProfileModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { notifySuccess, notifyError } = useFeedback();
   const isEdit = profile != null;
   const initial = useMemo(() => toFormState(profile), [profile]);
@@ -459,6 +461,7 @@ export default function ModelProfileModal({
                   <span className="text-status-error-strong"> *</span>
                 </Label>
                 <Dropdown
+                  {...dropdownSearch}
                   value={form.type || NO_TYPE}
                   options={typeOptions}
                   onChange={handleTypeChange}
@@ -490,10 +493,10 @@ export default function ModelProfileModal({
                       {localize('com_ui_tars_models_endpoint_copy_from')}
                     </Label>
                     <Dropdown
+                      {...dropdownSearch}
                       value={endpointSource}
                       options={endpointSourceOptions}
                       onChange={handleEndpointCopy}
-                      searchable={true}
                       variant="field"
                       aria-labelledby="tars-model-endpoint-copy-label"
                       className="mt-1"
@@ -555,6 +558,7 @@ export default function ModelProfileModal({
                       {localize('com_ui_tars_models_api_key_source')}
                     </Label>
                     <Dropdown
+                      {...dropdownSearch}
                       value={form.sysConfigKey || NO_KEY}
                       options={keyOptions}
                       onChange={(value) => {
@@ -656,10 +660,10 @@ export default function ModelProfileModal({
                       {localize('com_ui_tars_models_copy_from')}
                     </Label>
                     <Dropdown
+                      {...dropdownSearch}
                       value={copySource}
                       options={sourceOptions}
                       onChange={handleCopy}
-                      searchable={true}
                       variant="field"
                       aria-labelledby="tars-model-copy-label"
                       className="mt-1"

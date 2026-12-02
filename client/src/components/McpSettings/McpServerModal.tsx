@@ -38,6 +38,7 @@ import {
   type BoundValues,
   type HeaderRow,
 } from './boundValues';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { errorMessage } from '~/components/Admin/Tars/Models/helpers';
 import McpOpenapiFixedValues from './McpOpenapiFixedValues';
 import FieldLabel from '~/components/Tars/FieldLabel';
@@ -228,6 +229,7 @@ export default function McpServerModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const { data: startupConfig } = useGetStartupConfig();
   const isEdit = server != null;
@@ -509,6 +511,7 @@ export default function McpServerModal({
       <div className="flex items-center justify-between gap-4">
         <Label className="w-auto shrink-0">{localize('com_ui_tars_mcp_auth')}</Label>
         <Dropdown
+          {...dropdownSearch}
           value={form.auth.type}
           onChange={(value) => setAuth('type', value as AuthType)}
           ariaLabel={localize('com_ui_tars_mcp_auth')}
@@ -545,6 +548,7 @@ export default function McpServerModal({
               <div>
                 <Label>{localize('com_ui_tars_mcp_auth_location')}</Label>
                 <Dropdown
+                  {...dropdownSearch}
                   value={form.auth.location}
                   onChange={(value) => setAuth('location', value as 'header' | 'query')}
                   ariaLabel={localize('com_ui_tars_mcp_auth_location')}
@@ -554,7 +558,7 @@ export default function McpServerModal({
                       ? []
                       : [{ value: 'query', label: localize('com_ui_tars_mcp_auth_in_query') }]),
                   ]}
-                  sizeClasses="w-full"
+                  variant="field"
                   className="mt-1 w-full"
                 />
               </div>
@@ -803,6 +807,7 @@ export default function McpServerModal({
         <div className="flex items-center gap-4">
           <Label className="w-auto shrink-0">{localize('com_ui_tars_mcp_type')}</Label>
           <Dropdown
+            {...dropdownSearch}
             value={form.type}
             onChange={(value) => setConnectionKind({ type: value as ServerForm['type'] })}
             disabled={isEdit}
@@ -903,6 +908,7 @@ export default function McpServerModal({
           <div className="flex items-center gap-4">
             <Label>{localize('com_ui_tars_mcp_transport')}</Label>
             <Dropdown
+              {...dropdownSearch}
               value={form.transport}
               onChange={(value) => setConnectionKind({ transport: value as ExternalTransport })}
               ariaLabel={localize('com_ui_tars_mcp_transport')}

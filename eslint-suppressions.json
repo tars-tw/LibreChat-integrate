@@ -17,17 +17,6 @@
       "count": 3
     }
   },
-  "client/src/components/Admin/Tars/Audit/Picker.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
-    "shadcn/no-raw-colors": {
-      "count": 1
-    },
-    "shadcn/no-restyle": {
-      "count": 4
-    }
-  },
   "client/src/components/Admin/Tars/Databases/Manager.tsx": {
     "shadcn/no-restyle": {
       "count": 2
@@ -293,9 +282,6 @@
     }
   },
   "client/src/components/Admin/Tars/ModelKeys/Usage.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
     "shadcn/no-raw-colors": {
       "count": 10
     }
@@ -404,11 +390,6 @@
   "client/src/components/Admin/Tars/TokenQuota/Manager.tsx": {
     "shadcn/no-restyle": {
       "count": 3
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/QuotaModal.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
     }
   },
   "client/src/components/Admin/Tars/TokenQuota/TokenQuotaInfo.tsx": {

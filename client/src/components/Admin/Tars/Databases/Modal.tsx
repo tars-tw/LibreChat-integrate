@@ -36,6 +36,7 @@ import {
   useUploadTarsSqliteDatabaseMutation,
   useTestTarsDatabaseConnectionMutation,
 } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { errorMessage } from '../Sources/helpers';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
@@ -63,6 +64,7 @@ export default function DatabaseModal({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const isEdit = database != null;
 
@@ -348,6 +350,7 @@ export default function DatabaseModal({
                     <div className="space-y-1.5">
                       <Label>{localize('com_ui_tars_db_oracle_connection_type')}</Label>
                       <Dropdown
+                        {...dropdownSearch}
                         value={form.oracleConnectionType}
                         onChange={(value) => {
                           testMutation.reset();
@@ -360,7 +363,7 @@ export default function DatabaseModal({
                             type === 'sid' ? 'com_ui_tars_db_sid' : 'com_ui_tars_db_service_name',
                           ),
                         }))}
-                        sizeClasses="w-full"
+                        variant="field"
                         className="w-full"
                       />
                     </div>

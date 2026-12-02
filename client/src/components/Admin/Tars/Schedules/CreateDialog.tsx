@@ -12,6 +12,7 @@ import {
 import type { TTarsSchedule, TTarsScheduleDatasetType } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from './Settings';
 import { useCreateTarsScheduleMutation, useTarsKnowledgeBaseDatasetsQuery } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { datasetTypeKey, defaultStart } from './helpers';
 import { useLocalize } from '~/hooks';
@@ -46,6 +47,7 @@ export default function ScheduleCreateDialog({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
   const datasetsQuery = useTarsKnowledgeBaseDatasetsQuery(knowledgeBaseId);
@@ -117,6 +119,7 @@ export default function ScheduleCreateDialog({
         <div className="space-y-1.5">
           <Label id="tars-sched-dataset-label">{localize('com_ui_tars_sched_dataset')}</Label>
           <Dropdown
+            {...dropdownSearch}
             value={selected}
             onChange={setSelected}
             options={candidates.map((candidate) => {
@@ -127,10 +130,7 @@ export default function ScheduleCreateDialog({
               };
             })}
             aria-labelledby="tars-sched-dataset-label"
-            searchable={candidates.length > 8}
-            searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-            searchEmptyText={localize('com_ui_no_results_found')}
-            sizeClasses="w-full"
+            variant="field"
             className="w-full"
           />
         </div>
@@ -144,7 +144,9 @@ export default function ScheduleCreateDialog({
     <OGDialog open={true} onOpenChange={(open) => !open && !createMutation.isLoading && onClose()}>
       <OGDialogTemplate
         title={localize('com_ui_tars_sched_new')}
-        className="w-11/12 md:max-w-lg"
+        /* Overflow stays visible so a list can drop below this short dialog instead of being
+           clipped by its scroll box; a screen too short for the dialog scrolls it again. */
+        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
         showCloseButton={true}
         mainClassName="min-w-0"
         main={<div className="min-w-0 space-y-4">{body()}</div>}

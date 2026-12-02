@@ -9,6 +9,7 @@ import {
   OGDialog,
   OGDialogTemplate,
 } from '@librechat/client';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import SystemVariablesHint from './SystemVariablesHint';
 import { mcpActionClass } from './actions';
 import { useLocalize } from '~/hooks';
@@ -197,6 +198,7 @@ export default function McpToolEditorModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const [draft, setDraft] = useState<ToolDraft>(initialDraft);
   const [error, setError] = useState<ToolValidationError | null>(null);
   const [showValidationErrors, setShowValidationErrors] = useState(false);
@@ -290,11 +292,12 @@ export default function McpToolEditorModal({
               <div>
                 <Label>{localize('com_ui_tars_mcp_tool_method')}</Label>
                 <Dropdown
+                  {...dropdownSearch}
                   value={draft.method}
                   onChange={(value) => set('method', value)}
                   ariaLabel={localize('com_ui_tars_mcp_tool_method')}
                   options={HTTP_METHODS}
-                  sizeClasses="w-full"
+                  variant="field"
                   className="mt-1 w-full"
                 />
               </div>
@@ -362,6 +365,7 @@ export default function McpToolEditorModal({
                         aria-label={localize('com_ui_name')}
                       />
                       <Dropdown
+                        {...dropdownSearch}
                         value={param.in}
                         onChange={(value) => updateParam(index, { in: value as ParamLocation })}
                         ariaLabel={localize('com_ui_tars_mcp_param_location')}
@@ -371,15 +375,16 @@ export default function McpToolEditorModal({
                           { value: 'header', label: localize('com_ui_tars_mcp_param_in_header') },
                           { value: 'cookie', label: localize('com_ui_tars_mcp_param_in_cookie') },
                         ]}
-                        sizeClasses="w-full"
+                        variant="field"
                         className="w-full"
                       />
                       <Dropdown
+                        {...dropdownSearch}
                         value={param.type}
                         onChange={(value) => updateParam(index, { type: value })}
                         ariaLabel={localize('com_ui_tars_mcp_param_type')}
                         options={PARAM_TYPES}
-                        sizeClasses="w-full"
+                        variant="field"
                         className="w-full"
                       />
                       <Switch
@@ -426,11 +431,12 @@ export default function McpToolEditorModal({
                   <div>
                     <Label>{localize('com_ui_tars_mcp_body_content_type')}</Label>
                     <Dropdown
+                      {...dropdownSearch}
                       value={draft.bodyContentType}
                       onChange={(value) => set('bodyContentType', value)}
                       ariaLabel={localize('com_ui_tars_mcp_body_content_type')}
                       options={BODY_CONTENT_TYPES}
-                      sizeClasses="w-full"
+                      variant="field"
                       className="mt-1 w-full"
                     />
                   </div>
@@ -467,11 +473,12 @@ export default function McpToolEditorModal({
                           aria-label={localize('com_ui_name')}
                         />
                         <Dropdown
+                          {...dropdownSearch}
                           value={prop.type}
                           onChange={(value) => updateBodyProp(index, { type: value })}
                           ariaLabel={localize('com_ui_tars_mcp_param_type')}
                           options={PARAM_TYPES}
-                          sizeClasses="w-full"
+                          variant="field"
                           className="w-full"
                         />
                         <Switch

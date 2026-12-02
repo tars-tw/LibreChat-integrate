@@ -12,6 +12,7 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TTarsDatasetLevelInput, TTarsDataSecurityLevel } from 'librechat-data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useSetTarsDatasetLevelMutation } from '~/data-provider';
 import { relayedError } from '../helpers';
 import { useLocalize } from '~/hooks';
@@ -74,9 +75,11 @@ export function LevelSelect({
   placeholder?: string;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
 
   return (
     <Dropdown
+      {...dropdownSearch}
       value={value === undefined ? '' : (value ?? NO_LEVEL)}
       onChange={(next) => onChange(next === NO_LEVEL ? null : next)}
       options={[
