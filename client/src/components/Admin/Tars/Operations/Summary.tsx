@@ -1,67 +1,122 @@
 import { ListChecks } from 'lucide-react';
 import type { TTarsActionLogSummary } from 'librechat-data-provider';
-import { ACTION_ORDER, actionConfig, toneClasses } from './helpers';
+import type { LucideIcon } from 'lucide-react';
+import { ACTION_ORDER, actionConfig, actionTint } from './helpers';
 import { useLocalize } from '~/hooks';
+import { cn } from '~/utils';
+
+/** One count card; pressing it narrows the trail to what it counts. */
+function CountCard({
+  label,
+  value,
+  icon: Icon,
+  tint,
+  iconClassName,
+  pressed,
+  loading,
+  onClick,
+}: {
+  label: string;
+  value: number;
+  icon: LucideIcon;
+  tint: string;
+  iconClassName: string;
+  pressed: boolean;
+  loading: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      title={label}
+      className={cn(
+        'bg-surface-primary hover:bg-surface-secondary focus-visible:ring-ring-primary flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none',
+        pressed
+          ? 'border-accent-primary bg-accent-primary/5 ring-accent-primary ring-1'
+          : 'border-border-light',
+      )}
+    >
+      <span
+        aria-hidden="true"
+        className={cn(
+          'hidden size-9 shrink-0 items-center justify-center rounded-lg sm:flex',
+          tint,
+        )}
+      >
+        <Icon className={cn('size-4.5', iconClassName)} />
+      </span>
+      <span className="min-w-0">
+        <span className="text-text-secondary block truncate text-xs">{label}</span>
+        <span
+          className={cn(
+            'block text-xl leading-tight font-semibold tabular-nums',
+            value === 0 ? 'text-text-tertiary' : 'text-text-primary',
+          )}
+        >
+          {loading ? '—' : value.toLocaleString()}
+        </span>
+      </span>
+    </button>
+  );
+}
 
 /**
  * Counts per action verb for the whole filtered set — pwc_tars recomputes them
  * against the same filters, so these describe the query, not the visible page.
- *
- * Each card doubles as a filter toggle: clicking one narrows the trail to that
- * verb, which is the question the number usually prompts.
+ * Each card narrows the trail to its verb, which is the question the number
+ * usually prompts; "all" clears that narrowing again.
  */
 export default function Summary({
   summary,
   selected,
+  loading,
   onToggle,
+  onClear,
 }: {
   summary: TTarsActionLogSummary;
   selected: string[];
+  loading: boolean;
   onToggle: (action: string) => void;
+  onClear: () => void;
 }) {
   const localize = useLocalize();
 
   return (
-    <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 xl:grid-cols-10">
-      <div className="border-border-light rounded-xl border p-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-text-secondary truncate text-xs">
-            {localize('com_ui_tars_ops_summary_total')}
-          </span>
-          <ListChecks className="text-text-secondary size-4 shrink-0" aria-hidden />
-        </div>
-        <p className="text-text-primary mt-1 text-xl font-semibold tabular-nums">{summary.total}</p>
-      </div>
-
+    <div
+      role="group"
+      aria-label={localize('com_ui_tars_ops_summary_label')}
+      className="grid auto-cols-[9rem] grid-flow-col gap-2 overflow-x-auto pb-1 sm:auto-cols-auto sm:grid-flow-row sm:grid-cols-5 sm:gap-3 sm:overflow-visible sm:pb-0"
+    >
+      <CountCard
+        label={localize('com_ui_tars_ops_summary_total')}
+        value={summary.total}
+        icon={ListChecks}
+        tint="bg-surface-tertiary"
+        iconClassName="text-text-primary"
+        pressed={selected.length === 0}
+        loading={loading}
+        onClick={onClear}
+      />
       {ACTION_ORDER.map((action) => {
         const config = actionConfig(action);
         if (config == null) {
           return null;
         }
-        const Icon = config.icon;
-        const active = selected.includes(action);
-        const label = localize(config.labelKey);
+        const { tint, icon } = actionTint(config.tone);
         return (
-          <button
+          <CountCard
             key={action}
-            type="button"
+            label={localize(config.labelKey)}
+            value={summary[config.summaryKey]}
+            icon={config.icon}
+            tint={tint}
+            iconClassName={icon}
+            pressed={selected.includes(action)}
+            loading={loading}
             onClick={() => onToggle(action)}
-            aria-pressed={active}
-            title={label}
-            className={`hover:bg-surface-tertiary rounded-xl border p-3 text-left transition-colors ${
-              active ? 'border-brand-primary' : 'border-border-light'
-            }`}
-          >
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-text-secondary truncate text-xs">{label}</span>
-              <span className={`shrink-0 rounded-md p-1 ${toneClasses(config.tone)}`}>
-                <Icon className="size-3.5" aria-hidden />
-              </span>
-            </div>
-            <p className="text-text-primary mt-1 text-xl font-semibold tabular-nums">
-              {summary[config.summaryKey]}
-            </p>
-          </button>
+          />
         );
       })}
     </div>
