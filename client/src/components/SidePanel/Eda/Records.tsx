@@ -62,12 +62,14 @@ function RecordCard({ record }: { record: TTarsEdaRecord }) {
               }
             />
           )}
-          <ConfirmDelete
-            label={localize('com_ui_tars_eda_record_delete')}
-            message={localize('com_ui_tars_eda_record_delete_confirm')}
-            disabled={isDeleting}
-            onConfirm={remove}
-          />
+          {record.can_delete === true && (
+            <ConfirmDelete
+              label={localize('com_ui_tars_eda_record_delete')}
+              message={localize('com_ui_tars_eda_record_delete_confirm')}
+              disabled={isDeleting}
+              onConfirm={remove}
+            />
+          )}
         </div>
       </div>
       <p className="text-text-secondary mt-1 text-xs">
