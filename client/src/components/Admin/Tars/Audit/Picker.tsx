@@ -1,13 +1,24 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Input, Label } from '@librechat/client';
+import { useMemo, useRef, useState } from 'react';
+import * as Select from '@ariakit/react/select';
+import * as Combobox from '@ariakit/react/combobox';
 import { Check, ChevronDown, Search, X } from 'lucide-react';
-import type { KeyboardEvent as ReactKeyboardEvent, MouseEvent as ReactMouseEvent } from 'react';
+import {
+  Label,
+  fieldBase,
+  useListEscape,
+  useDialogDepth,
+  usePopoverZIndex,
+  disabledWithinFillClasses,
+} from '@librechat/client';
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { useLocalize } from '~/hooks';
+import { cn } from '~/utils';
 
-export interface PickerOption {
+/** A type rather than an interface, so a list of these also passes as `Dropdown` options. */
+export type PickerOption = {
   value: string;
   label: string;
-}
+};
 
 /**
  * The first candidate that is actually readable.
@@ -26,12 +37,13 @@ export const pickerLabel = (...candidates: (string | null | undefined)[]): strin
 };
 
 /**
- * A searchable multi-select for the audit filters.
+ * A searchable multi-select for the admin pages.
  *
  * `MultiSelect` from `@librechat/client` has no search box, and these lists are
- * every user and every knowledge base in the tenant — long enough that scrolling
- * to find one is the slow path. Built on plain elements so the filter text,
- * checked state and keyboard handling stay in one readable place.
+ * every user, group and knowledge base in the tenant. Built on the same Ariakit
+ * select as `Dropdown`, so the list is placed like every other list: it opens
+ * upward or shortens itself instead of running past a dialog's edge, layers over
+ * the dialog, and Escape closes the list alone.
  */
 export default function Picker({
   id,
@@ -58,35 +70,23 @@ export default function Picker({
   single?: boolean;
 }) {
   const localize = useLocalize();
-  const [open, setOpen] = useState(false);
   const [filter, setFilter] = useState('');
-  const containerRef = useRef<HTMLDivElement>(null);
-  const filterRef = useRef<HTMLInputElement>(null);
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const inDialog = useDialogDepth() > 0;
+  const popoverZIndex = usePopoverZIndex();
 
-  /** Clicking anywhere else commits the selection, as a native `<select>` would. */
-  useEffect(() => {
-    if (!open) {
-      return;
-    }
-    /** Opening the list is a deliberate act, so typing should go straight to it. */
-    filterRef.current?.focus();
-    const onPointerDown = (event: MouseEvent) => {
-      if (!containerRef.current?.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-      }
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
-    };
-  }, [open]);
+  const combobox = Combobox.useComboboxStore({
+    resetValueOnHide: true,
+    value: filter,
+    setValue: setFilter,
+  });
+  const select = Select.useSelectStore({
+    combobox,
+    value: single ? (selected[0] ?? '') : selected,
+  });
+  const open = select.useState('open');
+
+  useListEscape(open, select.hide, () => [anchorRef.current, select.getState().popoverElement]);
 
   const visible = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -104,7 +104,7 @@ export default function Picker({
   const toggle = (value: string) => {
     if (single) {
       onChange(selected.includes(value) ? [] : [value]);
-      setOpen(false);
+      select.hide();
       return;
     }
     onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
@@ -121,144 +121,189 @@ export default function Picker({
     return localize('com_ui_tars_audit_selected_count', { 0: String(selected.length) });
   };
   const summary = summarize();
+  const showChips = chips && selected.length > 0;
 
-  /**
-   * Props for a control nested in the trigger button. It must not also toggle
-   * the list, and a `<button>` cannot nest, so it is a keyboard-reachable span.
-   */
-  const nestedAction = (label: string, action: () => void) => ({
-    role: 'button',
-    tabIndex: 0,
-    'aria-label': label,
-    onClick: (event: ReactMouseEvent) => {
-      event.stopPropagation();
-      action();
-    },
-    onKeyDown: (event: ReactKeyboardEvent) => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.stopPropagation();
-        event.preventDefault();
-        action();
-      }
-    },
-  });
-
-  const renderValue = () => {
-    if (!chips || selected.length === 0) {
-      return (
-        <span
-          className={`truncate ${selected.length === 0 ? 'text-text-secondary' : ''}`}
-          title={selected.length > 0 ? summary : undefined}
-        >
-          {summary}
-        </span>
-      );
+  /** The field's padding and the gaps between chips open the list too, as the field itself. */
+  const openFromField = (event: ReactMouseEvent<HTMLElement>) => {
+    if (disabled || event.target !== event.currentTarget) {
+      return;
     }
+    event.preventDefault();
+    select.toggle();
+    select.getState().selectElement?.focus();
+  };
+
+  const renderChip = (value: string) => {
+    /** A pick whose option is gone (a removed user) still shows, so it can be removed. */
+    const chipLabel = labelByValue.get(value) ?? value;
     return (
-      <span className="flex min-w-0 flex-wrap gap-1">
-        {selected.map((value) => {
-          /** A pick whose option is gone (a removed user) still shows, so it can be removed. */
-          const label = labelByValue.get(value) ?? value;
-          return (
-            <span
-              key={value}
-              className="bg-surface-tertiary text-text-primary inline-flex max-w-full items-center gap-1 rounded-full py-0.5 pr-1 pl-2 text-xs"
-            >
-              <span className="truncate" title={label}>
-                {label}
-              </span>
-              <span
-                {...nestedAction(localize('com_ui_tars_audit_remove_option', { 0: label }), () =>
-                  toggle(value),
-                )}
-                className="text-text-secondary hover:bg-surface-hover hover:text-text-primary rounded-full p-0.5"
-              >
-                <X className="size-3" aria-hidden />
-              </span>
-            </span>
-          );
-        })}
+      <span
+        key={value}
+        className="bg-surface-tertiary text-text-primary inline-flex max-w-full items-center gap-1 rounded-full py-0.5 ps-2.5 pe-1 text-xs"
+      >
+        <span className="truncate" title={chipLabel}>
+          {chipLabel}
+        </span>
+        <button
+          type="button"
+          disabled={disabled}
+          aria-label={localize('com_ui_tars_audit_remove_option', { 0: chipLabel })}
+          onClick={() => toggle(value)}
+          className="text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:ring-focus-control rounded-full p-0.5 focus-visible:ring-2 focus-visible:outline-hidden"
+        >
+          <X className="size-3" aria-hidden />
+        </button>
       </span>
     );
   };
 
   return (
-    <div className="space-y-1.5" ref={containerRef}>
+    <div className="space-y-1.5">
       {label != null && <Label htmlFor={id}>{label}</Label>}
-      <div className="relative">
-        <button
-          id={id}
-          type="button"
-          disabled={disabled}
-          onClick={() => setOpen((current) => !current)}
-          aria-haspopup="listbox"
-          aria-expanded={open}
-          className={`border-border-control text-text-primary flex w-full items-center justify-between gap-2 rounded-lg border bg-transparent px-3 text-left text-sm disabled:opacity-50 ${
-            chips ? 'min-h-10 py-1.5' : 'h-10'
-          }`}
+      <div
+        ref={anchorRef}
+        onMouseDown={openFromField}
+        className={cn(
+          fieldBase,
+          'min-h-[var(--theme-field-height,2.5rem)] cursor-pointer items-center gap-2 bg-transparent py-1.5',
+          'has-[:focus-visible]:ring-focus-control has-[:focus-visible]:ring-2',
+          disabled && ['cursor-not-allowed opacity-50', disabledWithinFillClasses],
+        )}
+      >
+        <div
+          onMouseDown={openFromField}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5"
         >
-          {renderValue()}
-          <span className="flex shrink-0 items-center gap-1">
-            {selected.length > 0 && (
+          {showChips && (
+            <span id={`${id}-picks`} className="contents">
+              {selected.map(renderChip)}
+            </span>
+          )}
+          <Select.Select
+            store={select}
+            id={id}
+            disabled={disabled}
+            aria-describedby={showChips ? `${id}-picks` : undefined}
+            className={cn(
+              'flex min-h-6 cursor-pointer items-center bg-transparent text-start outline-hidden disabled:cursor-not-allowed',
+              /* Beside chips the trigger takes only the room left on their last line, so it never
+                 wraps onto a blank line of its own; the field around it still opens the list. */
+              showChips ? 'min-w-0 flex-[1_1_0%]' : 'min-w-16 flex-1',
+            )}
+          >
+            {!showChips && (
               <span
-                {...nestedAction(localize('com_ui_clear'), () => onChange([]))}
-                className="text-text-secondary hover:bg-surface-tertiary rounded p-0.5"
+                className={cn('block truncate', selected.length === 0 && 'text-text-secondary')}
+                title={selected.length > 0 ? summary : undefined}
               >
-                <X className="size-3.5" aria-hidden />
+                {summary}
               </span>
             )}
-            <ChevronDown className="text-text-secondary size-4" aria-hidden />
-          </span>
-        </button>
+          </Select.Select>
+        </div>
+        {selected.length > 0 && !disabled && (
+          <button
+            type="button"
+            aria-label={localize('com_ui_clear')}
+            onClick={() => onChange([])}
+            className="text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:ring-focus-control shrink-0 rounded p-0.5 focus-visible:ring-2 focus-visible:outline-hidden"
+          >
+            <X className="size-3.5" aria-hidden />
+          </button>
+        )}
+        <ChevronDown
+          className="text-text-secondary pointer-events-none size-4 shrink-0"
+          aria-hidden
+        />
+      </div>
 
-        {open && (
-          <div className="border-border-light bg-surface-primary absolute z-50 mt-1 w-full rounded-md border shadow-lg">
-            <div className="border-border-light flex items-center gap-2 border-b px-2 py-1.5">
-              <Search className="text-text-secondary size-4 shrink-0" aria-hidden />
-              <Input
-                ref={filterRef}
-                value={filter}
-                onChange={(event) => setFilter(event.target.value)}
-                placeholder={localize('com_ui_tars_audit_search_placeholder')}
-                className="h-8 border-0 bg-transparent px-0 focus-visible:ring-0"
-              />
-            </div>
-            <ul
-              role="listbox"
-              aria-multiselectable={!single}
-              className="max-h-60 overflow-y-auto py-1"
-            >
-              {visible.length === 0 && (
-                <li className="text-text-secondary px-3 py-2 text-sm">
-                  {localize('com_ui_no_results_found')}
-                </li>
-              )}
-              {visible.map((option) => {
-                const checked = selectedSet.has(option.value);
-                return (
-                  <li key={option.value}>
-                    <button
-                      type="button"
-                      role="option"
-                      aria-selected={checked}
-                      onClick={() => toggle(option.value)}
-                      className="text-text-primary hover:bg-surface-tertiary flex w-full items-center gap-2 px-3 py-1.5 text-left text-sm"
-                    >
-                      <Check
-                        className={`text-brand-primary size-4 shrink-0 ${
-                          checked ? 'opacity-100' : 'opacity-0'
-                        }`}
-                        aria-hidden
-                      />
-                      <span className="truncate">{option.label}</span>
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
+      <Select.SelectPopover
+        store={select}
+        unmountOnHide
+        /* A modal dialog traps focus inside its own DOM, so inside one the list
+           renders in place, as `Dropdown` does. */
+        portal={!inDialog}
+        getAnchorRect={() => anchorRef.current?.getBoundingClientRect() ?? null}
+        gutter={4}
+        /* Short enough to open below a field low in a dialog rather than flip over its title. */
+        style={{
+          zIndex: inDialog ? popoverZIndex : undefined,
+          maxHeight: 'min(18rem, var(--popover-available-height, 100dvh))',
+        }}
+        data-variant="field"
+        wrapperProps={{ className: 'popover-field-wrapper' }}
+        className="popover-ui [pointer-events:auto] z-40 text-sm"
+      >
+        <div className="sticky -top-2 z-10 -mx-2 -mt-2 mb-1 bg-inherit px-2 pt-2 pb-1.5">
+          <div className="relative">
+            <Search
+              className="text-text-tertiary size-theme-icon pointer-events-none absolute inset-s-2 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
+            <Combobox.Combobox
+              store={combobox}
+              autoSelect
+              placeholder={localize('com_ui_tars_audit_search_placeholder')}
+              aria-label={localize('com_ui_tars_audit_search_placeholder')}
+              className="border-border-control text-text-primary placeholder:text-field-placeholder w-full rounded-lg border bg-inherit py-1.5 ps-8 pe-2 text-sm focus:outline-hidden"
+            />
+          </div>
+        </div>
+        <Combobox.ComboboxList
+          store={combobox}
+          aria-multiselectable={!single}
+          className="flex flex-col"
+        >
+          {visible.map((option) => {
+            const checked = selectedSet.has(option.value);
+            return (
+              <Combobox.ComboboxItem
+                key={option.value}
+                value={option.value}
+                setValueOnClick={false}
+                hideOnClick={false}
+                onClick={() => toggle(option.value)}
+                className="select-item"
+                render={
+                  <Select.SelectItem
+                    value={option.value}
+                    setValueOnClick={false}
+                    hideOnClick={false}
+                  />
+                }
+              >
+                {!single && (
+                  <span
+                    aria-hidden
+                    className={cn(
+                      'size-theme-checkbox rounded-theme-checkbox flex shrink-0 items-center justify-center border',
+                      checked
+                        ? 'bg-surface-submit text-text-on-status border-transparent'
+                        : 'border-border-xheavy',
+                    )}
+                  >
+                    {checked && <Check className="size-3" />}
+                  </span>
+                )}
+                <span className="min-w-0 flex-1 truncate" title={option.label}>
+                  {option.label}
+                </span>
+                {single && checked && (
+                  <Check className="text-text-primary size-4 shrink-0" aria-hidden />
+                )}
+              </Combobox.ComboboxItem>
+            );
+          })}
+        </Combobox.ComboboxList>
+        {visible.length === 0 && (
+          <div className="text-text-secondary px-2 py-6 text-center text-sm" aria-hidden="true">
+            {localize('com_ui_no_results_found')}
           </div>
         )}
-      </div>
+        <div role="status" aria-live="polite" className="sr-only">
+          {visible.length === 0 ? localize('com_ui_no_results_found') : ''}
+        </div>
+      </Select.SelectPopover>
     </div>
   );
 }

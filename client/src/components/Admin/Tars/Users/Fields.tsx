@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Label, Dropdown } from '@librechat/client';
 import type { RoleOption, GroupOption } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
 
@@ -16,15 +17,19 @@ export function RoleSelect({
   value,
   roles,
   disabled,
+  showHint = true,
   onChange,
 }: {
   id: string;
   value: string;
   roles: RoleOption[];
   disabled?: boolean;
+  /** Off when the form states the role/group rule once beneath both fields. */
+  showHint?: boolean;
   onChange: (value: string) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const options = useMemo(
     () => [
       { value: NO_ROLE, label: localize('com_ui_tars_users_select_role') },
@@ -37,16 +42,20 @@ export function RoleSelect({
     <div>
       <Label id={`${id}-label`}>{localize('com_ui_tars_users_role')}</Label>
       <Dropdown
+        {...dropdownSearch}
         value={value === '' ? NO_ROLE : value}
         options={options}
         disabled={disabled}
         onChange={(next) => onChange(next === NO_ROLE ? '' : next)}
         aria-labelledby={`${id}-label`}
+        variant="field"
         className="mt-1 w-full"
       />
-      <p className="text-text-secondary mt-1 text-xs">
-        {localize('com_ui_tars_users_role_follows_group')}
-      </p>
+      {showHint && (
+        <p className="text-text-secondary mt-1 text-xs">
+          {localize('com_ui_tars_users_role_follows_group')}
+        </p>
+      )}
     </div>
   );
 }
