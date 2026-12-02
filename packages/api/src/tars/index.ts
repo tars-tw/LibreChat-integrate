@@ -31,6 +31,7 @@ export * from './models';
 export * from './modelProfiles';
 export * from './names';
 export * from './outbox';
+export * from './ownership';
 export * from './prompts';
 export * from './rag';
 export * from './reports';

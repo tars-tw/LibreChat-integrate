@@ -7463,6 +7463,8 @@ export enum LocalStorageKeys {
   LAST_TARS_PLUGINS_ = 'LAST_TARS_PLUGINS_',
   /** Pinned pwc_tars plugin tools (shared across conversations) */
   PIN_TARS_PLUGINS_ = 'PIN_TARS_PLUGINS_',
+  /** Which agents the agent pickers list (mine / shared / other / all), per user ID */
+  TARS_AGENT_OWNERSHIP_FILTER_ = 'TARS_AGENT_OWNERSHIP_FILTER_',
   /** Last checked toggle for File Search per conversation ID */
   LAST_FILE_SEARCH_TOGGLE_ = 'LAST_FILE_SEARCH_TOGGLE_',
   /** Last checked toggle for Artifacts per conversation ID */

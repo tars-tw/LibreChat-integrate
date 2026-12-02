@@ -7,7 +7,9 @@ import type { UseFormReturn } from 'react-hook-form';
 import type { AgentForm } from '~/common';
 import AgentSelect from '../AgentSelect';
 
-const mockListAgents = jest.fn<{ data: { id: string; name: string }[] }, unknown[]>(() => ({
+type ListedAgent = Partial<Agent> & { id: string; name: string };
+
+const mockListAgents = jest.fn<{ data: ListedAgent[] }, unknown[]>(() => ({
   data: [],
 }));
 
@@ -17,29 +19,57 @@ jest.mock('~/data-provider', () => ({
 }));
 
 jest.mock('~/hooks', () => ({
-  useLocalize: () => (key: string) => key,
+  useLocalize: () => (key: string, values?: Record<string, string>) =>
+    values?.[0] ? `${key}:${values[0]}` : key,
   useAgentDefaultPermissionLevel: () => 1,
+  useAuthContext: () => ({ user: { id: 'user_me' } }),
 }));
+
+type MockOption = { label: string; value: string };
 
 jest.mock('@librechat/client', () => ({
   ControlCombobox: ({
-    searchActions,
+    listHeader,
     items,
+    sectionOf,
+    renderOption,
   }: {
-    searchActions?: React.ReactNode;
-    items: { label: string; value: string }[];
+    listHeader?: React.ReactNode;
+    items: MockOption[];
+    sectionOf?: (item: MockOption) => string | undefined;
+    renderOption?: (item: MockOption) => React.ReactNode;
   }) => (
     <div data-testid="agent-select-combobox">
-      {searchActions}
+      {listHeader}
       {items.map((item) => (
-        <span key={item.value}>{item.label}</span>
+        <div key={item.value} data-testid="agent-option" data-section={sectionOf?.(item)}>
+          {renderOption ? renderOption(item) : item.label}
+        </div>
       ))}
     </div>
   ),
-  Button: ({ children, ...props }: React.ComponentProps<'button'>) => (
-    <button {...props}>{children}</button>
+  Radio: ({
+    options,
+    value,
+    onChange,
+  }: {
+    options: MockOption[];
+    value: string;
+    onChange: (value: string) => void;
+  }) => (
+    <div role="radiogroup">
+      {options.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-pressed={option.value === value}
+          onClick={() => onChange(option.value)}
+        >
+          {option.label}
+        </button>
+      ))}
+    </div>
   ),
-  TooltipAnchor: ({ render }: { render: React.ReactNode }) => render,
 }));
 
 /**
@@ -236,56 +266,102 @@ describe('AgentSelect resetAgentForm', () => {
 });
 
 describe('AgentSelect ownership filter', () => {
-  it('renders an icon-only quiet filter with an accessible name', () => {
-    render(<Harness agent={createAgent()} onMethods={() => undefined} />);
-    const toggle = screen.getByRole('button', { name: 'com_agents_my_agents' });
-    expect(toggle.textContent).toBe('');
-    expect(toggle).toHaveAttribute('variant', 'quiet');
+  const listed: ListedAgent[] = [
+    { id: 'agent_other', name: 'Other agent', tars_ownership: 'other', tars_author_name: 'Wendy' },
+    {
+      id: 'agent_shared',
+      name: 'Shared agent',
+      tars_ownership: 'shared',
+      tars_author_name: 'Chris',
+    },
+    { id: 'agent_mine', name: 'My agent', tars_ownership: 'mine' },
+  ];
+  const optionNames = () =>
+    screen.getAllByTestId('agent-option').map((option) => option.textContent ?? '');
+  const filterButton = (label: string) => screen.getByRole('button', { name: label });
+
+  beforeEach(() => {
+    localStorage.clear();
+    mockListAgents.mockReturnValue({ data: listed });
   });
 
-  it('changes the icon when ownership filtering is active', () => {
-    render(<Harness agent={createAgent()} onMethods={() => undefined} />);
-    const toggle = screen.getByRole('button', { name: 'com_agents_my_agents' });
-    fireEvent.click(toggle);
-    expect(toggle.querySelector('.lucide-user-round-check')).toBeInTheDocument();
+  afterEach(() => {
+    mockListAgents.mockReturnValue({ data: [] });
   });
 
-  it('defaults to the original query and an unpressed filter', () => {
+  it('lists only the caller’s own agents by default, from the unfiltered query', () => {
     render(<Harness agent={createAgent()} onMethods={() => undefined} />);
+
     expect(mockListAgents).toHaveBeenLastCalledWith({ requiredPermission: 1 }, expect.any(Object));
-    expect(screen.getByRole('button', { name: 'com_agents_my_agents' })).toHaveAttribute(
-      'aria-pressed',
-      'false',
-    );
+    expect(filterButton('com_ui_tars_agent_filter_mine')).toHaveAttribute('aria-pressed', 'true');
+    expect(optionNames()).toEqual(['My agent']);
   });
 
-  it('requests only authored agents when the filter is enabled', () => {
+  it('lists every kind under 全部, own first, naming the owners of the rest', () => {
     render(<Harness agent={createAgent()} onMethods={() => undefined} />);
-    fireEvent.click(screen.getByRole('button', { name: 'com_agents_my_agents' }));
-    expect(mockListAgents).toHaveBeenLastCalledWith(
-      { requiredPermission: 1, mine: 1 },
-      expect.any(Object),
-    );
+    fireEvent.click(filterButton('com_ui_tars_agent_filter_all'));
+
+    const options = screen.getAllByTestId('agent-option');
+    expect(options.map((option) => option.getAttribute('data-section'))).toEqual([
+      'mine',
+      'shared',
+      'other',
+    ]);
+    expect(optionNames()).toEqual([
+      'My agent',
+      'Shared agentcom_ui_tars_agent_shared_by:Chris',
+      'Other agentcom_ui_tars_agent_created_by:Wendy',
+    ]);
   });
 
-  it('restores the original query when the filter is disabled', () => {
+  it('shows one kind per filter', () => {
     render(<Harness agent={createAgent()} onMethods={() => undefined} />);
-    const toggle = screen.getByRole('button', { name: 'com_agents_my_agents' });
-    fireEvent.click(toggle);
-    fireEvent.click(toggle);
-    expect(mockListAgents).toHaveBeenLastCalledWith({ requiredPermission: 1 }, expect.any(Object));
+
+    fireEvent.click(filterButton('com_ui_tars_agent_filter_shared'));
+    expect(optionNames()).toEqual(['Shared agentcom_ui_tars_agent_shared_by:Chris']);
+
+    fireEvent.click(filterButton('com_ui_tars_agent_filter_other'));
+    expect(optionNames()).toEqual(['Other agentcom_ui_tars_agent_created_by:Wendy']);
   });
 
-  it('keeps the current agent available when absent from the filtered list', () => {
+  it('remembers the choice for the signed-in account', () => {
+    const { unmount } = render(<Harness agent={createAgent()} onMethods={() => undefined} />);
+    fireEvent.click(filterButton('com_ui_tars_agent_filter_shared'));
+    expect(JSON.parse(localStorage.getItem('TARS_AGENT_OWNERSHIP_FILTER_user_me') ?? '""')).toBe(
+      'shared',
+    );
+    unmount();
+
+    render(<Harness agent={createAgent()} onMethods={() => undefined} />);
+    expect(filterButton('com_ui_tars_agent_filter_shared')).toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('offers 其他人 only when the list holds others’ agents', () => {
+    mockListAgents.mockReturnValue({ data: listed.filter((agent) => agent.id !== 'agent_other') });
+    render(<Harness agent={createAgent()} onMethods={() => undefined} />);
+
+    expect(screen.queryByRole('button', { name: 'com_ui_tars_agent_filter_other' })).toBeNull();
+    expect(filterButton('com_ui_tars_agent_filter_shared')).toBeInTheDocument();
+  });
+
+  it('keeps the open agent listed when the filter leaves it out', () => {
     render(
       <Harness
-        selectedAgentId="agent_1"
-        agent={createAgent({ name: 'Shared agent' })}
+        selectedAgentId="agent_shared"
+        agent={createAgent({ id: 'agent_shared', name: 'Shared agent' })}
         onMethods={() => undefined}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'com_agents_my_agents' }));
-    expect(screen.getByText('Shared agent')).toBeInTheDocument();
+
+    expect(optionNames()).toEqual(['My agent', 'Shared agentcom_ui_tars_agent_shared_by:Chris']);
+  });
+
+  it('says so when a filter has no agents', () => {
+    mockListAgents.mockReturnValue({ data: listed.filter((agent) => agent.id !== 'agent_mine') });
+    render(<Harness agent={createAgent()} onMethods={() => undefined} />);
+
+    expect(screen.queryAllByTestId('agent-option')).toHaveLength(0);
+    expect(screen.getByText('com_ui_tars_agent_filter_empty')).toBeInTheDocument();
   });
 });
 
