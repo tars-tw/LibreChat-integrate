@@ -45,7 +45,7 @@ export default function Sheet({
         bare
         showCloseButton={false}
         aria-describedby={undefined}
-        className="inset-y-0 right-0 flex w-full sm:max-w-xl lg:max-w-2xl"
+        className="inset-y-0 right-0 flex w-full sm:max-w-2xl lg:max-w-4xl"
       >
         <div className="bg-surface-dialog border-border-light motion-safe:animate-in motion-safe:slide-in-from-right-8 motion-safe:fade-in-0 flex h-full w-full flex-col border-l shadow-lg duration-200">
           <header className="border-border-light shrink-0 space-y-3 border-b px-4 py-4 sm:px-6">

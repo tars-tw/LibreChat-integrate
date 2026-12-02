@@ -310,26 +310,6 @@
       "count": 10
     }
   },
-  "client/src/components/Admin/Tars/Operations/DetailDialog.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/Operations/Filters.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/Operations/Summary.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/Operations/Table.tsx": {
-    "shadcn/no-arbitrary-values": {
-      "count": 1
-    }
-  },
   "client/src/components/Admin/Tars/Roles/Details.tsx": {
     "shadcn/no-raw-colors": {
       "count": 1

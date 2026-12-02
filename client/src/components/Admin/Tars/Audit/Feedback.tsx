@@ -17,7 +17,7 @@ import {
   FEEDBACK_COLUMNS,
 } from './helpers';
 import { downloadBlob, formatDateTime, toCsvBlob, toDateValue } from '../Users/helpers';
-import { UserAvatar, AgentBadge, CommentBox, RatingBadges } from './Badges';
+import { AgentBadge, CommentBox, RatingBadges } from './Badges';
 import { useLocalize } from '~/hooks';
 import Toolbar from './Toolbar';
 import { cn } from '~/utils';
@@ -25,7 +25,7 @@ import Pager from './Pager';
 
 /** The column template once the list is wide enough to read as a table; below that, cards. */
 const WIDE_GRID =
-  '@5xl:grid @5xl:grid-cols-[7.5rem_minmax(8rem,0.8fr)_minmax(14rem,2fr)_minmax(12rem,1.6fr)_minmax(8rem,0.9fr)_8rem_9rem] @5xl:items-start';
+  '@5xl:grid @5xl:grid-cols-[6.5rem_minmax(6rem,0.7fr)_minmax(12rem,1.8fr)_minmax(10rem,1.5fr)_minmax(8.5rem,1.1fr)_7.5rem_7.5rem] @5xl:items-start';
 const WIDE_CELL = '@5xl:order-none @5xl:px-3 @5xl:py-3';
 
 const HEADERS: TranslationKeys[] = [
@@ -86,7 +86,6 @@ function FeedbackRow({
         </div>
 
         <div className={cn('order-2 flex min-w-0 items-center gap-2', WIDE_CELL)}>
-          <UserAvatar name={row.username} seed={row.user_id} />
           <span className="text-text-primary truncate" title={username}>
             {username}
           </span>
