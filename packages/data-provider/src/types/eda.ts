@@ -48,6 +48,8 @@ export interface TTarsEdaRecord {
   created_by: string | null;
   created_by_name: string | null;
   created_at: string | null;
+  /** Only whoever ran the conversion and admins may delete it; absent from an older pwc_tars. */
+  can_delete?: boolean;
 }
 
 /** A file in a brain's, or a saved agent's, schematic library (電路圖檔案庫). */
