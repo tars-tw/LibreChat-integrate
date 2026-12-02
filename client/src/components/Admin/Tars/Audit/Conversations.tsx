@@ -12,8 +12,8 @@ import {
   CONVERSATION_COLUMNS,
   conversationCellText,
 } from './helpers';
-import { UserAvatar, AgentBadge, CountBadge, DeletedBadge, FeedbackBadges } from './Badges';
 import { downloadBlob, formatDateTime, toCsvBlob, toDateValue } from '../Users/helpers';
+import { AgentBadge, CountBadge, DeletedBadge, FeedbackBadges } from './Badges';
 import { useLocalize } from '~/hooks';
 import Toolbar from './Toolbar';
 import { cn } from '~/utils';
@@ -81,7 +81,6 @@ function ConversationRow({
         )}
       >
         <div className={cn('order-1 flex min-w-0 items-center gap-2', WIDE_CELL)}>
-          <UserAvatar name={conversation.username} seed={conversation.user_id} />
           <span className="text-text-primary truncate" title={username}>
             {username}
           </span>

@@ -2,7 +2,6 @@ import { Chip } from '@librechat/client';
 import {
   Bot,
   Box,
-  User,
   Brain,
   Trash2,
   BookOpen,
@@ -16,53 +15,6 @@ import type { ReactNode } from 'react';
 import type { AgentKind } from './helpers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
-
-/**
- * Each person keeps one tint everywhere they appear. Series 1 is left out: the
- * brand orange marks what can be clicked and where the reader is.
- */
-const AVATAR_TONES = [
-  'bg-series-2/15 text-series-2',
-  'bg-series-3/15 text-series-3',
-  'bg-series-4/15 text-series-4',
-  'bg-series-5/15 text-series-5',
-  'bg-series-6/15 text-series-6',
-  'bg-series-7/15 text-series-7',
-  'bg-series-8/15 text-series-8',
-] as const;
-
-const avatarTone = (seed: string): string => {
-  let hash = 0;
-  for (let i = 0; i < seed.length; i++) {
-    hash = (hash * 31 + seed.charCodeAt(i)) >>> 0;
-  }
-  return AVATAR_TONES[hash % AVATAR_TONES.length];
-};
-
-/** A person's initial on their own tint; a deleted account is a neutral silhouette. */
-export function UserAvatar({
-  name,
-  seed,
-  className,
-}: {
-  name: string | null;
-  seed: string | null;
-  className?: string;
-}) {
-  const initial = name == null ? '' : (Array.from(name.trim())[0] ?? '').toUpperCase();
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        'flex size-7 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
-        initial === '' ? 'bg-surface-tertiary text-text-secondary' : avatarTone(seed ?? name ?? ''),
-        className,
-      )}
-    >
-      {initial === '' ? <User className="size-3.5" /> : initial}
-    </span>
-  );
-}
 
 /**
  * A tinted label for one kind of thing: the tint and icon say what it is, the

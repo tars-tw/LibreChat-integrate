@@ -25,7 +25,6 @@ import {
 } from './helpers';
 import {
   FlagBadge,
-  UserAvatar,
   AgentBadge,
   ModelBadge,
   CountBadge,
@@ -307,7 +306,6 @@ export default function ConversationDrawer({
 
             <div className="text-text-secondary flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
               <span className="text-text-primary flex min-w-0 items-center gap-2">
-                <UserAvatar name={conversation.username} seed={conversation.user_id} />
                 <span className="truncate">{username}</span>
               </span>
               {agents.map((agent) => (

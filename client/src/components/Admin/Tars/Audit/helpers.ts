@@ -223,7 +223,8 @@ export const relativeTime = (
   now: number = Date.now(),
 ): string => {
   const time = Date.parse(value ?? '');
-  if (Number.isNaN(time)) {
+  /** A record from the future is a clock or time-zone slip; "in 7 hours" would only mislead. */
+  if (Number.isNaN(time) || time - now > 60_000) {
     return '';
   }
   const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
