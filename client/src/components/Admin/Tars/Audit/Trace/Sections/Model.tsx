@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
 import type { TraceSummary } from '../summary';
-import { Row, Code, None, Group, Section, SubLabel, useSeparators } from '../Parts';
+import { Row, Code, None, Group, Section, SubLabel, useSeparators, SECTION_TINTS } from '../Parts';
 import { fmtJsonInline } from '../layout';
 import { useLocalize } from '~/hooks';
 
@@ -12,7 +12,11 @@ export default function TraceModel({ summary }: { summary: TraceSummary }) {
   const provenance = summary.provenanceRow?.payload;
 
   return (
-    <Section icon={SlidersHorizontal} title={localize('com_ui_tars_audit_trace_model_params')}>
+    <Section
+      icon={SlidersHorizontal}
+      tint={SECTION_TINTS.model}
+      title={localize('com_ui_tars_audit_trace_model_params')}
+    >
       {provenance == null ? (
         <None>{localize('com_ui_tars_audit_trace_no_record')}</None>
       ) : (

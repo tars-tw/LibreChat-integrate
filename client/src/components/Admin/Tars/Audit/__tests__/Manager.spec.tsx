@@ -67,6 +67,11 @@ jest.mock('~/data-provider', () => ({
 
 jest.mock('../Trace', () => ({ TraceDialog: () => null }));
 
+jest.mock('~/components/Chat/Messages/Content/MarkdownLite', () => ({
+  __esModule: true,
+  default: ({ content }: { content: string }) => <div>{content}</div>,
+}));
+
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string, options?: Record<string, string>) =>
     options ? `${key}:${Object.values(options).join(',')}` : key,
@@ -87,28 +92,41 @@ describe('AuditManager tabs', () => {
     mockSubmittedQueries.length = 0;
   });
 
-  /** A look at another tab is not a new result set, so it must not collapse anything. */
-  it('keeps an expanded conversation open across a tab switch', async () => {
+  /** The report reads a conversation in the side panel and steps through the result from there. */
+  it('opens a conversation in the side panel and moves to the next one', async () => {
+    mockReport.data = [
+      mockRow,
+      {
+        ...mockRow,
+        message_id: 'm-2',
+        conversation_id: 'c-2',
+        conversation_name: 'Holidays',
+        user_query: 'holiday question',
+        model_response: 'holiday answer',
+      },
+    ];
     const user = userEvent.setup();
     render(<AuditManager />);
 
     await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_search' }));
-    await user.click(screen.getByRole('button', { name: 'com_ui_expand Invoices' }));
-    expect(screen.getByText('invoice question')).toBeVisible();
-
-    await user.click(screen.getByRole('tab', { name: 'com_ui_tars_audit_tab_stats' }));
-    /** Hidden by its inactive state's class, which jsdom does not apply, so the state is checked. */
-    expect(screen.getByText('invoice question').closest('[role="tabpanel"]')).toHaveAttribute(
-      'data-state',
-      'inactive',
+    await user.click(
+      screen.getByRole('button', { name: 'com_ui_tars_audit_drawer_open:Invoices' }),
     );
+    let panel = screen.getByRole('dialog');
+    expect(within(panel).getByText('answer')).toBeVisible();
+    expect(
+      within(panel).getByRole('button', { name: 'com_ui_tars_audit_drawer_prev' }),
+    ).toBeDisabled();
 
-    await user.click(screen.getByRole('tab', { name: /com_ui_tars_audit_tab_report/ }));
-    expect(screen.getByRole('button', { name: 'com_ui_collapse Invoices' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
-    expect(screen.getByText('invoice question')).toBeVisible();
+    await user.click(within(panel).getByRole('button', { name: 'com_ui_tars_audit_drawer_next' }));
+    panel = screen.getByRole('dialog');
+    expect(within(panel).getByText('holiday answer')).toBeVisible();
+    expect(
+      within(panel).getByRole('button', { name: 'com_ui_tars_audit_drawer_next' }),
+    ).toBeDisabled();
+
+    await user.click(within(panel).getByRole('button', { name: 'com_ui_close' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
   it('keeps the feedback page across a tab switch', async () => {
@@ -128,16 +146,37 @@ describe('AuditManager tabs', () => {
     await user.click(
       within(activePanel()).getByRole('button', { name: 'com_ui_tars_users_next_page' }),
     );
-    expect(screen.getByText('com_ui_tars_audit_page_indicator:2,2,21')).toBeVisible();
+    expect(screen.getByText('com_ui_tars_audit_range:21,21,21')).toBeVisible();
 
     await user.click(screen.getByRole('tab', { name: 'com_ui_tars_audit_tab_stats' }));
     expect(
-      screen.getByText('com_ui_tars_audit_page_indicator:2,2,21').closest('[role="tabpanel"]'),
+      screen.getByText('com_ui_tars_audit_range:21,21,21').closest('[role="tabpanel"]'),
     ).toHaveAttribute('data-state', 'inactive');
 
     await user.click(screen.getByRole('tab', { name: /com_ui_tars_audit_tab_feedback/ }));
-    expect(screen.getByText('com_ui_tars_audit_page_indicator:2,2,21')).toBeVisible();
+    expect(screen.getByText('com_ui_tars_audit_range:21,21,21')).toBeVisible();
     expect(screen.getByText('rated question 21')).toBeVisible();
+  });
+
+  /** A rating is read in context: its conversation opens at the rated message. */
+  it('opens a rated message in its conversation from the feedback tab', async () => {
+    mockReport.data = [
+      { ...mockRow, message_id: 'm-0', user_query: 'earlier question' },
+      { ...mockRow, message_id: 'm-rated', user_query: 'rated question', like_counts: 1 },
+    ];
+    const user = userEvent.setup();
+    render(<AuditManager />);
+
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_search' }));
+    await user.click(screen.getByRole('tab', { name: /com_ui_tars_audit_tab_feedback/ }));
+    await user.click(
+      within(activePanel()).getByRole('button', { name: /com_ui_tars_audit_view_conversation/ }),
+    );
+    const focused = within(screen.getByRole('dialog'))
+      .getAllByRole('article')
+      .find((article) => article.getAttribute('aria-current') === 'true');
+    expect(focused).toBeDefined();
+    expect(within(focused as HTMLElement).getByText('rated question')).toBeVisible();
   });
 
   /** An audit re-run must read what was written since, even with unchanged filters. */
@@ -147,7 +186,8 @@ describe('AuditManager tabs', () => {
 
     await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_search' }));
     expect(mockRefetch).not.toHaveBeenCalled();
-    await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_search' }));
+    /** The search folds the form; reading the same conditions again is one click from there. */
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_search_again' }));
     expect(mockRefetch).toHaveBeenCalledTimes(1);
     expect(mockSubmittedQueries).toHaveLength(1);
   });
@@ -159,10 +199,11 @@ describe('AuditManager tabs', () => {
     render(<AuditManager />);
 
     await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_search' }));
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_audit_edit_filters' }));
     await user.click(screen.getByText('com_ui_tars_audit_all_agents'));
     expect(screen.getByText('Invoice bot')).toBeInTheDocument();
     expect(
-      screen.getAllByText('com_ui_tars_audit_agent_deleted:agent_gone').length,
-    ).toBeGreaterThan(1);
+      screen.getByRole('option', { name: 'com_ui_tars_audit_agent_deleted:agent_gone' }),
+    ).toBeInTheDocument();
   });
 });

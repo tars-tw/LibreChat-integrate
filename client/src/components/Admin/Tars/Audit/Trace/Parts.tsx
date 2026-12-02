@@ -143,13 +143,13 @@ export function CapabilityChip({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs transition-colors',
         on
-          ? 'border-border-light bg-surface-tertiary text-text-primary font-medium'
+          ? 'border-status-success-border bg-status-success-subtle text-text-primary font-medium'
           : 'border-border-light/40 bg-surface-primary/30 text-text-tertiary opacity-60',
       )}
     >
       {Icon != null && (
         <Icon
-          className={cn('size-3.5 shrink-0', on ? 'text-text-secondary' : 'text-text-tertiary')}
+          className={cn('size-3.5 shrink-0', on ? 'text-status-success' : 'text-text-tertiary')}
           aria-hidden="true"
         />
       )}
@@ -337,14 +337,34 @@ export function TraceErrorAlert({
   );
 }
 
+/** The neutral icon tile a section or card shows when it names no tint of its own. */
+const ICON_TILE = 'bg-surface-tertiary text-text-primary';
+
+/**
+ * The icon tile of each kind of section, so the reader can tell them apart
+ * before reading the titles: the categorical tints the audit page uses for the
+ * same things (people, knowledge, models), the warning role for notices.
+ */
+export const SECTION_TINTS = {
+  user: 'bg-series-2/15 text-series-2',
+  references: 'bg-series-4/15 text-series-4',
+  model: 'bg-series-8/15 text-series-8',
+  files: 'bg-series-7/15 text-series-7',
+  notices: 'bg-status-warning-subtle text-status-warning',
+  answer: 'bg-accent-primary/10 text-accent-primary',
+} as const;
+
 /** A collapsible section; most are closed by default since most messages need none. */
 export function Section({
   title,
   icon: Icon,
+  tint = ICON_TILE,
   children,
 }: {
   title: string;
   icon?: React.ElementType;
+  /** The icon tile's classes, one of {@link SECTION_TINTS}. */
+  tint?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -358,7 +378,9 @@ export function Section({
             className="group/disclosure text-text-secondary hover:bg-surface-hover hover:text-text-primary focus-visible:ring-ring-primary flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:outline-none"
           >
             {Icon != null && (
-              <span className="bg-surface-tertiary text-text-primary flex size-5 shrink-0 items-center justify-center rounded-md">
+              <span
+                className={cn('flex size-5 shrink-0 items-center justify-center rounded-md', tint)}
+              >
                 <Icon className="size-3.5" aria-hidden="true" />
               </span>
             )}
@@ -386,12 +408,15 @@ export function Section({
 export function QuestionAnswer({
   label,
   icon: Icon,
+  tint = ICON_TILE,
   content,
   children,
   badge,
 }: {
   label: string;
   icon?: React.ElementType;
+  /** The icon tile's classes; the answer takes the brand accent, as in the side panel. */
+  tint?: string;
   content: string | null | undefined;
   children: ReactNode;
   badge?: ReactNode;
@@ -404,7 +429,9 @@ export function QuestionAnswer({
       <div className="flex items-center justify-between gap-2">
         <div className="text-text-secondary flex items-center gap-2 text-xs font-medium">
           {Icon != null && (
-            <span className="bg-surface-tertiary text-text-primary flex size-5 shrink-0 items-center justify-center rounded-md">
+            <span
+              className={cn('flex size-5 shrink-0 items-center justify-center rounded-md', tint)}
+            >
               <Icon className="size-3.5" aria-hidden="true" />
             </span>
           )}

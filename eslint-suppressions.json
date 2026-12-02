@@ -12,11 +12,6 @@
       "count": 9
     }
   },
-  "client/src/components/Admin/Tars/Audit/Filters.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 1
-    }
-  },
   "client/src/components/Admin/Tars/Audit/Manager.tsx": {
     "shadcn/no-restyle": {
       "count": 3
@@ -31,16 +26,6 @@
     },
     "shadcn/no-restyle": {
       "count": 4
-    }
-  },
-  "client/src/components/Admin/Tars/Audit/ResponseDialog.tsx": {
-    "shadcn/no-unknown-classes": {
-      "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/Audit/Statistics.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 2
     }
   },
   "client/src/components/Admin/Tars/Databases/Manager.tsx": {

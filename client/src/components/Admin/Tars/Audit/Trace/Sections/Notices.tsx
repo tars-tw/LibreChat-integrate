@@ -1,6 +1,6 @@
 import { Activity } from 'lucide-react';
 import type { TraceSummary } from '../summary';
-import { Row, Group, Section, SubLabel, useSeparators } from '../Parts';
+import { Row, Group, Section, SubLabel, useSeparators, SECTION_TINTS } from '../Parts';
 import { fmtMs, planStatusLabel } from '../layout';
 import { SUGGEST_TIMING_FIELDS } from '../report';
 import { finishReasonLabel } from '../outcome';
@@ -28,7 +28,11 @@ export default function TraceNotices({ summary }: { summary: TraceSummary }) {
   }
 
   return (
-    <Section icon={Activity} title={localize('com_ui_tars_audit_trace_execution_notices')}>
+    <Section
+      icon={Activity}
+      tint={SECTION_TINTS.notices}
+      title={localize('com_ui_tars_audit_trace_execution_notices')}
+    >
       {/* Fatal errors have no bar of their own, so this is their only place. */}
       {errorRows.length > 0 && (
         <Group label={localize('com_ui_tars_audit_trace_errors')}>
