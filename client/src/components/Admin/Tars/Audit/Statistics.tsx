@@ -296,7 +296,7 @@ function TrendPanel({ trend }: { trend: Trend }) {
                   {buckets.map((bucket, index) => (
                     <span
                       key={bucket.key}
-                      className="text-text-secondary min-w-0 flex-1 truncate text-center text-xs tabular-nums"
+                      className="text-text-secondary min-w-0 flex-1 text-center text-xs whitespace-nowrap tabular-nums"
                     >
                       {index % labelStep === 0 ? bucket.label : ''}
                     </span>

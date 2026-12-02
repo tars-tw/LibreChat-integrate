@@ -2,7 +2,7 @@ import React from 'react';
 import { AxiosError } from 'axios';
 import userEvent from '@testing-library/user-event';
 import { dataService } from 'librechat-data-provider';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, within, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type {
   TTarsEmbeddingUsageRow,
@@ -89,7 +89,8 @@ describe('EmbeddingUsage', () => {
     renderUsage();
 
     expect(await screen.findByText('9')).toBeInTheDocument();
-    expect(screen.getAllByText('1,200')).toHaveLength(2);
+    /** The total tile, the chart's total and the model ranking. */
+    expect(screen.getAllByText('1,200')).toHaveLength(3);
     expect(screen.getAllByText('com_ui_tars_embedding_purpose_kb_query').length).toBeGreaterThan(0);
     expect(await screen.findByText('text-embedding-3-small')).toBeInTheDocument();
     expect(summary).toHaveBeenCalledWith({ ...RANGE, group_by: 'day', split_by: 'purpose' });
@@ -103,7 +104,9 @@ describe('EmbeddingUsage', () => {
     renderUsage();
     await screen.findByText('1,200');
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'knowledge_base');
+    await userEvent.click(
+      screen.getByRole('radio', { name: 'com_ui_tars_embedding_group_knowledge_base' }),
+    );
 
     await waitFor(() =>
       expect(summary).toHaveBeenCalledWith({
@@ -123,11 +126,12 @@ describe('EmbeddingUsage', () => {
     renderUsage();
     await screen.findByText('1,200');
 
-    const values = Array.from(
-      screen.getByRole('combobox').querySelectorAll('option'),
-      (option) => option.value,
-    );
-    expect(values).toEqual(['purpose', 'knowledge_base', 'model']);
+    const values = screen.getAllByRole('radio').map((option) => option.textContent);
+    expect(values).toEqual([
+      'com_ui_tars_embedding_group_purpose',
+      'com_ui_tars_embedding_group_knowledge_base',
+      'com_ui_tars_embedding_group_model',
+    ]);
   });
 
   it('keeps each part labelled by what it shows while the next view loads', async () => {
@@ -143,7 +147,9 @@ describe('EmbeddingUsage', () => {
     renderUsage();
     await screen.findByRole('heading', { name: 'com_ui_tars_embedding_group_purpose' });
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'knowledge_base');
+    await userEvent.click(
+      screen.getByRole('radio', { name: 'com_ui_tars_embedding_group_knowledge_base' }),
+    );
     await waitFor(() =>
       expect(summary).toHaveBeenCalledWith({ ...RANGE, group_by: 'knowledge_base' }),
     );
@@ -174,10 +180,17 @@ describe('EmbeddingUsage', () => {
     renderUsage();
     await screen.findByText('com_ui_tars_embedding_by_day');
 
-    await userEvent.selectOptions(screen.getByRole('combobox'), 'knowledge_base');
+    await userEvent.click(
+      screen.getByRole('radio', { name: 'com_ui_tars_embedding_group_knowledge_base' }),
+    );
 
-    await waitFor(() => expect(screen.getAllByRole('listitem')).toHaveLength(8));
-    expect(screen.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+    const legend = () => screen.getByText('kb0', { selector: 'li' }).closest('ul') as HTMLElement;
+    await waitFor(() => expect(within(legend()).getAllByRole('listitem')).toHaveLength(8));
+    expect(
+      within(legend())
+        .getAllByRole('listitem')
+        .map((item) => item.textContent),
+    ).toEqual([
       ...Array.from({ length: 7 }, (_, index) => `kb${index}`),
       'com_ui_tars_embedding_other_label',
     ]);

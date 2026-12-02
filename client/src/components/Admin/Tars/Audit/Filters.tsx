@@ -52,7 +52,7 @@ export const initialFilters = (): FilterState => {
   };
 };
 
-const PRESET_LABELS: Record<DatePreset, TranslationKeys> = {
+export const PRESET_LABELS: Record<DatePreset, TranslationKeys> = {
   today: 'com_ui_tars_audit_preset_today',
   week: 'com_ui_tars_audit_preset_week',
   month30: 'com_ui_tars_audit_preset_month30',
@@ -288,6 +288,7 @@ export default function Filters({
             <Label id={dateLabelId}>{localize('com_ui_tars_audit_date_range')}</Label>
             <div className="flex flex-wrap items-center gap-2">
               <Radio
+                tone="accent"
                 options={presetOptions}
                 value={preset}
                 onChange={(value) => {

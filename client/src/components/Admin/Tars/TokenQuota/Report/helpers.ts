@@ -1,17 +1,23 @@
-import type {
-  TTarsTokenConfig,
-  TTarsTokenUserQuota,
-  TTarsTokenDailyUsage,
-  TTarsTokenGroupUsage,
-} from 'librechat-data-provider';
-import { capOf, isActiveQuota } from '../helpers';
+import type { TTarsTokenDailyUsage, TTarsTokenGroupUsage } from 'librechat-data-provider';
+import { presetRange } from '../../Audit/helpers';
 
-/** The report opens on the last month, the range the pwc_tars page defaulted to. */
-export const defaultReportRange = (): { start: string; end: string } => {
-  const today = new Date();
-  const monthAgo = new Date(today);
-  monthAgo.setMonth(today.getMonth() - 1);
-  return { start: toDateInput(monthAgo), end: toDateInput(today) };
+/** The report opens on the last 30 days, one of the quick ranges its filter offers. */
+export const defaultReportRange = (): { start: string; end: string } => presetRange('month30');
+
+/**
+ * A `YYYY-MM-DD` day as the trend axis (`11/25`) and its table (`11/25（週三）`)
+ * read it; the string itself when it is not a date.
+ */
+export const dayLabels = (date: string, locale: string): { short: string; full: string } => {
+  const [year, month, day] = date.split('-').map(Number);
+  if (!year || !month || !day) {
+    return { short: date, full: date };
+  }
+  const value = new Date(year, month - 1, day);
+  return {
+    short: value.toLocaleDateString(locale, { month: '2-digit', day: '2-digit' }),
+    full: value.toLocaleDateString(locale, { month: '2-digit', day: '2-digit', weekday: 'short' }),
+  };
 };
 
 /**
@@ -41,109 +47,6 @@ export const percentOf = (value: number, total: number): number =>
 export const shortDate = (date: string): string => {
   const parts = date.split('-');
   return parts.length >= 3 ? `${Number(parts[1])}/${Number(parts[2])}` : date;
-};
-
-/** Recent usage keyed by id, for the quota tables' consumption column. */
-export const usageByKey = <T>(
-  rows: T[],
-  keyOf: (row: T) => string,
-  valueOf: (row: T) => number,
-): Map<string, number> => {
-  const usage = new Map<string, number>();
-  for (const row of rows) {
-    const key = keyOf(row);
-    if (key === '') {
-      continue;
-    }
-    usage.set(key, (usage.get(key) ?? 0) + valueOf(row));
-  }
-  return usage;
-};
-
-/** A comma-joined id column, as several pwc_tars tables store them. */
-const splitIds = (value: string | null | undefined): string[] =>
-  (value ?? '')
-    .split(',')
-    .map((id) => id.trim())
-    .filter((id) => id !== '');
-
-/**
- * A quota ceiling rolled up from the rules that apply to one group or person.
- * `limit` is null for "no ceiling": pwc_tars stores an unlimited rule as a null
- * column, so one unlimited rule makes the whole roll-up unlimited rather than
- * contributing zero.
- */
-export interface QuotaCeiling {
-  limit: number | null;
-  ruleCount: number;
-  warningThreshold: number | null;
-}
-
-const addToCeiling = (
-  ceilings: Map<string, QuotaCeiling>,
-  key: string,
-  rawLimit: number | null,
-  warningThreshold: number | null,
-): void => {
-  const limit = capOf(rawLimit);
-  const current = ceilings.get(key);
-  if (current == null) {
-    ceilings.set(key, { limit, ruleCount: 1, warningThreshold });
-    return;
-  }
-  ceilings.set(key, {
-    limit: current.limit == null || limit == null ? null : current.limit + limit,
-    ruleCount: current.ruleCount + 1,
-    warningThreshold: current.warningThreshold ?? warningThreshold,
-  });
-};
-
-/**
- * Group id → ceiling, summed across that group's active rules.
- *
- * A rule is per brain × group × provider while the report totals a group across
- * every brain and provider, so the comparable ceiling is their sum. Inactive
- * rules are skipped — pwc_tars does not enforce them.
- */
-export const groupCeilings = (configs: TTarsTokenConfig[]): Map<string, QuotaCeiling> => {
-  const ceilings = new Map<string, QuotaCeiling>();
-  for (const config of configs) {
-    if (!config.is_active) {
-      continue;
-    }
-    for (const groupId of splitIds(config.user_group_id)) {
-      addToCeiling(ceilings, groupId, config.system_total_limit, config.warning_threshold);
-    }
-  }
-  return ceilings;
-};
-
-/** User id → ceiling, summed across that person's active overrides. */
-export const userCeilings = (quotas: TTarsTokenUserQuota[]): Map<string, QuotaCeiling> => {
-  const ceilings = new Map<string, QuotaCeiling>();
-  for (const quota of quotas) {
-    if (!isActiveQuota(quota) || quota.user_id == null) {
-      continue;
-    }
-    addToCeiling(ceilings, String(quota.user_id), quota.custom_limit, null);
-  }
-  return ceilings;
-};
-
-/** What share of a ceiling the period's usage took, or null when uncapped. */
-export const ceilingShare = (used: number, ceiling: QuotaCeiling | undefined): number | null => {
-  if (ceiling?.limit == null || ceiling.limit <= 0) {
-    return null;
-  }
-  return Math.round((used / ceiling.limit) * 100);
-};
-
-/** Past the rule's own warning threshold, defaulting to the pwc_tars 80%. */
-export const isOverWarning = (share: number | null, ceiling: QuotaCeiling | undefined): boolean => {
-  if (share == null) {
-    return false;
-  }
-  return share >= Math.round((ceiling?.warningThreshold ?? 0.8) * 100);
 };
 
 /**
