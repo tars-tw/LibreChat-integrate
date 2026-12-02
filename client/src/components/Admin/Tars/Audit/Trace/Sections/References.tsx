@@ -1,7 +1,16 @@
 import { History, BookOpen, CircleStop } from 'lucide-react';
 import type { TTarsTraceRow } from 'librechat-data-provider';
 import type { TraceSummary } from '../summary';
-import { Row, None, Group, Section, DetailField, useSeparators, MemoryDocument } from '../Parts';
+import {
+  Row,
+  None,
+  Group,
+  Section,
+  DetailField,
+  useSeparators,
+  MemoryDocument,
+  SECTION_TINTS,
+} from '../Parts';
 import { fmtMs, historyRoleLabel, historyContentText } from '../layout';
 import { labeledMemoryDocuments, memoryDocumentId } from '../documents';
 import { fixedNumber } from '../values';
@@ -28,7 +37,11 @@ export default function TraceReferences({ summary }: { summary: TraceSummary }) 
 
   return (
     <>
-      <Section icon={BookOpen} title={localize('com_ui_tars_audit_trace_references')}>
+      <Section
+        icon={BookOpen}
+        tint={SECTION_TINTS.references}
+        title={localize('com_ui_tars_audit_trace_references')}
+      >
         <Group label={localize('com_ui_tars_audit_trace_user_memory')}>
           {/* Without this row, "ran and matched nothing" and "never enabled" look the same. */}
           {memory != null &&
