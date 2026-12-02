@@ -1,4 +1,5 @@
-import { Input, Label } from '@librechat/client';
+import { useTranslation } from 'react-i18next';
+import { Input, Label, Switch } from '@librechat/client';
 import { UNLIMITED } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -26,6 +27,22 @@ export const isValidLimitField = (value: string): boolean => {
   return value.trim() !== '' && Number.isFinite(parsed) && parsed > 0;
 };
 
+/** A ceiling as people say it (`約 300 萬`), or null when the field holds no number. */
+export const readableLimit = (value: string, locale?: string): string | null => {
+  const parsed = Number(value);
+  if (value.trim() === '' || !Number.isFinite(parsed) || parsed <= 0) {
+    return null;
+  }
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(
+    parsed,
+  );
+};
+
+/**
+ * A token ceiling: a number field with its unit, a reading of it in words, and
+ * a switch for "no ceiling" beside the label. Switching it on stores pwc_tars's
+ * `-1` and locks the field; switching it off leaves the field empty to fill.
+ */
 export default function LimitInput({
   id,
   label,
@@ -38,33 +55,55 @@ export default function LimitInput({
   onChange: (value: string) => void;
 }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
   const unlimited = isUnlimitedField(value);
+  const readable = unlimited ? null : readableLimit(value, i18n.language);
+  const switchId = `${id}-unlimited`;
+  let hint = '';
+  if (unlimited) {
+    hint = localize('com_ui_tars_quota_unlimited_hint');
+  } else if (readable != null) {
+    hint = localize('com_ui_tars_quota_limit_reading', { 0: readable });
+  }
 
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between gap-2">
         <Label htmlFor={id}>{label}</Label>
-        <button
-          type="button"
-          aria-pressed={unlimited}
-          onClick={() => onChange(unlimited ? '' : String(UNLIMITED))}
-          className={
-            unlimited
-              ? 'shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-xs whitespace-nowrap text-amber-800 dark:bg-amber-900/50 dark:text-amber-200'
-              : 'bg-surface-tertiary text-text-secondary hover:text-text-primary shrink-0 rounded-full px-2 py-0.5 text-xs whitespace-nowrap'
-          }
-        >
-          {localize('com_ui_tars_quota_unlimited')}
-        </button>
+        <span className="flex items-center gap-2">
+          <Switch
+            id={switchId}
+            aria-labelledby={`${switchId}-label`}
+            checked={unlimited}
+            onCheckedChange={(checked) => onChange(checked ? String(UNLIMITED) : '')}
+          />
+          <label
+            id={`${switchId}-label`}
+            htmlFor={switchId}
+            className="text-text-secondary cursor-pointer text-xs whitespace-nowrap"
+          >
+            {localize('com_ui_tars_quota_no_ceiling')}
+          </label>
+        </span>
       </div>
-      <Input
-        id={id}
-        type={unlimited ? 'text' : 'number'}
-        min="1"
-        disabled={unlimited}
-        value={unlimited ? localize('com_ui_tars_quota_unlimited') : value}
-        onChange={(event) => onChange(event.target.value)}
-      />
+      <div className="flex items-center gap-2">
+        <Input
+          id={id}
+          type={unlimited ? 'text' : 'number'}
+          min="1"
+          disabled={unlimited}
+          value={unlimited ? localize('com_ui_tars_quota_unlimited') : value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-describedby={`${id}-hint`}
+          className="min-w-0 flex-1"
+        />
+        <span aria-hidden="true" className="text-text-secondary shrink-0 text-xs">
+          {localize('com_ui_tars_quota_token_unit')}
+        </span>
+      </div>
+      <p id={`${id}-hint`} className="text-text-secondary min-h-4 text-xs">
+        {hint}
+      </p>
     </div>
   );
 }

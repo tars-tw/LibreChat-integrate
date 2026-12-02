@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react';
-import { Alert, Spinner } from '@librechat/client';
+import { useId, useMemo, useState } from 'react';
+import { Hash, Coins, FileText } from 'lucide-react';
+import { Alert, Radio, Spinner } from '@librechat/client';
 import {
   isTarsEmbeddingSplitBy,
   TARS_EMBEDDING_DIMENSIONS,
@@ -19,12 +20,11 @@ import {
 } from './embedding';
 import { useTarsEmbeddingUsageQuery } from '~/data-provider';
 import { getResponseStatus } from '~/utils/errors';
-import { SELECT_CLASS } from '../helpers';
 import { formatTokens } from './helpers';
 import { useLocalize } from '~/hooks';
+import Tiles from '../../Audit/Tiles';
 import Stacked from './Stacked';
 import Ranked from './Ranked';
-import Stat from './Stat';
 
 /**
  * The dimension a summary was grouped by. Each part is labelled by it rather
@@ -58,6 +58,7 @@ export default function EmbeddingUsage({
   compact?: boolean;
 }) {
   const localize = useLocalize();
+  const viewById = useId();
   const [dimension, setDimension] = useState<TTarsEmbeddingSplitBy>('purpose');
   /** The model split is always shown, so a model view gives the second list to purpose. */
   const secondBy: TTarsEmbeddingSplitBy = dimension === 'model' ? 'purpose' : 'model';
@@ -125,7 +126,7 @@ export default function EmbeddingUsage({
       }));
 
   return (
-    <section className="border-border-light space-y-4 rounded-xl border p-4">
+    <section className="border-border-light bg-surface-primary min-w-0 space-y-4 rounded-xl border p-4">
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-text-primary text-base font-semibold">
@@ -136,20 +137,19 @@ export default function EmbeddingUsage({
           </p>
         </div>
         {!tooLong && (
-          <label className="text-text-secondary flex items-center gap-2 text-sm">
-            {localize('com_ui_tars_embedding_view_by')}
-            <select
-              className={SELECT_CLASS}
+          <div className="text-text-secondary flex items-center gap-2 text-sm">
+            <span id={viewById}>{localize('com_ui_tars_embedding_view_by')}</span>
+            <Radio
+              tone="accent"
+              size="sm"
+              aria-labelledby={viewById}
               value={dimension}
-              onChange={(event) => setDimension(event.target.value as TTarsEmbeddingSplitBy)}
-            >
-              {TARS_EMBEDDING_DIMENSIONS.filter((item) => item !== 'domain').map((item) => (
-                <option key={item} value={item}>
-                  {localize(EMBEDDING_DIMENSION_LABEL_KEYS[item])}
-                </option>
-              ))}
-            </select>
-          </label>
+              onChange={(value) => setDimension(value as TTarsEmbeddingSplitBy)}
+              options={TARS_EMBEDDING_DIMENSIONS.filter((item) => item !== 'domain').map(
+                (item) => ({ value: item, label: localize(EMBEDDING_DIMENSION_LABEL_KEYS[item]) }),
+              )}
+            />
+          </div>
         )}
       </header>
 
@@ -173,23 +173,33 @@ export default function EmbeddingUsage({
 
       {!tooLong && totals != null && (
         <>
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Stat
-              compact={compact}
-              label={localize('com_ui_tars_embedding_col_tokens')}
-              value={formatTokens(totals.input_tokens)}
-            />
-            <Stat
-              compact={compact}
-              label={localize('com_ui_tars_embedding_requests')}
-              value={formatTokens(totals.request_count)}
-            />
-            <Stat
-              compact={compact}
-              label={localize('com_ui_tars_embedding_col_texts')}
-              value={formatTokens(totals.text_count)}
-            />
-          </div>
+          <Tiles
+            label={localize('com_ui_tars_embedding_title')}
+            className="grid-cols-3"
+            tiles={[
+              {
+                key: 'tokens',
+                label: localize('com_ui_tars_embedding_col_tokens'),
+                value: formatTokens(totals.input_tokens),
+                icon: Coins,
+                tint: 'bg-series-2/15 text-series-2',
+              },
+              {
+                key: 'requests',
+                label: localize('com_ui_tars_embedding_requests'),
+                value: formatTokens(totals.request_count),
+                icon: Hash,
+                tint: 'bg-series-7/15 text-series-7',
+              },
+              {
+                key: 'texts',
+                label: localize('com_ui_tars_embedding_col_texts'),
+                value: formatTokens(totals.text_count),
+                icon: FileText,
+                tint: 'bg-series-4/15 text-series-4',
+              },
+            ]}
+          />
 
           <Stacked
             title={localize('com_ui_tars_embedding_by_day')}
@@ -204,6 +214,8 @@ export default function EmbeddingUsage({
               <Ranked
                 title={localize(EMBEDDING_DIMENSION_LABEL_KEYS[rankedBy])}
                 items={toItems(rankedBy, dimensionQuery.data?.rows)}
+                barClassName={rankedBy === 'model' ? 'bg-series-8' : 'bg-series-4'}
+                preview={8}
               />
               {dimensionQuery.data?.rows_cut_off && (
                 <p className="text-text-secondary text-xs">
@@ -215,6 +227,8 @@ export default function EmbeddingUsage({
               <Ranked
                 title={localize(EMBEDDING_DIMENSION_LABEL_KEYS[secondRankedBy])}
                 items={toItems(secondRankedBy, secondQuery.data?.rows)}
+                barClassName={secondRankedBy === 'model' ? 'bg-series-8' : 'bg-series-4'}
+                preview={8}
               />
               {secondQuery.data?.rows_cut_off && (
                 <p className="text-text-secondary text-xs">
