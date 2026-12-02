@@ -1,30 +1,28 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Trash2, AlertTriangle } from 'lucide-react';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Plus, Gauge, Inbox, Pencil, Trash2, OctagonAlert, TriangleAlert } from 'lucide-react';
 import {
+  Chip,
+  Radio,
   Button,
   Spinner,
+  Checkbox,
   OGDialog,
   OGDialogTemplate,
   useToastContext,
-  Checkbox,
-  TooltipAnchor,
 } from '@librechat/client';
 import type { TTarsTokenUserQuota, TTarsTokenPrepareData } from 'librechat-data-provider';
 import type { TokenResetType } from './helpers';
 import {
-  BADGE_ON,
   RESET_TYPES,
-  BADGE_NEUTRAL,
   RESET_LABEL_KEYS,
   capOf,
-  formatLimit,
-  usesResetDay,
-  formatThreshold,
-  isActiveQuota,
-  quotaUsageShare,
-  effectiveLimitOf,
-  providerBadgeClass,
   personName,
+  usesResetDay,
+  isActiveQuota,
+  formatThreshold,
+  effectiveLimitOf,
+  readableCeiling,
   isQuotaOverridden,
 } from './helpers';
 import {
@@ -33,15 +31,34 @@ import {
   useTarsTokenReportMembersQuery,
   useBatchDeleteTarsTokenQuotasMutation,
 } from '~/data-provider';
+import { QuotaMeter, quotaState, ProviderBadge } from './Provider';
 import { formatTokens, recentReportRange } from './Report/helpers';
 import TokenQuotaInfo from './TokenQuotaInfo';
 import { useLocalize } from '~/hooks';
 import QuotaModal from './QuotaModal';
-import Pagination from './Pagination';
+import Pager from '../Audit/Pager';
 import Toolbar from './Toolbar';
+import { cn } from '~/utils';
 
+/** A quick narrowing by where each quota's spend stands against its ceiling. */
+type UsageFilter = 'all' | 'warning' | 'exceeded';
+
+/** The list's columns once it is wide enough; below that each quota is a card. */
+const WIDE_GRID =
+  '@5xl:grid @5xl:grid-cols-[3rem_minmax(10rem,1.4fr)_minmax(6rem,1fr)_6.5rem_minmax(11rem,1.4fr)_7.5rem_6rem_5rem_5.5rem] @5xl:items-center';
+const CELL = '@5xl:order-none @5xl:px-3 @5xl:py-3';
+
+/**
+ * Personal token quotas (個人額度設定): one row per person × provider, each
+ * showing the current cycle's spend against the ceiling actually enforced,
+ * in green, amber past the warning share, red past the ceiling. A quick filter
+ * finds the ones near or over; selecting rows brings up the bulk actions.
+ * Nobody with a personal quota falls back to the system default, which the
+ * empty state says.
+ */
 export default function Quotas({ options }: { options: TTarsTokenPrepareData | undefined }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
   const { showToast } = useToastContext();
 
   const [provider, setProvider] = useState('');
@@ -49,8 +66,10 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
   const [userSearch, setUserSearch] = useState('');
   const [groupFilter, setGroupFilter] = useState('');
 
-  const [page, setPage] = useState(0);
-  const [pageSize, setPageSize] = useState(10);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [usage, setUsage] = useState<UsageFilter>('all');
+  const usageLabelId = useId();
 
   const [editing, setEditing] = useState<TTarsTokenUserQuota | null>(null);
   const [creating, setCreating] = useState(false);
@@ -124,19 +143,43 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
     });
   }, [quotas, userSearch, groupFilter]);
 
-  /** Pagination */
-  const totalPages = Math.max(1, Math.ceil(filteredQuotas.length / pageSize));
-  const currentPage = Math.min(page, totalPages - 1);
+  /** The usage filter narrows what the list shows; selection still follows the other filters. */
+  const visibleQuotas = useMemo(
+    () =>
+      usage === 'all'
+        ? filteredQuotas
+        : filteredQuotas.filter(
+            (quota) =>
+              quotaState(
+                quota.used_amount ?? 0,
+                capOf(effectiveLimitOf(quota)),
+                quota.warning_threshold,
+              ).state === usage,
+          ),
+    [filteredQuotas, usage],
+  );
+
+  const totalPages = Math.max(1, Math.ceil(visibleQuotas.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
 
   const paginatedQuotas = useMemo(() => {
-    const start = currentPage * pageSize;
-    return filteredQuotas.slice(start, start + pageSize);
-  }, [filteredQuotas, currentPage, pageSize]);
+    const start = (currentPage - 1) * pageSize;
+    return visibleQuotas.slice(start, start + pageSize);
+  }, [visibleQuotas, currentPage, pageSize]);
+
+  const resetText = (quota: TTarsTokenUserQuota): string => {
+    const label = RESET_TYPES.includes(quota.reset_type as TokenResetType)
+      ? localize(RESET_LABEL_KEYS[quota.reset_type as TokenResetType])
+      : (quota.reset_type ?? '—');
+    return usesResetDay(quota.reset_type)
+      ? `${label} ${localize('com_ui_tars_quota_day', { 0: String(quota.reset_day ?? 1) })}`
+      : label;
+  };
 
   /** A new search or filter starts a new selection, so nothing out of sight is deleted. */
   useEffect(() => {
     setSelected(new Set());
-  }, [userSearch, groupFilter, provider, status]);
+  }, [userSearch, groupFilter, provider, status, usage]);
 
   /** Only rows that match the current filters count, whatever the set holds. */
   const selectedRows = useMemo(
@@ -203,6 +246,28 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
       }),
   });
 
+  const usageCounts = useMemo(() => {
+    const counts: Record<UsageFilter, number> = { all: 0, warning: 0, exceeded: 0 };
+    for (const quota of filteredQuotas) {
+      counts.all += 1;
+      const { state } = quotaState(
+        quota.used_amount ?? 0,
+        capOf(effectiveLimitOf(quota)),
+        quota.warning_threshold,
+      );
+      if (state === 'warning') {
+        counts.warning += 1;
+      }
+      if (state === 'exceeded') {
+        counts.exceeded += 1;
+      }
+    }
+    return counts;
+  }, [filteredQuotas]);
+
+  const hasFilters =
+    userSearch.trim() !== '' || groupFilter !== '' || provider !== '' || status !== '';
+
   return (
     <div className="space-y-4">
       <Toolbar
@@ -213,42 +278,22 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
         status={status}
         onUserSearchChange={(value) => {
           setUserSearch(value);
-          setPage(0);
+          setPage(1);
         }}
         onGroupFilterChange={(value) => {
           setGroupFilter(value);
-          setPage(0);
+          setPage(1);
         }}
         onProviderChange={(value) => {
           setProvider(value);
-          setPage(0);
+          setPage(1);
         }}
         onStatusChange={(value) => {
           setStatus(value);
-          setPage(0);
+          setPage(1);
         }}
         onShowInfo={() => setShowInfo(true)}
         onAdd={() => setCreating(true)}
-        extraActions={
-          <>
-            <Button
-              variant="destructive"
-              disabled={selectedRows.length === 0}
-              onClick={() => setBatchDeleting(true)}
-            >
-              <Trash2 className="mr-2 size-4" aria-hidden />
-              {localize('com_ui_tars_quota_batch_delete')}
-              {selectedRows.length > 0 && ` (${selectedRows.length})`}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={selectedRows.length === 0}
-              onClick={() => setSelected(new Set())}
-            >
-              {localize('com_ui_tars_quota_clear_selection')}
-            </Button>
-          </>
-        }
       />
 
       {showInfo && <TokenQuotaInfo open={showInfo} onOpenChange={setShowInfo} />}
@@ -259,221 +304,275 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
         </div>
       )}
 
-      {!isLoading && filteredQuotas.length === 0 && (
-        <p className="text-text-secondary py-12 text-center text-sm">
-          {quotas.length === 0 ? localize('com_ui_tars_quota_empty') : '找不到符合條件的資料'}
-        </p>
+      {!isLoading && quotas.length === 0 && !hasFilters && (
+        <div className="border-border-light flex flex-col items-center gap-3 rounded-xl border border-dashed px-6 py-12 text-center">
+          <span className="bg-series-2/15 text-series-2 flex size-12 items-center justify-center rounded-full">
+            <Gauge className="size-6" aria-hidden="true" />
+          </span>
+          <div className="space-y-1">
+            <p className="text-text-primary font-medium">{localize('com_ui_tars_quota_empty')}</p>
+            <p className="text-text-secondary text-sm">
+              {localize('com_ui_tars_quota_empty_hint')}
+            </p>
+          </div>
+          <Button variant="submit" onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden="true" />
+            {localize('com_ui_tars_quota_user_add')}
+          </Button>
+        </div>
       )}
 
-      {!isLoading && filteredQuotas.length > 0 && (
+      {!isLoading && (quotas.length > 0 || hasFilters) && (
         <>
-          <div className="border-border-light overflow-x-auto rounded-lg border">
-            <table className="w-full min-w-[60rem] table-fixed text-sm">
-              <thead className="bg-surface-secondary text-text-secondary text-left">
-                <tr>
-                  <th className="w-8 px-3 py-2">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <span id={usageLabelId} className="sr-only">
+                {localize('com_ui_tars_quota_usage_filter')}
+              </span>
+              <Radio
+                tone="accent"
+                aria-labelledby={usageLabelId}
+                value={usage}
+                onChange={(value) => {
+                  setUsage(value as UsageFilter);
+                  setPage(1);
+                }}
+                wrap
+                options={[
+                  {
+                    value: 'all',
+                    label: `${localize('com_ui_tars_audit_feedback_all')} ${usageCounts.all}`,
+                  },
+                  {
+                    value: 'warning',
+                    label: `${localize('com_ui_tars_quota_state_warning')} ${usageCounts.warning}`,
+                    icon: <TriangleAlert className="text-status-warning size-4" />,
+                  },
+                  {
+                    value: 'exceeded',
+                    label: `${localize('com_ui_tars_quota_state_exceeded')} ${usageCounts.exceeded}`,
+                    icon: <OctagonAlert className="text-status-error size-4" />,
+                  },
+                ]}
+              />
+            </div>
+            {selectedRows.length > 0 && (
+              <div
+                role="region"
+                aria-label={localize('com_ui_tars_quota_selection')}
+                className="border-border-light bg-surface-secondary flex flex-wrap items-center gap-2 rounded-lg border px-3 py-1.5"
+              >
+                <span className="text-text-primary text-sm font-medium">
+                  {localize('com_ui_tars_audit_selected_count', { 0: String(selectedRows.length) })}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>
+                  {localize('com_ui_tars_quota_clear_selection')}
+                </Button>
+                <Button variant="destructive" size="sm" onClick={() => setBatchDeleting(true)}>
+                  <Trash2 className="size-4" aria-hidden="true" />
+                  {localize('com_ui_tars_quota_batch_delete')}
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {visibleQuotas.length === 0 ? (
+            <div className="text-text-secondary flex flex-col items-center gap-3 py-12 text-sm">
+              <Inbox className="size-6" aria-hidden="true" />
+              {localize('com_ui_tars_quota_no_match')}
+            </div>
+          ) : (
+            <div className="@container">
+              <div className="border-border-light overflow-hidden rounded-lg border">
+                <div
+                  className={cn(
+                    'bg-surface-secondary text-text-secondary border-border-light hidden border-b text-xs font-medium',
+                    WIDE_GRID,
+                  )}
+                >
+                  <span className="flex justify-center px-3 py-2">
                     <Checkbox
                       aria-label={localize('com_ui_tars_quota_select_page')}
                       checked={pageSomeSelected ? 'indeterminate' : pageAllSelected}
                       onCheckedChange={togglePage}
                     />
-                  </th>
-                  <th className="w-[15%] px-3 py-2 font-medium">
-                    {localize('com_ui_tars_quota_col_user')}
-                  </th>
-                  <th className="w-[14%] px-3 py-2 font-medium">
-                    {localize('com_ui_tars_quota_col_group')}
-                  </th>
-                  <th className="w-[8%] px-3 py-2 font-medium">
-                    {localize('com_ui_tars_quota_col_provider')}
-                  </th>
-                  <th className="w-[10%] px-3 py-2 text-right font-medium">
-                    {localize('com_ui_tars_quota_custom_limit')}
-                  </th>
-                  <th className="w-[11%] px-3 py-2 font-medium">
-                    {localize('com_ui_tars_quota_used')}
-                  </th>
-                  <th className="w-[8%] px-3 py-2 font-medium">
-                    {localize('com_ui_tars_quota_col_reset')}
-                  </th>
-                  <th className="w-[7%] px-3 py-2 text-right font-medium">
-                    {localize('com_ui_tars_quota_warning_threshold')}
-                  </th>
-                  <th className="w-[10%] px-3 py-2 text-right font-medium">
+                  </span>
+                  <span className="px-3 py-2">{localize('com_ui_tars_quota_col_user')}</span>
+                  <span className="px-3 py-2">{localize('com_ui_tars_quota_col_group')}</span>
+                  <span className="px-3 py-2">{localize('com_ui_tars_quota_col_provider')}</span>
+                  <span className="px-3 py-2">{localize('com_ui_tars_quota_col_usage')}</span>
+                  <span className="px-3 py-2">{localize('com_ui_tars_quota_col_rule')}</span>
+                  <span className="px-3 py-2 text-right">
                     {localize('com_ui_tars_quota_recent_col')}
-                  </th>
-                  <th className="w-[7%] px-3 py-2 font-medium">
-                    {localize('com_ui_tars_quota_col_status')}
-                  </th>
-                  <th className="w-[9%] px-3 py-2 text-right font-medium">
-                    {localize('com_ui_actions')}
-                  </th>
-                </tr>
-              </thead>
-
-              <tbody>
-                {paginatedQuotas.map((quota) => (
-                  <tr
-                    key={quota.id}
-                    className={`border-border-light hover:bg-surface-hover border-t ${
-                      selected.has(quota.id) ? 'bg-surface-active-alt' : ''
-                    }`}
-                  >
-                    <td className="px-3 py-2">
-                      <Checkbox
-                        aria-label={personName(quota, quota.id)}
-                        checked={selected.has(quota.id)}
-                        onCheckedChange={() => toggleOne(quota.id)}
-                      />
-                    </td>
-
-                    <td className="px-3 py-2">
-                      <span className="text-text-primary block truncate">
-                        {personName(quota, '—')}
-                      </span>
-                      <span className="text-text-secondary block truncate text-xs">
-                        {quota.email ?? quota.username ?? '—'}
-                      </span>
-                    </td>
-
-                    <td className="text-text-secondary max-w-[9rem] px-3 py-2 break-words whitespace-normal">
-                      {quota.group_name ?? '—'}
-                    </td>
-
-                    <td className="px-3 py-2">
-                      <span className={providerBadgeClass(quota.provider)}>
-                        {quota.provider ?? 'system'}
-                      </span>
-                    </td>
-
-                    <td className="text-text-secondary px-3 py-2 text-right tabular-nums">
-                      <div className="flex items-center justify-end gap-1.5">
-                        {isQuotaOverridden(quota) && (
-                          <TooltipAnchor
-                            side="top"
-                            description={localize('com_ui_tars_quota_not_effective', {
-                              0:
-                                capOf(effectiveLimitOf(quota)) == null
-                                  ? localize('com_ui_tars_quota_unlimited')
-                                  : formatLimit(
+                  </span>
+                  <span className="px-3 py-2">{localize('com_ui_tars_quota_col_status')}</span>
+                  <span className="px-3 py-2 text-right">{localize('com_ui_actions')}</span>
+                </div>
+                <ul aria-label={localize('com_ui_tars_quota_tab_users')}>
+                  {paginatedQuotas.map((quota) => {
+                    const limit = capOf(effectiveLimitOf(quota));
+                    const active = isActiveQuota(quota);
+                    const recent = recentUsage.get(String(quota.user_id ?? ''));
+                    const name = personName(quota, '—');
+                    const isSelected = selected.has(quota.id);
+                    return (
+                      <li
+                        key={quota.id}
+                        className={cn(
+                          'border-border-light border-t first:border-t-0',
+                          isSelected && 'bg-accent-primary/5',
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            'flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-3 text-sm @5xl:gap-0 @5xl:p-0',
+                            WIDE_GRID,
+                            !active && 'text-text-secondary',
+                          )}
+                        >
+                          <div className="order-1 flex justify-center @5xl:order-none @5xl:px-3 @5xl:py-3">
+                            <Checkbox
+                              aria-label={name}
+                              checked={isSelected}
+                              onCheckedChange={() => toggleOne(quota.id)}
+                            />
+                          </div>
+                          <div
+                            className={cn('order-2 flex min-w-0 flex-1 items-center gap-2', CELL)}
+                          >
+                            <div className="min-w-0">
+                              <span className="text-text-primary block truncate font-medium">
+                                {name}
+                              </span>
+                              <span className="text-text-secondary block truncate text-xs">
+                                {quota.email ?? quota.username ?? '—'}
+                              </span>
+                            </div>
+                          </div>
+                          <div
+                            className={cn(
+                              'text-text-secondary order-6 min-w-0 text-xs @5xl:text-sm',
+                              CELL,
+                            )}
+                          >
+                            <span className="line-clamp-2 break-words">
+                              {quota.group_name ?? '—'}
+                            </span>
+                          </div>
+                          <div className={cn('order-3', CELL)}>
+                            <ProviderBadge provider={quota.provider} />
+                          </div>
+                          <div className={cn('order-5 min-w-0 basis-full @5xl:basis-auto', CELL)}>
+                            <div className="flex items-start gap-1.5">
+                              <div className="min-w-0 flex-1">
+                                <QuotaMeter
+                                  provider={quota.provider}
+                                  used={quota.used_amount ?? 0}
+                                  limit={limit}
+                                  warningThreshold={quota.warning_threshold}
+                                  unlimitedLabel={localize('com_ui_tars_quota_unlimited')}
+                                  showProvider={false}
+                                />
+                              </div>
+                            </div>
+                            {active && isQuotaOverridden(quota) && (
+                              <p className="text-status-warning mt-1 flex items-start gap-1 text-xs">
+                                <TriangleAlert
+                                  className="mt-px size-3.5 shrink-0"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {localize('com_ui_tars_quota_personal_ignored', {
+                                    0: readableCeiling(
+                                      quota.custom_limit,
+                                      localize('com_ui_tars_quota_unlimited'),
+                                      i18n.language,
+                                    ),
+                                    1: readableCeiling(
                                       effectiveLimitOf(quota),
                                       localize('com_ui_tars_quota_unlimited'),
+                                      i18n.language,
                                     ),
-                            })}
-                            render={
-                              <span
-                                tabIndex={0}
-                                className="text-file-audio dark:text-status-warning-border inline-flex"
-                              >
-                                <AlertTriangle className="size-3.5" aria-hidden />
-                              </span>
-                            }
-                          />
-                        )}
-
-                        {quota.custom_limit == null && '—'}
-
-                        {quota.custom_limit != null && capOf(quota.custom_limit) == null && (
-                          <span className="bg-status-warning-subtle text-status-warning inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-xs whitespace-nowrap">
-                            {localize('com_ui_tars_quota_unlimited')}
-                          </span>
-                        )}
-
-                        {quota.custom_limit != null &&
-                          capOf(quota.custom_limit) != null &&
-                          formatLimit(quota.custom_limit, localize('com_ui_tars_quota_unlimited'))}
-                      </div>
-                    </td>
-
-                    <td className="px-3 py-2">
-                      <div className="text-text-secondary flex items-center justify-between gap-2 text-xs tabular-nums">
-                        <span>{(quota.used_amount ?? 0).toLocaleString()}</span>
-                        {capOf(effectiveLimitOf(quota)) != null && (
-                          <span>{quotaUsageShare(quota)}%</span>
-                        )}
-                      </div>
-
-                      <div className="bg-surface-tertiary mt-1 h-1.5 overflow-hidden rounded-full">
-                        {capOf(effectiveLimitOf(quota)) == null ? (
-                          <div className="tars-usage-gradient h-full w-full rounded-full" />
-                        ) : (
+                                  })}
+                                </span>
+                              </p>
+                            )}
+                          </div>
+                          <div className={cn('order-7 text-xs', CELL)}>
+                            <span className="text-text-primary block">{resetText(quota)}</span>
+                            <span className="text-text-secondary block">
+                              {localize('com_ui_tars_quota_warning_at', {
+                                0: formatThreshold(quota.warning_threshold),
+                              })}
+                            </span>
+                          </div>
                           <div
-                            className="bg-accent-primary h-full rounded-full"
-                            style={{ width: `${quotaUsageShare(quota)}%` }}
-                          />
-                        )}
-                      </div>
-                    </td>
+                            className={cn(
+                              'order-8 text-xs tabular-nums @5xl:text-right @5xl:text-sm',
+                              CELL,
+                            )}
+                          >
+                            <span className="text-text-secondary @5xl:hidden">
+                              {`${localize('com_ui_tars_quota_recent_col')} `}
+                            </span>
+                            {recent == null ? '—' : formatTokens(recent)}
+                          </div>
+                          <div className={cn('order-4', CELL)}>
+                            <Chip tone={active ? 'success' : 'neutral'}>
+                              {localize(
+                                active ? 'com_ui_tars_quota_active' : 'com_ui_tars_quota_suspended',
+                              )}
+                            </Chip>
+                          </div>
+                          <div
+                            className={cn(
+                              'order-9 ml-auto flex gap-1 @5xl:ml-0 @5xl:justify-end',
+                              CELL,
+                            )}
+                          >
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`${localize('com_ui_edit')} ${name}`}
+                              title={localize('com_ui_edit')}
+                              onClick={() => setEditing(quota)}
+                            >
+                              <Pencil className="size-4" aria-hidden="true" />
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              aria-label={`${localize('com_ui_delete')} ${name}`}
+                              title={localize('com_ui_delete')}
+                              onClick={() => setDeleting(quota)}
+                            >
+                              <Trash2 className="text-status-error size-4" aria-hidden="true" />
+                            </Button>
+                          </div>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            </div>
+          )}
 
-                    <td className="text-text-secondary px-3 py-2">
-                      {RESET_TYPES.includes(quota.reset_type as TokenResetType)
-                        ? localize(RESET_LABEL_KEYS[quota.reset_type as TokenResetType])
-                        : (quota.reset_type ?? '—')}
-                      {usesResetDay(quota.reset_type) &&
-                        ` (${localize('com_ui_tars_quota_day', {
-                          0: String(quota.reset_day ?? 1),
-                        })})`}
-                    </td>
-
-                    <td className="text-text-secondary px-3 py-2 text-right tabular-nums">
-                      {formatThreshold(quota.warning_threshold)}
-                    </td>
-
-                    <td className="text-text-secondary px-3 py-2 text-right tabular-nums">
-                      {recentUsage.has(String(quota.user_id ?? ''))
-                        ? formatTokens(recentUsage.get(String(quota.user_id ?? '')))
-                        : '—'}
-                    </td>
-
-                    <td className="px-3 py-2">
-                      <span className={isActiveQuota(quota) ? BADGE_ON : BADGE_NEUTRAL}>
-                        {localize(
-                          isActiveQuota(quota)
-                            ? 'com_ui_tars_quota_active'
-                            : 'com_ui_tars_quota_suspended',
-                        )}
-                      </span>
-                    </td>
-
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          aria-label={localize('com_ui_edit')}
-                          title={localize('com_ui_edit')}
-                          onClick={() => setEditing(quota)}
-                          className="text-text-secondary hover:bg-surface-tertiary hover:text-text-primary rounded p-1.5"
-                        >
-                          <Pencil className="icon-sm" />
-                        </button>
-
-                        <button
-                          type="button"
-                          aria-label={localize('com_ui_delete')}
-                          title={localize('com_ui_delete')}
-                          onClick={() => setDeleting(quota)}
-                          className="text-text-secondary hover:bg-surface-tertiary hover:text-status-error-strong rounded p-1.5"
-                        >
-                          <Trash2 className="icon-sm text-status-error-strong" />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-
-          <Pagination
-            page={currentPage}
-            pageSize={pageSize}
-            totalItems={filteredQuotas.length}
-            onPageChange={setPage}
-            onPageSizeChange={(size) => {
-              setPageSize(size);
-              setPage(0);
-            }}
-          />
+          {visibleQuotas.length > 0 && (
+            <Pager
+              page={currentPage}
+              totalPages={totalPages}
+              total={visibleQuotas.length}
+              pageSize={pageSize}
+              onPageChange={setPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setPage(1);
+              }}
+            />
+          )}
         </>
       )}
 

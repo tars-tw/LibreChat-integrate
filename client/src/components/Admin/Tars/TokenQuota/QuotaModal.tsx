@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
-import { User, Users } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { PrincipalType } from 'librechat-data-provider';
+import { User, Users, TriangleAlert } from 'lucide-react';
 import {
   Chip,
   Label,
@@ -27,11 +28,13 @@ import {
   usesResetDay,
   isActiveQuota,
   personName,
-  providerBadgeClass,
+  readableCeiling,
+  personalLimitApplies,
 } from './helpers';
+import { useTarsTokenDefaultsQuery, useBatchSetTarsTokenQuotasMutation } from '~/data-provider';
 import DirectoryPeoplePicker from '~/components/Sharing/PeoplePicker/DirectoryPeoplePicker';
 import LimitInput, { toLimitField, fromLimitField, isValidLimitField } from './LimitInput';
-import { useBatchSetTarsTokenQuotasMutation } from '~/data-provider';
+import { ProviderBadge, providerLook } from './Provider';
 import { useLocalize } from '~/hooks';
 
 const SELECT_CLASS =
@@ -67,7 +70,9 @@ export default function QuotaModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
   const { showToast } = useToastContext();
+  const { data: defaults = [] } = useTarsTokenDefaultsQuery();
 
   const [assignees, setAssignees] = useState<TPrincipal[]>([]);
   /** Checked in the picker but not yet added with its Add button — still saved. */
@@ -82,6 +87,32 @@ export default function QuotaModal({
   const [warningPercent, setWarningPercent] = useState(
     String(Math.round((quota?.warning_threshold ?? 0.8) * 100)),
   );
+
+  /**
+   * The chosen providers whose active system default is at least the entered
+   * ceiling: pwc_tars keeps the default for them, so the value would be saved
+   * but never enforced. Named with each default so the reason is plain.
+   */
+  const ignoredBy = useMemo(() => {
+    const limit = isValidLimitField(customLimit) ? fromLimitField(customLimit) : null;
+    if (limit == null) {
+      return [];
+    }
+    const chosen = quota == null ? providers : [String(quota.provider ?? '')];
+    return chosen.flatMap((provider) => {
+      const config = defaults.find((item) => item.provider === provider);
+      const systemDefault = config?.is_active ? config.default_user_limit : null;
+      return personalLimitApplies(limit, systemDefault)
+        ? []
+        : [
+            `${providerLook(provider).label}（${readableCeiling(
+              systemDefault,
+              localize('com_ui_tars_quota_unlimited'),
+              i18n.language,
+            )}）`,
+          ];
+    });
+  }, [customLimit, quota, providers, defaults, localize, i18n.language]);
 
   const targets = assignees;
   const excludeIds = useMemo(
@@ -252,13 +283,13 @@ export default function QuotaModal({
                           checked={providers.includes(candidate)}
                           onChange={() => toggleProvider(candidate)}
                         />
-                        {candidate}
+                        {providerLook(candidate).label}
                       </label>
                     ))}
                   </div>
                 ) : (
                   <div className="pt-1.5">
-                    <span className={providerBadgeClass(quota.provider)}>{quota.provider}</span>
+                    <ProviderBadge provider={quota.provider} />
                   </div>
                 )}
               </div>
@@ -275,12 +306,30 @@ export default function QuotaModal({
                 />
               </div>
 
-              <LimitInput
-                id="tars-quota-custom-limit"
-                label={localize('com_ui_tars_quota_custom_limit')}
-                value={customLimit}
-                onChange={setCustomLimit}
-              />
+              <div className="space-y-2">
+                <LimitInput
+                  id="tars-quota-custom-limit"
+                  label={localize('com_ui_tars_quota_custom_limit')}
+                  value={customLimit}
+                  onChange={setCustomLimit}
+                />
+                {ignoredBy.length > 0 && (
+                  <p
+                    role="status"
+                    className="border-status-warning-border bg-status-warning-subtle text-text-primary flex items-start gap-1.5 rounded-lg border px-3 py-2 text-xs"
+                  >
+                    <TriangleAlert
+                      className="text-status-warning mt-px size-3.5 shrink-0"
+                      aria-hidden="true"
+                    />
+                    <span>
+                      {localize('com_ui_tars_quota_limit_not_applied', {
+                        0: ignoredBy.join(localize('com_ui_tars_audit_trace_list_separator')),
+                      })}
+                    </span>
+                  </p>
+                )}
+              </div>
 
               <div className="space-y-1.5">
                 <Label htmlFor="tars-quota-user-threshold">
