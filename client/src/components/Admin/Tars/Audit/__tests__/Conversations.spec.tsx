@@ -1,8 +1,8 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import type { TTarsAuditMessage } from 'librechat-data-provider';
-import { DEFAULT_MESSAGE_COLUMNS, MESSAGE_COLUMNS, groupConversations } from '../helpers';
+import { MESSAGE_COLUMNS, groupConversations } from '../helpers';
 import ConversationTable from '../Conversations';
 
 jest.mock('~/hooks', () => ({
@@ -56,28 +56,49 @@ const ROWS = [
   }),
 ];
 
-const renderTable = (rows = ROWS) => {
+const renderTable = (rows = ROWS, selectedId: string | null = null) => {
+  const onOpen = jest.fn();
   const props = {
     columns: MESSAGE_COLUMNS,
-    visible: DEFAULT_MESSAGE_COLUMNS,
-    onVisibleChange: jest.fn(),
+    onOpen,
     isLoading: false,
     locale: 'en',
-    onViewResponse: jest.fn(),
-    onViewTrace: jest.fn(),
     exportName: 'AuditReport',
     emptyHint: 'empty',
   };
-  const view = render(<ConversationTable conversations={groupConversations(rows)} {...props} />);
+  const view = render(
+    <ConversationTable
+      conversations={groupConversations(rows)}
+      selectedId={selectedId}
+      {...props}
+    />,
+  );
   return {
     ...view,
-    rerenderWith: (next: TTarsAuditMessage[]) =>
-      view.rerender(<ConversationTable conversations={groupConversations(next)} {...props} />),
+    onOpen,
+    rerenderWith: (next: TTarsAuditMessage[], nextSelected: string | null = selectedId) =>
+      view.rerender(
+        <ConversationTable
+          conversations={groupConversations(next)}
+          selectedId={nextSelected}
+          {...props}
+        />,
+      ),
   };
 };
 
-const toggleFor = (name: string) =>
-  screen.getByRole('button', { name: new RegExp(`^com_ui_(expand|collapse) ${name}$`) });
+const openButton = (name: string) =>
+  screen.getByRole('button', { name: `com_ui_tars_audit_drawer_open:${name}` });
+
+/** One message in each of `count` conversations, newest first as pwc_tars sends them. */
+const manyConversations = (count: number) =>
+  Array.from({ length: count }, (_, index) =>
+    message({
+      message_id: `m-${index + 1}`,
+      conversation_id: `c-${index + 1}`,
+      conversation_name: `Topic ${index + 1}`,
+    }),
+  );
 
 describe('groupConversations', () => {
   it('groups by conversation in arrival order and keeps the deleted flag', () => {
@@ -87,75 +108,95 @@ describe('groupConversations', () => {
       ['c-2', 1, true],
     ]);
   });
+
+  /** The row shows when it was last active and what was asked then, whatever order rows arrive in. */
+  it('keeps the newest message and adds up the feedback', () => {
+    const [group] = groupConversations([
+      message({ message_id: 'm-1', created_at: '2026-11-10T04:00:00Z', user_query: 'older' }),
+      message({
+        message_id: 'm-2',
+        created_at: '2026-11-11T04:00:00Z',
+        user_query: 'newer',
+        like_counts: 2,
+        comments: '- slow\n- wrong table',
+      }),
+      message({ message_id: 'm-3', created_at: '2026-11-09T04:00:00Z', dislike_counts: 1 }),
+    ]);
+    expect(group).toMatchObject({
+      latest_at: '2026-11-11T04:00:00Z',
+      latest_query: 'newer',
+      likes: 2,
+      dislikes: 1,
+      comments: 2,
+    });
+  });
 });
 
 describe('ConversationTable', () => {
-  it('lists one collapsed row per conversation with its fixed columns', () => {
+  it('lists one row per conversation with its user, agents, preview and counts', () => {
     renderTable();
-    expect(screen.getByText('com_ui_tars_audit_page_indicator_conversations:1,1,2')).toBeVisible();
+    expect(screen.getByText('com_ui_tars_audit_range_conversations:1,2,2')).toBeVisible();
     expect(screen.getByText('Invoice bot')).toBeVisible();
     expect(screen.getByText('com_ui_tars_audit_no_agent')).toBeVisible();
     expect(screen.getByText('12')).toBeVisible();
-    expect(screen.getByLabelText('com_ui_tars_audit_col_deleted')).toBeVisible();
-    expect(screen.queryByText('invoice question 1')).not.toBeInTheDocument();
-    expect(toggleFor('Invoices')).toHaveAttribute('aria-expanded', 'false');
-  });
-
-  it('expands conversations independently and pages each one ten at a time', async () => {
-    const user = userEvent.setup();
-    renderTable();
-
-    await user.click(toggleFor('Invoices'));
-    expect(toggleFor('Invoices')).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByText('invoice question 10')).toBeVisible();
-    expect(screen.queryByText('invoice question 11')).not.toBeInTheDocument();
-    expect(screen.getByText('com_ui_tars_audit_inner_page_indicator:1,2')).toBeVisible();
-
-    const detail = screen.getByText('com_ui_tars_audit_inner_page_indicator:1,2').closest('tr');
-    await user.click(within(detail as HTMLElement).getByText('com_ui_tars_users_next_page'));
-    expect(screen.getByText('invoice question 11')).toBeVisible();
-    expect(screen.queryByText('invoice question 1')).not.toBeInTheDocument();
-
-    await user.click(toggleFor('com_ui_tars_audit_untitled_conversation'));
-    expect(screen.getByText('holiday question')).toBeVisible();
-    expect(screen.getByText('invoice question 11')).toBeVisible();
-    /** One message fits on one page, so the second conversation gets no pager. */
-    expect(screen.getAllByText(/com_ui_tars_audit_inner_page_indicator/)).toHaveLength(1);
-  });
-
-  it('shows the default message columns and hides the optional ones', async () => {
-    const user = userEvent.setup();
-    renderTable();
-    await user.click(toggleFor('Invoices'));
-    expect(screen.getAllByText('com_ui_tars_audit_col_kb').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('com_ui_tars_audit_col_model').length).toBeGreaterThan(0);
-    expect(screen.queryByText('com_ui_tars_audit_col_ip')).not.toBeInTheDocument();
-    expect(screen.queryByText('10.0.0.1')).not.toBeInTheDocument();
-  });
-
-  it('collapses everything and returns to the first page when the results change', async () => {
-    const user = userEvent.setup();
-    const { rerenderWith } = renderTable();
-    await user.click(toggleFor('Invoices'));
+    expect(screen.getByText('com_ui_tars_audit_col_deleted')).toBeVisible();
+    /** The row previews its newest question; the rest wait for the side panel. */
     expect(screen.getByText('invoice question 1')).toBeVisible();
-
-    rerenderWith([...ROWS]);
-    expect(toggleFor('Invoices')).toHaveAttribute('aria-expanded', 'false');
-    expect(screen.queryByText('invoice question 1')).not.toBeInTheDocument();
+    expect(screen.queryByText('invoice question 2')).not.toBeInTheDocument();
   });
 
-  /** Selecting a conversation name to copy it must not expand or collapse the row. */
+  it('opens a conversation from its name or anywhere on its row', async () => {
+    const user = userEvent.setup();
+    const { onOpen } = renderTable();
+    await user.click(openButton('Invoices'));
+    expect(onOpen).toHaveBeenLastCalledWith('c-1');
+
+    await user.click(screen.getByText('holiday question'));
+    expect(onOpen).toHaveBeenLastCalledWith('c-2');
+    expect(onOpen).toHaveBeenCalledTimes(2);
+  });
+
+  it('marks the open conversation', () => {
+    renderTable(ROWS, 'c-2');
+    const rows = screen.getAllByRole('listitem');
+    expect(rows[1]).toHaveAttribute('aria-current', 'true');
+    expect(rows[0]).not.toHaveAttribute('aria-current');
+  });
+
+  /** Stepping to a conversation on another page in the panel turns the list's page with it. */
+  it('follows the open conversation to its page', () => {
+    const rows = manyConversations(25);
+    const { rerenderWith } = renderTable(rows);
+    expect(screen.getByText('com_ui_tars_audit_range_conversations:1,20,25')).toBeVisible();
+
+    rerenderWith(rows, 'c-22');
+    expect(screen.getByText('com_ui_tars_audit_range_conversations:21,25,25')).toBeVisible();
+    expect(screen.getByText('Topic 22')).toBeVisible();
+  });
+
+  it('returns to the first page when the results change', async () => {
+    const user = userEvent.setup();
+    const rows = manyConversations(25);
+    const { rerenderWith } = renderTable(rows);
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_users_next_page' }));
+    expect(screen.getByText('Topic 25')).toBeVisible();
+
+    rerenderWith([...rows]);
+    expect(screen.getByText('com_ui_tars_audit_range_conversations:1,20,25')).toBeVisible();
+  });
+
+  /** Selecting a conversation name to copy it must not open it. */
   it('ignores a row click that ends a text selection', async () => {
     const user = userEvent.setup();
-    renderTable();
+    const { onOpen } = renderTable();
     const selection = jest
       .spyOn(window, 'getSelection')
       .mockReturnValue({ isCollapsed: false } as Selection);
-    await user.click(screen.getByText('Invoices'));
-    expect(toggleFor('Invoices')).toHaveAttribute('aria-expanded', 'false');
+    await user.click(screen.getByText('holiday question'));
+    expect(onOpen).not.toHaveBeenCalled();
 
     selection.mockRestore();
-    await user.click(screen.getByText('Invoices'));
-    expect(toggleFor('Invoices')).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByText('holiday question'));
+    expect(onOpen).toHaveBeenCalledWith('c-2');
   });
 });

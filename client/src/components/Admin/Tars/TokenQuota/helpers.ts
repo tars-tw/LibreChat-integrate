@@ -1,4 +1,4 @@
-import type { TTarsTokenConfig, TTarsTokenUserQuota } from 'librechat-data-provider';
+import type { TTarsTokenUserQuota } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { pickerLabel } from '../Audit/Picker';
 
@@ -30,15 +30,6 @@ export const QUOTA_STATUS_OFF = 'false';
 
 export const isActiveQuota = (quota: Pick<TTarsTokenUserQuota, 'status'>): boolean =>
   String(quota.status).toLowerCase() === QUOTA_STATUS_ON;
-
-/** The native `<select>` of the token pages' filter bars. */
-export const SELECT_CLASS =
-  'h-10 rounded-lg border border-border-control bg-transparent px-3 text-sm text-text-primary';
-
-export const BADGE_NEUTRAL =
-  'rounded-full bg-surface-tertiary px-2 py-0.5 text-xs text-text-secondary';
-export const BADGE_ON =
-  'rounded-full bg-green-100 px-2 py-0.5 text-xs text-green-700 dark:bg-green-900/50 dark:text-green-300';
 
 /**
  * pwc_tars spells "no ceiling" as `-1`, not as null — `_build_quota_result`
@@ -72,15 +63,6 @@ export const formatThreshold = (value: number | null | undefined): string =>
 export const effectiveLimitOf = (quota: TTarsTokenUserQuota): number | null =>
   quota.effective_limit !== undefined ? quota.effective_limit : quota.custom_limit;
 
-/** How much of a personal quota is spent, capped so an overrun still renders. */
-export const quotaUsageShare = (quota: TTarsTokenUserQuota): number => {
-  const limit = capOf(effectiveLimitOf(quota));
-  if (limit == null) {
-    return 0;
-  }
-  return Math.min(Math.round(((quota.used_amount ?? 0) / limit) * 100), 100);
-};
-
 /** The personal limit is set but not what is enforced (below the default, or suspended). */
 export const isQuotaOverridden = (quota: TTarsTokenUserQuota): boolean =>
   quota.custom_limit != null &&
@@ -88,35 +70,37 @@ export const isQuotaOverridden = (quota: TTarsTokenUserQuota): boolean =>
   quota.effective_source !== 'personal' &&
   quota.custom_limit !== quota.effective_limit;
 
-/**
- * Rules grouped by user group, the way an administrator reads them: one group's
- * brains sit together, and the group with the most rules leads.
- */
-export const groupConfigsByGroup = (
-  configs: TTarsTokenConfig[],
-): { groupName: string; groupId: string; rows: TTarsTokenConfig[] }[] => {
-  const groups = new Map<string, TTarsTokenConfig[]>();
-  for (const config of configs) {
-    const name = config.group_name ?? '—';
-    const rows = groups.get(name);
-    if (rows == null) {
-      groups.set(name, [config]);
-      continue;
-    }
-    rows.push(config);
-  }
-  return [...groups.entries()]
-    .map(([groupName, rows]) => ({
-      groupName,
-      groupId: String(rows[0].user_group_id ?? ''),
-      rows,
-    }))
-    .sort((a, b) => b.rows.length - a.rows.length);
-};
+/** `-1` is pwc_tars's "no ceiling", the highest ceiling there is. */
+const limitRank = (limit: number): number => (limit === UNLIMITED ? Infinity : limit);
 
-/** The brains a group's roles grant, as a lookup the forms narrow their picker by. */
-export const allowedDomainSet = (allowedDomains: string[] | undefined): Set<string> =>
-  new Set(allowedDomains ?? []);
+/**
+ * Whether pwc_tars would enforce a personal ceiling: only one *higher* than the
+ * provider's active system default is (`get_effective_quota`), so a personal
+ * quota can raise a person's ceiling but never lower it. `systemDefault` is the
+ * active default's `default_user_limit`, null when there is none.
+ */
+export const personalLimitApplies = (
+  personal: number | null,
+  systemDefault: number | null | undefined,
+): boolean =>
+  personal != null && (systemDefault == null || limitRank(personal) > limitRank(systemDefault));
+
+/** A ceiling as people read it: `無限額`, or the number in short (`22.2萬`). */
+export const readableCeiling = (
+  limit: number | null | undefined,
+  unlimited: string,
+  locale?: string,
+): string => {
+  if (limit == null) {
+    return '—';
+  }
+  if (isUnlimited(limit)) {
+    return unlimited;
+  }
+  return new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 1 }).format(
+    limit,
+  );
+};
 
 type PersonName = { display_name?: string | null; username?: string | null };
 
@@ -141,14 +125,3 @@ export const personIdentity = (
     .join(' · ');
   return { primary, secondary: secondary === '' ? null : secondary };
 };
-
-export const PROVIDER_BADGE_COLORS: Record<string, string> = {
-  openai: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-  gemini: 'bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300',
-  anthropic: 'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-};
-
-export const providerBadgeClass = (provider: string | null | undefined): string =>
-  `inline-flex items-center rounded-full px-2 py-0.5 text-xs ${
-    PROVIDER_BADGE_COLORS[provider ?? ''] ?? 'bg-surface-tertiary text-text-secondary'
-  }`;

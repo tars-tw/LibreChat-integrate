@@ -1,198 +1,69 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
-import { Button, Spinner, disabledFillClasses } from '@librechat/client';
+import { ArrowLeft, Download } from 'lucide-react';
+import { TARS_EMBEDDING_MAX_RANGE_DAYS } from 'librechat-data-provider';
+import { Radio, Input, Button, Spinner, useToastContext } from '@librechat/client';
 import type { TTarsTokenUserQuota, TTarsTokenUserUsage } from 'librechat-data-provider';
+import {
+  useTarsTokenQuotasQuery,
+  useTarsTokenDefaultsQuery,
+  useTarsTokenReportMembersQuery,
+} from '~/data-provider';
 import { capOf, effectiveLimitOf, isActiveQuota, personIdentity } from '../helpers';
-import { useTarsTokenDefaultsQuery } from '~/data-provider';
-import { formatTokens } from './helpers';
+import { QuotaMeter, PROVIDER_ORDER } from '../Provider';
+import { downloadPersonReportCsvs } from './export';
+import { formatTokens, percentOf } from './helpers';
+import Pager from '../../Audit/Pager';
+import Sheet from '../../Audit/Sheet';
 import { useLocalize } from '~/hooks';
+import Person from './Person';
 
-const PROVIDER_ORDER = ['openai', 'gemini', 'anthropic'];
+type SortKey = 'tokens' | 'calls' | 'name';
 
-const PROVIDER_STYLE: Record<string, { label: string; swatch: string }> = {
-  openai: { label: 'OpenAI', swatch: 'bg-series-2' },
-  gemini: { label: 'Gemini', swatch: 'bg-series-4' },
-  anthropic: { label: 'Anthropic', swatch: 'bg-series-1' },
-};
-
-const FALLBACK_STYLE = { label: '—', swatch: 'bg-text-tertiary' };
-
-const EXCEEDED_BAR = 'bg-status-error';
-const WARNING_BAR = 'bg-status-warning';
-const EXCEEDED_TEXT = 'text-status-error';
-const WARNING_TEXT = 'text-status-warning';
-
-const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 });
-
-const styleOf = (provider: string) =>
-  PROVIDER_STYLE[provider] ?? { ...FALLBACK_STYLE, label: provider };
-
-function ProviderName({ provider }: { provider: string }) {
-  const { label, swatch } = styleOf(provider);
-  return (
-    <>
-      <span className={`size-1.5 shrink-0 rounded-full ${swatch}`} aria-hidden="true" />
-      <span className="text-text-primary font-medium">{label}</span>
-    </>
-  );
-}
+const PAGE_SIZE_DEFAULT = 20;
 
 /**
- * One provider's personal quota: what the current cycle has spent against its own
- * ceiling. This is the figure pwc_tars enforces, so it is read straight off the quota
- * rather than derived from the report's period totals.
- */
-function QuotaLine({ quota, provider }: { quota: TTarsTokenUserQuota; provider: string }) {
-  const localize = useLocalize();
-  const limit = capOf(effectiveLimitOf(quota));
-  const used = quota.used_amount ?? 0;
-  const pct = limit == null ? null : Math.min(Math.round((used / limit) * 100), 100);
-  const threshold = Math.round((quota.warning_threshold ?? 0.8) * 100);
-  const exceeded = pct != null && pct >= 100;
-  const warning = pct != null && pct >= threshold;
-  let statusText = 'text-text-secondary';
-  let statusBar = styleOf(provider).swatch;
-
-  if (exceeded) {
-    statusText = EXCEEDED_TEXT;
-    statusBar = EXCEEDED_BAR;
-  } else if (warning) {
-    statusText = WARNING_TEXT;
-    statusBar = WARNING_BAR;
-  }
-
-  return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex items-center gap-1.5 text-xs">
-        <ProviderName provider={provider} />
-        {pct != null && <span className={`tabular-nums ${statusText}`}>· {pct}%</span>}
-      </div>
-      <div className="text-text-secondary text-xs tabular-nums">
-        {limit == null
-          ? `${compact.format(used)} · ${localize('com_ui_tars_quota_unlimited')}`
-          : `${compact.format(used)} / ${compact.format(limit)}`}
-        {quota.effective_source === 'default' &&
-          ` · ${localize('com_ui_tars_report_ceiling_system_default')}`}
-      </div>
-      <div className="bg-surface-tertiary h-1.5 w-30 overflow-hidden rounded-full">
-        {pct == null ? (
-          <div className="tars-usage-gradient h-full w-full rounded-full" />
-        ) : (
-          <div className={`h-full rounded-full ${statusBar}`} style={{ width: `${pct}%` }} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** A provider without a personal quota: show usage against the system default. */
-function DefaultLine({
-  provider,
-  limit,
-  used,
-}: {
-  provider: string;
-  limit: number | null;
-  used: number;
-}) {
-  const localize = useLocalize();
-  const pct = limit == null || limit <= 0 ? null : Math.min(Math.round((used / limit) * 100), 100);
-
-  const exceeded = pct != null && pct >= 100;
-  const warning = pct != null && pct >= 80;
-
-  let statusText = 'text-text-secondary';
-  let statusBar = styleOf(provider).swatch;
-
-  if (exceeded) {
-    statusText = EXCEEDED_TEXT;
-    statusBar = EXCEEDED_BAR;
-  } else if (warning) {
-    statusText = WARNING_TEXT;
-    statusBar = WARNING_BAR;
-  }
-
-  return (
-    <div className="min-w-0 space-y-1">
-      <div className="flex items-center gap-1.5 text-xs">
-        <ProviderName provider={provider} />
-        {pct != null && <span className={`tabular-nums ${statusText}`}>· {pct}%</span>}
-      </div>
-
-      <div className="text-text-secondary text-xs tabular-nums">
-        {limit == null
-          ? `${compact.format(used)} · ${localize('com_ui_tars_quota_unlimited')}`
-          : `${compact.format(used)} / ${compact.format(limit)}`}
-        {' · '}
-        {localize('com_ui_tars_report_ceiling_system_default')}
-      </div>
-
-      <div className="bg-surface-tertiary h-1.5 w-30 overflow-hidden rounded-full">
-        {pct == null ? (
-          <div className="tars-usage-gradient h-full w-full rounded-full" />
-        ) : (
-          <div className={`h-full rounded-full ${statusBar}`} style={{ width: `${pct}%` }} />
-        )}
-      </div>
-    </div>
-  );
-}
-
-/**
- * The members of the drilled-into group. The quota column lays the three providers out
- * side by side: a provider with a personal quota shows its bar, any other shows the
- * provider's name with a note that the system default applies.
+ * A drilled-into group in the side panel: its members busiest first, each with
+ * their calls, tokens, share of the group, and where they stand against each
+ * provider's ceiling (their own quota, else the system default). Opening a
+ * member shows their own usage in the same panel, with a way back.
  */
 export default function Members({
+  groupId,
   groupName,
-  members,
-  quotas = [],
-  isLoading,
-  onSelect,
-  onClear,
+  range,
+  locale,
+  onClose,
 }: {
+  groupId: string;
   groupName: string;
-  members: TTarsTokenUserUsage[];
-  quotas: TTarsTokenUserQuota[];
-  isLoading: boolean;
-  onSelect: (user: TTarsTokenUserUsage) => void;
-  onClear: () => void;
+  range: { start_date: string; end_date: string };
+  locale: string;
+  onClose: () => void;
 }) {
   const localize = useLocalize();
+  const { showToast } = useToastContext();
   const [search, setSearch] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
+  const [sort, setSort] = useState<SortKey>('tokens');
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE_DEFAULT);
+  const [open, setOpen] = useState<TTarsTokenUserUsage | null>(null);
+  const [exporting, setExporting] = useState(false);
 
-  const ranked = useMemo(() => {
-    return [...members]
-      .filter((member) => {
-        const userId = String(member.user_id ?? '');
-        const { primary, secondary } = personIdentity(member, userId);
-        const keyword = search.trim().toLowerCase();
-
-        return (
-          primary.toLowerCase().includes(keyword) ||
-          (secondary ?? '').toLowerCase().includes(keyword) ||
-          (member.email ?? '').toLowerCase().includes(keyword) ||
-          userId.toLowerCase().includes(keyword)
-        );
-      })
-      .sort((a, b) => b.total_tokens - a.total_tokens);
-  }, [members, search]);
-
-  const totalPages = Math.max(1, Math.ceil(ranked.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const paginatedRows = ranked.slice((safePage - 1) * pageSize, safePage * pageSize);
+  const membersQuery = useTarsTokenReportMembersQuery({ ...range, user_group_ids: [groupId] });
+  const { data: quotas = [] } = useTarsTokenQuotasQuery({});
   const { data: defaults = [] } = useTarsTokenDefaultsQuery();
+  const members = useMemo(() => membersQuery.data ?? [], [membersQuery.data]);
 
   /** Each provider's system default ceiling; null means none (unset, inactive or -1). */
   const defaultLimits = useMemo(() => {
-    const map = new Map<string, number | null>();
+    const map = new Map<string, { limit: number | null; threshold: number | null }>();
     for (const config of defaults) {
-      if (config.provider == null) {
-        continue;
+      if (config.provider != null) {
+        map.set(config.provider, {
+          limit: config.is_active ? capOf(config.default_user_limit) : null,
+          threshold: config.warning_threshold ?? null,
+        });
       }
-      map.set(config.provider, config.is_active ? capOf(config.default_user_limit) : null);
     }
     return map;
   }, [defaults]);
@@ -212,165 +83,266 @@ export default function Members({
     return map;
   }, [quotas]);
 
-  return (
-    <section className="border-border-light rounded-xl border">
-      <header className="border-border-light flex flex-wrap items-center justify-between gap-3 border-b px-4 py-2">
-        <h2 className="text-text-primary text-sm font-medium">
-          {localize('com_ui_tars_report_members_of', { 0: groupName })}
-        </h2>
-        <div className="flex shrink-0 items-center gap-2">
-          <div className="border-border-medium bg-surface-primary flex h-8 w-56 items-center gap-2 rounded-md border px-2">
-            <Search className="text-text-secondary size-4 shrink-0" />
-            <input
-              value={search}
-              onChange={(e) => {
-                setSearch(e.target.value);
-                setCurrentPage(1);
-              }}
-              placeholder={localize('com_ui_tars_report_member_search_placeholder')}
-              className="text-text-primary placeholder:text-field-placeholder min-w-0 flex-1 bg-transparent text-xs outline-none"
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch('');
-                  setCurrentPage(1);
-                }}
-                className="text-text-secondary hover:text-text-primary"
-              >
-                <X className="size-3.5" />
-              </button>
-            )}
-          </div>
+  const groupTotals = useMemo(
+    () =>
+      members.reduce(
+        (sum, member) => ({
+          tokens: sum.tokens + member.total_tokens,
+          calls: sum.calls + member.log_count,
+        }),
+        { tokens: 0, calls: 0 },
+      ),
+    [members],
+  );
 
-          <Button variant="outline" size="sm" onClick={onClear}>
-            {localize('com_ui_tars_report_clear_drilldown')}
-          </Button>
-        </div>
-      </header>
+  const ranked = useMemo(() => {
+    const needle = search.trim().toLowerCase();
+    const named = members.map((member) => {
+      const userId = String(member.user_id ?? '');
+      return { member, userId, ...personIdentity(member, userId) };
+    });
+    return named
+      .filter(
+        ({ member, userId, primary, secondary }) =>
+          needle === '' ||
+          [primary, secondary ?? '', member.email ?? '', userId].some((value) =>
+            value.toLowerCase().includes(needle),
+          ),
+      )
+      .sort((a, b) => {
+        if (sort === 'name') {
+          return a.primary.localeCompare(b.primary);
+        }
+        if (sort === 'calls') {
+          return b.member.log_count - a.member.log_count;
+        }
+        return b.member.total_tokens - a.member.total_tokens;
+      });
+  }, [members, search, sort]);
 
-      {isLoading ? (
-        <div className="flex h-32 items-center justify-center">
-          <Spinner />
-        </div>
-      ) : (
-        <div className="overflow-x-auto">
-          <table className="w-full min-w-[56rem] text-sm">
-            <thead className="bg-surface-secondary text-text-secondary text-left">
-              <tr>
-                <th className="w-[20%] px-3 py-2 font-medium">
-                  {localize('com_ui_tars_quota_col_user')}
-                </th>
-                <th className="w-[15%] px-3 py-2 font-medium">
-                  {localize('com_ui_tars_report_col_logs')}
-                </th>
-                <th className="w-[15%] px-3 py-2 font-medium">
-                  {localize('com_ui_tars_report_col_tokens')}
-                </th>
-                <th className="px-3 py-2 font-medium">
-                  {`${localize('com_ui_tars_report_col_ceiling')} / ${localize('com_ui_tars_report_col_utilization')}`}
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {ranked.length === 0 && (
-                <tr>
-                  <td colSpan={4} className="text-text-secondary px-3 py-6 text-center">
-                    {search
-                      ? localize('com_ui_tars_report_member_search_empty')
-                      : localize('com_ui_tars_audit_no_data')}
-                  </td>
-                </tr>
+  const totalPages = Math.max(1, Math.ceil(ranked.length / pageSize));
+  const currentPage = Math.min(page, totalPages);
+  const paged = ranked.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  const exportPerson = async (member: TTarsTokenUserUsage) => {
+    setExporting(true);
+    try {
+      const { embeddingLeftOut } = await downloadPersonReportCsvs(
+        range,
+        {
+          id: String(member.user_id ?? ''),
+          username: member.username,
+          display_name: member.display_name,
+          email: member.email,
+        },
+        localize,
+      );
+      if (embeddingLeftOut != null) {
+        showToast({
+          message:
+            embeddingLeftOut === 'range'
+              ? localize('com_ui_tars_embedding_export_skipped', {
+                  0: String(TARS_EMBEDDING_MAX_RANGE_DAYS),
+                })
+              : localize('com_ui_tars_embedding_export_failed'),
+          status: 'warning',
+        });
+      }
+    } catch {
+      showToast({ message: localize('com_ui_tars_report_export_failed'), status: 'error' });
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const period = `${range.start_date} ~ ${range.end_date}`;
+
+  if (open != null) {
+    const userId = String(open.user_id ?? '');
+    const { primary, secondary } = personIdentity(open, userId);
+    return (
+      <Sheet
+        title={primary}
+        onClose={onClose}
+        scrollKey={userId}
+        actions={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => setOpen(null)}>
+              <ArrowLeft className="size-4" aria-hidden="true" />
+              {localize('com_ui_tars_report_back_to_members')}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              size="icon-sm"
+              disabled={exporting}
+              onClick={() => exportPerson(open)}
+              aria-label={localize('com_ui_tars_report_export')}
+              title={localize('com_ui_tars_report_export')}
+            >
+              {exporting ? (
+                <Spinner className="size-4" />
+              ) : (
+                <Download className="size-4" aria-hidden="true" />
               )}
-              {paginatedRows.map((member) => {
-                const userId = String(member.user_id ?? '');
-                const own = quotasByUser.get(userId);
-                const { primary, secondary } = personIdentity(member, userId);
-                return (
-                  <tr
-                    key={userId}
-                    onClick={() => onSelect(member)}
-                    className="border-border-light hover:bg-surface-hover cursor-pointer border-t align-top"
-                  >
-                    <td className="px-3 py-2">
-                      <span className="text-text-primary block truncate font-medium">
-                        {primary}
-                      </span>
-                      {member.email ? (
-                        <span className="text-text-secondary block truncate text-xs">
-                          {member.email}
+            </Button>
+          </>
+        }
+        meta={
+          <p className="text-text-secondary text-sm">
+            {[secondary ?? open.email, groupName, period].filter(Boolean).join(' · ')}
+          </p>
+        }
+      >
+        <Person userId={userId} range={range} locale={locale} />
+      </Sheet>
+    );
+  }
+
+  return (
+    <Sheet
+      title={groupName}
+      onClose={onClose}
+      scrollKey={`${groupId}-${currentPage}`}
+      meta={
+        <div className="text-text-secondary flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+          <span>{localize('com_ui_tars_report_members_count', { 0: String(members.length) })}</span>
+          <span className="tabular-nums">{`${formatTokens(groupTotals.tokens)} Token`}</span>
+          <span>
+            {localize('com_ui_tars_report_calls_count', { 0: formatTokens(groupTotals.calls) })}
+          </span>
+          <span className="tabular-nums">{period}</span>
+        </div>
+      }
+      footer={
+        ranked.length > pageSize ? (
+          <Pager
+            page={currentPage}
+            totalPages={totalPages}
+            total={ranked.length}
+            pageSize={pageSize}
+            onPageChange={setPage}
+            onPageSizeChange={(size) => {
+              setPageSize(size);
+              setPage(1);
+            }}
+          />
+        ) : undefined
+      }
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            placeholder={localize('com_ui_tars_report_member_search_placeholder')}
+            aria-label={localize('com_ui_tars_report_member_search_placeholder')}
+            className="h-9 min-w-0 flex-1"
+          />
+          <Radio
+            tone="accent"
+            size="sm"
+            value={sort}
+            onChange={(value) => {
+              setSort(value as SortKey);
+              setPage(1);
+            }}
+            options={[
+              { value: 'tokens', label: localize('com_ui_tars_report_sort_tokens') },
+              { value: 'calls', label: localize('com_ui_tars_report_sort_calls') },
+              { value: 'name', label: localize('com_ui_tars_report_sort_name') },
+            ]}
+          />
+        </div>
+
+        {membersQuery.isFetching && members.length === 0 && (
+          <div className="flex h-32 items-center justify-center">
+            <Spinner />
+          </div>
+        )}
+
+        {!membersQuery.isFetching && ranked.length === 0 && (
+          <p className="text-text-secondary py-8 text-center text-sm">
+            {search
+              ? localize('com_ui_tars_report_member_search_empty')
+              : localize('com_ui_tars_audit_no_data')}
+          </p>
+        )}
+
+        <ul className="space-y-3">
+          {paged.map(({ member, userId, primary, secondary }) => {
+            const own = quotasByUser.get(userId);
+            const share = percentOf(member.total_tokens, groupTotals.tokens);
+            return (
+              <li key={userId}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(member)}
+                  className="border-border-light hover:bg-surface-secondary focus-visible:ring-ring-primary w-full rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline justify-between gap-3">
+                        <span className="text-text-primary truncate font-medium">{primary}</span>
+                        <span className="text-text-primary shrink-0 text-sm font-semibold tabular-nums">
+                          {`${formatTokens(member.total_tokens)} Token`}
                         </span>
-                      ) : (
-                        secondary != null && (
-                          <span className="text-text-secondary block truncate text-xs">
-                            {secondary}
-                          </span>
-                        )
-                      )}
-                    </td>
-                    <td className="text-text-secondary px-3 py-2 tabular-nums">
-                      {formatTokens(member.log_count)}
-                    </td>
-                    <td className="text-text-primary px-3 py-2 tabular-nums">
-                      {formatTokens(member.total_tokens)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="grid grid-cols-3 gap-4">
+                      </div>
+                      <div className="text-text-secondary flex items-baseline justify-between gap-3 text-xs">
+                        <span className="truncate">{secondary ?? member.email ?? ''}</span>
+                        <span className="shrink-0 tabular-nums">
+                          {`${localize('com_ui_tars_report_calls_count', {
+                            0: formatTokens(member.log_count),
+                          })} · ${localize('com_ui_tars_report_share_of_group', {
+                            0: String(share),
+                          })}`}
+                        </span>
+                      </div>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-3">
                         {PROVIDER_ORDER.map((provider) => {
                           const quota = own?.get(provider);
-                          return quota ? (
-                            <QuotaLine key={provider} quota={quota} provider={provider} />
-                          ) : (
-                            <DefaultLine
+                          if (quota != null) {
+                            return (
+                              <QuotaMeter
+                                key={provider}
+                                provider={provider}
+                                used={quota.used_amount ?? 0}
+                                limit={capOf(effectiveLimitOf(quota))}
+                                warningThreshold={quota.warning_threshold}
+                                unlimitedLabel={localize('com_ui_tars_quota_unlimited')}
+                                note={
+                                  quota.effective_source === 'default'
+                                    ? localize('com_ui_tars_report_ceiling_system_default')
+                                    : localize('com_ui_tars_report_ceiling_personal')
+                                }
+                              />
+                            );
+                          }
+                          const fallback = defaultLimits.get(provider);
+                          return (
+                            <QuotaMeter
                               key={provider}
                               provider={provider}
-                              limit={defaultLimits.get(provider) ?? null}
                               used={member.usage_by_provider?.[provider] ?? 0}
+                              limit={fallback?.limit ?? null}
+                              warningThreshold={fallback?.threshold}
+                              unlimitedLabel={localize('com_ui_tars_quota_unlimited')}
+                              note={localize('com_ui_tars_report_ceiling_system_default')}
                             />
                           );
                         })}
                       </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-          {totalPages > 1 && (
-            <div className="border-border-light flex items-center justify-between border-t px-4 py-3">
-              <span className="text-text-secondary text-xs">
-                {(currentPage - 1) * pageSize + 1} -{' '}
-                {Math.min(currentPage * pageSize, ranked.length)} / {ranked.length}
-              </span>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((prev) => Math.max(1, prev - 1))}
-                  disabled={currentPage === 1}
-                  className={`text-text-secondary hover:bg-surface-hover rounded-md p-1.5 disabled:cursor-not-allowed ${disabledFillClasses}`}
-                >
-                  <ChevronLeft className="size-4" />
+                    </div>
+                  </div>
                 </button>
-
-                <span className="text-text-primary text-xs tabular-nums">
-                  {safePage} / {totalPages}
-                </span>
-
-                <button
-                  type="button"
-                  onClick={() => setCurrentPage((prev) => Math.min(totalPages, prev + 1))}
-                  disabled={currentPage === totalPages}
-                  className={`text-text-secondary hover:bg-surface-hover rounded-md p-1.5 disabled:cursor-not-allowed ${disabledFillClasses}`}
-                >
-                  <ChevronRight className="size-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </Sheet>
   );
 }

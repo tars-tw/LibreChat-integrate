@@ -28,8 +28,10 @@ interface RadioProps {
   /** `sm` fits a section header row beside its label. */
   size?: 'default' | 'sm';
   /** `raised` lightens the track one step and the selected pill with it, for a group on a raised
-   *  surface such as a popover, where the default track would blend into the surface behind it. */
-  tone?: 'default' | 'raised';
+   *  surface such as a popover, where the default track would blend into the surface behind it.
+   *  `accent` fills the selected pill with the brand's submit color, for a switch whose choice
+   *  must stand out at a glance, such as the view of a report. */
+  tone?: 'default' | 'raised' | 'accent';
   'aria-labelledby'?: string;
 }
 
@@ -37,6 +39,14 @@ interface RadioProps {
 const toneClasses = {
   default: { track: 'bg-surface-secondary', pill: 'bg-surface-primary' },
   raised: { track: 'bg-surface-tertiary', pill: 'bg-surface-primary-alt' },
+  accent: { track: 'bg-surface-secondary', pill: 'bg-surface-submit' },
+} as const;
+
+/** The selected segment's ink: on the brand fill it takes the ink every submit control uses. */
+const selectedInkClasses = {
+  default: 'text-text-primary',
+  raised: 'text-text-primary',
+  accent: 'text-text-on-status [&_svg]:text-current',
 } as const;
 
 const segmentSizeClasses = {
@@ -208,7 +218,7 @@ const Radio: React.NamedExoticComponent<RadioProps> = memo(function Radio({
           onKeyDown={(event) => handleKeyDown(event, index)}
           disabled={disabled}
           className={`focus-visible:ring-focus-control relative z-10 flex items-center justify-center gap-2 rounded-md font-medium ${segmentSizeClasses[size]} transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-hidden ${
-            currentValue === option.value ? 'text-text-primary' : 'text-text-secondary'
+            currentValue === option.value ? selectedInkClasses[tone] : 'text-text-secondary'
           } ${disabled ? 'cursor-not-allowed opacity-50' : ''} ${disabledInkClasses} ${fullWidth ? 'flex-1' : ''} ${buttonClassName}`}
         >
           {option.icon && (

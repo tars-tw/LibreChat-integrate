@@ -19,10 +19,13 @@ export default function PersonSearch({
   selected,
   onSelect,
   disabled,
+  hideLabel = false,
 }: {
   selected: TTarsTokenUser | null;
   onSelect: (user: TTarsTokenUser | null) => void;
   disabled?: boolean;
+  /** The caller names the field itself, e.g. a scope switch beside it. */
+  hideLabel?: boolean;
 }) {
   const localize = useLocalize();
   const [term, setTerm] = useState('');
@@ -50,7 +53,7 @@ export default function PersonSearch({
     const { primary, secondary } = personIdentity(selected, selected.id);
     return (
       <div className="space-y-1.5">
-        <Label>{label}</Label>
+        {!hideLabel && <Label>{label}</Label>}
         <div className="border-border-light flex h-10 items-center justify-between gap-2 rounded-md border px-3">
           <span className="min-w-0 truncate text-sm" title={secondary ?? undefined}>
             <span className="text-text-primary font-medium">{primary}</span>
@@ -73,7 +76,7 @@ export default function PersonSearch({
 
   return (
     <div className="space-y-1.5">
-      <Label htmlFor="tars-report-person">{label}</Label>
+      {!hideLabel && <Label htmlFor="tars-report-person">{label}</Label>}
       <div className="relative">
         <Search
           className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
@@ -81,6 +84,7 @@ export default function PersonSearch({
         />
         <Input
           id="tars-report-person"
+          aria-label={hideLabel ? label : undefined}
           variant="search"
           autoComplete="off"
           disabled={disabled}

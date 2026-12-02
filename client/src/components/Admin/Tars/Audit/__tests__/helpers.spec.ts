@@ -1,7 +1,13 @@
 import type { TTarsAuditMessage } from 'librechat-data-provider';
 import {
   cellText,
+  agentKind,
   agentLabel,
+  pageWindow,
+  matchPreset,
+  presetRange,
+  relativeTime,
+  shortDateTime,
   distinctLabels,
   groupConversations,
   CONVERSATION_COLUMNS,
@@ -134,5 +140,64 @@ describe('CSV cells', () => {
 
   it('quotes a bare carriage return so it cannot split the row', async () => {
     expect(await csvOf(['a\rb'])).toBe('"a\rb"');
+  });
+});
+
+describe('agent kinds', () => {
+  /** A chat without a saved agent ran on 通用腦; a named-less agent id is one since deleted. */
+  it('tells 通用腦, a saved agent and a deleted one apart', () => {
+    expect(agentKind({ agent_id: null, agent_name: null })).toBe('general');
+    expect(agentKind({ agent_id: 'agent_a', agent_name: 'Bot' })).toBe('agent');
+    expect(agentKind({ agent_id: 'agent_x', agent_name: null })).toBe('deleted');
+  });
+});
+
+describe('times', () => {
+  const now = Date.parse('2026-12-02T12:00:00Z');
+
+  it('says how long ago, in the largest whole unit, until a month has passed', () => {
+    expect(relativeTime('2026-12-02T11:59:30Z', 'en', now)).toBe('now');
+    expect(relativeTime('2026-12-02T11:15:00Z', 'en', now)).toBe('45 minutes ago');
+    expect(relativeTime('2026-12-02T09:00:00Z', 'en', now)).toBe('3 hours ago');
+    expect(relativeTime('2026-12-01T12:00:00Z', 'en', now)).toBe('yesterday');
+    expect(relativeTime('2026-10-01T12:00:00Z', 'en', now)).toBe('');
+    expect(relativeTime(null, 'en', now)).toBe('');
+    /** A record stamped in the future is a clock slip, not "in 7 hours". */
+    expect(relativeTime('2026-12-02T19:00:00Z', 'en', now)).toBe('');
+  });
+
+  it('leaves the year out only while it is the current one', () => {
+    const today = new Date(now);
+    expect(shortDateTime('2026-12-01T04:05:00Z', 'en', today)).not.toMatch(/2026/);
+    expect(shortDateTime('2025-12-01T04:05:00Z', 'en', today)).toMatch(/2025/);
+    expect(shortDateTime('not a date', 'en', today)).toBe('');
+  });
+});
+
+describe('date presets', () => {
+  const today = new Date(2026, 11, 2);
+
+  it('counts each range back from today', () => {
+    expect(presetRange('today', today)).toEqual({ start: '2026-12-02', end: '2026-12-02' });
+    expect(presetRange('week', today)).toEqual({ start: '2026-11-25', end: '2026-12-02' });
+    expect(presetRange('month30', today)).toEqual({ start: '2026-11-02', end: '2026-12-02' });
+    expect(presetRange('thisMonth', today)).toEqual({ start: '2026-12-01', end: '2026-12-02' });
+  });
+
+  it('names the preset a range is, and none for one picked by hand', () => {
+    expect(matchPreset({ start: '2026-11-25', end: '2026-12-02' }, today)).toBe('week');
+    expect(matchPreset({ start: '2026-11-20', end: '2026-12-02' }, today)).toBe('');
+  });
+});
+
+describe('pageWindow', () => {
+  it('lists every page when there are few', () => {
+    expect(pageWindow(2, 5)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('keeps seven slots with gaps around the current page', () => {
+    expect(pageWindow(1, 20)).toEqual([1, 2, 3, 4, 5, null, 20]);
+    expect(pageWindow(10, 20)).toEqual([1, null, 9, 10, 11, null, 20]);
+    expect(pageWindow(19, 20)).toEqual([1, null, 16, 17, 18, 19, 20]);
   });
 });

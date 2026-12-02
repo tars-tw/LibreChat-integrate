@@ -1,91 +1,75 @@
 import { useMemo, useState } from 'react';
-import { Download, RotateCcw, Search } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { TARS_EMBEDDING_MAX_RANGE_DAYS } from 'librechat-data-provider';
-import { Button, Input, Label, Spinner, useToastContext } from '@librechat/client';
-import type {
-  TTarsTokenUser,
-  TTarsTokenUserUsage,
-  TTarsTokenReportRange,
-  TTarsTokenPrepareData,
-} from 'librechat-data-provider';
-import {
-  useTarsTokenQuotasQuery,
-  useTarsTokenReportMembersQuery,
-  useTarsTokenReportOverviewQuery,
-} from '~/data-provider';
-import {
-  reportTotals,
-  formatTokens,
-  totalDailyUsage,
-  defaultReportRange,
-  NO_GROUP_ID,
-} from './helpers';
+import { Alert, Radio, Button, Spinner, useToastContext } from '@librechat/client';
+import { Box, Hash, Coins, Users, Gauge, Download, BarChart3, TrendingUp } from 'lucide-react';
+import type { TTarsTokenReportRange, TTarsTokenPrepareData } from 'librechat-data-provider';
+import type { ReportFilterState } from './Filters';
+import type { Tile } from '../../Audit/Tiles';
+import { reportTotals, formatTokens, totalDailyUsage, dayLabels, NO_GROUP_ID } from './helpers';
 import { downloadTokenReportCsvs, downloadPersonReportCsvs } from './export';
-import Picker, { type PickerOption } from '../../Audit/Picker';
+import { useTarsTokenReportOverviewQuery } from '~/data-provider';
+import Filters, { initialReportFilters } from './Filters';
 import EmbeddingUsage from './EmbeddingUsage';
-import PersonSearch from './PersonSearch';
-import PersonUsage from './PersonUsage';
-import UserDialog from './UserDialog';
+import { personIdentity } from '../helpers';
+import Tiles from '../../Audit/Tiles';
 import { useLocalize } from '~/hooks';
 import Members from './Members';
+import Person from './Person';
 import Groups from './Groups';
 import Ranked from './Ranked';
 import Trend from './Trend';
-import Stat from './Stat';
 
-interface Drilldown {
-  groupId: string;
-  groupName: string;
-}
+type ReportTab = 'overview' | 'groups' | 'models' | 'embedding';
+
+/** How many rows the overview's two rankings show before handing off to their tabs. */
+const OVERVIEW_PREVIEW = 5;
 
 /**
- * The token usage report (Token 使用報表). Filters on top — period, group, and a
- * lookup for one person — then, if a person is picked, their usage; below it the period
- * totals, the daily trend, the group table (which drills into its members) and the
- * brain and model splits. Quotas belong to people, so ceilings appear only against a
- * person's own quota; groups are read for spending alone.
+ * The token usage report (Token 使用報表). The filter bar picks the period and
+ * whose usage to read: everyone, chosen groups, or one person. For a group
+ * scope the result opens on the headline numbers and four views of them —
+ * an overview, the groups (each opening its members in a side panel), the
+ * models, and embedding usage — so nothing is a long scroll away. A person
+ * scope shows that person's own usage instead. Quotas belong to people, so
+ * ceilings appear only against a person; groups are read for spending alone.
  */
 export default function Report({ options }: { options: TTarsTokenPrepareData | undefined }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
+  const locale = i18n.language;
   const { showToast } = useToastContext();
 
-  const [range, setRange] = useState(defaultReportRange);
-  const [groupIds, setGroupIds] = useState<string[]>([]);
-  const [submitted, setSubmitted] = useState<TTarsTokenReportRange | null>(null);
-  const [submittedGroups, setSubmittedGroups] = useState<string[]>([]);
-  const [drilldown, setDrilldown] = useState<Drilldown | null>(null);
-  const [openUser, setOpenUser] = useState<TTarsTokenUserUsage | null>(null);
-  /** Picked in the filter row; only becomes the shown person once the search runs. */
-  const [person, setPerson] = useState<TTarsTokenUser | null>(null);
-  const [submittedPerson, setSubmittedPerson] = useState<TTarsTokenUser | null>(null);
+  const [filters, setFilters] = useState<ReportFilterState>(initialReportFilters);
+  const [submitted, setSubmitted] = useState<ReportFilterState | null>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const [tab, setTab] = useState<ReportTab>('overview');
+  const [group, setGroup] = useState<{ id: string; name: string } | null>(null);
   const [exporting, setExporting] = useState(false);
 
-  /** Looking up one person replaces the group view, so the group overview is not fetched then. */
+  const range: TTarsTokenReportRange | null =
+    submitted == null ? null : { start_date: submitted.start, end_date: submitted.end };
+  const groupIds = useMemo(
+    () => (submitted?.scope === 'groups' ? submitted.groupIds : []),
+    [submitted],
+  );
+  const person = submitted?.scope === 'person' ? submitted.person : null;
+
+  /** One person's view needs no group overview, so it is not fetched then. */
   const overviewQuery = useTarsTokenReportOverviewQuery(
-    submittedPerson == null && submitted != null
-      ? { ...submitted, user_group_ids: submittedGroups }
-      : null,
+    range != null && person == null ? { ...range, user_group_ids: groupIds } : null,
   );
-  const quotasQuery = useTarsTokenQuotasQuery({});
-
-  const membersQuery = useTarsTokenReportMembersQuery(
-    submitted == null || drilldown == null
-      ? null
-      : { ...submitted, user_group_ids: [drilldown.groupId] },
-  );
-
   const overview = overviewQuery.data;
-  const rangeInvalid = range.start === '' || range.end === '' || range.start > range.end;
 
-  /** The filter narrows the tables; the period totals stay whole-tenant. */
+  /** The filter narrows the group table; pwc_tars narrows the period totals itself. */
   const groupRows = useMemo(() => {
     const rows = overview?.group_overview ?? [];
-    if (submittedGroups.length === 0) {
+    if (groupIds.length === 0) {
       return rows;
     }
-    const wanted = new Set(submittedGroups);
+    const wanted = new Set(groupIds);
     return rows.filter((row) => wanted.has(String(row.user_group_id ?? '')));
-  }, [overview, submittedGroups]);
+  }, [overview, groupIds]);
 
   const totals = useMemo(
     () =>
@@ -98,45 +82,61 @@ export default function Report({ options }: { options: TTarsTokenPrepareData | u
         : reportTotals(groupRows),
     [overview, groupRows],
   );
-
   const daily = useMemo(
     () => overview?.overall?.daily_usage ?? totalDailyUsage(groupRows),
     [overview, groupRows],
   );
+  const busiest = useMemo(
+    () =>
+      daily.reduce<(typeof daily)[number] | null>(
+        (best, day) => (best == null || day.total_tokens > best.total_tokens ? day : best),
+        null,
+      ),
+    [daily],
+  );
+  const models = useMemo(
+    () =>
+      (overview?.model_usage ?? []).map((model) => ({
+        key: model.model_name,
+        label: model.model_name,
+        value: model.total_tokens,
+        share: Math.round(model.usage_rate),
+      })),
+    [overview],
+  );
+  const usedModels = models.filter((model) => model.value > 0).length;
+  const usedGroups = groupRows.filter((row) => row.total_tokens > 0).length;
 
-  const groupOptions: PickerOption[] = useMemo(
+  const groupOptions = useMemo(
     () => [
       { value: NO_GROUP_ID, label: localize('com_ui_tars_report_no_group') },
-      ...(options?.groups ?? []).map((group) => ({ value: group.id, label: group.name })),
+      ...(options?.groups ?? []).map((item) => ({ value: item.id, label: item.name })),
     ],
     [options, localize],
   );
 
-  const runSearch = () => {
-    setDrilldown(null);
-    setSubmittedGroups(groupIds);
-    setSubmittedPerson(person);
-    setSubmitted({ start_date: range.start, end_date: range.end });
+  /** Searching again with the same filters must still read the latest usage. */
+  const runSearch = (next: ReportFilterState = filters) => {
+    setGroup(null);
+    setCollapsed(true);
+    if (submitted != null && JSON.stringify(next) === JSON.stringify(submitted)) {
+      overviewQuery.refetch();
+      return;
+    }
+    setSubmitted({ ...next });
+    setTab('overview');
   };
 
-  /**
-   * One button for both exports: with a person picked it downloads theirs, over the
-   * period currently in the filter row; otherwise it is the group report of the last search.
-   */
   const handleExport = async () => {
-    if (person == null && submitted == null) {
+    if (range == null) {
       return;
     }
     setExporting(true);
     try {
       const { embeddingLeftOut } =
         person != null
-          ? await downloadPersonReportCsvs(
-              { start_date: range.start, end_date: range.end },
-              person,
-              localize,
-            )
-          : await downloadTokenReportCsvs(submitted as TTarsTokenReportRange, localize);
+          ? await downloadPersonReportCsvs(range, person, localize)
+          : await downloadTokenReportCsvs(range, localize);
       if (embeddingLeftOut != null) {
         showToast({
           message:
@@ -155,203 +155,221 @@ export default function Report({ options }: { options: TTarsTokenPrepareData | u
     }
   };
 
+  const tiles: Tile[] = [
+    {
+      key: 'tokens',
+      label: localize('com_ui_tars_report_col_tokens'),
+      value: formatTokens(totals.tokens),
+      icon: Coins,
+      tint: 'bg-series-2/15 text-series-2',
+    },
+    {
+      key: 'calls',
+      label: localize('com_ui_tars_report_col_logs'),
+      value: formatTokens(totals.logs),
+      icon: Hash,
+      tint: 'bg-series-7/15 text-series-7',
+    },
+    {
+      key: 'members',
+      label: localize('com_ui_tars_report_col_members'),
+      value: formatTokens(totals.users),
+      icon: Users,
+      tint: 'bg-series-8/15 text-series-8',
+    },
+    {
+      key: 'average',
+      label: localize('com_ui_tars_report_avg_per_user'),
+      value: formatTokens(totals.users === 0 ? 0 : Math.round(totals.tokens / totals.users)),
+      icon: Gauge,
+      tint: 'bg-series-5/15 text-series-5',
+    },
+    {
+      key: 'peak',
+      label: localize('com_ui_tars_report_peak_day'),
+      value:
+        busiest == null || busiest.total_tokens === 0 ? '—' : formatTokens(busiest.total_tokens),
+      hint:
+        busiest == null || busiest.total_tokens === 0
+          ? undefined
+          : dayLabels(busiest.date, locale).full,
+      icon: TrendingUp,
+      tint: 'bg-series-4/15 text-series-4',
+    },
+  ];
+
+  const exportButton = (
+    <Button
+      type="button"
+      variant="outline"
+      size="sm"
+      disabled={exporting || range == null}
+      onClick={handleExport}
+    >
+      {exporting ? <Spinner className="size-4" /> : <Download className="size-4" aria-hidden />}
+      {localize('com_ui_tars_report_export')}
+    </Button>
+  );
+
+  const period =
+    range == null
+      ? ''
+      : `${localize('com_ui_tars_audit_period')}: ${range.start_date} ~ ${range.end_date}`;
+
   return (
     <div className="space-y-4">
-      <section className="border-border-light rounded-xl border">
-        <header className="border-border-light border-b px-4 py-2">
-          <h2 className="text-text-primary text-sm font-medium">
-            {localize('com_ui_tars_audit_filters')}
-          </h2>
-        </header>
-
-        <form
-          className="grid gap-4 p-4 md:grid-cols-2 xl:grid-cols-[repeat(4,minmax(0,1fr))_auto]"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (!rangeInvalid) {
-              runSearch();
-            }
-          }}
-        >
-          <div className="space-y-1.5">
-            <Label htmlFor="tars-report-start">{localize('com_ui_tars_audit_start_date')}</Label>
-            <Input
-              id="tars-report-start"
-              type="date"
-              value={range.start}
-              max={range.end === '' ? undefined : range.end}
-              onChange={(event) => setRange((prev) => ({ ...prev, start: event.target.value }))}
-              className="[&::-webkit-calendar-picker-indicator]:ml-3.5"
-            />
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="tars-report-end">{localize('com_ui_tars_audit_end_date')}</Label>
-            <Input
-              id="tars-report-end"
-              type="date"
-              value={range.end}
-              min={range.start === '' ? undefined : range.start}
-              onChange={(event) => setRange((prev) => ({ ...prev, end: event.target.value }))}
-            />
-          </div>
-
-          <Picker
-            id="tars-report-groups"
-            label={localize('com_ui_tars_quota_col_group')}
-            options={groupOptions}
-            selected={groupIds}
-            onChange={setGroupIds}
-            placeholder={localize('com_ui_tars_report_groups_unfiltered')}
-            disabled={person != null}
-          />
-
-          <PersonSearch
-            disabled={rangeInvalid || groupIds.length > 0}
-            selected={person}
-            onSelect={setPerson}
-          />
-
-          <div className="flex items-end justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => {
-                setRange(defaultReportRange());
-                setGroupIds([]);
-                setPerson(null);
-                setSubmittedPerson(null);
-              }}
-              aria-label={localize('com_ui_reset')}
-              title={localize('com_ui_reset')}
-            >
-              <RotateCcw className="size-4" aria-hidden />
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              disabled={(person == null ? submitted == null : rangeInvalid) || exporting}
-              onClick={handleExport}
-              aria-label={localize('com_ui_tars_report_export')}
-              title={localize('com_ui_tars_report_export')}
-            >
-              {exporting ? (
-                <Spinner className="size-4" />
-              ) : (
-                <Download className="size-4" aria-hidden />
-              )}
-            </Button>
-            <Button
-              type="submit"
-              variant="submit"
-              disabled={overviewQuery.isFetching || rangeInvalid}
-            >
-              {overviewQuery.isFetching ? (
-                <Spinner className="mr-2 size-4" />
-              ) : (
-                <Search className="mr-2 size-4" aria-hidden />
-              )}
-              {localize('com_ui_tars_audit_search')}
-            </Button>
-          </div>
-
-          {rangeInvalid && (
-            <p className="text-xs text-red-500 md:col-span-2 xl:col-span-5">
-              {localize('com_ui_tars_audit_date_range_invalid')}
-            </p>
-          )}
-        </form>
-      </section>
-
-      {submittedPerson != null && submitted != null && (
-        <PersonUsage
-          key={submittedPerson.id}
-          user={submittedPerson}
-          range={submitted}
-          onClear={() => {
-            setPerson(null);
-            setSubmittedPerson(null);
-          }}
-        />
-      )}
-
-      {overviewQuery.isError && (
-        <p className="rounded-xl border border-red-500/40 bg-red-500/5 px-4 py-3 text-sm text-red-500">
-          {localize('com_ui_tars_report_failed')}
-        </p>
-      )}
+      <Filters
+        filters={filters}
+        onChange={setFilters}
+        onSubmit={runSearch}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
+        isLoading={overviewQuery.isFetching}
+        groupOptions={groupOptions}
+      />
 
       {submitted == null && (
-        <p className="text-text-secondary py-12 text-center text-sm">
+        <div className="text-text-secondary flex flex-col items-center gap-2 py-12 text-sm">
+          <BarChart3 className="size-6" aria-hidden="true" />
           {localize('com_ui_tars_audit_prompt')}
-        </p>
+        </div>
       )}
 
-      {submitted != null && submittedPerson == null && overview != null && (
+      {person != null && range != null && (
+        <section className="border-border-light bg-surface-primary space-y-4 rounded-xl border p-4">
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="min-w-0">
+                <h2 className="text-text-primary truncate text-base font-semibold">
+                  {personIdentity(person, person.id).primary}
+                </h2>
+                <p className="text-text-secondary truncate text-xs">
+                  {[personIdentity(person, person.id).secondary, period]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </p>
+              </div>
+            </div>
+            {exportButton}
+          </header>
+          <Person userId={person.id} range={range} locale={locale} />
+        </section>
+      )}
+
+      {person == null && overviewQuery.isError && (
+        <Alert variant="error">{localize('com_ui_tars_report_failed')}</Alert>
+      )}
+
+      {person == null && range != null && overviewQuery.isFetching && overview == null && (
+        <div className="flex h-40 items-center justify-center">
+          <Spinner />
+        </div>
+      )}
+
+      {person == null && range != null && overview != null && (
         <>
-          <p className="text-text-secondary text-sm">
-            {`${localize('com_ui_tars_audit_period')}: ${overview.date_range.start_date} ~ ${overview.date_range.end_date}`}
-          </p>
-
-          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat
-              label={localize('com_ui_tars_report_col_tokens')}
-              value={formatTokens(totals.tokens)}
-            />
-            <Stat
-              label={localize('com_ui_tars_report_col_logs')}
-              value={formatTokens(totals.logs)}
-            />
-            <Stat
-              label={localize('com_ui_tars_report_col_users')}
-              value={formatTokens(totals.users)}
-            />
-            <Stat
-              label={localize('com_ui_tars_report_avg_per_user')}
-              value={formatTokens(
-                totals.users === 0 ? 0 : Math.round(totals.tokens / totals.users),
-              )}
-            />
-          </div>
-
-          <Trend days={daily} title={localize('com_ui_tars_report_daily_usage')} />
-
-          <Groups
-            rows={groupRows}
-            selectedId={drilldown?.groupId ?? null}
-            onSelect={(groupId, groupName) => setDrilldown({ groupId, groupName })}
+          <Tiles
+            tiles={tiles}
+            label={localize('com_ui_tars_report_overview')}
+            className="grid-cols-2 sm:grid-cols-3 xl:grid-cols-5"
+            loading={overviewQuery.isFetching}
           />
 
-          {drilldown != null && (
-            <Members
-              groupName={drilldown.groupName}
-              members={membersQuery.data ?? []}
-              quotas={quotasQuery.data ?? []}
-              isLoading={membersQuery.isFetching}
-              onSelect={setOpenUser}
-              onClear={() => setDrilldown(null)}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <Radio
+              tone="accent"
+              options={[
+                { value: 'overview', label: localize('com_ui_tars_report_tab_overview') },
+                {
+                  value: 'groups',
+                  label: `${localize('com_ui_tars_report_tab_groups')} ${usedGroups}`,
+                },
+                {
+                  value: 'models',
+                  label: `${localize('com_ui_tars_report_tab_models')} ${usedModels}`,
+                },
+                { value: 'embedding', label: 'Embedding' },
+              ]}
+              value={tab}
+              onChange={(value) => setTab(value as ReportTab)}
+              wrap
+            />
+            <div className="flex items-center gap-3">
+              <span className="text-text-secondary hidden text-xs md:inline">{period}</span>
+              {exportButton}
+            </div>
+          </div>
+
+          {tab === 'overview' && (
+            <div className="space-y-4">
+              <Trend
+                days={daily}
+                title={localize('com_ui_tars_report_daily_usage')}
+                locale={locale}
+              />
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Ranked
+                  title={localize('com_ui_tars_report_group_usage')}
+                  icon={<Users className="text-series-2 size-4" aria-hidden="true" />}
+                  barClassName="bg-series-2"
+                  items={groupRows
+                    .filter((row) => row.total_tokens > 0)
+                    .map((row) => ({
+                      key: String(row.user_group_id ?? ''),
+                      label: row.user_group_name ?? String(row.user_group_id ?? ''),
+                      value: row.total_tokens,
+                    }))}
+                  preview={OVERVIEW_PREVIEW}
+                  onShowAll={() => setTab('groups')}
+                  showAllLabel={localize('com_ui_tars_report_view_all_groups', {
+                    0: String(usedGroups),
+                  })}
+                />
+                <Ranked
+                  title={localize('com_ui_tars_report_by_model')}
+                  icon={<Box className="text-series-8 size-4" aria-hidden="true" />}
+                  items={models.filter((model) => model.value > 0)}
+                  preview={OVERVIEW_PREVIEW}
+                  onShowAll={() => setTab('models')}
+                  showAllLabel={localize('com_ui_tars_report_view_all_models', {
+                    0: String(usedModels),
+                  })}
+                />
+              </div>
+            </div>
+          )}
+
+          {tab === 'groups' && (
+            <Groups
+              rows={groupRows}
+              total={totals.tokens}
+              selectedId={group?.id ?? null}
+              onSelect={(id, name) => setGroup({ id, name })}
             />
           )}
 
-          <Ranked
-            title={localize('com_ui_tars_report_by_model')}
-            items={overview.model_usage.map((model) => ({
-              key: model.model_name,
-              label: model.model_name,
-              value: model.total_tokens,
-              share: Math.round(model.usage_rate),
-            }))}
-          />
+          {tab === 'models' && (
+            <Ranked
+              title={localize('com_ui_tars_report_by_model')}
+              icon={<Box className="text-series-8 size-4" aria-hidden="true" />}
+              items={models}
+              foldEmpty
+            />
+          )}
 
-          <EmbeddingUsage range={submitted} userGroupIds={submittedGroups} />
+          {tab === 'embedding' && <EmbeddingUsage range={range} userGroupIds={groupIds} />}
         </>
       )}
 
-      <UserDialog
-        user={openUser}
-        range={submitted ?? { start_date: range.start, end_date: range.end }}
-        onClose={() => setOpenUser(null)}
-      />
+      {group != null && range != null && (
+        <Members
+          groupId={group.id}
+          groupName={group.name}
+          range={range}
+          locale={locale}
+          onClose={() => setGroup(null)}
+        />
+      )}
     </div>
   );
 }

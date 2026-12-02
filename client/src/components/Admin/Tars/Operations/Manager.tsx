@@ -3,16 +3,17 @@ import { useTranslation } from 'react-i18next';
 import { useToastContext } from '@librechat/client';
 import { dataService } from 'librechat-data-provider';
 import type { TTarsActionLog, TTarsActionLogQuery } from 'librechat-data-provider';
-import type { TimelineTarget } from './TimelineDialog';
+import type { TimelineTarget } from './Timeline';
 import type { OpsFilterState } from './Filters';
 import { useTarsOperationLogOptionsQuery, useTarsOperationLogsQuery } from '~/data-provider';
 import { actionConfig, moduleLabel, toLocalInput, EXPORT_LIMIT } from './helpers';
 import { downloadBlob, formatDateTime, toCsvBlob } from '../Users/helpers';
 import Filters, { initialOpsFilters } from './Filters';
-import TimelineDialog from './TimelineDialog';
-import DetailDialog from './DetailDialog';
 import OperationsTable from './Table';
 import { useLocalize } from '~/hooks';
+import Sheet from '../Audit/Sheet';
+import Timeline from './Timeline';
+import LogDetail from './Detail';
 import Summary from './Summary';
 
 const EMPTY_SUMMARY = {
@@ -52,6 +53,8 @@ export default function OperationsManager() {
    * endpoint counts nine aggregates per request.
    */
   const [applied, setApplied] = useState<OpsFilterState>(initialOpsFilters);
+  /** The form folds into a line of its conditions once a search has run. */
+  const [collapsed, setCollapsed] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const [detail, setDetail] = useState<TTarsActionLog | null>(null);
@@ -78,8 +81,21 @@ export default function OperationsManager() {
   const total = logsQuery.data?.total ?? 0;
   const summary = logsQuery.data?.summary ?? EMPTY_SUMMARY;
 
-  const runSearch = () => {
-    setApplied(filters);
+  /** Searching again with the same filters must still read the latest records. */
+  const runSearch = (next: OpsFilterState = filters) => {
+    setCollapsed(true);
+    setPage(1);
+    if (JSON.stringify(next) === JSON.stringify(applied)) {
+      logsQuery.refetch();
+      return;
+    }
+    setApplied(next);
+  };
+
+  const clearActions = () => {
+    const updated = { ...applied, actionTypes: [] };
+    setFilters(updated);
+    setApplied(updated);
     setPage(1);
   };
 
@@ -163,12 +179,20 @@ export default function OperationsManager() {
         filters={filters}
         onChange={setFilters}
         onSubmit={runSearch}
+        collapsed={collapsed}
+        onCollapsedChange={setCollapsed}
         isLoading={logsQuery.isFetching}
         options={optionsQuery.data}
         optionsLoading={optionsQuery.isFetching}
       />
 
-      <Summary summary={summary} selected={applied.actionTypes} onToggle={toggleAction} />
+      <Summary
+        summary={summary}
+        selected={applied.actionTypes}
+        loading={logsQuery.isFetching && logsQuery.data == null}
+        onToggle={toggleAction}
+        onClear={clearActions}
+      />
 
       <OperationsTable
         logs={logs}
@@ -184,29 +208,36 @@ export default function OperationsManager() {
         isExporting={isExporting}
         modules={modules}
         locale={i18n.language}
+        selectedId={detail?.id ?? null}
         onSelectLog={setDetail}
         onSelectUser={setTimeline}
         onExport={() => void exportCsv()}
       />
 
-      <DetailDialog
-        log={detail}
-        modules={modules}
-        locale={i18n.language}
-        onClose={() => setDetail(null)}
-      />
+      {detail != null && (
+        <Sheet
+          title={localize('com_ui_tars_ops_detail_title')}
+          onClose={() => setDetail(null)}
+          scrollKey={detail.id}
+          meta={
+            <p className="text-text-secondary text-sm">
+              {[detail.username, detail.user_email].filter(Boolean).join(' · ')}
+            </p>
+          }
+        >
+          <LogDetail log={detail} modules={modules} locale={i18n.language} />
+        </Sheet>
+      )}
 
-      <TimelineDialog
-        target={timeline}
-        window={exportWindow}
-        modules={modules}
-        locale={i18n.language}
-        onClose={() => setTimeline(null)}
-        onSelectLog={(log) => {
-          setTimeline(null);
-          setDetail(log);
-        }}
-      />
+      {timeline != null && (
+        <Timeline
+          target={timeline}
+          window={exportWindow}
+          modules={modules}
+          locale={i18n.language}
+          onClose={() => setTimeline(null)}
+        />
+      )}
     </div>
   );
 }
