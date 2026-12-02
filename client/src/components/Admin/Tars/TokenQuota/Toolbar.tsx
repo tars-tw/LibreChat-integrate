@@ -35,7 +35,7 @@ export default function Toolbar({
 }: ToolbarProps) {
   const localize = useLocalize();
 
-  const allGroupsLabel = '全部群組';
+  const allGroupsLabel = localize('com_ui_tars_quota_all_groups');
   const allProvidersLabel = localize('com_ui_tars_quota_all_providers');
   const allStatusesLabel = localize('com_ui_tars_quota_all_statuses');
   const activeLabel = localize('com_ui_tars_quota_active');
@@ -124,20 +124,15 @@ export default function Toolbar({
       </div>
 
       <div className="ml-auto flex shrink-0 items-center gap-2">
-        <Button variant="submit" onClick={onAdd}>
-          <Plus className="mr-2 size-4" />
+        {extraActions}
+        <Button type="button" variant="outline" onClick={onShowInfo}>
+          <HelpCircle className="size-4" aria-hidden="true" />
+          {localize('com_ui_tars_quota_info_title')}
+        </Button>
+        <Button type="button" variant="submit" onClick={onAdd}>
+          <Plus className="size-4" aria-hidden="true" />
           {localize('com_ui_tars_quota_user_add')}
         </Button>
-        {extraActions}
-        <button
-          type="button"
-          aria-label={localize('com_ui_tars_quota_info_title')}
-          title={localize('com_ui_tars_quota_info_title')}
-          onClick={onShowInfo}
-          className="border-border-light bg-surface-primary text-text-secondary hover:bg-surface-hover flex size-10 items-center justify-center rounded-lg border transition-colors"
-        >
-          <HelpCircle className="size-5" />
-        </button>
       </div>
     </div>
   );

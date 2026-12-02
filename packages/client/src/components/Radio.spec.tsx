@@ -229,4 +229,13 @@ describe('Radio keyboard navigation', () => {
     expect(singleOnChange).not.toHaveBeenCalled();
     expect(document.activeElement).toBe(only);
   });
+
+  it('fills the selected pill with the submit color and inverts its ink for the accent tone', async () => {
+    const { container } = render(
+      <Radio options={FIVE} value="weekly" tone="accent" aria-labelledby="lbl" />,
+    );
+    expect(await screen.findByRole('radio', { name: 'Weekly' })).toHaveClass('text-text-on-status');
+    expect(container.querySelector('.pointer-events-none')).toHaveClass('bg-surface-submit');
+    expect(screen.getByRole('radio', { name: 'Daily' })).toHaveClass('text-text-secondary');
+  });
 });
