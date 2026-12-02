@@ -545,6 +545,14 @@ export const isTarsLangflowAgentId = (agentId: string | null | undefined): boole
   agentId?.startsWith(TARS_LANGFLOW_AGENT_ID_PREFIX) === true;
 
 /**
+ * How the acting user reaches a listed agent: they wrote it, someone shared it with them
+ * (user, group, role or public grant), or only the admin `manage:agents` capability shows it.
+ */
+export const TARS_AGENT_OWNERSHIP = { mine: 'mine', shared: 'shared', other: 'other' } as const;
+
+export type TTarsAgentOwnership = (typeof TARS_AGENT_OWNERSHIP)[keyof typeof TARS_AGENT_OWNERSHIP];
+
+/**
  * pwc_tars `SysConst` message statuses: how a message ended. LibreChat writes them
  * when it mirrors a turn and the audit report reads them back.
  */
