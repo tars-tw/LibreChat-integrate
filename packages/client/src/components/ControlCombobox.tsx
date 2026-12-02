@@ -35,6 +35,20 @@ interface ControlComboboxProps {
   searchPlaceholder?: string;
   /** Optional controls beside the search field, outside the option list. */
   searchActions?: React.ReactNode;
+  /** Optional content under the search row, above the options (a filter row, a hint). */
+  listHeader?: React.ReactNode;
+  /**
+   * Groups the options under headings: the heading an option belongs to, ordered by where
+   * each heading first appears in `items`. Headings render only while the shown options span
+   * more than one; options without a heading follow the last group.
+   */
+  sectionOf?: (item: OptionWithIcon) => string | undefined;
+  /** Custom heading content, given the heading and how many shown options it holds. */
+  renderSection?: (section: string, count: number) => React.ReactNode;
+  /** Heading row height, before UI scaling. */
+  sectionHeight?: number;
+  /** Per-option row height, before UI scaling; `undefined` falls back to `optionHeight`. */
+  optionHeightOf?: (item: OptionWithIcon) => number | undefined;
   selectPlaceholder?: string;
   isCollapsed: boolean;
   SelectIcon?: React.ReactNode;
@@ -74,6 +88,57 @@ interface ControlComboboxProps {
 }
 
 const ROW_HEIGHT = 36;
+const SECTION_HEIGHT = 28;
+
+type ComboboxRow = {
+  id: string;
+  value: string | undefined;
+  label?: string;
+  icon?: React.ReactNode;
+  /** Set on heading rows, which are not options: how many shown options the heading holds. */
+  sectionCount?: number;
+  /** Whether a heading row opens the list (no divider above it). */
+  sectionFirst?: boolean;
+  style?: { height: number };
+};
+
+/**
+ * The shown options regrouped under their headings, ordered by where each heading first
+ * appears in `items`. `null` while the options span fewer than two headings.
+ */
+function toSectionRows(
+  rows: ComboboxRow[],
+  sectionByValue: Map<string | number | null | undefined, string | undefined>,
+  order: Set<string>,
+  sectionHeight: number,
+): ComboboxRow[] | null {
+  const groups = new Map<string | undefined, ComboboxRow[]>();
+  for (const row of rows) {
+    const section = sectionByValue.get(row.value);
+    const group = groups.get(section) ?? [];
+    group.push(row);
+    groups.set(section, group);
+  }
+  const shown = [...order].filter((section) => groups.has(section));
+  if (shown.length < 2) {
+    return null;
+  }
+  const grouped = shown.flatMap((section, index) => {
+    const group = groups.get(section) ?? [];
+    return [
+      {
+        id: `section-${index}`,
+        value: undefined,
+        label: section,
+        sectionCount: group.length,
+        sectionFirst: index === 0,
+        style: { height: sectionHeight },
+      },
+      ...group,
+    ];
+  });
+  return [...grouped, ...(groups.get(undefined) ?? [])];
+}
 
 function ControlCombobox({
   selectedValue,
@@ -88,6 +153,11 @@ function ControlCombobox({
   ariaDescribedBy,
   searchPlaceholder,
   searchActions,
+  listHeader,
+  sectionOf,
+  renderSection,
+  sectionHeight = SECTION_HEIGHT,
+  optionHeightOf,
   selectPlaceholder,
   containerClassName,
   isCollapsed,
@@ -116,7 +186,7 @@ function ControlCombobox({
   const popoverWidth = isCollapsed ? '18.75rem' : (buttonWidth ?? '18.75rem');
   const popoverZIndex = usePopoverZIndex();
 
-  const getItem = (option: OptionWithIcon) => ({
+  const getItem = (option: OptionWithIcon): ComboboxRow => ({
     id: `item-${option.value}`,
     value: option.value as string | undefined,
     label: option.label,
@@ -176,6 +246,33 @@ function ControlCombobox({
     }
     return mapped;
   }, [searchValue, items, unsearchedLimit, selectedValue]);
+
+  /** Explicitly sized rows, for lists that group options or size them one by one; the
+   *  virtualized list then reads each row's height instead of one fixed `itemSize`. */
+  const sizedRows = useMemo(() => {
+    if (!sectionOf && !optionHeightOf) {
+      return null;
+    }
+    const sectionByValue = new Map<string | number | null | undefined, string | undefined>();
+    const heightByValue = new Map<string | number | null | undefined, number>();
+    const order = new Set<string>();
+    for (const item of items) {
+      const section = sectionOf?.(item);
+      sectionByValue.set(item.value, section);
+      heightByValue.set(item.value, optionHeightOf?.(item) ?? optionHeight);
+      if (section != null) {
+        order.add(section);
+      }
+    }
+    const rows = matches.map((match) => ({
+      ...match,
+      style: { height: (heightByValue.get(match.value) ?? optionHeight) * remScale },
+    }));
+    if (!sectionOf) {
+      return rows;
+    }
+    return toSectionRows(rows, sectionByValue, order, sectionHeight * remScale) ?? rows;
+  }, [matches, items, sectionOf, optionHeightOf, optionHeight, sectionHeight, remScale]);
 
   useEffect(() => {
     const button = buttonRef.current;
@@ -303,6 +400,7 @@ function ControlCombobox({
           </div>
           {searchActions != null && <div className="shrink-0 pe-2">{searchActions}</div>}
         </div>
+        {listHeader != null && <div className="shrink-0">{listHeader}</div>}
         <div
           className={cn(
             popoverMaxHeight != null
@@ -313,32 +411,50 @@ function ControlCombobox({
           <Ariakit.ComboboxList store={combobox}>
             <SelectRenderer
               store={select}
-              items={matches}
-              itemSize={optionHeight * remScale}
+              items={sizedRows ?? matches}
+              itemSize={sizedRows ? undefined : optionHeight * remScale}
               overscan={5}
             >
-              {({ value, icon, label, ...item }) => (
-                <Ariakit.ComboboxItem
-                  key={item.id}
-                  {...item}
-                  className={cn(
-                    'flex w-full cursor-pointer items-center px-3 text-sm',
-                    'text-text-primary hover:bg-surface-hover',
-                    'data-[active-item]:bg-surface-hover',
-                  )}
-                  render={<Ariakit.SelectItem value={value} />}
-                >
-                  {icon != null && iconSide === 'left' && (
-                    <div className={optionIconClassName}>{icon}</div>
-                  )}
-                  <span className={cn('min-w-0 grow text-start', !renderOption && 'truncate')}>
-                    {renderOption ? renderOption({ value: value ?? null, icon, label }) : label}
-                  </span>
-                  {icon != null && iconSide === 'right' && (
-                    <div className={optionIconClassName}>{icon}</div>
-                  )}
-                </Ariakit.ComboboxItem>
-              )}
+              {({ value, icon, label, sectionCount, sectionFirst, ...item }) =>
+                sectionCount != null ? (
+                  <div
+                    key={item.id}
+                    {...item}
+                    aria-hidden="true"
+                    className={cn(
+                      'text-text-secondary flex w-full items-end px-3 pb-1 text-xs font-medium',
+                      !sectionFirst && 'border-border-light border-t',
+                    )}
+                  >
+                    {renderSection ? (
+                      renderSection(label ?? '', sectionCount)
+                    ) : (
+                      <span className="truncate">{label}</span>
+                    )}
+                  </div>
+                ) : (
+                  <Ariakit.ComboboxItem
+                    key={item.id}
+                    {...item}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center px-3 text-sm',
+                      'text-text-primary hover:bg-surface-hover',
+                      'data-[active-item]:bg-surface-hover',
+                    )}
+                    render={<Ariakit.SelectItem value={value} />}
+                  >
+                    {icon != null && iconSide === 'left' && (
+                      <div className={optionIconClassName}>{icon}</div>
+                    )}
+                    <span className={cn('min-w-0 grow text-start', !renderOption && 'truncate')}>
+                      {renderOption ? renderOption({ value: value ?? null, icon, label }) : label}
+                    </span>
+                    {icon != null && iconSide === 'right' && (
+                      <div className={optionIconClassName}>{icon}</div>
+                    )}
+                  </Ariakit.ComboboxItem>
+                )
+              }
             </SelectRenderer>
           </Ariakit.ComboboxList>
         </div>

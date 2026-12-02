@@ -9,8 +9,8 @@ import type {
 import type { TPromptGroupSource, NativePromptSelection, LangfusePromptSelection } from '../types';
 import type { TAttachment, TPlugin, AgentProvider, MemoryScope, SkillsScope } from 'src/schemas';
 import type { TTokenUsageEvent, TContextUsageEvent, TPendingSteer } from './runs';
+import type { TTarsAgentKnowledgeBases, TTarsAgentOwnership } from '../tars';
 import type { StatefulCodeEnvironment } from '../stateful-code';
-import type { TTarsAgentKnowledgeBases } from '../tars';
 import type { SummaryContentPart } from './content';
 import type { TFile } from './files';
 import { StepTypes, ContentTypes, ToolCallTypes } from './runs';
@@ -1218,6 +1218,10 @@ export type Agent = {
    * opened, so switching it off also closes the links in past answers.
    */
   tars_source_download?: boolean;
+  /** Set by the list endpoint only: whose agent this is, seen from the caller. */
+  tars_ownership?: TTarsAgentOwnership;
+  /** Set by the list endpoint on agents the caller did not write: the author's name. */
+  tars_author_name?: string;
 };
 
 export type TAgentsMap = Record<string, Agent | undefined>;
