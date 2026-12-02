@@ -1,6 +1,7 @@
 import { Button, Dropdown, Input, Spinner } from '@librechat/client';
 import { Download, Plus, RotateCw, Search, ShieldCheck, Trash2, Wrench } from 'lucide-react';
 import type { ReactNode } from 'react';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useLocalize } from '~/hooks';
 
 /**
@@ -52,6 +53,7 @@ export default function Toolbar({
   sourceOptions?: { value: string; label: string; icon?: ReactNode }[];
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
 
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -71,6 +73,7 @@ export default function Toolbar({
 
       {sourceFilter !== undefined && onSourceFilterChange != null && sourceOptions != null && (
         <Dropdown
+          {...dropdownSearch}
           value={sourceFilter}
           onChange={onSourceFilterChange}
           options={sourceOptions}

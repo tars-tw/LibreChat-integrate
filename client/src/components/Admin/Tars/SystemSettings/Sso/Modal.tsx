@@ -28,6 +28,7 @@ import {
   GROUP_ATTRIBUTE_PRESETS,
   isPresetGroupAttribute,
 } from '../helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import useGroupSourceLabel from './source';
 import { useLocalize } from '~/hooks';
 
@@ -123,6 +124,7 @@ export default function SsoConfigModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const isEdit = config != null;
   const [form, setForm] = useState<FormState>(() => toFormState(config));
@@ -554,6 +556,7 @@ export default function SsoConfigModal({
                       {localize('com_ui_tars_sso_group_source')}
                     </Label>
                     <Dropdown
+                      {...dropdownSearch}
                       value={form.groupAttributeOption}
                       options={groupAttributeOptions}
                       onChange={(value) => {
@@ -561,6 +564,7 @@ export default function SsoConfigModal({
                         set('groupAttributeOption', value);
                       }}
                       aria-labelledby="tars-ldap-group-attribute-label"
+                      variant="field"
                       className="mt-1 w-full"
                     />
                   </div>

@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Dropdown } from '@librechat/client';
 import type { TTarsWorkflowActAs } from 'librechat-data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useTarsWorkflowAccountsQuery } from '~/data-provider';
 import { useLocalize } from '~/hooks';
 
@@ -34,6 +35,7 @@ export default function WorkspaceSwitcher({
   onChange: (workspace: Workspace) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { data: accounts = [] } = useTarsWorkflowAccountsQuery();
 
   const options = useMemo(
@@ -55,14 +57,12 @@ export default function WorkspaceSwitcher({
         {localize('com_ui_langflow_workspace')}
       </span>
       <Dropdown
+        {...dropdownSearch}
         value={value}
         onChange={onChange}
         options={options}
         aria-labelledby="langflow-workspace-label"
         sizeClasses="min-w-[12rem]"
-        searchable
-        searchPlaceholder={localize('com_ui_langflow_workspace_search')}
-        searchEmptyText={localize('com_ui_langflow_workspace_empty')}
       />
       <span className="text-text-secondary text-xs">
         {localize('com_ui_langflow_workspace_hint')}
