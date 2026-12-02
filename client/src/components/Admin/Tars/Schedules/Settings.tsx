@@ -1,4 +1,5 @@
 import { Dropdown, Input, Label } from '@librechat/client';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { FREQUENCY_UNITS, unitKey } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -31,6 +32,7 @@ export default function ScheduleSettings({
   onChange: (next: ScheduleSettingsValue) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const set = <K extends keyof ScheduleSettingsValue>(key: K, next: ScheduleSettingsValue[K]) =>
     onChange({ ...value, [key]: next });
 
@@ -64,6 +66,7 @@ export default function ScheduleSettings({
         <div className="space-y-1.5">
           <Label id="tars-sched-unit-label">{localize('com_ui_tars_sched_frequency_unit')}</Label>
           <Dropdown
+            {...dropdownSearch}
             value={value.frequencyUnit}
             onChange={(next) => set('frequencyUnit', next)}
             options={FREQUENCY_UNITS.map((unit) => {
@@ -71,7 +74,7 @@ export default function ScheduleSettings({
               return { value: unit, label: key != null ? localize(key) : unit };
             })}
             aria-labelledby="tars-sched-unit-label"
-            sizeClasses="w-full"
+            variant="field"
             className="w-full"
           />
         </div>

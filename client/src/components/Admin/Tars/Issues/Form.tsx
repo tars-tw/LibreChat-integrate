@@ -10,6 +10,7 @@ import {
   useCreateTarsTicketCommentMutation,
 } from '~/data-provider';
 import { NO_SELECTION, fromSelection, isClosed, ticketFormValues } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import FilePicker, { ExistingAttachments } from './Files';
 import { useLocalize } from '~/hooks';
 import Comments from './Comments';
@@ -49,6 +50,7 @@ export default function TicketForm({
   onCreated: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
   const isViewing = ticket != null;
@@ -244,13 +246,13 @@ export default function TicketForm({
           <div className="grid gap-x-5 gap-y-6 sm:grid-cols-2">
             <Field label={localize('com_ui_tars_issues_field_type')} labelId="tars-ticket-type">
               <Dropdown
+                {...dropdownSearch}
                 value={form.type}
                 onChange={setField('type')}
                 options={dropdownOptions(options.types, 'com_ui_tars_issues_ph_type')}
                 disabled={readOnly}
-                searchable={options.types.length > 8}
                 aria-labelledby="tars-ticket-type"
-                sizeClasses="w-full"
+                variant="field"
                 className="w-full"
               />
             </Field>
@@ -259,13 +261,13 @@ export default function TicketForm({
               labelId="tars-ticket-priority"
             >
               <Dropdown
+                {...dropdownSearch}
                 value={form.priority}
                 onChange={setField('priority')}
                 options={dropdownOptions(options.priorities, 'com_ui_tars_issues_ph_priority')}
                 disabled={readOnly}
-                searchable={options.priorities.length > 8}
                 aria-labelledby="tars-ticket-priority"
-                sizeClasses="w-full"
+                variant="field"
                 className="w-full"
               />
             </Field>
@@ -274,13 +276,13 @@ export default function TicketForm({
               labelId="tars-ticket-severity"
             >
               <Dropdown
+                {...dropdownSearch}
                 value={form.severity}
                 onChange={setField('severity')}
                 options={dropdownOptions(options.severities, 'com_ui_tars_issues_ph_severity')}
                 disabled={readOnly}
-                searchable={options.severities.length > 8}
                 aria-labelledby="tars-ticket-severity"
-                sizeClasses="w-full"
+                variant="field"
                 className="w-full"
               />
             </Field>
@@ -295,6 +297,7 @@ export default function TicketForm({
               }
             >
               <Dropdown
+                {...dropdownSearch}
                 value={form.component_id}
                 onChange={setField('component_id')}
                 options={dropdownOptions(
@@ -304,9 +307,8 @@ export default function TicketForm({
                     : 'com_ui_tars_issues_ph_no_component',
                 )}
                 disabled={readOnly}
-                searchable={options.components.length > 8}
                 aria-labelledby="tars-ticket-component"
-                sizeClasses="w-full"
+                variant="field"
                 className="w-full"
               />
             </Field>

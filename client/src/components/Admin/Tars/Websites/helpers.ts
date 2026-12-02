@@ -1,6 +1,12 @@
 import type { TTarsWebsiteSource } from 'librechat-data-provider';
 
-export { NAME_MIN, NAME_MAX, nameInvalid, errorMessage } from '../Sources/helpers';
+export {
+  NAME_MIN,
+  NAME_MAX,
+  nameInvalid,
+  errorMessage,
+  knowledgeBasePickerOptions,
+} from '../Sources/helpers';
 
 /** pwc_tars crawls over HTTP(S) only; anything else fails at fetch time. */
 export const urlInvalid = (url: string): boolean => !/^https?:\/\/\S+$/.test(url.trim());
@@ -53,8 +59,3 @@ export const filterWebsites = (
     );
   });
 };
-
-export const knowledgeBasePickerOptions = (
-  knowledgeBases: { id: string; name: string }[],
-): { value: string; label: string }[] =>
-  knowledgeBases.map((kb) => ({ value: kb.id, label: kb.name }));

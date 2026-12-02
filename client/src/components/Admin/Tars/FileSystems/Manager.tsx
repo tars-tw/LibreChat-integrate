@@ -17,6 +17,7 @@ import {
   useDeleteTarsFileSystemMutation,
   useTarsKnowledgeBaseOverviewQuery,
 } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { filterFileSystems } from './helpers';
 import FileSystemDetails from './Details';
 import FileSystemTable from './Table';
@@ -35,6 +36,7 @@ const ALL_PROTOCOLS = '__all__';
  */
 export default function FileSystemManager() {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
   const fileSystemsQuery = useTarsFileSystemsQuery();
@@ -94,6 +96,7 @@ export default function FileSystemManager() {
         </div>
 
         <Dropdown
+          {...dropdownSearch}
           value={protocol}
           onChange={setProtocol}
           options={protocolOptions}

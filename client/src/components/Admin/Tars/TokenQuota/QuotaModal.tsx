@@ -5,6 +5,7 @@ import { User, Users, TriangleAlert } from 'lucide-react';
 import {
   Chip,
   Label,
+  Dropdown,
   Input,
   Button,
   Switch,
@@ -34,11 +35,9 @@ import {
 import { useTarsTokenDefaultsQuery, useBatchSetTarsTokenQuotasMutation } from '~/data-provider';
 import DirectoryPeoplePicker from '~/components/Sharing/PeoplePicker/DirectoryPeoplePicker';
 import LimitInput, { toLimitField, fromLimitField, isValidLimitField } from './LimitInput';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { ProviderBadge, providerLook } from './Provider';
 import { useLocalize } from '~/hooks';
-
-const SELECT_CLASS =
-  'h-10 w-full rounded-lg border border-border-control bg-transparent px-3 text-sm text-text-primary disabled:opacity-50';
 
 const keyOf = (principal: TPrincipal) =>
   `${principal.type}:${principal.idOnTheSource ?? principal.name}`;
@@ -70,6 +69,7 @@ export default function QuotaModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { i18n } = useTranslation();
   const { showToast } = useToastContext();
   const { data: defaults = [] } = useTarsTokenDefaultsQuery();
@@ -346,21 +346,20 @@ export default function QuotaModal({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="tars-quota-user-reset-type">
+                <Label id="tars-quota-user-reset-type-label">
                   {localize('com_ui_tars_quota_col_reset')}
                 </Label>
-                <select
-                  id="tars-quota-user-reset-type"
-                  className={SELECT_CLASS}
+                <Dropdown
+                  {...dropdownSearch}
                   value={resetType}
-                  onChange={(event) => setResetType(event.target.value)}
-                >
-                  {RESET_TYPES.map((candidate) => (
-                    <option key={candidate} value={candidate}>
-                      {localize(RESET_LABEL_KEYS[candidate])}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setResetType}
+                  options={RESET_TYPES.map((candidate) => ({
+                    value: candidate,
+                    label: localize(RESET_LABEL_KEYS[candidate]),
+                  }))}
+                  aria-labelledby="tars-quota-user-reset-type-label"
+                  variant="field"
+                />
               </div>
 
               <div className="space-y-1.5">

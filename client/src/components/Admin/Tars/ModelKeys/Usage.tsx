@@ -1,14 +1,12 @@
 import { useMemo, useState } from 'react';
 import { KeyRound, Search, Wallet } from 'lucide-react';
-import { Button, Input, Label, Spinner } from '@librechat/client';
+import { Button, Input, Label, Spinner, Dropdown } from '@librechat/client';
 import type { TTarsUsageProvider, TTarsUsageQuery } from 'librechat-data-provider';
 import { MODEL_KEY_GROUPS, currentMonth, formatCurrency, formatTokens, percentOf } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useTarsProviderUsageQuery } from '~/data-provider';
 import DailyCosts from './DailyCosts';
 import { useLocalize } from '~/hooks';
-
-const SELECT_CLASS =
-  'h-10 w-full rounded-lg border border-border-control bg-transparent px-3 text-sm text-text-primary disabled:opacity-50';
 
 const PROVIDERS = MODEL_KEY_GROUPS.filter((group) => group.usageProvider != null);
 
@@ -30,6 +28,7 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
  */
 export default function Usage() {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
 
   const [provider, setProvider] = useState<TTarsUsageProvider>('openai');
   const [month, setMonth] = useState(currentMonth());
@@ -90,19 +89,18 @@ export default function Usage() {
           }}
         >
           <div className="space-y-1.5">
-            <Label htmlFor="tars-usage-provider">{localize('com_ui_tars_usage_provider')}</Label>
-            <select
-              id="tars-usage-provider"
-              className={SELECT_CLASS}
+            <Label id="tars-usage-provider-label">{localize('com_ui_tars_usage_provider')}</Label>
+            <Dropdown
+              {...dropdownSearch}
               value={provider}
-              onChange={(event) => setProvider(event.target.value as TTarsUsageProvider)}
-            >
-              {PROVIDERS.map((group) => (
-                <option key={group.usageProvider} value={group.usageProvider}>
-                  {group.title}
-                </option>
-              ))}
-            </select>
+              onChange={(value) => setProvider(value as TTarsUsageProvider)}
+              options={PROVIDERS.map((group) => ({
+                value: group.usageProvider ?? '',
+                label: group.title,
+              }))}
+              aria-labelledby="tars-usage-provider-label"
+              variant="field"
+            />
           </div>
 
           <div className="space-y-1.5">

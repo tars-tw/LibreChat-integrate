@@ -13,6 +13,7 @@ import {
 } from '@librechat/client';
 import type { TTarsDatasetDatabase } from 'librechat-data-provider';
 import { useBindTarsDatabaseMutation, useTarsDatabaseTablesQuery } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useLocalize } from '~/hooks';
 
 /**
@@ -36,6 +37,7 @@ export default function DatabaseBindDialog({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const isAdjusting = database != null;
 
@@ -197,6 +199,7 @@ export default function DatabaseBindDialog({
                 </p>
               ) : (
                 <Dropdown
+                  {...dropdownSearch}
                   value={chosenId}
                   onChange={(value) => {
                     setChosenId(value);
@@ -205,10 +208,7 @@ export default function DatabaseBindDialog({
                   }}
                   options={bindable.map((row) => ({ value: row.id, label: row.name }))}
                   aria-labelledby="tars-db-pick-label"
-                  searchable={bindable.length > 8}
-                  searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-                  searchEmptyText={localize('com_ui_no_results_found')}
-                  sizeClasses="w-full"
+                  variant="field"
                   className="w-full"
                 />
               )}

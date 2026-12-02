@@ -25,6 +25,7 @@ import {
   chunkSettingsInvalid,
   fileListingError,
 } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { relayedError } from '../helpers';
 import FolderPicker from './FolderPicker';
 import { LevelSelect } from './Level';
@@ -65,6 +66,7 @@ export default function FileSystemImportDialog({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const levelLabelId = useId();
 
@@ -229,6 +231,7 @@ export default function FileSystemImportDialog({
           <div className="space-y-1.5">
             <Label id="tars-fs-source-label">{localize('com_ui_tars_kb_ds_file_server')}</Label>
             <Dropdown
+              {...dropdownSearch}
               value={sourceId}
               onChange={changeSource}
               options={available.map((source) => ({
@@ -237,9 +240,6 @@ export default function FileSystemImportDialog({
                   source.mount_type != null ? `${source.name} (${source.mount_type})` : source.name,
               }))}
               aria-labelledby="tars-fs-source-label"
-              searchable={available.length > 8}
-              searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-              searchEmptyText={localize('com_ui_no_results_found')}
               variant="field"
               sameWidth
               className="w-full"

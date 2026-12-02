@@ -2,6 +2,7 @@ import { HelpCircle, Plus, Search } from 'lucide-react';
 import { Button, Dropdown, Input } from '@librechat/client';
 import type { ReactNode } from 'react';
 import { TOKEN_PROVIDERS, QUOTA_STATUS_ON, QUOTA_STATUS_OFF } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useLocalize } from '~/hooks';
 
 interface ToolbarProps {
@@ -34,6 +35,7 @@ export default function Toolbar({
   extraActions,
 }: ToolbarProps) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
 
   const allGroupsLabel = localize('com_ui_tars_quota_all_groups');
   const allProvidersLabel = localize('com_ui_tars_quota_all_providers');
@@ -76,6 +78,7 @@ export default function Toolbar({
           {localize('com_ui_tars_quota_col_group')}
         </label>
         <Dropdown
+          {...dropdownSearch}
           value={selectedGroup}
           onChange={(value) => {
             if (value === allGroupsLabel) {
@@ -96,6 +99,7 @@ export default function Toolbar({
           {localize('com_ui_tars_quota_col_provider')}
         </label>
         <Dropdown
+          {...dropdownSearch}
           value={provider || allProvidersLabel}
           onChange={(value) => onProviderChange(value === allProvidersLabel ? '' : value)}
           options={providerOptions}
@@ -108,6 +112,7 @@ export default function Toolbar({
           {localize('com_ui_tars_quota_col_status')}
         </label>
         <Dropdown
+          {...dropdownSearch}
           value={statusLabels[status] ?? allStatusesLabel}
           onChange={(value) => {
             if (value === activeLabel) {

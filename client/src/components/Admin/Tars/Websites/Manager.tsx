@@ -11,8 +11,9 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TTarsWebsiteSource } from 'librechat-data-provider';
+import { boundIds, boundNames, filterWebsites, knowledgeBasePickerOptions } from './helpers';
 import { useTarsWebsitesQuery, useDeleteTarsWebsiteSourceMutation } from '~/data-provider';
-import { boundIds, boundNames, filterWebsites } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import ChunkList from '../Knowledge/Detail/ChunkList';
 import WebsiteDetails from './Details';
 import { useLocalize } from '~/hooks';
@@ -32,6 +33,7 @@ const ALL_KNOWLEDGE_BASES = '__all__';
  */
 export default function WebsiteManager() {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
   const websitesQuery = useTarsWebsitesQuery();
@@ -77,7 +79,7 @@ export default function WebsiteManager() {
 
   const knowledgeBaseOptions = [
     { value: ALL_KNOWLEDGE_BASES, label: localize('com_ui_tars_web_all_knowledge_bases') },
-    ...knowledgeBases.map((kb) => ({ value: kb.id, label: kb.name })),
+    ...knowledgeBasePickerOptions(knowledgeBases),
   ];
 
   return (
@@ -98,6 +100,7 @@ export default function WebsiteManager() {
         </div>
 
         <Dropdown
+          {...dropdownSearch}
           value={knowledgeBaseId}
           onChange={setKnowledgeBaseId}
           options={knowledgeBaseOptions}

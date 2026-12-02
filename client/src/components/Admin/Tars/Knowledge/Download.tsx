@@ -12,6 +12,7 @@ import type { AssigneeRef } from '~/components/Tars/AssignDialog';
 import type { TranslationKeys } from '~/hooks';
 import { AssigneeEditor, toAssigneeRef, withPeople } from '~/components/Tars/AssignDialog';
 import { permissionPrincipalKey } from '~/components/McpSettings/McpPermissionPrincipals';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -102,6 +103,7 @@ export function DownloadFields({
   disabled?: boolean;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const labelId = `${idPrefix}-mode-label`;
   const { mode } = value;
   let hintKey: TranslationKeys | null = null;
@@ -116,6 +118,7 @@ export function DownloadFields({
       <div className="space-y-1.5">
         <Label id={labelId}>{localize('com_ui_tars_kb_dl_mode')}</Label>
         <Dropdown
+          {...dropdownSearch}
           value={mode ?? ''}
           onChange={(next) => onChange((prev) => ({ ...prev, mode: next as TTarsDownloadMode }))}
           options={DOWNLOAD_MODES.map((option) => {

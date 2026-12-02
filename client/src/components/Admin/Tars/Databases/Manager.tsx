@@ -17,6 +17,7 @@ import {
   useDeleteTarsDatabaseMutation,
   useTarsKnowledgeBaseOverviewQuery,
 } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { filterDatabases } from './helpers';
 import DatabaseDetails from './Details';
 import { useLocalize } from '~/hooks';
@@ -35,6 +36,7 @@ const ALL_TYPES = '__all__';
  */
 export default function DatabaseManager() {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
   const databasesQuery = useTarsDatabasesQuery();
@@ -94,6 +96,7 @@ export default function DatabaseManager() {
         </div>
 
         <Dropdown
+          {...dropdownSearch}
           value={dbType}
           onChange={setDbType}
           options={typeOptions}

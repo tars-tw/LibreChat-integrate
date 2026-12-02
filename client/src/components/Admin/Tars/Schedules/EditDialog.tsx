@@ -48,7 +48,9 @@ export default function ScheduleEditDialog({
       <OGDialogTemplate
         title={localize('com_ui_tars_sched_edit')}
         description={schedule.dataset_name}
-        className="w-11/12 md:max-w-lg"
+        /* Overflow stays visible so a list can drop below this short dialog instead of being
+           clipped by its scroll box; a screen too short for the dialog scrolls it again. */
+        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
         showCloseButton={true}
         mainClassName="min-w-0"
         main={<ScheduleSettings value={value} onChange={setValue} />}
