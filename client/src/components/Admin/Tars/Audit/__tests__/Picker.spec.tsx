@@ -1,6 +1,7 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import { OGDialog, OGDialogContent, OGDialogTitle } from '@librechat/client';
 import Picker from '../Picker';
 
 jest.mock('~/hooks', () => ({
@@ -67,5 +68,55 @@ describe('Picker chips', () => {
     renderPicker(['u-1', 'u-3'], false);
     expect(screen.getByText('com_ui_tars_audit_selected_count:2')).toBeInTheDocument();
     expect(screen.queryByText('Amy')).not.toBeInTheDocument();
+  });
+});
+
+describe('Picker list', () => {
+  it('filters the options by what is typed in its search box', async () => {
+    const user = userEvent.setup();
+    renderPicker([]);
+    await user.click(screen.getByRole('combobox', { name: 'Users' }));
+    await user.type(
+      await screen.findByRole('combobox', { name: 'com_ui_tars_audit_search_placeholder' }),
+      'ca',
+    );
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(1));
+    expect(screen.getByRole('option', { name: 'Cara' })).toBeInTheDocument();
+  });
+
+  it('toggles a pick and stays open for the next one', async () => {
+    const user = userEvent.setup();
+    const onChange = renderPicker(['u-1']);
+    await user.click(screen.getByRole('combobox', { name: 'Users' }));
+    await user.click(await screen.findByRole('option', { name: 'Ben' }));
+    expect(onChange).toHaveBeenCalledWith(['u-1', 'u-2']);
+    expect(screen.getByRole('listbox')).toBeInTheDocument();
+  });
+
+  it('closes only the list on Escape inside a dialog', async () => {
+    const user = userEvent.setup();
+    const onOpenChange = jest.fn();
+    render(
+      <OGDialog open onOpenChange={onOpenChange}>
+        <OGDialogContent>
+          <OGDialogTitle>{'Add user'}</OGDialogTitle>
+          <Picker
+            id="picker"
+            label="Users"
+            options={options}
+            selected={[]}
+            onChange={jest.fn()}
+            placeholder="Select users"
+            chips
+          />
+        </OGDialogContent>
+      </OGDialog>,
+    );
+    await user.click(screen.getByRole('combobox', { name: 'Users' }));
+    await screen.findByRole('listbox');
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('listbox')).not.toBeInTheDocument());
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
   });
 });

@@ -1,5 +1,7 @@
-import React from 'react';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import React, { useState } from 'react';
+import userEvent from '@testing-library/user-event';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { OGDialog, OGDialogContent, OGDialogTitle } from './OriginalDialog';
 import Dropdown from './Dropdown';
 
 jest.mock('react-i18next', () => ({
@@ -178,5 +180,90 @@ describe('Dropdown list positioning', () => {
   it('leaves the minimum width to the stylesheet when none is given', async () => {
     const listbox = await openList({});
     expect(listbox.style.minWidth).toBe('');
+  });
+});
+
+describe('Dropdown Escape inside a dialog', () => {
+  it('closes only the list, leaving the dialog open', async () => {
+    const onOpenChange = jest.fn();
+    render(
+      <OGDialog open onOpenChange={onOpenChange}>
+        <OGDialogContent>
+          <OGDialogTitle>{'Bind database'}</OGDialogTitle>
+          <Dropdown
+            value="a"
+            onChange={jest.fn()}
+            ariaLabel="Connection"
+            options={[
+              { value: 'a', label: 'Alpha' },
+              { value: 'b', label: 'Beta' },
+            ]}
+          />
+        </OGDialogContent>
+      </OGDialog>,
+    );
+    await act(async () => {
+      fireEvent.click(screen.getByRole('combobox', { name: /Connection/ }));
+    });
+    const listbox = await screen.findByRole('listbox');
+    await waitFor(() => expect(listbox).toHaveFocus());
+
+    fireEvent.keyDown(listbox, { key: 'Escape' });
+
+    await waitFor(() =>
+      expect(screen.getByRole('combobox', { name: /Connection/ })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      ),
+    );
+    expect(onOpenChange).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+});
+
+describe('Dropdown search', () => {
+  function Searchable() {
+    const [value, setValue] = useState('a');
+    return (
+      <Dropdown
+        value={value}
+        onChange={setValue}
+        ariaLabel="Kind"
+        searchable
+        searchPlaceholder="Search kinds"
+        options={[
+          { value: 'a', label: 'Alpha' },
+          { value: 'b', label: 'Beta' },
+          { value: 'c', label: 'Gamma' },
+        ]}
+      />
+    );
+  }
+
+  const reopen = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByRole('combobox', { name: /Kind/ }));
+    await screen.findByRole('listbox');
+  };
+
+  it('opens with every option again after a pick', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<Searchable />);
+    await reopen(user);
+    await user.click(screen.getByRole('option', { name: 'Beta', hidden: true }));
+    await reopen(user);
+    expect(screen.getByRole('combobox', { name: 'Search kinds', hidden: true })).toHaveValue('');
+    expect(screen.getAllByRole('option', { hidden: true })).toHaveLength(3);
+  });
+
+  it('forgets what was typed once the list closes', async () => {
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    render(<Searchable />);
+    await reopen(user);
+    await user.type(screen.getByRole('combobox', { name: 'Search kinds', hidden: true }), 'gam');
+    await waitFor(() => expect(screen.getAllByRole('option', { hidden: true })).toHaveLength(1));
+    await user.click(screen.getByRole('option', { name: 'Gamma', hidden: true }));
+    await reopen(user);
+    expect(screen.getByRole('combobox', { name: 'Search kinds', hidden: true })).toHaveValue('');
+    expect(screen.getAllByRole('option', { hidden: true })).toHaveLength(3);
   });
 });

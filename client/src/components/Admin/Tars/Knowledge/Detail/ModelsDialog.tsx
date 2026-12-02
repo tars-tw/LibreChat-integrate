@@ -14,6 +14,7 @@ import {
   useUpdateTarsKnowledgeBaseModelBindingsMutation,
   useUpdateTarsKnowledgeBaseMutation,
 } from '~/data-provider';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { DEFAULT_MAX_RETRIEVE } from '../helpers';
 import { useLocalize } from '~/hooks';
 
@@ -37,6 +38,7 @@ export default function ModelsDialog({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
   const bindingsQuery = useTarsKnowledgeBaseModelBindingsQuery(knowledgeBaseId);
@@ -115,6 +117,7 @@ export default function ModelsDialog({
         </p>
       ) : (
         <Dropdown
+          {...dropdownSearch}
           value={value}
           onChange={onChange}
           options={options.map((option) => ({
@@ -122,11 +125,8 @@ export default function ModelsDialog({
             label: option.note != null ? `${option.name} (${option.note})` : option.name,
           }))}
           aria-labelledby={`${id}-label`}
-          searchable={options.length > 8}
-          searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-          searchEmptyText={localize('com_ui_no_results_found')}
           disabled={bindingsQuery.isFetching}
-          sizeClasses="w-full"
+          variant="field"
           className="w-full"
         />
       )}
@@ -137,7 +137,9 @@ export default function ModelsDialog({
     <OGDialog open={true} onOpenChange={(open) => !open && onClose()}>
       <OGDialogTemplate
         title={localize('com_ui_tars_kb_ds_models')}
-        className="w-11/12 md:max-w-lg"
+        /* Overflow stays visible so a list can drop below this short dialog instead of being
+           clipped by its scroll box; a screen too short for the dialog scrolls it again. */
+        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
         showCloseButton={true}
         mainClassName="min-w-0"
         main={
