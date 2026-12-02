@@ -421,29 +421,6 @@
       "count": 1
     }
   },
-  "client/src/components/Admin/Tars/TokenQuota/ConfigModal.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
-    "shadcn/no-raw-colors": {
-      "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/Configs.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 16
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/Defaults.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 6
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/LimitInput.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 4
-    }
-  },
   "client/src/components/Admin/Tars/TokenQuota/Manager.tsx": {
     "shadcn/no-restyle": {
       "count": 3
@@ -452,21 +429,6 @@
   "client/src/components/Admin/Tars/TokenQuota/QuotaModal.tsx": {
     "design/disabled-recipe": {
       "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/Report/Ranked.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 1
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/Report/Trend.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 4
-    }
-  },
-  "client/src/components/Admin/Tars/TokenQuota/Report/View.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 4
     }
   },
   "client/src/components/Admin/Tars/TokenQuota/TokenQuotaInfo.tsx": {

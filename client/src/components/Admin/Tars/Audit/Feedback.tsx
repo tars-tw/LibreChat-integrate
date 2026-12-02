@@ -235,6 +235,7 @@ export default function FeedbackTable({
             {localize('com_ui_tars_audit_feedback_kind')}
           </span>
           <Radio
+            tone="accent"
             options={kindOptions}
             value={kind}
             onChange={(value) => {
