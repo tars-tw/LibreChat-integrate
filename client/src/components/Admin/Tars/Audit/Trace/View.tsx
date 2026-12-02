@@ -10,6 +10,7 @@ import {
   TONE_CHIP,
   useSeparators,
   QuestionAnswer,
+  SECTION_TINTS,
   StatusErrorAlert,
   TraceErrorBoundary,
 } from './Parts';
@@ -82,6 +83,7 @@ export default function TraceView({ data }: { data: TTarsMessageTrace }) {
         {/* message.response is the persisted answer; the trace's own text rows need not match it. */}
         <QuestionAnswer
           icon={Sparkles}
+          tint={SECTION_TINTS.answer}
           label={localize('com_ui_tars_audit_trace_system_response')}
           badge={
             finishInfo ? (
@@ -106,7 +108,11 @@ export default function TraceView({ data }: { data: TTarsMessageTrace }) {
         </QuestionAnswer>
 
         <TraceNotices summary={summary} />
-        <Section icon={User} title={localize('com_ui_tars_audit_trace_more_user_info')}>
+        <Section
+          icon={User}
+          tint={SECTION_TINTS.user}
+          title={localize('com_ui_tars_audit_trace_more_user_info')}
+        >
           <div className="space-y-1">
             <Row label={localize('com_auth_email')}>{user?.email || '—'}</Row>
             <Row label={localize('com_ui_tars_audit_trace_user_groups')}>
