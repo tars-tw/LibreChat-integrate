@@ -44,6 +44,7 @@ import {
   isDownloadValueChanged,
   isDownloadValueComplete,
 } from './Download';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import KnowledgePermissions from './Permissions';
 import { useLocalize } from '~/hooks';
 
@@ -115,6 +116,7 @@ export default function KnowledgeModal({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
   const isEdit = knowledgeBase != null;
 
@@ -429,16 +431,13 @@ export default function KnowledgeModal({
         </p>
       ) : (
         <Dropdown
+          {...dropdownSearch}
           value={form[key]}
           onChange={(value) => set(key, value)}
           options={options.map((option) => ({ value: option.id, label: option.name }))}
           aria-labelledby={`${id}-label`}
-          searchable={options.length > 8}
-          searchPlaceholder={localize('com_ui_tars_audit_search_placeholder')}
-          searchEmptyText={localize('com_ui_no_results_found')}
           disabled={modelsQuery.isFetching}
           variant="field"
-          sizeClasses="w-full"
           className="w-full"
         />
       )}

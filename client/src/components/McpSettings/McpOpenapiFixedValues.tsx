@@ -9,6 +9,7 @@ import {
   isStaleBinding,
   type BoundValues,
 } from './boundValues';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import SystemVariablesHint from './SystemVariablesHint';
 import { mcpActionClass } from './actions';
 import { useLocalize } from '~/hooks';
@@ -35,6 +36,7 @@ export default function McpOpenapiFixedValues({
   onChange: (bound: BoundValues) => void;
 }) {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const [selectedName, setSelectedName] = useState<string | null>(null);
 
   /** Keeps the selection valid as the loaded list changes. */
@@ -66,6 +68,7 @@ export default function McpOpenapiFixedValues({
         </Button>
         {tools.length > 0 && (
           <Dropdown
+            {...dropdownSearch}
             value={selectedName ?? ''}
             onChange={setSelectedName}
             ariaLabel={localize('com_ui_tars_mcp_select_tool')}
@@ -73,7 +76,7 @@ export default function McpOpenapiFixedValues({
               value: tool.name ?? '',
               label: `${tool.name ?? ''} (${endpointOf(tool)})`,
             }))}
-            sizeClasses="w-full"
+            variant="field"
             className="min-w-0 flex-1"
           />
         )}

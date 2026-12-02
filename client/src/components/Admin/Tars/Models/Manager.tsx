@@ -42,6 +42,7 @@ import {
   modelTypeBadgeClass,
 } from './helpers';
 import { TYPE_ICON_COLOR } from '~/components/McpSettings/McpPermissionPrincipals';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import AssigneesCell from '~/components/Tars/Assignees';
 import { formatDateTime } from '../Users/helpers';
 import ModelAssignModal from './Assign';
@@ -143,6 +144,7 @@ const assigneesByModel = (permissions: TTarsModelPermission[]) => {
 
 export default function ModelProfileManager() {
   const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
   const { i18n } = useTranslation();
   const { notifySuccess, notifyError } = useFeedback();
 
@@ -337,6 +339,7 @@ export default function ModelProfileManager() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Dropdown
+            {...dropdownSearch}
             value={typeFilter}
             onChange={resetPage(setTypeFilter)}
             options={typeOptions}
@@ -344,6 +347,7 @@ export default function ModelProfileManager() {
             sizeClasses="min-w-[9rem]"
           />
           <Dropdown
+            {...dropdownSearch}
             value={statusFilter}
             onChange={resetPage(setStatusFilter)}
             options={statusOptions}
