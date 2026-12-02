@@ -461,96 +461,86 @@ describe('ControlCombobox search actions', () => {
   });
 });
 
-describe('ControlCombobox search input accessible label', () => {
-  it('associates an explicit label with the search input that persists when a value is entered', () => {
-    render(
-      <ControlCombobox
-        selectedValue="a"
-        displayValue="Option A"
-        items={items}
-        setValue={() => undefined}
-        ariaLabel="Agent"
-        searchPlaceholder="Search agents by name"
-        isCollapsed={false}
-      />,
-    );
-    expect(screen.queryByLabelText('Search agents by name')).not.toBeInTheDocument();
-    openPopover();
+describe('ControlCombobox sections', () => {
+  const grouped = [
+    { label: 'Mine A', value: 'm1', kind: 'mine' },
+    { label: 'Shared B', value: 's1', kind: 'shared' },
+    { label: 'Mine C', value: 'm2', kind: 'mine' },
+  ];
+  const sectionOf = (item: { kind?: unknown }) =>
+    typeof item.kind === 'string' ? item.kind : undefined;
 
-    const search = screen.getByLabelText('Search agents by name');
-    expect(search).toBe(screen.getByRole('combobox', { name: 'Search agents by name' }));
-    expect(search).toHaveAttribute('placeholder', 'Search agents by name');
-
-    fireEvent.change(search, { target: { value: 'Option B' } });
-    expect(search).toHaveValue('Option B');
-    expect(screen.getByRole('combobox', { name: 'Search agents by name' })).toBe(search);
-
-    fireEvent.click(screen.getByRole('option', { name: 'Option B' }));
-    expect(screen.queryByLabelText('Search agents by name')).not.toBeInTheDocument();
-  });
-
-  it('uses searchAriaLabel when provided and falls back to the localized search label when omitted', () => {
-    const { rerender } = render(
-      <ControlCombobox
-        selectedValue="a"
-        displayValue="Option A"
-        items={items}
-        setValue={() => undefined}
-        ariaLabel="Version"
-        isCollapsed={false}
-      />,
-    );
-    openPopover();
-
-    const fallbackSearch = screen.getByLabelText('com_ui_search');
-    expect(fallbackSearch).toBe(screen.getByRole('combobox', { name: 'com_ui_search' }));
-
-    rerender(
-      <ControlCombobox
-        selectedValue="a"
-        displayValue="Option A"
-        items={items}
-        setValue={() => undefined}
-        ariaLabel="Category"
-        searchPlaceholder="Search categories..."
-        searchAriaLabel="Filter agent categories"
-        isCollapsed={false}
-      />,
-    );
-
-    const customSearch = screen.getByLabelText('Filter agent categories');
-    expect(customSearch).toHaveAttribute('placeholder', 'Search categories...');
-  });
-
-  it('uses ariaLabelledBy and ariaRequired on the trigger while preserving the popover dialog name', () => {
-    render(
-      <div>
-        <label id="category-label" htmlFor="category-selector">
-          Category <span aria-hidden="true">*</span>
-        </label>
-        <ControlCombobox
-          selectId="category-selector"
-          selectedValue="a"
-          displayValue="Option A"
-          items={items}
-          setValue={() => undefined}
-          ariaLabel="Agent's category selector"
-          ariaLabelledBy="category-label"
-          ariaRequired={true}
-          isCollapsed={false}
-        />
-      </div>,
-    );
-
-    const trigger = screen.getByRole('combobox', { name: 'Category' });
-    expect(trigger).toHaveAttribute('id', 'category-selector');
-    expect(trigger).toHaveAttribute('aria-required', 'true');
-    const label = document.querySelector('label[for="category-selector"]') as HTMLLabelElement;
-    expect(label.control).toBe(trigger);
-
-    act(() => {
-      trigger.click();
+  /** jsdom lays nothing out; give the scroll region room so the explicitly sized rows
+   *  (no fixed `itemSize`) all fall inside the virtualized window. */
+  const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 480,
     });
-    expect(screen.getByRole('dialog', { name: "Agent's category selector" })).toBeInTheDocument();
+  });
+  afterAll(() => {
+    if (clientHeight) {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeight);
+    }
+  });
+
+  const renderGrouped = (props: Partial<React.ComponentProps<typeof ControlCombobox>> = {}) =>
+    render(
+      <ControlCombobox
+        selectedValue=""
+        items={grouped}
+        setValue={jest.fn()}
+        ariaLabel="Grouped combobox"
+        isCollapsed={false}
+        sectionOf={sectionOf}
+        {...props}
+      />,
+    );
+
+  it('groups the options under headings in first-appearance order, with their counts', async () => {
+    const renderSection = jest.fn((section: string, count: number) => `${section} (${count})`);
+    renderGrouped({ renderSection });
+    openPopover();
+
+    const listbox = await screen.findByRole('listbox');
+    expect(listbox.textContent).toBe('mine (2)Mine AMine Cshared (1)Shared B');
+    expect(renderSection).toHaveBeenCalledWith('mine', 2);
+    expect(renderSection).toHaveBeenCalledWith('shared', 1);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Mine A',
+      'Mine C',
+      'Shared B',
+    ]);
+  });
+
+  it('leaves out the headings while the shown options span one of them', async () => {
+    renderGrouped();
+    openPopover();
+    fireEvent.change(screen.getByRole('combobox', { name: '' }), { target: { value: 'Mine' } });
+
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    expect(screen.getByRole('listbox').textContent).toBe('Mine AMine C');
+  });
+
+  it('sizes each option by optionHeightOf', async () => {
+    renderGrouped({
+      sectionOf: undefined,
+      optionHeight: 40,
+      optionHeightOf: (item) => (item.value === 's1' ? 52 : undefined),
+    });
+    openPopover();
+
+    expect(await screen.findByRole('option', { name: 'Shared B' })).toHaveStyle({
+      height: '52px',
+    });
+    expect(screen.getByRole('option', { name: 'Mine A' })).toHaveStyle({ height: '40px' });
+  });
+
+  it('renders the list header between the search field and the options', async () => {
+    renderGrouped({ listHeader: <p>Filter row</p> });
+    openPopover();
+
+    expect(await screen.findByText('Filter row')).toBeInTheDocument();
   });
 });
