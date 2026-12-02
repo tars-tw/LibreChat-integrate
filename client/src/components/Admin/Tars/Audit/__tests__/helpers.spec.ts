@@ -162,6 +162,8 @@ describe('times', () => {
     expect(relativeTime('2026-12-01T12:00:00Z', 'en', now)).toBe('yesterday');
     expect(relativeTime('2026-10-01T12:00:00Z', 'en', now)).toBe('');
     expect(relativeTime(null, 'en', now)).toBe('');
+    /** A record stamped in the future is a clock slip, not "in 7 hours". */
+    expect(relativeTime('2026-12-02T19:00:00Z', 'en', now)).toBe('');
   });
 
   it('leaves the year out only while it is the current one', () => {

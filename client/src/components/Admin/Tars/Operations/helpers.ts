@@ -16,7 +16,9 @@ import type {
   TTarsActionLogSummary,
 } from 'librechat-data-provider';
 import type { LucideIcon } from 'lucide-react';
+import type { DatePreset } from '../Audit/helpers';
 import type { TranslationKeys } from '~/hooks';
+import { DATE_PRESETS, presetRange } from '../Audit/helpers';
 
 /**
  * How one action verb is presented.
@@ -122,42 +124,36 @@ export const FALLBACK_ACTION: Pick<ActionConfig, 'icon' | 'tone'> = {
   tone: 'neutral',
 };
 
-export const toneClasses = (tone: ActionTone): string => {
-  switch (tone) {
-    case 'create':
-      return 'bg-[rgb(var(--pwc-action-create-bg))] text-[rgb(var(--pwc-action-create-text))]';
-
-    case 'update':
-      return 'bg-[rgb(var(--pwc-action-update-bg))] text-[rgb(var(--pwc-action-update-text))]';
-
-    case 'danger':
-      return 'bg-red-50 text-red-700';
-
-    case 'read':
-      return 'bg-[rgb(var(--pwc-action-read-bg))] text-[rgb(var(--pwc-action-read-text))]';
-
-    case 'export':
-      return 'bg-[rgb(var(--pwc-action-export-bg))] text-[rgb(var(--pwc-action-export-text))]';
-
-    case 'download':
-      return 'bg-[rgb(var(--pwc-action-download-bg))] text-[rgb(var(--pwc-action-download-text))]';
-
-    case 'login':
-      return 'bg-surface-tertiary text-text-secondary';
-
-    case 'logout':
-      return 'bg-[rgb(var(--pwc-action-logout-bg))] text-[rgb(var(--pwc-action-logout-text))]';
-
-    default:
-      return 'bg-surface-tertiary text-text-secondary';
-  }
+/**
+ * Each verb's tint and icon color, on the theme's categorical and status roles
+ * so they follow light and dark: create and delete take the good and bad
+ * statuses, the rest a series slot of their own. Text stays on the primary ink.
+ */
+const ACTION_TINTS: Record<ActionTone, { tint: string; icon: string }> = {
+  create: { tint: 'bg-status-success-subtle', icon: 'text-status-success' },
+  update: { tint: 'bg-series-2/15', icon: 'text-series-2' },
+  danger: { tint: 'bg-status-error-subtle', icon: 'text-status-error' },
+  read: { tint: 'bg-series-8/15', icon: 'text-series-8' },
+  export: { tint: 'bg-series-3/15', icon: 'text-series-3' },
+  download: { tint: 'bg-series-4/15', icon: 'text-series-4' },
+  login: { tint: 'bg-series-5/15', icon: 'text-series-5' },
+  logout: { tint: 'bg-series-7/15', icon: 'text-series-7' },
+  neutral: { tint: 'bg-surface-tertiary', icon: 'text-text-secondary' },
 };
 
-export const statusTone = (status: string | null | undefined): string => {
+export const actionTint = (tone: ActionTone): { tint: string; icon: string } => ACTION_TINTS[tone];
+
+/** How a recorded outcome reads: a success or failure chip, else the raw value. */
+export const statusLook = (
+  status: string | null | undefined,
+): { tone: 'success' | 'error' | 'neutral'; labelKey: TranslationKeys | null } => {
   if (status === 'SUCCESS') {
-    return 'text-text-primary';
+    return { tone: 'success', labelKey: 'com_ui_tars_ops_status_success' };
   }
-  return status === 'FAILED' ? 'text-pwc-danger' : 'text-text-secondary';
+  if (status === 'FAILED') {
+    return { tone: 'error', labelKey: 'com_ui_tars_ops_status_failed' };
+  }
+  return { tone: 'neutral', labelKey: null };
 };
 
 /**
@@ -181,15 +177,30 @@ export const toLocalInput = (date: Date): string => {
   return new Date(date.getTime() - offset).toISOString().slice(0, 16);
 };
 
-/** The original page opened on the last month; keep that muscle memory. */
-export const defaultWindow = (): { start: string; end: string } => {
-  const end = new Date();
-  const start = new Date(end);
-  start.setMonth(start.getMonth() - 1);
-  start.setHours(0, 0, 0, 0);
-  end.setHours(23, 59, 0, 0);
-  return { start: toLocalInput(start), end: toLocalInput(end) };
+/**
+ * A quick range as whole days: from the first day's 00:00 to today's 23:59,
+ * the same days the other audit pages' presets cover.
+ */
+export const presetWindow = (
+  preset: DatePreset,
+  today: Date = new Date(),
+): { start: string; end: string } => {
+  const { start, end } = presetRange(preset, today);
+  return { start: `${start}T00:00`, end: `${end}T23:59` };
 };
+
+/** The preset a window is, or `''` for one set by hand. */
+export const matchWindowPreset = (
+  window: { start: string; end: string },
+  today: Date = new Date(),
+): DatePreset | '' =>
+  DATE_PRESETS.find((preset) => {
+    const candidate = presetWindow(preset, today);
+    return candidate.start === window.start && candidate.end === window.end;
+  }) ?? '';
+
+/** The page opens on the last 30 days, as the token report does. */
+export const defaultWindow = (): { start: string; end: string } => presetWindow('month30');
 
 /**
  * Renders one of pwc_tars' JSON columns as readable text.
@@ -215,9 +226,6 @@ export const prettyJson = (value: TTarsJsonField | undefined): string => {
 /** Whether a JSON column holds anything worth showing a panel for. */
 export const hasJsonValue = (value: TTarsJsonField | undefined): boolean =>
   value != null && value !== '';
-
-export const PAGE_SIZES = [10, 20, 50, 100];
-export const PAGE_SIZE_OPTIONS = PAGE_SIZES.map(String);
 
 /** One request's worth of rows; the route refuses anything larger. */
 export const EXPORT_LIMIT = 1000;
