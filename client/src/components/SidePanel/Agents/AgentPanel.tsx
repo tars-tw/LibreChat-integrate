@@ -46,6 +46,7 @@ import {
 import { createProviderOption, isTarsProviderKeyMissing, getDefaultAgentFormValues } from '~/utils';
 import { useSelectAgent, useLocalize, useAuthContext, useHasAccess, useEndpoints } from '~/hooks';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
+import { OwnershipNotice, ownershipOf } from '~/components/Agents/Ownership';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
@@ -610,6 +611,10 @@ export default function AgentPanel() {
   });
 
   const agents = agentsData?.data;
+  const listedCurrentAgent = useMemo(
+    () => (current_agent_id ? agents?.find((agent) => agent.id === current_agent_id) : undefined),
+    [agents, current_agent_id],
+  );
 
   const { mappedEndpoints: rawEndpoints } = useEndpoints({
     agents,
@@ -1135,6 +1140,12 @@ export default function AgentPanel() {
                   {localize('com_ui_select')}
                 </Button>
               </div>
+            )}
+            {agent_id && listedCurrentAgent && (
+              <OwnershipNotice
+                ownership={ownershipOf(listedCurrentAgent, user?.id)}
+                authorName={listedCurrentAgent.tars_author_name}
+              />
             )}
           </div>
           {agentQuery.isInitialLoading && <AgentPanelSkeleton />}

@@ -28,6 +28,10 @@ interface EndpointModelItemProps {
    */
   posInSet?: number;
   setSize?: number;
+  /** Shown in place of the avatar (the TARS agent menu: the agent's kind icon). */
+  leading?: React.ReactNode;
+  /** A second line under the name (the TARS agent menu: whose agent it is). */
+  description?: string;
 }
 
 function EndpointModelItemComponent({
@@ -38,6 +42,8 @@ function EndpointModelItemComponent({
   onToggleFavorite,
   posInSet,
   setSize,
+  leading,
+  description,
 }: EndpointModelItemProps) {
   const localize = useLocalize();
   const { handleSelectModel, selectedValues, endpointsConfig } = useModelSelectorContext();
@@ -125,8 +131,15 @@ function EndpointModelItemComponent({
       className="group flex w-full cursor-pointer items-center justify-between rounded-lg px-2 text-sm"
     >
       <div className="flex w-full min-w-0 items-center gap-2 px-1 py-1">
-        {renderAvatar()}
-        <span className="truncate">{modelName}</span>
+        {leading ?? renderAvatar()}
+        {description ? (
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{modelName}</span>
+            <span className="text-text-secondary truncate text-xs">{description}</span>
+          </span>
+        ) : (
+          <span className="truncate">{modelName}</span>
+        )}
         {isGlobal && <EarthIcon className="text-surface-submit ms-1 size-4" />}
       </div>
       <button

@@ -460,3 +460,87 @@ describe('ControlCombobox search actions', () => {
     );
   });
 });
+
+describe('ControlCombobox sections', () => {
+  const grouped = [
+    { label: 'Mine A', value: 'm1', kind: 'mine' },
+    { label: 'Shared B', value: 's1', kind: 'shared' },
+    { label: 'Mine C', value: 'm2', kind: 'mine' },
+  ];
+  const sectionOf = (item: { kind?: unknown }) =>
+    typeof item.kind === 'string' ? item.kind : undefined;
+
+  /** jsdom lays nothing out; give the scroll region room so the explicitly sized rows
+   *  (no fixed `itemSize`) all fall inside the virtualized window. */
+  const clientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'clientHeight');
+  beforeAll(() => {
+    Object.defineProperty(HTMLElement.prototype, 'clientHeight', {
+      configurable: true,
+      get: () => 480,
+    });
+  });
+  afterAll(() => {
+    if (clientHeight) {
+      Object.defineProperty(HTMLElement.prototype, 'clientHeight', clientHeight);
+    }
+  });
+
+  const renderGrouped = (props: Partial<React.ComponentProps<typeof ControlCombobox>> = {}) =>
+    render(
+      <ControlCombobox
+        selectedValue=""
+        items={grouped}
+        setValue={jest.fn()}
+        ariaLabel="Grouped combobox"
+        isCollapsed={false}
+        sectionOf={sectionOf}
+        {...props}
+      />,
+    );
+
+  it('groups the options under headings in first-appearance order, with their counts', async () => {
+    const renderSection = jest.fn((section: string, count: number) => `${section} (${count})`);
+    renderGrouped({ renderSection });
+    openPopover();
+
+    const listbox = await screen.findByRole('listbox');
+    expect(listbox.textContent).toBe('mine (2)Mine AMine Cshared (1)Shared B');
+    expect(renderSection).toHaveBeenCalledWith('mine', 2);
+    expect(renderSection).toHaveBeenCalledWith('shared', 1);
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Mine A',
+      'Mine C',
+      'Shared B',
+    ]);
+  });
+
+  it('leaves out the headings while the shown options span one of them', async () => {
+    renderGrouped();
+    openPopover();
+    fireEvent.change(screen.getByRole('combobox', { name: '' }), { target: { value: 'Mine' } });
+
+    await waitFor(() => expect(screen.getAllByRole('option')).toHaveLength(2));
+    expect(screen.getByRole('listbox').textContent).toBe('Mine AMine C');
+  });
+
+  it('sizes each option by optionHeightOf', async () => {
+    renderGrouped({
+      sectionOf: undefined,
+      optionHeight: 40,
+      optionHeightOf: (item) => (item.value === 's1' ? 52 : undefined),
+    });
+    openPopover();
+
+    expect(await screen.findByRole('option', { name: 'Shared B' })).toHaveStyle({
+      height: '52px',
+    });
+    expect(screen.getByRole('option', { name: 'Mine A' })).toHaveStyle({ height: '40px' });
+  });
+
+  it('renders the list header between the search field and the options', async () => {
+    renderGrouped({ listHeader: <p>Filter row</p> });
+    openPopover();
+
+    expect(await screen.findByText('Filter row')).toBeInTheDocument();
+  });
+});

@@ -3671,6 +3671,37 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       );
     });
 
+    test('labels the own, shared and unshared agents a manager lists, with their authors', async () => {
+      await createOwner({ _id: userA, name: 'Chris' });
+      await db.grantCapability({
+        principalType: PrincipalType.ROLE,
+        principalId: 'LIST_OWNERSHIP_TEST',
+        capability: SystemCapabilities.MANAGE_AGENTS,
+      });
+      mockReq.user = {
+        id: userB.toString(),
+        role: 'LIST_OWNERSHIP_TEST',
+        idOnTheSource: null,
+      };
+      findAccessibleResources.mockImplementation(({ resourceType }) =>
+        Promise.resolve(resourceType === ResourceType.AGENT ? [agentA1._id, agentB1._id] : []),
+      );
+      findPubliclyAccessibleResources.mockResolvedValue([]);
+
+      await getListAgentsHandler(mockReq, mockRes);
+
+      const response = mockRes.json.mock.calls[0][0];
+      const byId = new Map(response.data.map((agent) => [agent.id, agent]));
+      expect(byId.get(agentB1.id)).toEqual(expect.objectContaining({ tars_ownership: 'mine' }));
+      expect(byId.get(agentB1.id)).not.toHaveProperty('tars_author_name');
+      expect(byId.get(agentA1.id)).toEqual(
+        expect.objectContaining({ tars_ownership: 'shared', tars_author_name: 'Chris' }),
+      );
+      expect(byId.get(agentA2.id)).toEqual(
+        expect.objectContaining({ tars_ownership: 'other', tars_author_name: 'Chris' }),
+      );
+    });
+
     test('restricts a manager to the authenticated tenant even without ambient tenant context', async () => {
       const tenantA = `tenant-a-${uuidv4()}`;
       const tenantB = `tenant-b-${uuidv4()}`;
@@ -3948,6 +3979,7 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
           'name',
           'subagents',
           'support_contact',
+          'tars_ownership',
           'tools',
           'updatedAt',
         ].sort(),
@@ -3956,6 +3988,7 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
         expect.objectContaining({
           id: agentA1.id,
           name: 'Agent A1',
+          tars_ownership: 'shared',
           description: 'User A agent 1',
           author: userA.toString(),
           category: 'general',

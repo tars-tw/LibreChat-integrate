@@ -1,5 +1,4 @@
 import { memo, useCallback, useEffect, useRef, useMemo } from 'react';
-import { atom, useAtom } from 'jotai';
 import { EarthIcon } from 'lucide-react';
 import { ControlCombobox } from '@librechat/client';
 import { useFormContext, Controller } from 'react-hook-form';
@@ -11,11 +10,22 @@ import {
 } from 'librechat-data-provider';
 import type { Agent, AgentCreateParams, StatefulCodeEnvironment } from 'librechat-data-provider';
 import type { UseMutationResult, QueryObserverResult } from '@tanstack/react-query';
-import type { TAgentCapabilities, AgentForm } from '~/common';
+import type { TTarsAgentOwnership } from 'librechat-data-provider';
+import type { TAgentCapabilities, AgentForm, OptionWithIcon } from '~/common';
+import {
+  ownerLineOf,
+  ownershipOf,
+  OwnershipIcon,
+  sortByOwnership,
+  OwnershipFilter,
+  OwnershipHeading,
+  useOwnershipFilter,
+  isAgentOwnershipFilter,
+  matchesOwnershipFilter,
+} from '~/components/Agents/Ownership';
 import { cn, createProviderOption, processAgentOption, getDefaultAgentFormValues } from '~/utils';
+import { useLocalize, useAuthContext, useAgentDefaultPermissionLevel } from '~/hooks';
 import { useListAgentsQuery, useGetStartupConfig } from '~/data-provider';
-import { useLocalize, useAgentDefaultPermissionLevel } from '~/hooks';
-import MineFilterToggle from '~/components/Agents/MineFilterToggle';
 import { mergeDirtyToolsWithServerActions } from './agentTools';
 
 const keys = new Set(Object.keys(defaultAgentFormValues));
@@ -24,6 +34,17 @@ const keys = new Set(Object.keys(defaultAgentFormValues));
  * `interface.agentSelectorLimit` (default 10), and the search field covers
  * agents past the cut. */
 const SELECTOR_MAX_HEIGHT = 480;
+/** Agent rows lead with the kind's icon; rows naming the owner under the name take two lines. */
+const AGENT_ROW_HEIGHT = 40;
+const OWNER_LINE_ROW_HEIGHT = 52;
+const SECTION_ROW_HEIGHT = 32;
+
+const renderOwnershipSection = (section: string, count: number) =>
+  isAgentOwnershipFilter(section) && section !== 'all' ? (
+    <OwnershipHeading ownership={section} count={count} />
+  ) : (
+    section
+  );
 
 function AgentSelect({
   agentQuery,
@@ -45,8 +66,8 @@ function AgentSelect({
   instructionsPromptReady?: boolean;
 }) {
   const localize = useLocalize();
-  const mineAtom = useMemo(() => atom(false), []);
-  const [mine, setMine] = useAtom(mineAtom);
+  const { user } = useAuthContext();
+  const [ownershipFilter, setOwnershipFilter] = useOwnershipFilter();
   const lastSelectedAgent = useRef<string | null>(null);
   const {
     control,
@@ -64,7 +85,7 @@ function AgentSelect({
   const selectorLimit = normalizeAgentSelectorLimit(startupConfig?.interface?.agentSelectorLimit);
 
   const { data: listedAgents = null } = useListAgentsQuery(
-    { requiredPermission: permissionLevel, ...(mine ? { mine: 1 as const } : {}) },
+    { requiredPermission: permissionLevel },
     {
       select: (res) =>
         res.data
@@ -80,10 +101,10 @@ function AgentSelect({
     },
   );
 
+  /** Every agent the builder may open, whatever the filter shows: selecting checks against it. */
   const agents = useMemo(() => {
     const currentAgent = agentQuery.data;
     if (
-      !mine ||
       !currentAgent ||
       currentAgent.id !== selectedAgentId ||
       listedAgents?.some((agent) => agent.id === selectedAgentId)
@@ -96,7 +117,64 @@ function AgentSelect({
         agent: { ...currentAgent, name: currentAgent.name || currentAgent.id },
       }),
     ];
-  }, [listedAgents, mine, agentQuery.data, selectedAgentId]);
+  }, [listedAgents, agentQuery.data, selectedAgentId]);
+
+  /** The filtered kinds in 我的 → 分享給我的 → 其他人的 order; the open agent stays listed. */
+  const ownership = useMemo(() => {
+    const kindById = new Map(
+      (agents ?? []).map((agent) => [agent.id, ownershipOf(agent, user?.id)] as const),
+    );
+    const kindOf = (agent: { id: string }) => kindById.get(agent.id) ?? 'mine';
+    const shown = sortByOwnership(
+      (agents ?? []).filter(
+        (agent) =>
+          agent.id === selectedAgentId || matchesOwnershipFilter(kindOf(agent), ownershipFilter),
+      ),
+      kindOf,
+    );
+    const ownerLines = new Map<string, string>();
+    for (const agent of shown) {
+      const line = ownerLineOf(kindOf(agent), agent.tars_author_name, localize);
+      if (line) {
+        ownerLines.set(agent.id, line);
+      }
+    }
+    return {
+      shown,
+      ownerLines,
+      kindById,
+      hasOthers: (agents ?? []).some((agent) => kindOf(agent) === 'other'),
+    };
+  }, [agents, selectedAgentId, ownershipFilter, user?.id, localize]);
+
+  const sectionOf = useCallback(
+    (item: OptionWithIcon): TTarsAgentOwnership | undefined =>
+      ownership.kindById.get(String(item.value)),
+    [ownership.kindById],
+  );
+
+  const optionHeightOf = useCallback(
+    (item: OptionWithIcon) =>
+      ownership.ownerLines.has(String(item.value)) ? OWNER_LINE_ROW_HEIGHT : AGENT_ROW_HEIGHT,
+    [ownership.ownerLines],
+  );
+
+  const renderOption = useCallback(
+    (item: OptionWithIcon) => {
+      const id = String(item.value);
+      const ownerLine = ownership.ownerLines.get(id);
+      return (
+        <span className="flex min-w-0 items-center gap-2.5">
+          <OwnershipIcon ownership={ownership.kindById.get(id) ?? 'mine'} />
+          <span className="flex min-w-0 flex-col">
+            <span className="truncate">{item.label}</span>
+            {ownerLine && <span className="text-text-secondary truncate text-xs">{ownerLine}</span>}
+          </span>
+        </span>
+      );
+    },
+    [ownership.ownerLines, ownership.kindById],
+  );
 
   const resetAgentForm = useCallback(
     (fullAgent: Agent, preserveDirtyValues = false) => {
@@ -341,22 +419,43 @@ function AgentSelect({
           selectPlaceholder={field?.value?.value ?? createAgent}
           iconSide="right"
           searchPlaceholder={localize('com_agents_search_name')}
-          searchActions={<MineFilterToggle iconOnly checked={mine} onCheckedChange={setMine} />}
+          listHeader={
+            <div className="px-2 pb-1.5">
+              <OwnershipFilter
+                value={ownershipFilter}
+                onChange={setOwnershipFilter}
+                hasOthers={ownership.hasOthers}
+              />
+              {agents != null && ownership.shown.length === 0 && (
+                <p className="text-text-secondary px-1 pt-2 text-xs">
+                  {localize('com_ui_tars_agent_filter_empty')}
+                </p>
+              )}
+            </div>
+          }
+          sectionOf={sectionOf}
+          renderSection={renderOwnershipSection}
+          sectionHeight={SECTION_ROW_HEIGHT}
+          renderOption={renderOption}
+          optionHeight={AGENT_ROW_HEIGHT}
+          optionHeightOf={optionHeightOf}
           popoverMaxHeight={SELECTOR_MAX_HEIGHT}
           unsearchedLimit={selectorLimit}
           SelectIcon={field?.value?.icon}
           setValue={onSelect}
           items={
-            agents?.map((agent) => ({
-              label: agent.name ?? '',
-              value: agent.id ?? '',
-              icon: agent.icon,
-            })) ?? [
-              {
-                label: 'Loading...',
-                value: '',
-              },
-            ]
+            agents == null
+              ? [
+                  {
+                    label: 'Loading...',
+                    value: '',
+                  },
+                ]
+              : ownership.shown.map((agent) => ({
+                  label: agent.name ?? '',
+                  value: agent.id ?? '',
+                  icon: agent.icon,
+                }))
           }
           className={cn(
             'z-50 flex h-9 w-full flex-none items-center justify-center truncate rounded-md bg-transparent font-bold',
