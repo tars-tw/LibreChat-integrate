@@ -7,27 +7,20 @@ import { replaceSpecialVars } from 'librechat-data-provider';
 import { TextareaAutosize, InputCombobox, Button } from '@librechat/client';
 import { useForm, useFieldArray, Controller, useWatch } from 'react-hook-form';
 import type { TPromptGroup } from 'librechat-data-provider';
+import type { PromptVariable } from '~/utils';
 import {
   PROMPT_HIGHLIGHT,
   toRehypePlugins,
   useRehypeModules,
 } from '~/components/Chat/Messages/Content/rehype';
 import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
-import { cn, wrapVariable, defaultTextProps, extractVariableInfo } from '~/utils';
+import { cn, defaultTextProps, fillPromptFields, extractPromptFields } from '~/utils';
 import { useAuthContext, useLocalize, useSubmitMessage } from '~/hooks';
 import { useRecordPromptUsage } from '~/data-provider';
 import { PromptVariableGfm } from '../editor/Markdown';
 
-type FieldType = 'text' | 'select';
-
-type FieldConfig = {
-  variable: string;
-  type: FieldType;
-  options?: string[];
-};
-
 type FormValues = {
-  fields: { variable: string; value: string; config: FieldConfig }[];
+  fields: { variable: string; value: string; config: PromptVariable }[];
 };
 
 /**
@@ -42,6 +35,8 @@ type FormValues = {
  * {{variable_name:option1|option2|option3}}
  *
  * All dropdown selects allow custom input in addition to predefined options.
+ * A variable left empty is removed from the text. Special variables
+ * ({{current_date}} and friends) are filled in automatically.
  *
  * Examples:
  * {{name}} - Simple text input for a name
@@ -49,21 +44,6 @@ type FormValues = {
  *
  * Note: The order of variables in the prompt will be preserved in the input form.
  */
-
-const parseFieldConfig = (variable: string): FieldConfig => {
-  const content = variable.trim();
-  if (content.includes(':')) {
-    const [name, options] = content.split(':');
-    if (options && options.includes('|')) {
-      return {
-        variable: name.trim(),
-        type: 'select',
-        options: options.split('|').map((opt) => opt.trim()),
-      };
-    }
-  }
-  return { variable: content, type: 'text' };
-};
 
 export default function VariableForm({
   group,
@@ -83,19 +63,16 @@ export default function VariableForm({
     return replaceSpecialVars({ text: initialText, user });
   }, [promptText, group.productionPrompt?.prompt, user]);
 
-  const { allVariables, uniqueVariables, variableIndexMap } = useMemo(
-    () => extractVariableInfo(mainText),
-    [mainText],
-  );
+  const promptFields = useMemo(() => extractPromptFields(mainText), [mainText]);
 
   const { submitPrompt } = useSubmitMessage();
   const recordUsage = useRecordPromptUsage();
   const { control, handleSubmit } = useForm<FormValues>({
     defaultValues: {
-      fields: uniqueVariables.map((variable) => ({
-        variable: wrapVariable(variable),
+      fields: promptFields.map((config) => ({
+        variable: config.token,
         value: '',
-        config: parseFieldConfig(variable),
+        config,
       })),
     },
   });
@@ -112,35 +89,25 @@ export default function VariableForm({
 
   /* The preview renders the template with the entered values, so the plugins load for what it
      shows: math typed into a variable needs KaTeX even when the template has none. */
-  let previewText = mainText;
-  allVariables.forEach((variable) => {
-    const placeholder = `{{${variable}}}`;
-    const fieldIndex = variableIndexMap.get(variable) as string | number;
-    const fieldValue = fieldValues[fieldIndex]?.value as string | undefined;
-    if (fieldValue === placeholder || fieldValue === '' || !fieldValue) {
-      return;
+  const previewText = promptFields.reduce((text, { token }, index) => {
+    const fieldValue = fieldValues[index]?.value as string | undefined;
+    if (!fieldValue || fieldValue === token) {
+      return text;
     }
     /* A replacer function, so `$$`, `$&` and the like in the value stay literal. */
-    previewText = previewText.replaceAll(placeholder, () => `**${fieldValue}**`);
-  });
+    return text.replaceAll(token, () => `**${fieldValue}**`);
+  }, mainText);
   const rehypeModules = useRehypeModules(previewText);
 
-  if (!uniqueVariables.length) {
+  if (!promptFields.length) {
     return null;
   }
 
   const onSubmit = (data: FormValues) => {
-    let text = mainText;
-    data.fields.forEach(({ variable, value }) => {
-      if (!value) {
-        return;
-      }
-
-      const escapedVariable = variable.replace(/[|\\{}()[\]^$+*?.]/g, '\\$&');
-      const regex = new RegExp(escapedVariable, 'g');
-      text = text.replace(regex, () => value);
-    });
-
+    const text = fillPromptFields(
+      mainText,
+      data.fields.map(({ variable, value }) => ({ token: variable, value })),
+    );
     submitPrompt(text);
     if (group._id) {
       recordUsage.mutate(group._id);
@@ -171,11 +138,11 @@ export default function VariableForm({
                 name={`fields.${index}.value`}
                 control={control}
                 render={({ field: { onChange, onBlur, value, ref } }) => {
-                  if (field.config.type === 'select') {
+                  if (field.config.kind === 'select') {
                     return (
                       <InputCombobox
-                        options={field.config.options || []}
-                        placeholder={field.config.variable}
+                        options={field.config.options}
+                        placeholder={field.config.name}
                         className={cn(
                           defaultTextProps,
                           'focus:bg-surface-tertiary mb-1 rounded px-3 py-2',
@@ -183,7 +150,7 @@ export default function VariableForm({
                         value={value}
                         onChange={onChange}
                         onBlur={onBlur}
-                        aria-label={field.config.variable}
+                        aria-label={field.config.name}
                       />
                     );
                   }
@@ -202,13 +169,13 @@ export default function VariableForm({
                         )}
                         placeholder=""
                         maxRows={8}
-                        aria-label={field.config.variable}
+                        aria-label={field.config.name}
                       />
                       <label
                         htmlFor={`fields.${index}.value`}
                         className="text-text-secondary peer-focus:text-text-primary absolute inset-s-3 top-0 text-sm transition-all duration-200 peer-focus:inset-s-1 peer-focus:-top-6 peer-focus:text-xs peer-[:not(:placeholder-shown)]:inset-s-1 peer-[:not(:placeholder-shown)]:-top-6 peer-[:not(:placeholder-shown)]:text-xs"
                       >
-                        {field.config.variable}
+                        {field.config.name}
                       </label>
                     </>
                   );

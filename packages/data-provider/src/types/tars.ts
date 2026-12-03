@@ -471,7 +471,11 @@ export type TTarsDatasetWebsite = {
   size: number | null;
   word_count: number | null;
   tokens: number | null;
+  /** Characters per chunk; `null` on a site stored without a setting. */
   chunk_size: number | null;
+  /** Characters shared by neighbouring chunks; `null` on sites imported before
+   *  pwc_tars stored it, which were all split without overlap. */
+  chunk_overlap?: number | null;
   tags: string | null;
   website_metatype: string | null;
   llm_model?: string | null;
@@ -605,9 +609,16 @@ export type TTarsFileSystemInput = {
 };
 
 /** A row of the 外部網站 master list, with the knowledge base it was imported into. */
+/** The account behind a website's `created_by` / `updated_by` id. */
+export type TTarsWebsiteAuthor = Pick<TTarsUser, 'username' | 'display_name'>;
+
 export type TTarsWebsiteSource = TTarsDatasetWebsite & {
   knowledge_base_ids: string[];
   knowledge_base_names: string[];
+  /** `null` when the id names no account (a system writer, a deleted account) or
+   *  pwc_tars' account list could not be read. */
+  created_by_user?: TTarsWebsiteAuthor | null;
+  updated_by_user?: TTarsWebsiteAuthor | null;
 };
 
 export type TTarsWebsitesResponse = {
@@ -622,7 +633,9 @@ export type TTarsWebsiteSourceInput = {
   url: string;
   description?: string;
   enabled?: boolean;
+  /** Left out, pwc_tars uses the site's stored setting, then its default. */
   chunkSize?: number;
+  chunkOverlap?: number;
 };
 
 export type TTarsWebsiteSourceUpdate = {
@@ -735,6 +748,7 @@ export type TTarsWebsiteImportInput = {
   description?: string;
   enabled?: boolean;
   chunkSize?: number;
+  chunkOverlap?: number;
 };
 
 /** `bound` are the tables already attached to this knowledge base. */
@@ -890,6 +904,8 @@ export type TTarsSchedule = {
   retry_count: number;
   max_retry_count: number;
   last_status: string | null;
+  /** The last run's outcome as stored, before an expired end time rewrites `last_status` to `stopped`. */
+  result_status?: string | null;
   description: string | null;
   message: string | null;
   /** Only meaningful for `file_system` schedules; it lives on the group link. */

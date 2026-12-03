@@ -219,6 +219,50 @@ export const useDeleteTarsScheduleMutation = (
   options?: UseMutationOptions<{ success: boolean }, unknown, string>,
 ) => useScheduleMutation((id: string) => dataService.deleteTarsSchedule(id), options);
 
+/** What a batch delete managed: the ids deleted and the ids pwc_tars refused or could not take. */
+export interface TarsSchedulesDeleteResult {
+  deleted: string[];
+  failed: string[];
+}
+
+/**
+ * Deletes several schedules. pwc_tars has no batch call for them, so they go one
+ * after another, a failure noted rather than stopping the rest, and the lists
+ * refresh once at the end instead of after every row. `onProgress` hears how
+ * many are done so far.
+ */
+export const useDeleteTarsSchedulesMutation = (
+  options?: UseMutationOptions<
+    TarsSchedulesDeleteResult,
+    unknown,
+    { ids: string[]; onProgress?: (done: number) => void }
+  >,
+) => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    async ({ ids, onProgress }: { ids: string[]; onProgress?: (done: number) => void }) => {
+      const result: TarsSchedulesDeleteResult = { deleted: [], failed: [] };
+      for (const id of ids) {
+        try {
+          await dataService.deleteTarsSchedule(id);
+          result.deleted.push(id);
+        } catch {
+          result.failed.push(id);
+        }
+        onProgress?.(result.deleted.length + result.failed.length);
+      }
+      return result;
+    },
+    {
+      ...options,
+      onSettled: (...args) => {
+        invalidateSchedules(queryClient);
+        options?.onSettled?.(...args);
+      },
+    },
+  );
+};
+
 /** Run, stop and restart differ only in which call they make. */
 export const useTarsScheduleActionMutation = (
   action: 'run' | 'stop' | 'restart',
@@ -2253,6 +2297,12 @@ export interface TarsWebsiteBindingsInput {
   description?: string;
   enabled: boolean;
   knowledgeBaseIds: string[];
+  /**
+   * Chosen on create only. An edit leaves them out, so a base bound later is
+   * split with the settings pwc_tars stored on the site.
+   */
+  chunkSize?: number;
+  chunkOverlap?: number;
 }
 
 export interface TarsWebsiteBindingsResult {

@@ -1,38 +1,12 @@
 import { useMemo } from 'react';
 import { Variable, ChevronRight } from 'lucide-react';
-import { specialVariables } from 'librechat-data-provider';
 import type { TSpecialVarLabel } from 'librechat-data-provider';
+import type { PromptVariable } from '~/utils';
+import { extractUniqueVariables, parsePromptVariable, cn } from '~/utils';
 import { getSpecialVariableIcon } from '~/components/Prompts/utils';
-import { extractUniqueVariables, cn } from '~/utils';
 import { useLocalize } from '~/hooks';
 
-interface ParsedVariable {
-  name: string;
-  options: string[];
-  isDropdown: boolean;
-  isSpecial: boolean;
-}
-
-const parseVariable = (variable: string): ParsedVariable => {
-  const isSpecial = specialVariables[variable.toLowerCase()] != null;
-  if (isSpecial) {
-    return { name: variable.toLowerCase(), options: [], isDropdown: false, isSpecial: true };
-  }
-
-  const colonIndex = variable.indexOf(':');
-  if (colonIndex > 0) {
-    const name = variable.substring(0, colonIndex);
-    const optionsPart = variable.substring(colonIndex + 1);
-    const options = optionsPart.split('|').filter(Boolean);
-    if (options.length > 1) {
-      return { name, options, isDropdown: true, isSpecial: false };
-    }
-  }
-
-  return { name: variable, options: [], isDropdown: false, isSpecial: false };
-};
-
-const DropdownVariableCard = ({ parsed }: { parsed: ParsedVariable }) => {
+const DropdownVariableCard = ({ parsed }: { parsed: PromptVariable }) => {
   const localize = useLocalize();
 
   return (
@@ -75,7 +49,7 @@ const DropdownVariableCard = ({ parsed }: { parsed: ParsedVariable }) => {
   );
 };
 
-const SpecialVariableChip = ({ parsed }: { parsed: ParsedVariable }) => {
+const SpecialVariableChip = ({ parsed }: { parsed: PromptVariable }) => {
   const localize = useLocalize();
   const Icon = getSpecialVariableIcon(parsed.name);
   const labelKey = `com_ui_special_var_${parsed.name}` as TSpecialVarLabel;
@@ -100,7 +74,7 @@ const SpecialVariableChip = ({ parsed }: { parsed: ParsedVariable }) => {
   );
 };
 
-const SimpleVariableChip = ({ parsed }: { parsed: ParsedVariable }) => (
+const SimpleVariableChip = ({ parsed }: { parsed: PromptVariable }) => (
   <span
     className="border-border-medium bg-surface-secondary/50 text-text-primary hover:bg-surface-tertiary inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium"
     role="listitem"
@@ -126,17 +100,17 @@ const PromptVariables = ({
 
   const { dropdownVariables, specialVars, simpleVariables } = useMemo(() => {
     const result = {
-      dropdownVariables: [] as ParsedVariable[],
-      specialVars: [] as ParsedVariable[],
-      simpleVariables: [] as ParsedVariable[],
+      dropdownVariables: [] as PromptVariable[],
+      specialVars: [] as PromptVariable[],
+      simpleVariables: [] as PromptVariable[],
     };
     for (const v of variables) {
-      const parsed = parseVariable(v);
-      if (parsed.isDropdown) {
+      const parsed = parsePromptVariable(v);
+      if (parsed.kind === 'select') {
         result.dropdownVariables.push(parsed);
-      } else if (parsed.isSpecial) {
+      } else if (parsed.kind === 'special') {
         result.specialVars.push(parsed);
-      } else {
+      } else if (parsed.name) {
         result.simpleVariables.push(parsed);
       }
     }

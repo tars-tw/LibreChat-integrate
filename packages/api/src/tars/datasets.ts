@@ -36,7 +36,10 @@ export interface TarsDatasetWebsite {
   size: number | null;
   word_count: number | null;
   tokens: number | null;
+  /** Characters per chunk; `null` on a site stored without a setting. */
   chunk_size: number | null;
+  /** `null` on sites imported before pwc_tars stored it (split without overlap). */
+  chunk_overlap?: number | null;
   tags: string | null;
   website_metatype: string | null;
   /** Both injected by `prepare_data` from the knowledge-base relation. */
@@ -263,7 +266,12 @@ export interface TarsWebsiteImportInput {
   description?: string;
   /** pwc_tars treats 1 as enabled, 0 as imported-but-inactive. */
   enabled?: boolean;
+  /**
+   * Characters per chunk (100–5000) and shared between neighbours (below the
+   * size). Left out, pwc_tars uses the site's stored setting, then its default.
+   */
   chunkSize?: number;
+  chunkOverlap?: number;
 }
 
 /**
@@ -289,6 +297,7 @@ export async function importTarsWebsiteDataset(
         description: input.description ?? '',
         status: input.enabled === false ? 0 : 1,
         ...(input.chunkSize != null ? { chunk_size: input.chunkSize } : {}),
+        ...(input.chunkOverlap != null ? { chunk_overlap: input.chunkOverlap } : {}),
       },
     },
   );
