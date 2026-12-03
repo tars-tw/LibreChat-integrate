@@ -7,7 +7,7 @@ const UNSET_VALUE = 'DEFAULT';
 export interface ModelKeyField {
   key: string;
   hintKey: TranslationKeys;
-  /** A price-query key bills the provider; the chat key drives completions. */
+  /** A price-query key: what the usage reports read from the provider. */
   billing?: boolean;
 }
 
@@ -18,12 +18,15 @@ export interface ModelKeyGroup {
   fields: ModelKeyField[];
 }
 
+/**
+ * The billing keys the usage reports read. Model provider keys live in LiteLLM's Admin UI
+ * (its Credentials), which every pwc_tars model is called through.
+ */
 export const MODEL_KEY_GROUPS: ModelKeyGroup[] = [
   {
     title: 'OpenAI',
     usageProvider: 'openai',
     fields: [
-      { key: 'KEY_OPEN_AI_API', hintKey: 'com_ui_tars_keys_openai_hint' },
       {
         key: 'KEY_OPEN_AI_PRICE_API',
         hintKey: 'com_ui_tars_keys_openai_price_hint',
@@ -32,18 +35,9 @@ export const MODEL_KEY_GROUPS: ModelKeyGroup[] = [
     ],
   },
   {
-    title: 'Azure OpenAI',
-    fields: [{ key: 'KEY_AZURE_OPENAI_API', hintKey: 'com_ui_tars_keys_azure_hint' }],
-  },
-  {
-    title: 'Google Gemini',
-    fields: [{ key: 'KEY_GEMINI_API', hintKey: 'com_ui_tars_keys_gemini_hint' }],
-  },
-  {
     title: 'Anthropic',
     usageProvider: 'anthropic',
     fields: [
-      { key: 'KEY_ANTHROPIC_API', hintKey: 'com_ui_tars_keys_anthropic_hint' },
       {
         key: 'KEY_ANTHROPIC_PRICE_API',
         hintKey: 'com_ui_tars_keys_anthropic_price_hint',

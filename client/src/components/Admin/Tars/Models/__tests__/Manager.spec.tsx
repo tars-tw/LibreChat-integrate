@@ -1,7 +1,11 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from '@testing-library/react';
-import type { TTarsModelProfile, TTarsModelPermission } from 'librechat-data-provider';
+import type {
+  TTarsModelProfile,
+  TTarsLiteLLMMirror,
+  TTarsModelPermission,
+} from 'librechat-data-provider';
 import ModelProfileManager from '../Manager';
 
 type MutationOptions = {
@@ -38,10 +42,25 @@ const profiles: TTarsModelProfile[] = [
 ];
 
 const mockShowToast = jest.fn();
-const mockUpdate = jest.fn();
 let mockQuery: { data?: TTarsModelProfile[]; isLoading: boolean; isError: boolean };
-let mockUpdateResult: { ok: boolean; payload: unknown };
 let mockPermissions: { data?: TTarsModelPermission[]; isLoading: boolean; isError: boolean };
+let mockMirror: { data?: TTarsLiteLLMMirror };
+const mockSync = jest.fn();
+
+/** What pwc_tars answers while LiteLLM manages the models: one LiteLLM model is left out. */
+const managedMirror: TTarsLiteLLMMirror = {
+  managed: true,
+  applied: false,
+  adminUrl: 'https://litellm.example.com/ui',
+  result: {
+    models: 3,
+    created: ['gpt-6-sol'],
+    updated: [],
+    removed: [],
+    issues: [{ model: 'tts-1', id: 't', reason: 'TARS 不使用這個用途（mode=audio_speech）' }],
+    errors: [],
+  },
+};
 
 /** gpt-5.4 is assigned (one group, an active and a disabled user); qwen-local is open to everyone. */
 const permissions: TTarsModelPermission[] = [
@@ -58,20 +77,14 @@ const permissions: TTarsModelPermission[] = [
 jest.mock('~/data-provider', () => ({
   useTarsModelProfilesQuery: () => mockQuery,
   useTarsModelPermissionsQuery: () => mockPermissions,
-  useDeleteTarsModelProfileMutation: () => ({ mutate: jest.fn(), isLoading: false }),
-  useUpdateTarsModelProfileMutation: (options: MutationOptions) => ({
+  useTarsLiteLLMMirrorQuery: () => mockMirror,
+  useRunTarsLiteLLMMirrorMutation: (options: MutationOptions) => ({
     isLoading: false,
-    variables: undefined,
-    mutate: (variables: unknown) => {
-      mockUpdate(variables);
-      if (mockUpdateResult.ok) {
-        options.onSuccess?.(mockUpdateResult.payload);
-      } else {
-        options.onError?.(mockUpdateResult.payload);
-      }
+    mutate: () => {
+      mockSync();
+      options.onSuccess?.({ ...managedMirror, applied: true });
     },
   }),
-  useCreateTarsModelProfileMutation: () => ({ mutate: jest.fn(), isLoading: false }),
 }));
 
 /** Stands in for the assign dialog; its own spec covers what happens inside. */
@@ -103,10 +116,10 @@ const bodyRows = () => screen.getAllByRole('row').slice(1);
 describe('ModelProfileManager', () => {
   beforeEach(() => {
     mockShowToast.mockClear();
-    mockUpdate.mockClear();
     mockQuery = { data: profiles, isLoading: false, isError: false };
-    mockUpdateResult = { ok: true, payload: { profile: profiles[1], sync: null } };
     mockPermissions = { data: permissions, isLoading: false, isError: false };
+    mockMirror = { data: { managed: false, applied: false, adminUrl: null, result: null } };
+    mockSync.mockClear();
   });
 
   it('shows nothing but the loader while the list loads', () => {
@@ -218,50 +231,71 @@ describe('ModelProfileManager', () => {
     expect(screen.getByText('com_ui_tars_models_empty')).toBeInTheDocument();
   });
 
-  it('enables a model straight away', async () => {
-    const user = userEvent.setup();
+  it("shows each model's status as text, with no enable switch", () => {
     render(<ModelProfileManager />);
-    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_models_toggle:qwen-local' }));
-    expect(mockUpdate).toHaveBeenCalledWith({ id: 'p-2', data: { enabled: true } });
+    const [gpt, qwen] = bodyRows();
+    expect(within(gpt).getByText('com_ui_tars_users_enabled')).toBeInTheDocument();
+    expect(within(qwen).getByText('com_ui_tars_users_disabled')).toBeInTheDocument();
+    expect(screen.queryAllByRole('switch')).toHaveLength(0);
   });
 
-  it('asks before disabling, then reports where the settings moved', async () => {
-    mockUpdateResult = {
-      ok: true,
-      payload: {
-        profile: { ...profiles[1], status: 0 },
-        sync: {
-          target: { id: 'd', name: 'default' },
-          knowledge_base: 1,
-          sys_model: 1,
-          sys_rag_model: 0,
-          sys_domain: 0,
-        },
-      },
-    };
-    const user = userEvent.setup();
-    render(<ModelProfileManager />);
-    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_models_toggle:gpt-5.4' }));
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(screen.getByText('com_ui_tars_models_cascade_warning')).toBeInTheDocument();
+  it('only assigns: no add, edit or delete, whether or not LiteLLM is configured', () => {
+    for (const mirror of [mockMirror, { data: managedMirror }]) {
+      mockMirror = mirror;
+      const { unmount } = render(<ModelProfileManager />);
+      expect(screen.queryByRole('button', { name: /com_ui_tars_models_add/ })).toBeNull();
+      expect(screen.queryAllByRole('button', { name: 'com_ui_edit' })).toHaveLength(0);
+      expect(screen.queryAllByRole('button', { name: 'com_ui_delete' })).toHaveLength(0);
+      expect(
+        screen.getByRole('button', { name: 'com_ui_tars_models_assign_title:gpt-5.4' }),
+      ).toBeEnabled();
+      unmount();
+    }
+  });
 
-    await user.click(screen.getByRole('button', { name: 'com_ui_tars_models_disable_action' }));
-    expect(mockUpdate).toHaveBeenCalledWith({ id: 'p-1', data: { enabled: false } });
-    expect(mockShowToast).toHaveBeenCalledWith({
-      message: 'com_ui_tars_models_disabled_toast:gpt-5.4 com_ui_tars_models_sync_moved:2,default',
-      status: 'success',
+  it('warns that no model can be called while LiteLLM is not configured', () => {
+    render(<ModelProfileManager />);
+    expect(screen.getByText('com_ui_tars_models_litellm_unconfigured')).toBeInTheDocument();
+    expect(screen.queryByText('com_ui_tars_models_litellm_managed')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /com_ui_tars_models_litellm_sync/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows no LiteLLM panel before its state has loaded', () => {
+    mockMirror = { data: undefined };
+    render(<ModelProfileManager />);
+    expect(screen.queryByText('com_ui_tars_models_litellm_unconfigured')).not.toBeInTheDocument();
+    expect(screen.queryByText('com_ui_tars_models_litellm_managed')).not.toBeInTheDocument();
+    expect(bodyRows()).toHaveLength(2);
+  });
+
+  describe('while LiteLLM manages the models', () => {
+    beforeEach(() => {
+      mockMirror = { data: managedMirror };
     });
-  });
 
-  it('explains a refused disable when no default model can take over', async () => {
-    mockUpdateResult = { ok: false, payload: { response: { status: 409, data: {} } } };
-    const user = userEvent.setup();
-    render(<ModelProfileManager />);
-    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_models_toggle:gpt-5.4' }));
-    await user.click(screen.getByRole('button', { name: 'com_ui_tars_models_disable_action' }));
-    expect(mockShowToast).toHaveBeenCalledWith({
-      message: 'com_ui_tars_models_no_fallback',
-      status: 'error',
+    it('links to LiteLLM and lists the models TARS leaves out', () => {
+      render(<ModelProfileManager />);
+      expect(screen.getByText('com_ui_tars_models_litellm_managed')).toBeInTheDocument();
+      expect(screen.queryByText('com_ui_tars_models_litellm_unconfigured')).not.toBeInTheDocument();
+      expect(screen.getByRole('link', { name: /com_ui_tars_models_litellm_open/ })).toHaveAttribute(
+        'href',
+        'https://litellm.example.com/ui',
+      );
+      expect(screen.getByText('com_ui_tars_models_litellm_pending:1,0,0')).toBeInTheDocument();
+      expect(screen.getByText('tts-1')).toBeInTheDocument();
+    });
+
+    it('syncs on request and reports what changed', async () => {
+      const user = userEvent.setup();
+      render(<ModelProfileManager />);
+      await user.click(screen.getByRole('button', { name: /com_ui_tars_models_litellm_sync/ }));
+      expect(mockSync).toHaveBeenCalledTimes(1);
+      expect(mockShowToast).toHaveBeenCalledWith({
+        message: 'com_ui_tars_models_litellm_synced:1,0,0',
+        status: 'success',
+      });
     });
   });
 });

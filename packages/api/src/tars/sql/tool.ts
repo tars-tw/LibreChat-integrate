@@ -85,7 +85,6 @@ export interface TarsSqlToolOptions {
   domainId?: string | number | null;
   /** Model the chat turn runs on; the nested pwc_tars loop inherits it. */
   model?: string;
-  librechatUserId?: string;
   /** The request this tool's own model usage is kept on, for the mirrored turn's totals. */
   auditTraceOwner?: object;
 }
@@ -178,7 +177,6 @@ export async function createTarsSqlTool(
           knowledgeBaseId,
           domainId: options.domainId,
           model: options.model,
-          librechatUserId: options.librechatUserId,
           usage: tarsUsageAttribution(options.domainId, config),
         });
         recordTarsCallUsage(options.auditTraceOwner, config, result.tokens);

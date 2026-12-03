@@ -122,27 +122,11 @@ describe('runLangflowCapability', () => {
     );
     const headers = (call?.[1] as RequestInit).headers as Record<string, string>;
     expect(headers['X-TARS-Service-Key']).toBe('from-sysconfig');
-    /** pwc_tars carries no models of its own, so the gateway is never opt-in. */
-    expect(headers['X-Use-Librechat-Gateway']).toBe('true');
+    /** pwc_tars runs its own model calls (directly or through LiteLLM); LibreChat no longer relays them. */
+    expect(headers['X-Use-Librechat-Gateway']).toBeUndefined();
     /** LibreChat records the returned tokens itself, so pwc_tars must not log them again. */
     expect(headers['X-TARS-Usage-Owner']).toBe('caller');
     expect(headers['X-Librechat-User-Id']).toBeUndefined();
-  });
-
-  it('names the acting user so the gateway bills them rather than the service account', async () => {
-    const fetchMock = mockBackend({ status: 200, body: { success: true, data: {} } });
-
-    await runLangflowCapability(
-      '/api/langflow-service/data',
-      { query: 'q' },
-      { timeoutMs: 1000, librechatUserId: 'lc-1' },
-    );
-    const call = fetchMock.mock.calls.find(([url]) =>
-      String(url).includes('/api/langflow-service/data'),
-    );
-    const headers = (call?.[1] as RequestInit).headers as Record<string, string>;
-    expect(headers['X-Use-Librechat-Gateway']).toBe('true');
-    expect(headers['X-Librechat-User-Id']).toBe('lc-1');
   });
 
   it('names the chat the call serves so pwc_tars files its embedding usage under it', async () => {

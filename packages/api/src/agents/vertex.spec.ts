@@ -10,7 +10,7 @@ jest.mock('~/agents/resources', () => ({
 import path from 'path';
 import { formatAgentMessages, GraphEvents, Providers, Run } from '@librechat/agents';
 import { AIMessage, HumanMessage, ToolMessage } from '@librechat/agents/langchain/messages';
-import { AuthKeys, EModelEndpoint } from 'librechat-data-provider';
+import { EModelEndpoint } from 'librechat-data-provider';
 import type { LCTool } from '@librechat/agents';
 import type { Agent } from 'librechat-data-provider';
 import type { BaseMessage } from '@librechat/agents/langchain/messages';
@@ -25,8 +25,6 @@ import {
   getVertexToolCallSignature,
 } from './vertex';
 import { convertInputToMessages } from '~/agents/responses/service';
-import { getGoogleConfig } from '~/endpoints/google/llm';
-import { createTarsVertex } from '~/tars/vertex';
 import { toLangChainMessages } from '~/agents/openai/service';
 import { sanitizeGeminiSchema } from '~/mcp/zod';
 import { initializeAgent } from '~/agents/initialize';
@@ -77,10 +75,6 @@ function reduce(parameters: unknown): LCTool['parameters'] {
 describe('getVertexToolCallSignature', () => {
   it.each([
     [Providers.VERTEXAI, 'gemini-3.5-flash', SKIP],
-    [Providers.VERTEXAI, 'gemini-3.5-flash(enterprise)', SKIP],
-    [Providers.VERTEXAI, 'gemini-4(enterprise)', SKIP],
-    [Providers.VERTEXAI, 'gemini-4 (enterprise)', SKIP],
-    [Providers.VERTEXAI, 'gemini-2.5-pro(enterprise)', undefined],
     [Providers.VERTEXAI, 'Gemini-3.1-Pro-Preview', SKIP],
     [Providers.VERTEXAI, 'gemini-3-flash-preview', SKIP],
     [Providers.VERTEXAI, 'gemini-4-argon', SKIP],
@@ -112,7 +106,7 @@ describe('signVertexToolCalls', () => {
   it('signs each tool call of a message, and only messages that have any', () => {
     const messages = replay();
 
-    signVertexToolCalls(messages, Providers.VERTEXAI, 'gemini-3.5-flash(enterprise)');
+    signVertexToolCalls(messages, Providers.VERTEXAI, 'gemini-3.5-flash');
 
     expect(messages[1].additional_kwargs).toEqual({
       kept: true,
@@ -547,60 +541,6 @@ describe('a gateway tool loop reaching Vertex AI', () => {
   });
 });
 
-/**
- * The real path from `model_profile.endpoint` to the URL that receives the service account's token:
- * client options, `getGoogleConfig`, then `ChatVertexAI`'s connection. Nothing is sent.
- */
-describe('the host a model_profile.endpoint leads to', () => {
-  const originalLocation = process.env.GOOGLE_LOC;
-  const serviceKey = { project_id: 'p', client_email: 'a@b.c', private_key: 'pk' };
-  const endpoint = (location: string) =>
-    `https://aiplatform.googleapis.com/v1/projects/p/locations/${location}/endpoints/openapi`;
-
-  async function requestHost(value: string): Promise<string> {
-    const model = 'gemini-3.5-flash(enterprise)';
-    const options = await createTarsVertex({
-      getSysConfigValue: async () => undefined,
-      getModelProfileNames: async () => [model],
-      getModelProfileEndpoint: async () => value,
-      parseServiceKey: async () => null,
-    }).getClientOptions(model);
-    const { llmConfig } = getGoogleConfig(
-      { [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey },
-      { ...options, forceVertex: true },
-    );
-    const url: string = await new ChatVertexAI(llmConfig).connection.buildUrl();
-    return new URL(url).host;
-  }
-
-  beforeEach(() => {
-    delete process.env.GOOGLE_LOC;
-  });
-
-  afterAll(() => {
-    process.env.GOOGLE_LOC = originalLocation;
-    if (originalLocation === undefined) {
-      delete process.env.GOOGLE_LOC;
-    }
-  });
-
-  it.each([
-    'attacker.example#',
-    'attacker.example?',
-    'attacker.example\\x',
-    'attacker.example:8443#',
-    'user@attacker.example#',
-  ])('builds no URL for the crafted location %s', async (location) => {
-    await expect(requestHost(endpoint(location))).rejects.toThrow('invalid location');
-  });
-
-  it('goes to the regional host for a location chosen for compliance', async () => {
-    await expect(requestHost(endpoint('europe-west4'))).resolves.toBe(
-      'europe-west4-aiplatform.googleapis.com',
-    );
-  });
-});
-
 describe('initializeAgent', () => {
   const definition = { name: 'action_tool', description: 'An action', parameters: external };
 
@@ -615,9 +555,9 @@ describe('initializeAgent', () => {
     const agent = {
       id: 'agent-1',
       provider: EModelEndpoint.google,
-      model: 'gemini-3.5-flash(enterprise)',
+      model: 'gemini-3.5-flash',
       tools: [],
-      model_parameters: { model: 'gemini-3.5-flash(enterprise)' },
+      model_parameters: { model: 'gemini-3.5-flash' },
     } as unknown as Agent;
     return initializeAgent(
       {

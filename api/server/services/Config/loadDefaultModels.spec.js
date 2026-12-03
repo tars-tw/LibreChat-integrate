@@ -1,6 +1,6 @@
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
-  withTarsVertexModels: jest.fn(jest.requireActual('@librechat/api').withTarsVertexModels),
+  withTarsLiteLLMModels: jest.fn(),
   getAnthropicModels: jest.fn(),
   getAppConfigOptionsFromUser: jest.fn(),
   getBedrockModels: jest.fn(),
@@ -22,7 +22,7 @@ const {
   getBedrockModels,
   getGoogleModels,
   getOpenAIModels,
-  withTarsVertexModels,
+  withTarsLiteLLMModels,
 } = require('@librechat/api');
 const loadDefaultModels = require('./loadDefaultModels');
 
@@ -35,6 +35,9 @@ describe('loadDefaultModels', () => {
     getAnthropicModels.mockResolvedValue(['claude-sonnet']);
     getBedrockModels.mockReturnValue(['amazon.nova-pro-v1:0']);
     getGoogleModels.mockResolvedValue(['gemini-3.7-flash']);
+    withTarsLiteLLMModels.mockImplementation(
+      jest.requireActual('@librechat/api').withTarsLiteLLMModels,
+    );
   });
 
   it('returns the Google catalog once under its configured endpoint', async () => {
@@ -86,10 +89,42 @@ describe('loadDefaultModels', () => {
     }
   });
 
-  it('adds the Vertex models to the Google list', async () => {
+  it('lists OpenAI, Anthropic and Google through the LiteLLM gateway, and nothing else', async () => {
     await loadDefaultModels(request);
 
-    expect(withTarsVertexModels).toHaveBeenCalledWith(['gemini-3.7-flash']);
+    expect(withTarsLiteLLMModels.mock.calls.map(([endpoint]) => endpoint).sort()).toEqual(
+      [EModelEndpoint.anthropic, EModelEndpoint.google, EModelEndpoint.openAI].sort(),
+    );
+  });
+
+  it("serves the gateway's lists instead of asking the providers", async () => {
+    withTarsLiteLLMModels.mockImplementation(async (endpoint) => [`litellm-${endpoint}`]);
+
+    const models = await loadDefaultModels(request);
+
+    expect(models).toEqual(
+      expect.objectContaining({
+        [EModelEndpoint.openAI]: ['litellm-openAI'],
+        [EModelEndpoint.anthropic]: ['litellm-anthropic'],
+        [EModelEndpoint.google]: ['litellm-google'],
+        [EModelEndpoint.bedrock]: ['amazon.nova-pro-v1:0'],
+      }),
+    );
+    expect(getAnthropicModels).not.toHaveBeenCalled();
+    expect(getGoogleModels).not.toHaveBeenCalled();
+    expect(getOpenAIModels).not.toHaveBeenCalledWith(
+      expect.objectContaining({ user: 'user-1', userObject: request.user }),
+    );
+  });
+
+  it('keeps an endpoint empty when the gateway lists nothing for it', async () => {
+    withTarsLiteLLMModels.mockImplementation(async () => []);
+
+    const models = await loadDefaultModels(request);
+
+    expect(models[EModelEndpoint.openAI]).toEqual([]);
+    expect(models[EModelEndpoint.google]).toEqual([]);
+    expect(logger.error).not.toHaveBeenCalled();
   });
 
   it('keeps the configured Google catalog empty when its model source fails', async () => {

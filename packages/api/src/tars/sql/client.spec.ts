@@ -133,7 +133,7 @@ describe('runTarsSqlAgent', () => {
     const init = call?.[1] as RequestInit;
     expect(init.method).toBe('POST');
     expect((init.headers as Record<string, string>)['X-TARS-Service-Key']).toBe('from-sysconfig');
-    expect((init.headers as Record<string, string>)['X-Use-Librechat-Gateway']).toBe('true');
+    expect((init.headers as Record<string, string>)['X-Use-Librechat-Gateway']).toBeUndefined();
     expect(JSON.parse(String(init.body))).toEqual({
       query: '有什麼模型？',
       knowledge_base_id: 'kb-sql',
@@ -151,23 +151,6 @@ describe('runTarsSqlAgent', () => {
     expect(
       ((call?.[1] as RequestInit).headers as Record<string, string>)['X-TARS-Service-Key'],
     ).toBe('from-sysconfig');
-  });
-
-  it('always routes the nested loop through the LibreChat gateway', async () => {
-    const fetchMock = mockBackend({ status: 200, body: answerBody });
-
-    await runTarsSqlAgent(USER_ID, {
-      question: 'q',
-      knowledgeBaseId: 'kb-sql',
-      librechatUserId: 'lc-1',
-    });
-
-    const call = fetchMock.mock.calls.find(([url]) =>
-      String(url).includes('/api/langflow-service/sql'),
-    );
-    const headers = (call?.[1] as RequestInit).headers as Record<string, string>;
-    expect(headers['X-Use-Librechat-Gateway']).toBe('true');
-    expect(headers['X-Librechat-User-Id']).toBe('lc-1');
   });
 
   it('refuses a knowledge base the user cannot reach', async () => {

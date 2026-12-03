@@ -285,8 +285,6 @@ export interface TarsPluginRunInput {
   fileInput?: string;
   /** Prior turns, oldest first (`ctx.history`). */
   history?: TarsHistoryMessage[];
-  /** The account the LLM gateway resolves models and quota for. */
-  librechatUserId?: string;
   /** Receives each progress line the plugin reports (`ctx.progress`) while it runs. */
   onProgress?: (message: string) => void;
   /** Stops the plugin, e.g. when the chat run that called it is stopped. */
@@ -363,7 +361,6 @@ export async function runTarsPluginTool(
         'TARS_PLUGIN_TOOL_TIMEOUT_MS',
         TARS_CAPABILITY_DEFAULT_TIMEOUT_MS,
       ),
-      librechatUserId: input.librechatUserId,
       tarsUserId: input.tarsUserId,
       onProgress: input.onProgress,
       signal: input.signal,
