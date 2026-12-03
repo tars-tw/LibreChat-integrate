@@ -15,6 +15,7 @@ const {
   getBalanceConfig,
   getEnvProxyDispatcher,
   getTransactionsConfig,
+  tarsLiteLLMToolTransport,
 } = require('@librechat/api');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { spendTokens, getFiles } = require('~/models');
@@ -88,6 +89,9 @@ async function convertImageFormat(inputBuffer, targetFormat) {
   return { buffer: convertedBuffer, format: normalizedTarget };
 }
 
+/** The image model the tool calls, which also decides whether the LiteLLM gateway serves it. */
+const getGeminiImageModel = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
+
 /**
  * Initialize Gemini client (supports both Gemini API and Vertex AI)
  * Priority: API key (from options, resolved by loadAuthValues) > Vertex AI service account
@@ -98,6 +102,14 @@ async function convertImageFormat(inputBuffer, targetFormat) {
  */
 async function initializeGeminiClient(options = {}) {
   const geminiKey = options.GEMINI_API_KEY;
+  /** pwc_tars's LiteLLM gateway, when it serves the image model (see loadTarsToolAuthValues). */
+  const gateway = tarsLiteLLMToolTransport(options.gateway);
+  if (geminiKey && gateway) {
+    return new GoogleGenAI({
+      apiKey: geminiKey,
+      httpOptions: { baseUrl: gateway.baseURL, headers: gateway.headers },
+    });
+  }
   if (geminiKey) {
     logger.debug('[GeminiImageGen] Using Gemini API with GEMINI_API_KEY');
     return new GoogleGenAI({ apiKey: geminiKey });
@@ -334,6 +346,7 @@ function createGeminiImageTool(fields = {}) {
         ai = await initializeGeminiClient({
           GEMINI_API_KEY,
           GOOGLE_KEY,
+          gateway: fields,
         });
       } catch (error) {
         return [
@@ -356,7 +369,7 @@ function createGeminiImageTool(fields = {}) {
       }
 
       let apiResponse;
-      const geminiModel = process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
+      const geminiModel = getGeminiImageModel();
       const config = {
         responseModalities: ['TEXT', 'IMAGE'],
       };
@@ -481,3 +494,4 @@ function createGeminiImageTool(fields = {}) {
 // Export both for compatibility
 module.exports = createGeminiImageTool;
 module.exports.createGeminiImageTool = createGeminiImageTool;
+module.exports.getGeminiImageModel = getGeminiImageModel;

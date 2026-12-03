@@ -7,15 +7,12 @@ jest.mock('@librechat/data-schemas', () => ({
   },
 }));
 
-import { EModelEndpoint } from 'librechat-data-provider';
 import {
   fetchTarsSysConfigs,
   updateTarsSysConfig,
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
+  getTarsSysConfigValue,
   resolveTarsConfigValue,
   resolveTarsSchemaApiKey,
-  isExpiredKeyCoveredByTars,
   invalidateTarsSysConfigCache,
 } from './sysconfig';
 import type { TarsSysConfig } from './sysconfig';
@@ -110,27 +107,27 @@ describe('updateTarsSysConfig', () => {
       .spyOn(global, 'fetch')
       .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-old')]));
 
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-old');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-old');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     fetchMock.mockResolvedValueOnce(buildResponse(200, { message: '更新成功' }));
     await updateTarsSysConfig({ tarsId: 'u1', name: 'admin' }, { key: 'KEY_OPEN_AI_API' });
 
     fetchMock.mockResolvedValueOnce(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-new')]));
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-new');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-new');
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
 });
 
-describe('getTarsProviderApiKey', () => {
+describe('getTarsSysConfigValue', () => {
   it('returns undefined without fetching when TARS is unconfigured', async () => {
     delete process.env.TARS_AUTH_URL;
     const fetchMock = jest.spyOn(global, 'fetch');
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBeUndefined();
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBeUndefined();
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('maps each provider to its sys_config key', async () => {
+  it("reads each key's active value", async () => {
     jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(
@@ -141,9 +138,9 @@ describe('getTarsProviderApiKey', () => {
         ]),
       );
 
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-openai');
-    await expect(getTarsProviderApiKey(EModelEndpoint.anthropic)).resolves.toBe('sk-anthropic');
-    await expect(getTarsProviderApiKey(EModelEndpoint.google)).resolves.toBe('sk-gemini');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-openai');
+    await expect(getTarsSysConfigValue('KEY_ANTHROPIC_API')).resolves.toBe('sk-anthropic');
+    await expect(getTarsSysConfigValue('KEY_GEMINI_API')).resolves.toBe('sk-gemini');
   });
 
   it('ignores inactive, empty, whitespace and DEFAULT values', async () => {
@@ -157,16 +154,16 @@ describe('getTarsProviderApiKey', () => {
         ]),
       );
 
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBeUndefined();
-    await expect(getTarsProviderApiKey(EModelEndpoint.anthropic)).resolves.toBeUndefined();
-    await expect(getTarsProviderApiKey(EModelEndpoint.google)).resolves.toBeUndefined();
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBeUndefined();
+    await expect(getTarsSysConfigValue('KEY_ANTHROPIC_API')).resolves.toBeUndefined();
+    await expect(getTarsSysConfigValue('KEY_GEMINI_API')).resolves.toBeUndefined();
   });
 
   it('trims values', async () => {
     jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', '  sk-live  ')]));
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-live');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
   });
 
   it('serves from cache within the TTL and refetches after it expires', async () => {
@@ -175,12 +172,12 @@ describe('getTarsProviderApiKey', () => {
       .spyOn(global, 'fetch')
       .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-live')]));
 
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-live');
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-live');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
     expect(fetchMock).toHaveBeenCalledTimes(1);
 
     jest.advanceTimersByTime(31_000);
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-live');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
@@ -191,9 +188,9 @@ describe('getTarsProviderApiKey', () => {
       .mockImplementation(() => new Promise<Response>((resolve) => (resolveFetch = resolve)));
 
     const lookups = Promise.all([
-      getTarsProviderApiKey(EModelEndpoint.openAI),
-      getTarsProviderApiKey(EModelEndpoint.anthropic),
-      getTarsProviderApiKey(EModelEndpoint.openAI),
+      getTarsSysConfigValue('KEY_OPEN_AI_API'),
+      getTarsSysConfigValue('KEY_ANTHROPIC_API'),
+      getTarsSysConfigValue('KEY_OPEN_AI_API'),
     ]);
     resolveFetch(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-live')]));
 
@@ -203,8 +200,8 @@ describe('getTarsProviderApiKey', () => {
 
   it('returns undefined without throwing when the fetch fails on a cold cache', async () => {
     const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('down'));
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBeUndefined();
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBeUndefined();
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBeUndefined();
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -214,60 +211,12 @@ describe('getTarsProviderApiKey', () => {
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-live')]));
 
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-live');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
 
     jest.advanceTimersByTime(31_000);
     fetchMock.mockRejectedValueOnce(new Error('down'));
-    await expect(getTarsProviderApiKey(EModelEndpoint.openAI)).resolves.toBe('sk-live');
+    await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('resolveTarsProviderKey', () => {
-  it('passes the user_provided sentinel through without consulting pwc_tars', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch');
-    await expect(resolveTarsProviderKey('user_provided', EModelEndpoint.openAI)).resolves.toBe(
-      'user_provided',
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('prefers the sys_config value over the env value', async () => {
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-tars')]));
-    await expect(resolveTarsProviderKey('sk-env', EModelEndpoint.openAI)).resolves.toBe('sk-tars');
-  });
-
-  it('falls back to the env value when sys_config has no usable key', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, []));
-    await expect(resolveTarsProviderKey('sk-env', EModelEndpoint.openAI)).resolves.toBe('sk-env');
-  });
-});
-
-describe('isExpiredKeyCoveredByTars', () => {
-  it('returns false for an unexpired key without consulting pwc_tars', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch');
-    await expect(isExpiredKeyCoveredByTars('2099-01-01', EModelEndpoint.openAI)).resolves.toBe(
-      false,
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('returns true for an expired key covered by an active sys_config key', async () => {
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-tars')]));
-    await expect(isExpiredKeyCoveredByTars('2020-01-01', EModelEndpoint.openAI)).resolves.toBe(
-      true,
-    );
-  });
-
-  it('rethrows the expiry error when sys_config has no usable key', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, []));
-    await expect(isExpiredKeyCoveredByTars('2020-01-01', EModelEndpoint.openAI)).rejects.toThrow(
-      'expired_user_key',
-    );
   });
 });
 

@@ -2,7 +2,8 @@ import { logger } from '@librechat/data-schemas';
 import { EModelEndpoint, getEnabledEndpoints } from 'librechat-data-provider';
 import type { TConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
-import type { TurnCaller } from '~/agents/scope';
+import type { ServerRequest } from '~/types';
+import { withTarsGatewayEndpoints } from '~/tars/litellm';
 import { getSafeErrorMetadata } from '~/utils/errors';
 
 type Entry = Partial<TConfig> & Record<string, unknown>;
@@ -26,14 +27,14 @@ export function createDefaultEndpointsLoader({
         ? await loadAsyncEndpoints(appConfig)
         : { google: false as const };
 
-    const catalog: CatalogDeps['config'] = {
+    const catalog: CatalogDeps['config'] = withTarsGatewayEndpoints({
       [EModelEndpoint.openAI]: config[EModelEndpoint.openAI],
       [EModelEndpoint.agents]: config[EModelEndpoint.agents],
       [EModelEndpoint.azureOpenAI]: config[EModelEndpoint.azureOpenAI],
       [EModelEndpoint.google]: google,
       [EModelEndpoint.anthropic]: config[EModelEndpoint.anthropic],
       [EModelEndpoint.bedrock]: config[EModelEndpoint.bedrock],
-    };
+    });
 
     const result: Record<string, Entry> = {};
     endpoints.forEach((key, order) => {

@@ -270,11 +270,6 @@ const {
   assistantFailureNotice,
   createRunLoop,
   processAssistantStream,
-  isTriggered,
-  readEventBinding,
-  readChatTurnState,
-  isConcurrencyExempt,
-  withTarsVertexUsageModel,
   repairTarsGeneratedLinks,
   reportTarsFallbackUsage,
   reportTarsCollectedUsage,
@@ -724,7 +719,7 @@ class AgentClient extends BaseClient {
       }));
     }
     /** @type {string} */
-    this.model = withTarsVertexUsageModel(this.options.agent.model_parameters).model;
+    this.model = this.options.agent.model_parameters.model;
     /** The key for the usage object's input tokens
      * @type {string} */
     this.inputTokensKey = 'input_tokens';
@@ -5580,8 +5575,34 @@ class AgentClient extends BaseClient {
           conversationId: this.conversationId,
           parentMessageId: this.parentMessageId,
         },
-      },
-    );
+      });
+
+      const balanceConfig = getBalanceConfig(appConfig);
+      const transactionsConfig = getTransactionsConfig(appConfig);
+      await this.recordCollectedUsage({
+        collectedUsage,
+        context: 'title',
+        model: clientOptions.model,
+        balance: balanceConfig,
+        transactions: transactionsConfig,
+        messageId: this.responseMessageId,
+        endpointTokenConfig: options.endpointTokenConfig,
+        crossEndpoint: true,
+      }).catch((err) => {
+        logger.error(
+          '[api/server/controllers/agents/client.js #titleConvo] Error recording collected usage',
+          getSafeErrorMetadata(err),
+        );
+      });
+
+      return sanitizeTitle(titleResult.title);
+    } catch (err) {
+      logger.error(
+        '[api/server/controllers/agents/client.js #titleConvo] Error',
+        getSafeErrorMetadata(err),
+      );
+      return;
+    }
   }
 
   /**

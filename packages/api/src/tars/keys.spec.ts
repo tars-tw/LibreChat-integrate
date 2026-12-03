@@ -5,6 +5,7 @@ jest.mock('@librechat/data-schemas', () => ({
 import type { TPlugin } from 'librechat-data-provider';
 import { withTarsToolKeys, loadTarsToolAuthValues } from './keys';
 import { invalidateTarsSysConfigCache } from './sysconfig';
+import { invalidateTarsLiteLLMModels, tarsLiteLLMToolTransport } from './litellm';
 
 const imageTool: TPlugin = {
   name: 'OpenAI Image Tools',
@@ -34,16 +35,33 @@ const otherTool: TPlugin = {
   authConfig: [{ authField: 'WOLFRAM_APP_ID', label: 'App ID', description: 'App ID' }],
 };
 
-const respondWith = (rows: Array<{ key: string; value: string | null; status?: string }>) =>
-  jest.spyOn(global, 'fetch').mockResolvedValue({
-    status: 200,
-    ok: true,
-    json: async () => rows.map((row) => ({ status: 'active', ...row })),
-  } as Response);
+const GATEWAY_ROWS = [
+  { key: 'KEY_LITELLM_BASE_URL', value: 'http://litellm:4000' },
+  { key: 'KEY_LITELLM_API_KEY', value: 'sk-shared' },
+];
+
+/** pwc_tars sys_config plus LiteLLM's `GET /model/info`, which lists `models` as image models. */
+const respondWith = (
+  rows: Array<{ key: string; value: string | null; status?: string }>,
+  models: string[] = [],
+) =>
+  jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    const body = String(input).endsWith('/model/info')
+      ? {
+          data: models.map((name) => ({
+            model_name: name,
+            litellm_params: { model: `gemini/${name}` },
+            model_info: { mode: 'image_generation' },
+          })),
+        }
+      : rows.map((row) => ({ status: 'active', ...row }));
+    return { status: 200, ok: true, json: async () => body } as Response;
+  });
 
 beforeEach(() => {
   process.env.TARS_AUTH_URL = 'http://tars.test';
   invalidateTarsSysConfigCache();
+  invalidateTarsLiteLLMModels();
 });
 
 afterEach(() => {
@@ -54,55 +72,43 @@ afterEach(() => {
 });
 
 describe('withTarsToolKeys', () => {
-  it('drops the credential form and marks the tool authenticated when the key is set', async () => {
-    respondWith([{ key: 'KEY_OPEN_AI_API', value: 'sk-live' }]);
+  it('drops the credential forms and marks the image tools authenticated with a gateway', async () => {
+    respondWith(GATEWAY_ROWS);
 
-    const [image, other] = await withTarsToolKeys([imageTool, otherTool]);
+    const [image, gemini, other] = await withTarsToolKeys([imageTool, geminiTool, otherTool]);
 
-    expect(image.authConfig).toBeUndefined();
-    expect(image.authenticated).toBe(true);
-    expect(image.missingKeyProvider).toBeUndefined();
+    for (const tool of [image, gemini]) {
+      expect(tool.authConfig).toBeUndefined();
+      expect(tool.authenticated).toBe(true);
+      expect(tool.missingKeyProvider).toBeUndefined();
+    }
     expect(other).toBe(otherTool);
   });
 
   it.each([
     ['unset', []],
-    ['DEFAULT', [{ key: 'KEY_OPEN_AI_API', value: 'DEFAULT' }]],
-    ['inactive', [{ key: 'KEY_OPEN_AI_API', value: 'sk-live', status: 'inactive' }]],
-  ])('names the provider when the key is %s, whatever env holds', async (_label, rows) => {
+    ['missing its key', [{ key: 'KEY_LITELLM_BASE_URL', value: 'http://litellm:4000' }]],
+    ['DEFAULT', GATEWAY_ROWS.map((row) => ({ ...row, value: 'DEFAULT' }))],
+    ['inactive', GATEWAY_ROWS.map((row) => ({ ...row, status: 'inactive' }))],
+    [
+      'holding only provider keys',
+      [
+        { key: 'KEY_OPEN_AI_API', value: 'sk-live' },
+        { key: 'KEY_GEMINI_API', value: 'AIza-live' },
+      ],
+    ],
+  ])('names LiteLLM when the gateway is %s, whatever env holds', async (_label, rows) => {
     process.env.IMAGE_GEN_OAI_API_KEY = 'sk-env';
-    respondWith(rows);
-
-    const [image] = await withTarsToolKeys([{ ...imageTool, authenticated: true }]);
-
-    expect(image.authConfig).toBeUndefined();
-    expect(image.authenticated).toBeUndefined();
-    expect(image.missingKeyProvider).toBe('OpenAI');
-  });
-
-  it('reads the Gemini key from KEY_GEMINI_API', async () => {
-    respondWith([{ key: 'KEY_GEMINI_API', value: 'AIza-live' }]);
-
-    const [gemini] = await withTarsToolKeys([geminiTool]);
-
-    expect(gemini.authConfig).toBeUndefined();
-    expect(gemini.authenticated).toBe(true);
-    expect(gemini.missingKeyProvider).toBeUndefined();
-  });
-
-  it.each([
-    ['unset', []],
-    ['empty', [{ key: 'KEY_GEMINI_API', value: '' }]],
-    ['DEFAULT', [{ key: 'KEY_GEMINI_API', value: 'default' }]],
-  ])('names Gemini when KEY_GEMINI_API is %s, whatever env holds', async (_label, rows) => {
     process.env.GEMINI_API_KEY = 'AIza-env';
     respondWith(rows);
 
-    const [gemini] = await withTarsToolKeys([geminiTool]);
+    const tools = await withTarsToolKeys([{ ...imageTool, authenticated: true }, geminiTool]);
 
-    expect(gemini.authConfig).toBeUndefined();
-    expect(gemini.authenticated).toBeUndefined();
-    expect(gemini.missingKeyProvider).toBe('Gemini');
+    for (const tool of tools) {
+      expect(tool.authConfig).toBeUndefined();
+      expect(tool.authenticated).toBeUndefined();
+      expect(tool.missingKeyProvider).toBe('LiteLLM');
+    }
   });
 
   it('leaves the listing untouched while pwc_tars is unconfigured', async () => {
@@ -116,35 +122,50 @@ describe('withTarsToolKeys', () => {
 });
 
 describe('loadTarsToolAuthValues', () => {
-  it('hands the 模型金鑰管理 key to the tool under its manifest auth field', async () => {
-    process.env.IMAGE_GEN_OAI_API_KEY = 'sk-env';
-    respondWith([{ key: 'KEY_OPEN_AI_API', value: ' sk-live ' }]);
-
-    await expect(loadTarsToolAuthValues('image_gen_oai')).resolves.toEqual({
-      IMAGE_GEN_OAI_API_KEY: 'sk-live',
-    });
-  });
-
-  it('hands KEY_GEMINI_API to the Gemini tool as GEMINI_API_KEY', async () => {
+  it('hands the tool the shared key and the gateway when it serves the model', async () => {
     process.env.GEMINI_API_KEY = 'AIza-env';
-    respondWith([{ key: 'KEY_GEMINI_API', value: 'AIza-live' }]);
+    respondWith(GATEWAY_ROWS, ['gemini-2.5-flash-image']);
 
-    await expect(loadTarsToolAuthValues('gemini_image_gen')).resolves.toEqual({
-      GEMINI_API_KEY: 'AIza-live',
+    const values = await loadTarsToolAuthValues('gemini_image_gen', {
+      model: 'gemini-2.5-flash-image',
+      tarsId: 'tars-7',
+    });
+
+    expect(values?.GEMINI_API_KEY).toBe('sk-shared');
+    expect(tarsLiteLLMToolTransport(values)).toEqual({
+      baseURL: 'http://litellm:4000',
+      headers: { 'x-litellm-tags': 'app=librechat', 'x-litellm-customer-id': 'tars-7' },
     });
   });
 
-  it('throws for Gemini when KEY_GEMINI_API is DEFAULT', async () => {
-    respondWith([{ key: 'KEY_GEMINI_API', value: 'DEFAULT' }]);
+  it('hands the OpenAI image tool the shared key under its own auth field', async () => {
+    respondWith(GATEWAY_ROWS, ['gpt-image-2']);
 
-    await expect(loadTarsToolAuthValues('gemini_image_gen')).rejects.toThrow('KEY_GEMINI_API');
+    const values = await loadTarsToolAuthValues('image_gen_oai', { model: 'gpt-image-2' });
+
+    expect(values?.IMAGE_GEN_OAI_API_KEY).toBe('sk-shared');
+    expect(tarsLiteLLMToolTransport(values)?.baseURL).toBe('http://litellm:4000');
   });
 
-  it('throws when the key is unset rather than falling back to env', async () => {
-    process.env.IMAGE_GEN_OAI_API_KEY = 'sk-env';
-    respondWith([]);
+  it('throws when the gateway does not serve the model, never falling back to a provider key', async () => {
+    process.env.GEMINI_API_KEY = 'AIza-env';
+    respondWith(
+      [...GATEWAY_ROWS, { key: 'KEY_GEMINI_API', value: 'AIza-live' }],
+      ['gemini-3.6-flash'],
+    );
 
-    await expect(loadTarsToolAuthValues('image_gen_oai')).rejects.toThrow('KEY_OPEN_AI_API');
+    await expect(
+      loadTarsToolAuthValues('gemini_image_gen', { model: 'gemini-2.5-flash-image' }),
+    ).rejects.toThrow('Image model "gemini-2.5-flash-image" is not a LiteLLM model');
+  });
+
+  it('throws while no gateway is configured, whatever env holds', async () => {
+    process.env.IMAGE_GEN_OAI_API_KEY = 'sk-env';
+    respondWith([{ key: 'KEY_OPEN_AI_API', value: 'sk-live' }]);
+
+    await expect(loadTarsToolAuthValues('image_gen_oai', { model: 'gpt-image-2' })).rejects.toThrow(
+      'is not a LiteLLM model',
+    );
   });
 
   it('returns undefined for other tools and while pwc_tars is unconfigured', async () => {

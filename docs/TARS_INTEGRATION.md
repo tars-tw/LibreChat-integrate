@@ -6,7 +6,7 @@
 2. [Commit 更新後如何更新](#2-commit-更新後如何更新)
 3. [設定檔變更紀錄](#3-設定檔變更紀錄) — `.env` / `librechat.yaml` 每次異動記在這裡
 
-> 各整合功能(認證、LLM gateway、MCP gateway、SQL agent、長期記憶…)的架構與關鍵檔案說明在根目錄 [CLAUDE.md](../CLAUDE.md);本文件不重複。
+> 各整合功能(認證、LiteLLM gateway、MCP gateway、SQL agent、長期記憶…)的架構與關鍵檔案說明在根目錄 [CLAUDE.md](../CLAUDE.md);本文件不重複。
 
 ---
 
@@ -19,6 +19,7 @@
 | Node.js **24.16.0** | `nvm use` 讀 `.nvmrc`;沒裝先 `nvm install 24.16.0` | `node -v` |
 | Docker | 只用來跑依賴服務(MongoDB + Meilisearch),**不跑官方 api image** | `docker info` |
 | **pwc_tars** (`:5000`) | 登入/知識庫/工具的真正後端,由 pwc_tars 專案自己啟動 | `curl localhost:5000/api/auth/sso/status` |
+| **LiteLLM 閘道** (`:4000`) | 所有模型呼叫都經過它;獨立專案(LiteLLM fork `Chrisliao0806/litellm` 的 `deploy/tars/`),本機用 conda 跑,步驟見其 README「本機開發」。LibreChat 不需要它的任何設定,位址與金鑰由 pwc_tars sys_config `KEY_LITELLM_BASE_URL` / `KEY_LITELLM_API_KEY` 提供 | `curl localhost:4000/health/readiness` 回 `200` |
 | Langflow (`:7860`) | 用 Langflow 整合才需要;須為 TARS 版 `langflow_tars` `187d365173`(`feat/langflow-sso`)之後的版本,舊版沒有 `/api/v1/tars/*`,Workflow 頁與從對話執行 flow 都會 404。建議比 LibreChat 先啟動 | `curl localhost:7860/health`;版本:`curl -s -o /dev/null -w '%{http_code}' localhost:7860/api/v1/tars/flows` 回 `403` 為新版、`404` 為舊版 |
 
 ### 1.2 初始化指令(只做一次)
@@ -51,9 +52,7 @@ npm run frontend                           # build 全部 packages + client
 
 | 變數 | 預設 | 說明 |
 |---|---|---|
-| `LLM_GATEWAY_ALLOW_UNAUTHENTICATED` | `true` | `/api/agents/v1m` gateway 免認證(pwc_tars 反向借模型用)。**僅限封閉內網;對外部署改設 `LLM_GATEWAY_SERVICE_KEY`** |
-| `LLM_GATEWAY_BODY_LIMIT` | `50mb` | 只套用在 `/api/agents/v1m` 的 request body 上限(其餘 API 維持 3mb)。pwc_tars 的 table task 每個批次把整批知識庫文件塞進 prompt,超過 3mb 會被 Express 回 `request entity too large`(gateway 回 500)|
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_KEY` | `user_provided` | 哨兵值,`.env` 不放真 key。實際 key 解析鏈:使用者聊天室自設 > pwc_tars sys_config > 提示設 key |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_KEY` | 不設(`.env.example` 已改成註解) | 設了 `TARS_AUTH_URL` 就**不需要**:OpenAI、Anthropic、Google 三個端點自動開啟(`withTarsGatewayEndpoints`),模型與金鑰一律來自 pwc_tars sys_config 的 `KEY_LITELLM_BASE_URL` / `KEY_LITELLM_API_KEY` 指向的 LiteLLM 閘道;就算設了也不會被使用,也不會要求使用者自備金鑰(pwc_tars 暫時連不上時也一樣)。LiteLLM 沒列的模型直接拒絕,不會改用 env 或使用者自己存的金鑰。只有不接 pwc_tars 的部署才需要設 |
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` / `CREDS_KEY` / `CREDS_IV` / `MEILI_MASTER_KEY` | 內建範例值 | ⚠️ 是公開 repo 人人可見的值,**對外/共享環境務必重新產生** |
 | `TARS_LANGFLOW_SSO_SECRET` | 內建預設值(與 pwc_tars `infra/langflow/.env.example` 相同) | Workflow 頁的一次性登入票證與 Langflow 帳號移交呼叫用它簽章,**必須和 Langflow 端(本機為 pwc_tars `infra/langflow/.env`)的同名變數相同**;兩邊都照範例檔複製就一致。要換時兩邊一起換(至少 32 字元)並都重啟。沒設定時 Workflow 頁顯示「Workflow 登入尚未完成設定」(503),兩邊不一致時顯示「登入連結已失效」。從對話執行「Workflow ·」Agent 不需要它 |
 | `SCHEDULES_SINGLE_PROCESS` | `true` | 排程聊天(側欄「排程」)的執行引擎開關,見下方說明。不設且沒有 Redis 時,排程入口仍會出現,但新增/修改排程回 503、排程也不會觸發,後端 log 有 `[schedules] scheduler NOT started` |
@@ -124,8 +123,7 @@ endpoints:
     # Append "Current date: YYYY-MM-DD (Weekday)" (user's timezone) to every agent turn, as
     # pwc_tars's own chat does, so relative ranges ("the last month") reach tools as real
     # dates instead of the model's training-era guess. Skipped for agents whose instructions
-    # already use {{current_date}} / {{current_datetime}} / {{iso_datetime}}, and for the
-    # LLM gateway (/api/agents/v1m), whose caller builds the whole prompt. Default: true.
+    # already use {{current_date}} / {{current_datetime}} / {{iso_datetime}}. Default: true.
     injectCurrentDate: true
 
   custom:
@@ -178,8 +176,7 @@ mcpServers:
       x-api-key: '${LANGFLOW_API_KEY}'
       # 把發話者的 LibreChat user id 以 Langflow request-variable header 帶進 flow：
       # Langflow 會把 x-langflow-global-var-* 放進 graph.context.request_variables，
-      # TarsAgent component 讀取後轉發 pwc_tars → LLM gateway 以該使用者身分解析個人 key。
-      # 這個佔位符同時讓 workflow 的 MCP 連線變成 per-user scoped。
+      # 這個佔位符讓 workflow 的 MCP 連線變成 per-user scoped。
       x-langflow-global-var-librechat_user_id: '{{LIBRECHAT_USER_ID}}'
       # 發話者對應的 pwc_tars 使用者（sys_user.id）；pwc_tars 依此限制可用的知識庫，沒帶就不能用知識庫。
       x-langflow-global-var-tars_user_id: '{{LIBRECHAT_USER_TARSID}}'
@@ -198,7 +195,18 @@ mcpServers:
 
 ### 1.6 啟動
 
-先確認 pwc_tars(`:5000`)與依賴服務(`docker compose up -d mongodb meilisearch`)都在跑。
+依下列順序啟動,後面的服務依賴前面的:
+
+| 順序 | 服務 | 指令 / 說明 |
+|---|---|---|
+| 1 | LiteLLM 閘道的 PostgreSQL | 閘道自己的資料庫;本機若用 Docker 跑且沒設 restart policy,重開機後要先 `docker start <容器>` |
+| 2 | LiteLLM 閘道(`:4000`) | 在 fork 的 `deploy/tars/`:`conda activate tars-litellm && set -a && source .env && set +a && litellm --config config.yaml --port 4000 --num_workers 1`。不要同時開 Docker 版閘道,兩者都用 `:4000` |
+| 3 | pwc_tars 後端(`:5000`) | 由 pwc_tars 專案啟動 |
+| 4 | MongoDB + Meilisearch | `docker compose up -d mongodb meilisearch` |
+| 5 | LibreChat | 見下方 Dev 模式或實際服務 |
+| (選用) | pwc_tars 前端(`:3000`) | 要用 pwc_tars 自己的介面時才需要 |
+
+順序反了不必重啟:LibreChat 比 pwc_tars 或閘道先起來時,模型清單暫時是空的,它們起來後約一分鐘自動恢復。
 
 **Dev 模式(日常開發)★ — 兩個常駐終端機分頁:**
 
@@ -225,7 +233,7 @@ npm run backend      # Express 在 :3080 同時 serve 打包好的前端 + API
 → 瀏覽器開 **http://localhost:3080**。
 
 - `:3080` 吐的是「上次 build 的靜態前端」——改了 `client/` 沒重跑 `npm run frontend`(或 `cd client && npm run build`)就永遠是舊畫面。
-- 對外部署時把網域指到 `:3080`,並改 `.env`:`VITE_LANGFLOW_URL` 設為對外 Langflow 網址(**要用主站同網域的子網域**,否則 iframe 被第三方 cookie 政策擋)、重新產生 `JWT_*`/`CREDS_*`、確認 `TARS_LANGFLOW_SSO_SECRET` 與 Langflow 端相同(沿用範例檔預設值即可;若有更換,兩邊一起換並都重啟)、`LLM_GATEWAY_ALLOW_UNAUTHENTICATED` 改為 `LLM_GATEWAY_SERVICE_KEY`。改任何 `VITE_*` 都要重跑 `npm run frontend`。
+- 對外部署時把網域指到 `:3080`,並改 `.env`:`VITE_LANGFLOW_URL` 設為對外 Langflow 網址(**要用主站同網域的子網域**,否則 iframe 被第三方 cookie 政策擋)、重新產生 `JWT_*`/`CREDS_*`、確認 `TARS_LANGFLOW_SSO_SECRET` 與 Langflow 端相同(沿用範例檔預設值即可;若有更換,兩邊一起換並都重啟)。改任何 `VITE_*` 都要重跑 `npm run frontend`。
 
 ---
 
@@ -270,6 +278,7 @@ npm run build
 | 2026-12-17 | pwc_tars 資料庫 / `docker-compose.yml`、`librechat.yaml`（選用） | 新增企業檔案解密 API 整合（全系統單一設定，管理頁位於 TARS 2.0「系統管理 → 檔案解密設定」`/admin/file-decryption`）：TLS 憑證預設以系統 CA 驗證，解密端點使用企業內部 CA 核發的憑證時，由管理員在管理頁上傳或貼上該 CA 憑證（pwc_tars 不讀取部署主機的憑證目錄，以免網站私鑰進入後端容器），支援全系統共用或個人自訂 Token、與 MCP 相同的使用者 ID 設定方式（固定值、`{{TARS_CURRENT_LOGINID}}` 系統變數或使用者自訂）、可設定的請求格式（`raw_binary`、`multipart_form`、`json_base64`）與回應格式（`raw_binary`、`json_base64`），以及健康狀態檢查與檔案解密測試。LibreChat-integrate 涵蓋對話附件（含 Agent 檔案上傳）、圖片、個人／Agent／Assistant 大頭貼、對話匯入、技能匯入與上傳，語音轉文字（STT）音訊檔，以及 MCP 工具回傳或以下載連結提供的檔案（`pwc_tars` 與 `langflow_tars` 分別處理各自的上傳與讀取路徑）；未涵蓋 MCP 工具直接回傳的內嵌圖片、`/api/agents/v1` 與 Responses API 請求中的 `input_file`，以及啟用前已儲存的檔案；「必須由個人設定」模式下，無法對應 TARS 使用者的上傳（例如未連結 TARS 的帳號）一律拒絕，僅背景作業與讀取系統內既有檔案時改用系統 Token；限制：瀏覽器無法解碼加密圖片，因此對話中的加密圖片在上傳完成前沒有預覽，需先裁切的大頭貼則無法使用加密圖片；預設依檔案簽章（Magic Bytes，`IGEF`）偵測加密檔案，解密失敗時採用 `fail_closed`。LibreChat 與 Langflow 從未取得 pwc_tars 的解密規則時（例如 pwc_tars 尚未啟動），帶有 `IGEF` 簽章的檔案會被拒絕，未加密的檔案不受影響；若已取得規則後 pwc_tars 中斷，則沿用最後一次取得的規則。pwc_tars 須先執行 `backend/sql/3_update_sql/before_20261217/create_file_decryption_tables.sql`；Token 一律加密儲存，正式環境建議在 pwc_tars 設定獨立的加密金鑰 `TARS_SECRET_ENCRYPTION_KEY`（未設定時使用由系統金鑰衍生的金鑰；更換金鑰後須重新填寫已儲存的 Token）；pwc_tars 另可視需要設定環境變數 `TARS_DECRYPT_DEFAULT_TOKEN` 或 `TARS_DECRYPT_DEFAULT_TOKEN_FILE`（未於管理頁填寫時使用的系統 Token）、`FILE_DECRYPTION_ALLOWED_HOSTS`（允許的解密 API 主機清單，以逗號分隔）；`FILE_DECRYPTION_ALLOW_HTTP` 與 `FILE_DECRYPTION_ALLOW_LOOPBACK` 僅供測試環境使用；`librechat.yaml` 可視需要設定 `tars.fileDecryption`（`enabled` 預設 `true`、`policyCacheTtlMs` 預設 `30000`、`timeoutMs` 預設 `120000`）。 | `feat/file-decryption-api` |
 | 2026-12-16 | `librechat.yaml`(可選) | 訊息稽核「執行明細」新增「重現這則訊息」（實驗版），預設顯示，不需要額外設定。要隱藏時在 `tars:` 下加入 `messageReplay:` → `enabled: false` 並重啟後端，按鈕會隱藏，重現用的 API 也會回 404。重現時複製給稽核人員的附件，保留天數由 `tars.replayFiles.retentionDays` 設定（預設 7 天），單次複製的總容量上限由 `maxTotalBytes` 設定（預設 `104857600`，即 100MB）。 | — |
 | 2026-12-14 | `librechat.yaml`、langflow_tars | Workflow 執行超過 60 秒不再遭中斷：Langflow 在流程執行中每秒回報進度，LibreChat 每收到一次就重新計時，`timeout: 60000` 變成「Langflow 連續 60 秒沒有回報進度」才算逾時。`mcpServers.workflow` 新增 `maxTotalTimeout: 1800000`（整個流程最多 30 分鐘；未設定則不限），`librechat.yaml` 中的任何 MCP 伺服器都可設定（使用者自建的伺服器不可）；其他會回報進度的 MCP 伺服器同樣會重新計時，需要整體上限時請一併設定。langflow_tars 須包含 `fix/mcp-progress-notifications`：進度通知在 fork 改為預設開啟（upstream 預設關閉），`.env` 無須設定；要關閉時設 `LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS=false`，Workflow 就回到 60 秒上限。較舊的 langflow_tars 不會送出進度，同樣是 60 秒上限。 | `fix/mcp-progress-timeout`、langflow_tars `fix/mcp-progress-notifications` |
+| 2026-12-03 | `.env`、pwc_tars sys_config、LiteLLM 部署 | 模型與供應商金鑰改由 LiteLLM 管理介面(Models、Credentials)管理,pwc_tars 與 TARS.ai 的模型呼叫**一律**經 LiteLLM,直連供應商的路徑全部移除(只有部署在 vLLM 上的 LoRA 例外)。閘道是獨立部署的專案(LiteLLM fork `Chrisliao0806/litellm` 的 `deploy/tars/`,建置、部署、升級見其 README),pwc_tars 與 TARS.ai 只是呼叫端;pwc_tars 端的設定、一次性搬遷與鏡像規則見 pwc_tars `backend/apps/services/litellm_gateway/README.md`。<br>**升級順序**:① pwc_tars 執行 `backend/sql/3_update_sql/before_20261202/add_litellm_gateway_sys_config.sql`(新增 `KEY_LITELLM_BASE_URL`、`KEY_LITELLM_API_KEY`,刪除 `FLAG_USE_LIBRECHAT_LLM`、`FLAG_USE_LITELLM`);② 部署閘道(`tars-litellm` 映像)並填好這兩列;③ 以 `backend/scripts/seed_litellm_models.py --apply` 把現有模型與 sys_config 供應商金鑰搬進 LiteLLM(「not moved」的模型要先處理,升級後 LiteLLM 沒有的模型會被移除);④ 更新 pwc_tars 與 TARS.ai。pwc_tars 與 TARS.ai 須一起更新。<br>**行為改變**:模型管理只能指派使用權限,新增、修改、刪除模型改到 LiteLLM;模型金鑰管理只保留費用查詢金鑰;sys_config 的 `KEY_OPEN_AI_API`、`KEY_GEMINI_API`、`KEY_VERTEX_AI_API`、`KEY_ANTHROPIC_API`、`KEY_DEEPSEEK_API`、`KEY_AZURE_OPENAI_API` 不再被讀取(可清空);TARS.ai 不再讀 Vertex service account(`GOOGLE_SERVICE_KEY_FILE` 只對未經 LiteLLM 的 upstream Vertex 端點有意義);LiteLLM 沒列的模型呼叫會直接失敗,不會改用 env 或使用者在「我的金鑰」存過的個人金鑰;LiteLLM 或 pwc_tars 無法連線時兩邊都無法呼叫模型,TARS.ai 的模型清單暫時為空(恢復後約一分鐘自動回來,不必重啟)。`VLLM_API_KEY` 仍用於 vLLM 健康檢查、`/tokenize` 與 LoRA。<br>**設定**:`.env` 的 `LLM_GATEWAY_ALLOW_UNAUTHENTICATED`、`LLM_GATEWAY_SERVICE_KEY`、`LLM_GATEWAY_BODY_LIMIT` 可刪除(`/api/agents/v1m` 已移除);`.env` 的 `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_KEY` 不再需要(可刪);`librechat.yaml` 的 `speech.stt` 金鑰改為 `${tars:KEY_LITELLM_API_KEY}`,可選 `tars.litellm.adminUrl`(模型管理頁「開啟 LiteLLM」的網址)。 | `feature/litellm-gateway`、pwc_tars `feature/litellm-gateway`、LiteLLM fork `feature/tars-gateway`(皆待 commit) |
 | 2026-12-03 | `librechat.yaml`(可選) | 個人記憶的新增、編輯、刪除與清空改為最多等待 pwc_tars 60 秒(原本與其他 pwc_tars 呼叫同為 15 秒),可用 `tars.memoryAssist.writeTimeoutMs` 調整(5000～300000 ms)。pwc_tars 每次寫入都會重算整份 profile 的向量,profile 較長時可能超過 15 秒,而 pwc_tars 在 LibreChat 放棄等待後仍會完成寫入,造成「顯示失敗但實際已儲存」。仍逾時時面板改為提示變更可能仍會完成。 | `fix/memory-profile-limit` |
 | 2026-11-24 | pwc_tars 資料庫、`librechat.yaml`(可選) | TARS.ai 產生的 token 用量完整記入 pwc_tars `token_usage_log`:對話標題、activity / reasoning label、背景執行的 subagent 與工具、手動壓縮、臨時對話、等待人工確認(HITL)的回合,以及遠端 Agent API(`/api/agents/v1/chat/completions`、Responses API)的呼叫與其使用的 pwc_tars 工具,都經 pwc_tars `POST /api/message/record_usage` 回報;模型未回報用量時,改報 TARS.ai 自己計費用的估算值;Token 報表匯出新增「來源」「用途」「模型」「Agent」欄;這些用量的來源記為 `tars.ai`(先前測試時寫入的 `librechat` 不更動)。pwc_tars 須包含分支 `fix/llm_token_usage_meter`,並**先**執行 `backend/sql/3_update_sql/before_20261123/token_usage_log_source_request_id.sql` 再更新 pwc_tars 程式。TARS.ai 須與 pwc_tars 同時或先行更新:只更新 pwc_tars 時,舊版 TARS.ai 不帶 `X-TARS-Usage-Owner: caller`,pwc_tars 工具的 token 會在工具呼叫與鏡像訊息各記一次。`.env` 須設定 `TARS_JWT_SECRET`(未設定時回報在送出前就失敗,暫存等待重送)。pwc_tars 無法連線、逾時或回 5xx / 429 時,對話鏡像與用量回報暫存於 MongoDB `tars_outbox`,由 leader 定期重送,冪等 key 確保不重複計算;可選的 `tars.outbox.enabled`(預設 `true`,`false` 時失敗只記 log)、`intervalMs`(預設 `60000`)、`batchSize`(預設 `50`)、`maxAgeMs`(預設 7 天,逾期記錯誤 log 後放棄)。搭配未更新的 pwc_tars 時照常運作,只是這些用量不會記入(後端記 warning)。 | `fix/llm_token_usage_meter`、pwc_tars `fix/llm_token_usage_meter` |
 | 2026-11-24 | `librechat.yaml`(視部署而定) | OpenAPI(Swagger)與自訂 API 類型的 MCP 伺服器也可選 OIDC 驗證(MCP 工具設定 → 伺服器管理 → 驗證方式選 OIDC)。使用者在對話中第一次使用時登入,Token 由 LibreChat 保管,每次呼叫工具時才交給 pwc_tars 轉送至該 API,pwc_tars 不會儲存,也不會寫入任何紀錄。pwc_tars 須包含分支 `feat/oidc_openapi_mcp`,否則這類工具會因缺少 Token 而失敗。`.env` 無新增值;所有 instance 的 `CREDS_KEY` 仍須相同。這類伺服器必須填寫 API 的 `base_url`(Token 會送到這裡;未填寫時 pwc_tars 會改用 OpenAPI 規格中的主機,系統無法檢查,因此會拒絕儲存)。`base_url` 若使用 http,需將 `host:port` 加入 `mcpSettings.allowedAddresses`(已設定 `mcpSettings.allowedDomains` 時改列入 `allowedDomains`),否則會拒絕儲存。IdP 核發的 Access Token 必須以該 API 為 `aud`。Redirect URI 與外部 MCP 相同:`{DOMAIN_SERVER}/api/mcp/tars_<代碼>/oauth/callback`。 | `feat/support_oidc_swagger_mcp`、pwc_tars `feat/oidc_openapi_mcp` |

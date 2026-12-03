@@ -33,8 +33,6 @@ export interface TarsRagAgentInput {
   domainId?: string | number | null;
   /** The model the chat turn runs on, as LibreChat names it. */
   model?: string;
-  /** The account the LLM gateway resolves models and quota for. */
-  librechatUserId?: string;
   /** The chat the search serves; pwc_tars files its embedding usage under it. */
   usage?: TarsUsageAttribution;
 }
@@ -126,7 +124,6 @@ export async function runTarsRagAgent(
     },
     {
       timeoutMs: langflowTimeoutMs('TARS_RAG_AGENT_TIMEOUT_MS', TARS_CAPABILITY_DEFAULT_TIMEOUT_MS),
-      librechatUserId: input.librechatUserId,
       tarsUserId,
       usage: input.usage,
       accessMode: tarsAccessModeOf(input.domainId),

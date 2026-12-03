@@ -41,6 +41,7 @@ jest.mock('@librechat/api', () => ({
   resolveImageEditFiles: jest.requireActual('@librechat/api').resolveImageEditFiles,
   resolveImageOutputFormat: jest.requireActual('@librechat/api').resolveImageOutputFormat,
   appendImageEditOptions: jest.requireActual('@librechat/api').appendImageEditOptions,
+  tarsLiteLLMToolTransport: jest.requireActual('@librechat/api').tarsLiteLLMToolTransport,
 }));
 
 jest.mock('~/server/services/Files/strategies', () => ({

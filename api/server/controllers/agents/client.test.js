@@ -5508,20 +5508,6 @@ describe('AgentClient - titleConvo', () => {
       });
     });
 
-    it('answers under the pwc_tars profile name of a Vertex model', () => {
-      const profile = 'gemini-3.5-flash(enterprise)';
-      const vertexClient = new AgentClient({
-        ...mockOptions,
-        agent: {
-          ...mockAgent,
-          model: profile,
-          model_parameters: { model: 'gemini-3.5-flash', metadata: { tars_model: profile } },
-        },
-      });
-
-      expect(vertexClient.getResponseModel()).toBe(profile);
-    });
-
     it('should record collected usage after title generation', async () => {
       const text = 'Test conversation text';
       const abortController = new AbortController();

@@ -31,7 +31,6 @@ import { getModelCacheTokenConfigKey, isScopedTokenConfigKey } from '~/endpoints
 import { filterUnshadowedHeaders, mergeHeaders } from '~/utils/headers';
 import { createSSRFSafeAgents, validateEndpointURL } from '~/auth';
 import { standardCache, tokenConfigCache } from '~/cache';
-import { getTarsProviderApiKey } from '~/tars/sysconfig';
 
 type SSRFSafeAgents = ReturnType<typeof createSSRFSafeAgents>;
 
@@ -520,10 +519,7 @@ export async function fetchOpenAIModels(
   _models: string[] = [],
 ): Promise<string[]> {
   let models = _models.slice() ?? [];
-  const apiKey =
-    opts.openAIApiKey ||
-    (await getTarsProviderApiKey(EModelEndpoint.openAI)) ||
-    process.env.OPENAI_API_KEY;
+  const apiKey = resolveOpenAIApiKey(opts);
   const openaiBaseURL = 'https://api.openai.com/v1';
   let baseURL = openaiBaseURL;
   const reverseProxyUrl = opts.userBaseURL ?? process.env.OPENAI_REVERSE_PROXY;
@@ -594,9 +590,7 @@ export async function getOpenAIModels(opts: GetOpenAIModelsOptions = {}): Promis
     return splitAndTrim(process.env[key]);
   }
 
-  const userProvidesKey =
-    isUserProvided(resolveOpenAIApiKey(opts)) &&
-    !(await getTarsProviderApiKey(EModelEndpoint.openAI));
+  const userProvidesKey = isUserProvided(resolveOpenAIApiKey(opts));
   if (!opts.strictDiscovery && userProvidesKey) return models;
   const userProvidesURL = !opts.azure && isUserProvided(process.env.OPENAI_REVERSE_PROXY);
   if (opts.strictDiscovery && (userProvidesKey || userProvidesURL)) {
@@ -629,9 +623,7 @@ export async function fetchAnthropicModels(
   _models: string[] = [],
 ): Promise<string[]> {
   let models = _models.slice() ?? [];
-  const apiKey =
-    opts.apiKey ??
-    ((await getTarsProviderApiKey(EModelEndpoint.anthropic)) || process.env.ANTHROPIC_API_KEY);
+  const apiKey = opts.apiKey ?? process.env.ANTHROPIC_API_KEY;
   const anthropicBaseURL = 'https://api.anthropic.com/v1';
   let baseURL = anthropicBaseURL;
   const reverseProxyUrl = process.env.ANTHROPIC_REVERSE_PROXY;
@@ -700,10 +692,7 @@ export async function getAnthropicModels(
   }
 
   let apiKey: string | undefined;
-  if (
-    isUserProvided(process.env.ANTHROPIC_API_KEY) &&
-    !(await getTarsProviderApiKey(EModelEndpoint.anthropic))
-  ) {
+  if (isUserProvided(process.env.ANTHROPIC_API_KEY)) {
     if (!opts.strictDiscovery) return models;
     apiKey = await opts.getUserApiKey?.();
     if (!apiKey || isUserProvided(apiKey)) {

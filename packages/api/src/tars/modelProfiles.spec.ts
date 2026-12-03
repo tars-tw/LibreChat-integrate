@@ -10,12 +10,9 @@ jest.mock('@librechat/data-schemas', () => ({
 import jwt from 'jsonwebtoken';
 import type { JwtPayload } from 'jsonwebtoken';
 import {
+  fetchTarsLiteLLMMirror,
   saveTarsModelAssignees,
   fetchTarsModelProfiles,
-  fetchTarsCloudTypeRules,
-  createTarsModelProfile,
-  updateTarsModelProfile,
-  deleteTarsModelProfile,
   fetchTarsModelAssignees,
   fetchTarsModelPermissions,
 } from './modelProfiles';
@@ -25,7 +22,6 @@ import {
   getTarsUserModelList,
   invalidateTarsModelProfilesCache,
 } from './models';
-import * as sysconfig from './sysconfig';
 import { TarsRequestError } from './client';
 
 const BASE_URL = 'http://tars.test';
@@ -48,9 +44,6 @@ const profile: TarsModelProfile = {
   endpoint: 'https://api.openai.com/v1',
   api_version: null,
 };
-
-const parseBody = (fetchMock: jest.SpyInstance, call = 0): Record<string, unknown> =>
-  JSON.parse((fetchMock.mock.calls[call][1] as RequestInit).body as string);
 
 afterEach(() => {
   jest.restoreAllMocks();
@@ -76,289 +69,62 @@ describe('fetchTarsModelProfiles', () => {
   });
 });
 
-describe('createTarsModelProfile', () => {
-  it('trims the required fields, sends blank optionals as null and stamps the creator', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(201, profile));
-
-    await expect(
-      createTarsModelProfile(
-        'admin-1',
-        {
-          name: ' gpt-5.4 ',
-          type: 'CLOUD',
-          endpoint: ' https://api.openai.com/v1 ',
-          version: '',
-          description: '  ',
-          config: '{"max_token": 8192}',
-        },
-        BASE_URL,
-      ),
-    ).resolves.toEqual(profile);
-
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/api/model/create_model_profile`);
-    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST');
-    expect(parseBody(fetchMock)).toEqual({
-      name: 'gpt-5.4',
-      type: 'CLOUD',
-      endpoint: 'https://api.openai.com/v1',
-      display_name: null,
-      version: null,
-      description: null,
-      config: '{"max_token": 8192}',
-      api_version: null,
-      created_by: 'admin-1',
-      user_id: 'admin-1',
-    });
-  });
-
-  it('names the sys_config key a cloud model uses and stores a new value with it', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(201, profile));
-    const invalidateKeys = jest.spyOn(sysconfig, 'invalidateTarsSysConfigCache');
-
-    await createTarsModelProfile(
-      'admin-1',
-      {
-        name: 'gpt-5.4',
-        type: 'CLOUD',
-        endpoint: 'https://api.openai.com/v1',
-        sysConfigKey: ' KEY_OPEN_AI_API ',
-        apiKeyValue: 'sk-new',
-      },
-      BASE_URL,
-    );
-
-    expect(parseBody(fetchMock)).toMatchObject({
-      sys_config_key: 'KEY_OPEN_AI_API',
-      api_key_value: 'sk-new',
-    });
-    expect(invalidateKeys).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the stored key when no value is given, and sends neither field without a key', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(201, profile));
-    const invalidateKeys = jest.spyOn(sysconfig, 'invalidateTarsSysConfigCache');
-
-    await createTarsModelProfile(
-      'admin-1',
-      { name: 'x', type: 'CLOUD', endpoint: 'http://h/v1', sysConfigKey: 'KEY_GEMINI_API' },
-      BASE_URL,
-    );
-    expect(parseBody(fetchMock, 0)).toMatchObject({
-      sys_config_key: 'KEY_GEMINI_API',
-      api_key_value: null,
-    });
-
-    await createTarsModelProfile(
-      'admin-1',
-      { name: 'x', type: 'GOOGLE_VERTEX', endpoint: 'http://h/v1', apiKeyValue: 'ignored' },
-      BASE_URL,
-    );
-    expect(parseBody(fetchMock, 1)).not.toHaveProperty('sys_config_key');
-    expect(parseBody(fetchMock, 1)).not.toHaveProperty('api_key_value');
-    expect(invalidateKeys).not.toHaveBeenCalled();
-  });
-
-  it("relays pwc_tars's own validation message", async () => {
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(400, { error: 'config is not valid JSON' }));
-
-    await expect(
-      createTarsModelProfile(
-        'admin-1',
-        { name: 'x', type: 'CLOUD', endpoint: 'http://10.0.0.5:8000/v1' },
-        BASE_URL,
-      ),
-    ).rejects.toMatchObject({ status: 400, serverMessage: 'config is not valid JSON' });
-  });
-});
-
-describe('fetchTarsCloudTypeRules', () => {
-  it('reads the rules as the requesting admin', async () => {
-    const rules = {
-      cloud_types: ['CLOUD', 'GOOGLE_VERTEX'],
-      local_types: ['VLLM'],
-      local_type_prefixes: ['VLLM'],
-      type_to_key: { GOOGLE_VERTEX: 'KEY_VERTEX_AI_API' },
-      all_keys: ['KEY_OPEN_AI_API', 'KEY_VERTEX_AI_API'],
-      key_labels: { KEY_OPEN_AI_API: 'OpenAI', KEY_VERTEX_AI_API: 'Vertex AI' },
-      key_status: { KEY_OPEN_AI_API: true, KEY_VERTEX_AI_API: false },
+describe('fetchTarsLiteLLMMirror', () => {
+  it("previews the next copy of LiteLLM's model list as the requesting admin", async () => {
+    const result = {
+      models: 1,
+      created: ['gpt-6-sol'],
+      updated: [],
+      removed: [],
+      issues: [],
+      errors: [],
     };
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, rules));
-
-    await expect(fetchTarsCloudTypeRules('admin-1', BASE_URL)).resolves.toEqual(rules);
-    expect(fetchMock.mock.calls[0][0]).toBe(
-      `${BASE_URL}/api/model/cloud_type_rules?user_id=admin-1`,
-    );
-  });
-});
-
-describe('input guard', () => {
-  it.each([
-    ['an unknown type', { name: 'x', type: 'asfa', endpoint: 'https://api.openai.com/v1' }],
-    ['a missing type', { name: 'x', endpoint: 'https://api.openai.com/v1' }],
-    ['a non-URL endpoint', { name: 'x', type: 'CLOUD', endpoint: 'fasdfa' }],
-    ['a non-http endpoint', { name: 'x', type: 'VLLM', endpoint: 'ftp://10.0.0.5/v1' }],
-    ['a missing endpoint', { name: 'x', type: 'VLLM' }],
-  ])('refuses to create a model with %s, without calling pwc_tars', async (_label, input) => {
-    const fetchMock = jest.spyOn(global, 'fetch');
-    await expect(createTarsModelProfile('admin-1', input, BASE_URL)).rejects.toMatchObject({
-      status: 400,
-    });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('checks only the fields an update changes, so a legacy type can stay', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, profile));
-
-    await updateTarsModelProfile('admin-1', 'b1c2', { name: 'renamed' }, BASE_URL);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-
-    await expect(
-      updateTarsModelProfile('admin-1', 'b1c2', { endpoint: 'not a url' }, BASE_URL),
-    ).rejects.toMatchObject({ status: 400 });
-    await expect(
-      updateTarsModelProfile('admin-1', 'b1c2', { type: 'OPEN_AI' }, BASE_URL),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-});
-
-describe('display name', () => {
-  it('maps displayName onto display_name, trimmed, and clears it with an empty string', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, profile));
-
-    await updateTarsModelProfile('admin-1', 'b1c2', { displayName: ' 快速模型 ' }, BASE_URL);
-    await updateTarsModelProfile('admin-1', 'b1c2', { displayName: '' }, BASE_URL);
-
-    expect(parseBody(fetchMock)).toMatchObject({ display_name: '快速模型' });
-    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toMatchObject({
-      display_name: '',
-    });
-  });
-
-  it('refuses one over the limit without calling pwc_tars', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch');
-    await expect(
-      updateTarsModelProfile('admin-1', 'b1c2', { displayName: 'x'.repeat(101) }, BASE_URL),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-
-  it('refuses a display name that is not a string with a 400, on create and update', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch');
-    const displayName = 5 as unknown as string;
-    await expect(
-      updateTarsModelProfile('admin-1', 'b1c2', { displayName }, BASE_URL),
-    ).rejects.toMatchObject({ status: 400 });
-    await expect(
-      createTarsModelProfile(
-        'admin-1',
-        { name: 'gpt-5.4', type: 'CLOUD', endpoint: 'https://api.openai.com/v1', displayName },
-        BASE_URL,
-      ),
-    ).rejects.toMatchObject({ status: 400 });
-    expect(fetchMock).not.toHaveBeenCalled();
-  });
-});
-
-describe('updateTarsModelProfile', () => {
-  it('sends only the supplied fields so pwc_tars keeps the rest', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, profile));
-
-    await updateTarsModelProfile('admin-1', 'b1c2', { enabled: false }, BASE_URL);
-
-    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('PUT');
-    expect(parseBody(fetchMock)).toEqual({
-      id: 'b1c2',
-      status: 0,
-      updated_by: 'admin-1',
-      user_id: 'admin-1',
-    });
-  });
-
-  it("sends '' for cleared optionals and maps apiVersion onto api_version", async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, profile));
-
-    await updateTarsModelProfile(
-      'admin-1',
-      'b1c2',
-      { name: 'gpt-5.4', version: '', apiVersion: ' 2024-02-15 ', config: '' },
-      BASE_URL,
-    );
-
-    expect(parseBody(fetchMock)).toEqual({
-      id: 'b1c2',
-      name: 'gpt-5.4',
-      version: '',
-      config: '',
-      api_version: '2024-02-15',
-      updated_by: 'admin-1',
-      user_id: 'admin-1',
-    });
-  });
-
-  it('splits the retarget summary off the returned profile', async () => {
-    const sync = {
-      target: { id: 'd3', name: 'default' },
-      knowledge_base: 1,
-      sys_model: 2,
-      sys_rag_model: 0,
-      sys_domain: 0,
-    };
-    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { ...profile, sync }));
-
-    await expect(
-      updateTarsModelProfile('admin-1', 'b1c2', { enabled: false }, BASE_URL),
-    ).resolves.toEqual({ profile, sync });
-  });
-
-  it('surfaces the no-fallback conflict as a 409', async () => {
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(409, { error: 'No active fallback model is configured' }));
-
-    const error = await updateTarsModelProfile(
-      'admin-1',
-      'b1c2',
-      { enabled: false },
-      BASE_URL,
-    ).catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(TarsRequestError);
-    expect(error).toMatchObject({ status: 409 });
-  });
-});
-
-describe('deleteTarsModelProfile', () => {
-  it('soft-deletes through a DELETE body and returns the retarget summary', async () => {
     const fetchMock = jest
       .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(200, { success: true, id: 'b1c2' }));
+      .mockResolvedValue(buildResponse(200, { managed: true, result }));
 
-    await expect(deleteTarsModelProfile('admin-1', 'b1c2', BASE_URL)).resolves.toEqual({
-      sync: null,
+    await expect(
+      fetchTarsLiteLLMMirror('admin-1', { adminUrl: 'http://litellm:4000/ui' }, BASE_URL),
+    ).resolves.toEqual({
+      managed: true,
+      applied: false,
+      result,
+      adminUrl: 'http://litellm:4000/ui',
     });
-    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/api/model/delete_model_profile`);
-    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('DELETE');
-    expect(parseBody(fetchMock)).toEqual({ id: 'b1c2', user_id: 'admin-1' });
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${BASE_URL}/api/model/litellm/mirror?user_id=admin-1`,
+      expect.objectContaining({ method: 'GET' }),
+    );
   });
-});
 
-describe('model whitelist cache', () => {
-  it('is refreshed after a profile write instead of waiting out its TTL', async () => {
+  it('reads a bare reply as an unconfigured gateway', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, {}));
+    await expect(fetchTarsLiteLLMMirror('admin-1', {}, BASE_URL)).resolves.toEqual({
+      managed: false,
+      applied: false,
+      result: null,
+      adminUrl: null,
+    });
+  });
+
+  it('refreshes the model whitelist after a copy instead of waiting out its TTL', async () => {
     process.env.TARS_AUTH_URL = BASE_URL;
     invalidateTarsModelProfilesCache();
     const fetchMock = jest
       .spyOn(global, 'fetch')
       .mockResolvedValueOnce(buildResponse(200, [{ model_name: 'old' }]))
-      .mockResolvedValueOnce(buildResponse(200, profile))
+      .mockResolvedValueOnce(buildResponse(200, { managed: true, applied: true }))
       .mockResolvedValueOnce(buildResponse(200, [{ model_name: 'old' }, { model_name: 'new' }]));
 
     await expect(getTarsModelProfileNames()).resolves.toEqual(['old']);
-    await createTarsModelProfile('admin-1', {
-      name: 'new',
-      type: 'CLOUD',
-      endpoint: 'http://10.0.0.5:8000/v1',
+    await expect(fetchTarsLiteLLMMirror('admin-1', { run: true })).resolves.toMatchObject({
+      managed: true,
+      applied: true,
+    });
+    expect(fetchMock.mock.calls[1][0]).toBe(`${BASE_URL}/api/model/litellm/mirror`);
+    expect(fetchMock.mock.calls[1][1]).toMatchObject({ method: 'POST' });
+    expect(JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body))).toEqual({
+      user_id: 'admin-1',
     });
     await expect(getTarsModelProfileNames()).resolves.toEqual(['old', 'new']);
     expect(fetchMock).toHaveBeenCalledTimes(3);

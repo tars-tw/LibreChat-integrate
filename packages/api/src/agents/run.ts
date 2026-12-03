@@ -268,7 +268,6 @@ import { applySessionSpend } from './sessions/budget';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { applyTestRunHook } from '~/agents/testHook';
 import { isTarsLocalEndpoint } from '~/tars/models';
-import { toTarsVertexModelId } from '~/tars/vertex';
 import { frameDynamicInstructions } from './tail';
 import { getToolNameAliases } from '~/mcp/alias';
 import { skillPrimeBody } from './skills';
@@ -2091,12 +2090,7 @@ function shapeSummarizationConfig(
     isNonEmptyString(rawProvider) &&
     normalizeEndpointName(rawProvider) === normalizeEndpointName(agentEndpoint);
 
-  const configuredModel = config?.model ?? fallbackModel;
-  /** `initializeGoogle` strips the agent's own model; this one reaches the Vertex URL as written. */
-  const model =
-    fallbackProvider === Providers.VERTEXAI && configuredModel
-      ? toTarsVertexModelId(configuredModel)
-      : configuredModel;
+  const model = config?.model ?? fallbackModel;
   const targetsAzure =
     rawProvider === EModelEndpoint.azureOpenAI ||
     (agentEndpoint === EModelEndpoint.azureOpenAI && config?.provider == null);
