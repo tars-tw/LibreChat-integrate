@@ -2343,7 +2343,7 @@ export const getTarsModelPermission = (
 
 export const saveTarsModelPermission = (
   modelProfileId: string,
-  data: t.TTarsModelPermissionSavePayload,
+  data: t.TTarsModelAccessSavePayload,
 ): Promise<{ result: t.TTarsModelPermissionSaveResult }> => {
   return request.put(endpoints.tarsModelPermission(modelProfileId), data);
 };

@@ -100,6 +100,7 @@ jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: {} }),
   useGetStartupConfig: () => ({ data: mockStartupConfig() }),
   useReasoningCapabilitiesQuery: () => ({ data: undefined }),
+  useTokenConfigQuery: () => ({ data: undefined }),
 }));
 
 jest.mock('~/Providers', () => ({

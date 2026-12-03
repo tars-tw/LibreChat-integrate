@@ -2,8 +2,9 @@ import type {
   TTarsPrincipalInfo,
   TTarsLiteLLMMirror,
   TTarsModelPermission,
+  TTarsModelAccessSavePayload,
+  TTarsModelAssigneesResponse,
   TTarsModelPermissionSaveResult,
-  TTarsModelPermissionSavePayload,
 } from 'librechat-data-provider';
 import {
   invalidateTarsUserModelsCache,
@@ -91,13 +92,16 @@ interface TarsModelPermissionEnvelope<T> {
   success: boolean;
   message?: string;
   data?: T;
+  /** On one model's read: whether it is open to everyone. */
+  everyone?: boolean;
 }
 
 /**
- * Every model's direct assignees in `sys_model_permission`, disabled users/groups
- * included. A model missing from the list has none, which means everyone may use it.
- * The permission endpoints are `@admin_required` on pwc_tars, so they go out as the
- * acting admin (`asUser`).
+ * Who every model is open to: everyone, or its users and groups (disabled ones included).
+ * pwc_tars reads it from LiteLLM, where it is decided and enforced (a model's access
+ * groups, a person's model list); a model missing from the list is open to nobody but
+ * administrators. The permission endpoints are `@admin_required` on pwc_tars, so they go
+ * out as the acting admin (`asUser`).
  */
 export async function fetchTarsModelPermissions(
   tarsId: string,
@@ -110,35 +114,39 @@ export async function fetchTarsModelPermissions(
   return envelope?.data ?? [];
 }
 
-/** One model's assignees, groups first; pwc_tars answers 400 for a missing or deleted model. */
+/** Who one model is open to, groups first; pwc_tars answers 400 for a missing or deleted model. */
 export async function fetchTarsModelAssignees(
   tarsId: string,
   modelProfileId: string,
   baseUrl?: string,
-): Promise<TTarsPrincipalInfo[]> {
+): Promise<TTarsModelAssigneesResponse> {
   const envelope = await tarsFetch<TarsModelPermissionEnvelope<TTarsPrincipalInfo[]>>(
     '/api/model/permission',
     { query: { model_profile_id: modelProfileId }, asUser: tarsId, baseUrl },
   );
-  return envelope?.data ?? [];
+  return { everyone: envelope?.everyone === true, principals: envelope?.data ?? [] };
 }
 
 /**
- * Overwrites one model's assignees; other models are untouched. pwc_tars validates
- * the principals (unknown ones and newly added disabled ones are a 400), and an empty
- * list opens the model to everyone again.
+ * Overwrites who one model is open to; other models are untouched. pwc_tars validates the
+ * principals (unknown ones are a 400) and writes the result to LiteLLM. Without `everyone`
+ * an empty list closes the model to everyone but administrators.
  */
 export async function saveTarsModelAssignees(
   tarsId: string,
   modelProfileId: string,
-  payload: TTarsModelPermissionSavePayload,
+  payload: TTarsModelAccessSavePayload,
   baseUrl?: string,
 ): Promise<TTarsModelPermissionSaveResult | undefined> {
   const envelope = await tarsFetch<TarsModelPermissionEnvelope<TTarsModelPermissionSaveResult>>(
     '/api/model/permission/save',
     {
       method: 'POST',
-      body: { model_profile_id: modelProfileId, principals: payload?.principals },
+      body: {
+        model_profile_id: modelProfileId,
+        everyone: payload?.everyone === true,
+        principals: payload?.principals,
+      },
       asUser: tarsId,
       baseUrl,
     },

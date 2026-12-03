@@ -815,6 +815,8 @@ export type TModelTokenomics = {
   completion?: number;
   cacheWrite?: number;
   cacheRead?: number;
+  /** Output tokens one reply may run to, when the deployment's model gateway lists it. */
+  maxOutput?: number;
 };
 
 /**

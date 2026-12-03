@@ -66,7 +66,7 @@ router.get('/model-profiles/litellm', requireModelMenu, configMiddleware, async 
     return res.json(await fetchTarsLiteLLMMirror(req.user.tarsId, { adminUrl }));
   } catch (error) {
     logger.error('[GET /api/tars/model-profiles/litellm] Failed', error);
-    return relayTarsError(res, error, 'Failed to read the LiteLLM model mirror');
+    return relayTarsError(res, error, 'Failed to read the TARS-LLM model mirror');
   }
 });
 
@@ -81,7 +81,7 @@ router.post('/model-profiles/litellm', requireModelMenu, configMiddleware, async
     return res.json(await fetchTarsLiteLLMMirror(req.user.tarsId, { run: true, adminUrl }));
   } catch (error) {
     logger.error('[POST /api/tars/model-profiles/litellm] Failed', error);
-    return relayTarsError(res, error, 'Failed to mirror the LiteLLM models');
+    return relayTarsError(res, error, 'Failed to mirror the TARS-LLM models');
   }
 });
 
@@ -103,13 +103,12 @@ router.get('/model-permissions', requireModelMenu, async (req, res) => {
 
 /**
  * @route GET /api/tars/model-permissions/:id
- * @desc One model's assignees, disabled users/groups included.
+ * @desc Who one model is open to: everyone, or its users/groups (disabled ones included).
  * @access Menu grant (admin.model_management)
  */
 router.get('/model-permissions/:id', requireModelMenu, async (req, res) => {
   try {
-    const principals = await fetchTarsModelAssignees(req.user.tarsId, req.params.id);
-    return res.json({ principals });
+    return res.json(await fetchTarsModelAssignees(req.user.tarsId, req.params.id));
   } catch (error) {
     logger.error('[GET /api/tars/model-permissions/:id] Failed', error);
     return relayTarsError(res, error, 'Failed to fetch pwc_tars model permission');
@@ -118,7 +117,7 @@ router.get('/model-permissions/:id', requireModelMenu, async (req, res) => {
 
 /**
  * @route PUT /api/tars/model-permissions/:id
- * @desc Overwrite one model's assignees; an empty list opens it to everyone.
+ * @desc Overwrite who one model is open to; without `everyone` an empty list closes it.
  * @access Menu grant (admin.model_management)
  */
 router.put('/model-permissions/:id', requireModelMenu, async (req, res) => {

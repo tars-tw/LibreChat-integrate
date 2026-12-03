@@ -12,6 +12,7 @@ import {
 import { OAuthSuccess, OAuthError } from '~/components/OAuth';
 import AdminPlaceholder from '~/components/Admin/Placeholder';
 import LangflowView from '~/components/Langflow/LangflowView';
+import WorkflowSignIn from '~/components/Langflow/SignIn';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
 import RouteErrorBoundary from './RouteErrorBoundary';
@@ -337,6 +338,11 @@ export const router = createBrowserRouter(
                 {
                   path: 'workflow',
                   element: <LangflowView />,
+                },
+                {
+                  /** Langflow opened at its own address signs its visitor in here (TARS sign-in). */
+                  path: 'workflow/sign-in',
+                  element: <WorkflowSignIn />,
                 },
                 {
                   /** Pre-rename address, kept so bookmarks land on the Workflow view. */

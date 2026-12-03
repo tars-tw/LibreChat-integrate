@@ -1,6 +1,6 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import LangflowView from '../LangflowView';
 
 type MockOption = { value?: string; label?: string; divider?: boolean };
@@ -148,5 +148,55 @@ describe('LangflowView', () => {
 
     expect(screen.getByTitle('com_ui_langflow')).toHaveAttribute('src', signInUrl('ticket-2'));
     expect(mockMutate).toHaveBeenCalledTimes(2);
+  });
+
+  describe("when Langflow's session ends inside the iframe", () => {
+    const askFromFrame = (data: unknown, source?: Window | null) => {
+      const frame = screen.getByTitle('com_ui_langflow') as HTMLIFrameElement;
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data,
+            origin: window.location.origin,
+            source: source === undefined ? frame.contentWindow : source,
+          }),
+        );
+      });
+      return frame;
+    };
+
+    it("signs the iframe in again into the admin's chosen workspace, back to Langflow's page", async () => {
+      mockUser = { role: 'ADMIN' };
+      mockOutcomes = [{ ticket: 'own' }, { ticket: 'u42' }, { ticket: 'u42-again' }];
+      render(<LangflowView />);
+      await userEvent.selectOptions(screen.getByLabelText('workspace'), 'user:u-42');
+      const ack = jest.spyOn(
+        (screen.getByTitle('com_ui_langflow') as HTMLIFrameElement).contentWindow as Window,
+        'postMessage',
+      );
+
+      askFromFrame({ type: 'tars:workflow-reauth', next: '/flow/abc' });
+
+      expect(ack).toHaveBeenCalledWith(
+        { type: 'tars:workflow-reauth-ack' },
+        window.location.origin,
+      );
+      expect(mockMutate).toHaveBeenLastCalledWith({ type: 'user', tarsId: 'u-42' });
+      expect(screen.getByTitle('com_ui_langflow')).toHaveAttribute(
+        'src',
+        `${signInUrl('u42-again')}&next=%2Fflow%2Fabc`,
+      );
+      expect(screen.getByLabelText('workspace')).toHaveValue('user:u-42');
+    });
+
+    it('ignores messages that do not come from its own iframe', () => {
+      mockOutcomes = [{ ticket: 'ticket-1' }];
+      render(<LangflowView />);
+
+      askFromFrame({ type: 'tars:workflow-reauth' }, window);
+      askFromFrame({ type: 'something-else' });
+
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+    });
   });
 });

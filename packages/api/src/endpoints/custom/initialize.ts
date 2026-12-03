@@ -16,6 +16,8 @@ import type {
 } from '~/types';
 import {
   resolveTarsLiteLLMRoute,
+  requireTarsLiteLLMRoute,
+  tarsLiteLLMEndpointProviders,
   routeOpenAIConfigThroughTarsLiteLLM,
   routeAnthropicConfigThroughTarsLiteLLM,
 } from '~/tars/litellm';
@@ -246,8 +248,11 @@ export async function initializeCustom(
 
   const requestedModel = (model_parameters?.model as string | undefined) ?? '';
   const isAnthropicProvider = configuredEndpoint.provider === EModelEndpoint.anthropic;
-  /** pwc_tars profile models (its vLLM and Azure deployments) go through the LiteLLM gateway. */
-  const liteLLMRoute = await resolveTarsLiteLLMRoute(requestedModel);
+  /** pwc_tars profile models (its vLLM and Azure deployments) go through the LiteLLM gateway;
+   *  a `tars://litellm/<provider>` endpoint has no other way to reach its models. */
+  const liteLLMRoute = tarsLiteLLMEndpointProviders(configuredEndpoint.baseURL)
+    ? await requireTarsLiteLLMRoute(requestedModel)
+    : await resolveTarsLiteLLMRoute(requestedModel);
   let CUSTOM_API_KEY = liteLLMRoute
     ? liteLLMRoute.apiKey
     : await resolveTarsConfigValue(configuredEndpoint.apiKey ?? '');

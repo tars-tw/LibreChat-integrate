@@ -208,6 +208,7 @@ describe('STTService.getProviderSchema through the LiteLLM gateway', () => {
   });
 
   it('sends the gateway headers with an OpenAI transcription request', () => {
+    require('librechat-data-provider').extractEnvVariable.mockImplementationOnce((value) => value);
     const [, , headers] = new STTService().openAIProvider(
       {
         url: 'http://litellm:4000/v1/audio/transcriptions',

@@ -14,8 +14,10 @@ import type { CatalogCredentials } from './defaults';
 import type { ServerRequest } from '~/types';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { createEndpointsConfigService } from './endpoints';
+import { withTarsGatewayEndpoints } from '~/tars/litellm';
 import { loadDefaultEndpointModels } from './defaults';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { isTarsConfigured } from '~/tars/client';
 
 type EndpointConfig = Awaited<ReturnType<EndpointsConfigDeps['loadDefaultEndpointsConfig']>>;
 type ModelLoader = (
@@ -42,6 +44,23 @@ export interface ModelsServiceDeps {
 
 function hasEntry(catalog: TModelsConfig, key: string): boolean {
   return Object.prototype.hasOwnProperty.call(catalog, key) && catalog[key] != null;
+}
+
+/**
+ * On a pwc_tars deployment the gateway endpoints are on whatever `.env` holds, as in the full
+ * endpoints config (`loadDefaultEConfig.js`); the `ENDPOINTS` list still decides which exist.
+ */
+function enabledTarsGatewayEndpoints(
+  defaults: EndpointConfig,
+  enabled: readonly string[],
+): EndpointConfig {
+  const resolved: EndpointConfig = { ...defaults };
+  for (const [name, entry] of Object.entries(withTarsGatewayEndpoints({}))) {
+    if (entry && enabled.includes(name)) {
+      resolved[name] = { ...entry };
+    }
+  }
+  return resolved;
 }
 
 export function createModelsService(deps: ModelsServiceDeps): {
@@ -87,6 +106,7 @@ export function createModelsService(deps: ModelsServiceDeps): {
     config: AppConfig,
     endpoint: string,
     options?: CatalogDiscoveryOptions,
+    listing?: boolean,
   ): Promise<TModelsConfig> {
     const configured = options?.strictDiscovery
       ? await deps.loadConfigModels(req, endpoint, options)
@@ -95,13 +115,12 @@ export function createModelsService(deps: ModelsServiceDeps): {
       return { [endpoint]: configured[endpoint] };
     }
     const loadDefault = deps.loadDefaultEndpointModels ?? loadDefaultEndpointModels;
-    return options?.strictDiscovery
-      ? loadDefault(
-          req,
-          config,
-          endpoint,
-          deps.credentials ? { ...options, credentials: deps.credentials } : options,
-        )
+    if (options?.strictDiscovery) {
+      const discovery = deps.credentials ? { ...options, credentials: deps.credentials } : options;
+      return loadDefault(req, config, endpoint, discovery, undefined, listing);
+    }
+    return listing
+      ? loadDefault(req, config, endpoint, undefined, undefined, true)
       : loadDefault(req, config, endpoint);
   }
 
@@ -164,14 +183,15 @@ export function createModelsService(deps: ModelsServiceDeps): {
         if (endpoint === EModelEndpoint.google && enabled.includes(endpoint)) {
           Object.assign(defaults, await deps.loadAsyncEndpoints(config));
         }
-        return defaults;
+        return enabledTarsGatewayEndpoints(defaults, enabled);
       },
     });
     const endpoints = await getEndpointsConfig(req);
     if (!Object.prototype.hasOwnProperty.call(endpoints, endpoint)) {
       return { ok: false, status: 404, error: 'Endpoint not found' };
     }
-    const loaded = await loadEndpointModels(req, config, endpoint);
+    /** Shown to people: a model listed in a provider group of its own is left out of the built-ins. */
+    const loaded = await loadEndpointModels(req, config, endpoint, undefined, isTarsConfigured());
     const scoped = { [endpoint]: loaded[endpoint] ?? [] };
     return { ok: true, modelsConfig: deps.orderModels ? await deps.orderModels(scoped) : scoped };
   }

@@ -60,13 +60,19 @@ const defaultDeps: WorkflowHandlerDeps = {
 };
 
 /** Reads `{ actAs }` from a ticket request body: absent, a valid target, or `'invalid'`. */
-function parseActAs(value: unknown): WorkflowActAs | undefined | 'invalid' {
+/** The system account for an admin, their own workspace for anyone else. */
+type SystemForAdmin = { type: 'system-for-admin' };
+
+function parseActAs(value: unknown): WorkflowActAs | SystemForAdmin | undefined | 'invalid' {
   if (value == null) {
     return undefined;
   }
   const target = value as { type?: unknown; tarsId?: unknown };
   if (target.type === 'system') {
     return { type: 'system' };
+  }
+  if (target.type === 'system-for-admin') {
+    return { type: 'system-for-admin' };
   }
   if (target.type === 'user' && typeof target.tarsId === 'string' && target.tarsId.trim()) {
     return { type: 'user', tarsId: target.tarsId.trim() };
@@ -82,6 +88,10 @@ const switchAudit = (targetName: string): TarsActionLogEntry => ({
   description: `以「${targetName}」的身分進入 Workflow`,
 });
 
+/** What `system-for-admin` stands for: the system account for an admin, nothing (their own) otherwise. */
+const systemForAdmin = (isAdmin: boolean): WorkflowActAs | undefined =>
+  isAdmin ? { type: 'system' } : undefined;
+
 /**
  * `POST /api/tars/workflow/ticket` (behind `requireJwtAuth`): a fresh one-time ticket for the
  * Workflow iframe. Access is decided by pwc_tars as it stands now — a role or group losing
@@ -89,6 +99,9 @@ const switchAudit = (targetName: string): TarsActionLogEntry => ({
  * resolved at login when pwc_tars cannot be reached. A pwc_tars admin may pass `{ actAs }` to
  * enter the system account or the workspace of someone who has entered Workflow; every such
  * switch is written to pwc_tars's 系統操作稽核 first, and is refused if it cannot be.
+ * `{ type: 'system-for-admin' }` is how Langflow opened at its own address signs in: the
+ * system account when pwc_tars says the person is an admin (audited the same way), their own
+ * workspace otherwise.
  */
 export function createWorkflowTicketHandler(
   overrides: Partial<WorkflowHandlerDeps> = {},
@@ -119,12 +132,15 @@ export function createWorkflowTicketHandler(
 
     const parsed = parseActAs((req.body as { actAs?: unknown } | undefined)?.actAs);
     if (parsed === 'invalid') {
-      res
-        .status(400)
-        .json({ error: 'actAs must be { type: "system" } or { type: "user", tarsId }' });
+      res.status(400).json({
+        error:
+          'actAs must be { type: "system" }, { type: "user", tarsId } or { type: "system-for-admin" }',
+      });
       return;
     }
-    const actAs = parsed?.type === 'user' && parsed.tarsId === user.tarsId ? undefined : parsed;
+    const requested = parsed?.type === 'system-for-admin' ? systemForAdmin(isAdmin) : parsed;
+    const actAs =
+      requested?.type === 'user' && requested.tarsId === user.tarsId ? undefined : requested;
 
     if (actAs) {
       if (!isAdmin) {

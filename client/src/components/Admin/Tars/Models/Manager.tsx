@@ -87,7 +87,7 @@ function SubLine({ label, value }: { label: string; value: string | null }) {
   );
 }
 
-type ModelAssignees = Record<TTarsPrincipalType, TTarsPrincipalInfo[]>;
+type ModelAssignees = Record<TTarsPrincipalType, TTarsPrincipalInfo[]> & { everyone: boolean };
 
 const PRINCIPAL_TYPES: TTarsPrincipalType[] = ['user', 'group'];
 
@@ -98,7 +98,7 @@ const CAPABILITY_LABELS: Record<string, TranslationKeys> = {
   image_generation: 'com_ui_tars_models_capability_image_generation',
 };
 
-/** A model nobody is assigned to: the same icon as a count, with ∞ for "everyone". */
+/** A model open to everyone: the same icon as a count, with ∞ in place of the number. */
 function OpenToAllCell({ type, label }: { type: TTarsPrincipalType; label: string }) {
   const Icon = type === 'group' ? Users : User;
   return (
@@ -114,11 +114,11 @@ function OpenToAllCell({ type, label }: { type: TTarsPrincipalType; label: strin
   );
 }
 
-/** model id → its direct assignees split by type; a model missing from the map is open to everyone. */
+/** model id → who it is open to; a model missing from the map is open to nobody but administrators. */
 const assigneesByModel = (permissions: TTarsModelPermission[]) => {
   const byModel = new Map<string, ModelAssignees>();
-  for (const { model_profile_id, principals } of permissions) {
-    const entry: ModelAssignees = { user: [], group: [] };
+  for (const { model_profile_id, everyone, principals } of permissions) {
+    const entry: ModelAssignees = { everyone: everyone === true, user: [], group: [] };
     for (const principal of principals) {
       entry[principal.principal_type].push(principal);
     }
@@ -234,7 +234,7 @@ export default function ModelProfileManager() {
       setPage(0);
     };
 
-  /** The users and groups columns; one merged cell when nobody is assigned (everyone may use it). */
+  /** The users and groups columns: ∞ for a model open to everyone, one merged cell for one open to nobody. */
   const assigneeCells = (profile: TTarsModelProfile) => {
     if (permissionsLoading || permissionsError) {
       return (
@@ -245,6 +245,13 @@ export default function ModelProfileManager() {
     }
     const entry = assignees.get(profile.id);
     if (entry == null) {
+      return (
+        <td colSpan={2} className="text-text-secondary px-3 py-2 text-xs">
+          {localize('com_ui_tars_models_closed')}
+        </td>
+      );
+    }
+    if (entry.everyone) {
       return PRINCIPAL_TYPES.map((type) => (
         <td key={type} className="px-1.5 py-1">
           <OpenToAllCell type={type} label={localize('com_ui_tars_models_open_to_all')} />

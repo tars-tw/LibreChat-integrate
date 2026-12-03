@@ -1,6 +1,5 @@
-import type { TModelReasoning, TReasoningCapabilityMap } from './types';
-import type { SettingDefinition } from './generate';
-import type { ResponsesApiRouting } from './types';
+import type { ResponsesApiRouting, TModelReasoning, TReasoningCapabilityMap } from './types';
+import type { SettingDefinition, SettingsConfiguration } from './generate';
 import {
   paramSettings,
   agentParamSettings,
@@ -9,6 +8,7 @@ import {
   getReasoningParamDefinitions,
   isReasoningOverrideSupported,
   applyModelAwareDefaults,
+  applyModelOutputLimit,
   getModelReasoning,
   effectiveModelReasoning,
   hasExplicitReasoningEffort,
@@ -956,5 +956,37 @@ describe('resolveModelReasoning', () => {
 
     expect(resolve({ paramDefinitions })).toBeUndefined();
     expect(resolve({ capabilities: undefined, paramDefinitions })).toBeUndefined();
+  });
+});
+
+describe('applyModelOutputLimit', () => {
+  const settings = [
+    { key: 'temperature', type: 'number', component: 'slider', range: { min: 0, max: 2 } },
+    { key: 'max_tokens', type: 'number', component: 'input' },
+    {
+      key: 'maxOutputTokens',
+      type: 'number',
+      component: 'input',
+      default: 65536,
+      range: { min: 1, max: 128000, step: 1 },
+    },
+  ] as SettingsConfiguration;
+
+  it('ends the output setting at the limit, with or without a declared range', () => {
+    const [temperature, maxTokens, maxOutputTokens] = applyModelOutputLimit(settings, 32768);
+    expect(temperature).toBe(settings[0]);
+    expect(maxTokens.range).toEqual({ min: 1, max: 32768 });
+    expect(maxOutputTokens.range).toEqual({ min: 1, max: 32768, step: 1 });
+    expect(maxOutputTokens.default).toBe(32768);
+  });
+
+  it('raises a range the endpoint declared lower and keeps a default within it', () => {
+    const [, , maxOutputTokens] = applyModelOutputLimit(settings, 393216);
+    expect(maxOutputTokens.range).toEqual({ min: 1, max: 393216, step: 1 });
+    expect(maxOutputTokens.default).toBe(65536);
+  });
+
+  it.each([undefined, 0, -1, Number.NaN])('returns the settings as they are for %s', (limit) => {
+    expect(applyModelOutputLimit(settings, limit)).toBe(settings);
   });
 });

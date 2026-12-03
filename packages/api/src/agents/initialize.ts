@@ -146,6 +146,7 @@ import { selectCodeFileGenerations, planCodeSnapshotMounts } from '~/files/code/
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
+import { holdToTarsLiteLLMModel, getTarsLiteLLMContextWindow } from '~/tars/litellm';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
@@ -1754,6 +1755,7 @@ export async function initializeAgent(
     inferenceParameters: inference.customParameters,
     db,
   });
+  await holdToTarsLiteLLMModel(options);
 
   if (usesNativeWebSearch) {
     options.tools = locateNativeWebSearch(
@@ -1791,11 +1793,15 @@ export async function initializeAgent(
     useResponsesApi ? modelKwargs?.max_completion_tokens : modelKwargs?.max_output_tokens,
     0,
   );
-  const modelContextTokens = getModelMaxTokens(
-    tokensModel ?? '',
-    providerEndpointMap[overrideProvider as keyof typeof providerEndpointMap],
-    options.endpointTokenConfig,
-  );
+  /** A gateway model's window is the one LiteLLM records for it. */
+  const gatewayContextTokens = await getTarsLiteLLMContextWindow(tokensModel);
+  const modelContextTokens =
+    gatewayContextTokens ??
+    getModelMaxTokens(
+      tokensModel ?? '',
+      providerEndpointMap[overrideProvider as keyof typeof providerEndpointMap],
+      options.endpointTokenConfig,
+    );
   const agentMaxContextTokens = optionalChainWithEmptyCheck(
     maxContextTokens,
     modelContextTokens,

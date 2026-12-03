@@ -4,6 +4,7 @@ import {
   tConversationSchema,
   EModelEndpoint,
   applyModelAwareDefaults,
+  applyModelOutputLimit,
   getEndpointField,
   getSettingsKeys,
   normalizeEndpointName,
@@ -56,6 +57,7 @@ export function resolveAgentParameterSettings({
   webSearchAllowed,
   webSearch,
   modelReasoning,
+  maxOutput,
 }: AgentParameterConfig & {
   model: string;
   provider: string;
@@ -66,6 +68,8 @@ export function resolveAgentParameterSettings({
   webSearch?: boolean | null;
   /** Provider-reported efforts for `model` on an OpenRouter endpoint; `undefined` while unknown. */
   modelReasoning?: TModelReasoning | null;
+  /** The output limit the server resolved for `model`; ends the output setting's range. */
+  maxOutput?: number;
 }): ResolvedAgentParameterSettings {
   const resolvedEndpointsConfig = endpointsConfig ?? {};
   const parameterEndpoint = resolveModelCatalogKey(provider, resolvedEndpointsConfig);
@@ -111,15 +115,17 @@ export function resolveAgentParameterSettings({
   ) {
     parameterKeys.add('additionalModelRequestFields');
   }
-  const visibleParameters = applyModelAwareDefaults(
-    endpointParams,
-    overriddenEndpointKey,
-    model,
-    resolvedEndpointsConfig[parameterEndpoint]?.responsesApiRouting,
-    modelReasoning,
-    webSearch,
+  const visibleParameters = applyModelOutputLimit(
+    applyModelAwareDefaults(
+      endpointParams,
+      overriddenEndpointKey,
+      model,
+      resolvedEndpointsConfig[parameterEndpoint]?.responsesApiRouting,
+      modelReasoning,
+      webSearch,
+    ).map(applyOverride),
+    maxOutput,
   )
-    .map(applyOverride)
     .filter((param) => param.key !== 'web_search' || webSearchAllowed)
     .filter(
       (param) =>

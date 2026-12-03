@@ -9,11 +9,22 @@ const LANGFLOW_BASE = new URL(
 
 const langflowEndpoint = (path: string): URL => new URL(path, LANGFLOW_BASE);
 
-/** Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app. */
-export function langflowSignInUrl(ticket: string): string {
+/**
+ * Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app, to
+ * `next` when that is a path inside Langflow (Langflow checks it again).
+ */
+export function langflowSignInUrl(ticket: string, next?: string): string {
   const url = langflowEndpoint('api/v1/tars/sso');
   url.searchParams.set('ticket', ticket);
+  if (next?.startsWith('/') && !next.startsWith('//')) {
+    url.searchParams.set('next', next);
+  }
   return url.toString();
+}
+
+/** Leaves this page for Langflow, replacing it in the history so Back does not return to a spent ticket. */
+export function openLangflow(url: string): void {
+  window.location.replace(url);
 }
 
 /**

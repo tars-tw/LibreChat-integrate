@@ -368,11 +368,12 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
    *  one on the current conversation. Not through `handleSelectModel`: starting a new
    *  conversation navigates, and the route then re-applies the remembered (stale) setup, which
    *  traded the two models back and forth until React aborted the render. Once per stale
-   *  selection, so nothing that restores it can loop. */
+   *  selection, so nothing that restores it can loop. A host keeps its own selection, so it is
+   *  left to the host. */
   const setConversation = useSetRecoilState(store.conversationByIndex(0));
   const replacedSelection = useRef<string | null>(null);
   useEffect(() => {
-    if (!tarsAllowedSet) {
+    if (!tarsAllowedSet || onSelectModel) {
       return;
     }
     const { endpoint: endpointValue, model: selectedModel, modelSpec } = selectedValues;
@@ -395,7 +396,14 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
         : prev,
     );
     setSelectedValues({ endpoint: endpointValue, model: fallback, modelSpec: '' });
-  }, [tarsAllowedSet, selectedValues, mappedEndpoints, isModelLocked, setConversation]);
+  }, [
+    tarsAllowedSet,
+    onSelectModel,
+    selectedValues,
+    mappedEndpoints,
+    isModelLocked,
+    setConversation,
+  ]);
 
   const value = useMemo(
     () => ({

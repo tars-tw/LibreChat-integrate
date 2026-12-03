@@ -1730,6 +1730,42 @@ function narrowOpenRouterEfforts(
   });
 }
 
+/** The settings an endpoint's output limit is entered under. */
+const OUTPUT_LIMIT_SETTING_KEYS: ReadonlySet<string> = new Set([
+  'max_tokens',
+  'maxOutputTokens',
+  'maxTokens',
+]);
+
+/**
+ * Holds the output-limit setting to the limit the server resolved for the model
+ * (`TModelTokenomics.maxOutput`): its range ends there, whether the endpoint declared a range
+ * or none, and a default above it comes down to it. Without a limit the settings are returned
+ * as they are.
+ */
+export function applyModelOutputLimit(
+  settings: SettingsConfiguration,
+  maxOutput?: number,
+): SettingsConfiguration {
+  if (maxOutput == null || !Number.isFinite(maxOutput) || maxOutput <= 0) {
+    return settings;
+  }
+  return settings.map((setting) => {
+    if (!OUTPUT_LIMIT_SETTING_KEYS.has(setting.key)) {
+      return setting;
+    }
+    const min = Math.min(setting.range?.min ?? 1, maxOutput);
+    const limited: SettingDefinition = {
+      ...setting,
+      range: { ...setting.range, min, max: maxOutput },
+    };
+    if (typeof setting.default === 'number' && setting.default > maxOutput) {
+      limited.default = maxOutput;
+    }
+    return limited;
+  });
+}
+
 /**
  * Resolves model-aware defaults for a settings configuration before rendering.
  * Google's `maxOutputTokens` default depends on the selected Gemini model so that

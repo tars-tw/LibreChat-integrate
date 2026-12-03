@@ -14,6 +14,7 @@ import type { ServedCustomEndpoint } from '~/endpoints/custom/config';
 import type { GetAppConfigOptions } from '~/app/service';
 import { fetchModels as defaultFetchModels, resolveModelFetchTimeout } from '~/endpoints/models';
 import { isServedCustomEndpoint, resolveServedCustomEndpoints } from '~/endpoints/custom/config';
+import { getTarsLiteLLMProviderModels, tarsLiteLLMEndpointProviders } from '~/tars/litellm';
 import { isTarsLocalEndpoint, getTarsLocalModelNames } from '~/tars/models';
 import { getTokenConfigKey } from '~/endpoints/custom/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
@@ -177,6 +178,12 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
        *  empty result (nothing loaded / pwc_tars down) hides the endpoint. */
       if (isTarsLocalEndpoint(baseURL)) {
         modelsConfig[name] = await getTarsLocalModelNames();
+        continue;
+      }
+
+      const liteLLMProviders = tarsLiteLLMEndpointProviders(baseURL);
+      if (liteLLMProviders) {
+        modelsConfig[name] = await getTarsLiteLLMProviderModels(liteLLMProviders);
         continue;
       }
 

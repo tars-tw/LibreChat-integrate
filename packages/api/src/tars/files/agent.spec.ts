@@ -21,6 +21,7 @@ import type { Agent } from 'librechat-data-provider';
 import type { InitializeAgentDbMethods } from '~/agents/initialize';
 import type { ServerRequest } from '~/types';
 import { initializeAgent } from '~/agents/initialize';
+import * as litellm from '~/tars/litellm';
 
 const REPORT = '/api/tars/static/generate_output/kb/report.xlsx?sig=a';
 const NO_PARENT = String(Constants.NO_PARENT);
@@ -118,6 +119,40 @@ describe('generated links reaching the agent', () => {
     expect(result.dynamicToolContextMap?.tars_generated_files).toContain(
       `- file: [report.xlsx](${REPORT})`,
     );
+  });
+});
+
+describe('the context window LiteLLM lists reaching the agent', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('budgets the turn on it rather than on the model name', async () => {
+    const lookup = jest.spyOn(litellm, 'getTarsLiteLLMContextWindow').mockResolvedValue(64000);
+    const listed = await initialize({});
+    expect(lookup).toHaveBeenCalledWith('gpt-5.4-mini');
+    lookup.mockResolvedValue(undefined);
+    const byName = await initialize({});
+    expect(listed.baseContextTokens).toBeLessThan(64000);
+    expect(byName.baseContextTokens).toBeGreaterThan(64000);
+  });
+});
+
+describe('the prices and output limit LiteLLM lists reaching the agent', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('holds the built options to them before the turn is budgeted and billed', async () => {
+    const rates = { 'gpt-5.4-mini': { prompt: 0.75, completion: 4.5 } };
+    jest.spyOn(litellm, 'holdToTarsLiteLLMModel').mockImplementation(async (options) => {
+      (options.llmConfig as { maxTokens?: number }).maxTokens = 1000;
+      options.endpointTokenConfig = rates;
+    });
+    jest.spyOn(litellm, 'getTarsLiteLLMContextWindow').mockResolvedValue(64000);
+    const result = await initialize({});
+    expect(result.endpointTokenConfig).toEqual(rates);
+    expect(result.baseContextTokens).toBe(63000);
   });
 });
 

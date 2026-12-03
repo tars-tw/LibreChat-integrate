@@ -251,17 +251,18 @@ export type TTarsPrincipalInfo = {
 };
 
 /**
- * One model's direct assignees (`sys_model_permission`), disabled ones included.
- * A model missing from the overview has no assignees, which means everyone may use it.
+ * Who one model is open to: everyone, or the listed users and groups (disabled ones
+ * included). A model missing from the overview is open to nobody but administrators.
  */
 export type TTarsModelPermission = {
   model_profile_id: string;
+  everyone: boolean;
   principals: TTarsPrincipalInfo[];
 };
 
 export type TTarsModelPermissionsResponse = { permissions: TTarsModelPermission[] };
 
-export type TTarsModelAssigneesResponse = { principals: TTarsPrincipalInfo[] };
+export type TTarsModelAssigneesResponse = { everyone: boolean; principals: TTarsPrincipalInfo[] };
 
 /**
  * Full overwrite of one model's assignees; other models are untouched. A disabled
@@ -271,8 +272,15 @@ export type TTarsModelPermissionSavePayload = {
   principals: Array<Pick<TTarsPrincipalInfo, 'principal_type' | 'principal_id'>>;
 };
 
+/**
+ * Full overwrite of who one model is open to. With `everyone` the listed principals are
+ * kept but change nothing; without it an empty list closes the model to everyone.
+ */
+export type TTarsModelAccessSavePayload = TTarsModelPermissionSavePayload & { everyone: boolean };
+
 export type TTarsModelPermissionSaveResult = {
   model_profile_id: string;
+  everyone?: boolean;
   user_count: number;
   group_count: number;
 };
@@ -2795,8 +2803,14 @@ export type TTarsWorkflowTicket = {
   ticket: string;
 };
 
-/** Whose workspace a pwc_tars admin enters instead of their own. */
-export type TTarsWorkflowActAs = { type: 'system' } | { type: 'user'; tarsId: string };
+/**
+ * Whose workspace a pwc_tars admin enters instead of their own. `system-for-admin` leaves the
+ * choice to the server: the system account for a pwc_tars admin, their own for anyone else.
+ */
+export type TTarsWorkflowActAs =
+  | { type: 'system' }
+  | { type: 'user'; tarsId: string }
+  | { type: 'system-for-admin' };
 
 /** A pwc_tars user who has entered Workflow, so an admin can switch into their workspace. */
 export type TTarsWorkflowAccount = {

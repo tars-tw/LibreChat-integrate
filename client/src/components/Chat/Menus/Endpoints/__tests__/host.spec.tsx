@@ -16,12 +16,14 @@ const endpoints: Endpoint[] = [
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
+  useSetRecoilState: () => jest.fn(),
   useRecoilValue: (key: string) =>
     (({ endpoint: 'openAI', model: 'gpt-4o' }) as Record<string, string | undefined>)[key] ?? '',
 }));
 jest.mock('~/store', () => ({
   __esModule: true,
   default: {
+    conversationByIndex: () => 'conversation',
     conversationSpecByIndex: () => 'spec',
     conversationModelByIndex: () => 'model',
     conversationAgentIdByIndex: () => 'agent',

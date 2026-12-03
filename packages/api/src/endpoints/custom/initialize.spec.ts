@@ -1222,3 +1222,67 @@ describe('initializeCustom – pwc_tars local (vLLM) apiKey', () => {
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith('EMPTY', expect.any(Object), 'test-custom');
   });
 });
+
+describe('initializeCustom – a provider group on the LiteLLM gateway (tars://litellm/…)', () => {
+  const { invalidateTarsSysConfigCache } = jest.requireActual('~/tars/sysconfig');
+  const { invalidateTarsLiteLLMModels } = jest.requireActual('~/tars/litellm');
+
+  /** pwc_tars's sys_config names the gateway; the gateway serves `deepseek-flash`. */
+  const services = () =>
+    jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      const body = url.endsWith('/model/info')
+        ? {
+            data: [
+              {
+                model_name: 'deepseek-flash',
+                litellm_params: { model: 'deepseek/deepseek-flash' },
+                model_info: { mode: 'chat' },
+              },
+            ],
+          }
+        : [
+            { key: 'KEY_LITELLM_BASE_URL', value: 'http://litellm.test:4000', status: 'active' },
+            { key: 'KEY_LITELLM_API_KEY', value: 'sk-shared', status: 'active' },
+          ];
+      return new Response(JSON.stringify(body), { status: 200 });
+    });
+
+  const groupParams = (model: string) => {
+    const params = createParams({
+      apiKey: '${tars:KEY_LITELLM_API_KEY}',
+      baseURL: 'tars://litellm/deepseek',
+    });
+    return { ...params, model_parameters: { model } };
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    process.env.TARS_AUTH_URL = 'http://tars.test';
+    invalidateTarsSysConfigCache();
+    invalidateTarsLiteLLMModels();
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete process.env.TARS_AUTH_URL;
+  });
+
+  it('calls a listed model on the gateway with the shared key', async () => {
+    services();
+    await initializeCustom(groupParams('deepseek-flash'));
+    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+      'sk-shared',
+      expect.objectContaining({ reverseProxyUrl: 'http://litellm.test:4000/v1' }),
+      'test-custom',
+    );
+  });
+
+  it('refuses a model the gateway does not serve instead of calling the placeholder URL', async () => {
+    services();
+    await expect(initializeCustom(groupParams('deepseek-unknown'))).rejects.toThrow(
+      'is not available',
+    );
+    expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
+  });
+});

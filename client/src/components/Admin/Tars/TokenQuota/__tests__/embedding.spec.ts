@@ -82,7 +82,13 @@ describe('embedding report helpers', () => {
         ],
         'purpose',
       ),
-    ).toEqual(['kb_query=bg-series-1', 'summary=bg-series-5', 'rerank=bg-series-6']);
+    ).toEqual(['kb_query=bg-series-1', 'summary=bg-series-6', 'rerank=bg-series-7']);
+  });
+
+  it('gives Workflow embedding its own slot after the other known purposes', () => {
+    expect(
+      fills([row('2026-10-01', 'langflow', 4), row('2026-10-01', 'memory', 2)], 'purpose'),
+    ).toEqual(['memory=bg-series-4', 'langflow=bg-series-5']);
   });
 
   it('folds every value past the seventh into one neutral Other series', () => {

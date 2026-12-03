@@ -937,13 +937,12 @@ export const useTarsModelPermissionsQuery = (
 /** Admin: one model's assignees for the assign dialog; idle while no model is picked. */
 export const useTarsModelAssigneesQuery = (
   modelProfileId: string | null,
-  config?: UseQueryOptions<TTarsModelAssigneesResponse, unknown, TTarsPrincipalInfo[]>,
-): QueryObserverResult<TTarsPrincipalInfo[]> => {
-  return useQuery<TTarsModelAssigneesResponse, unknown, TTarsPrincipalInfo[]>(
+  config?: UseQueryOptions<TTarsModelAssigneesResponse>,
+): QueryObserverResult<TTarsModelAssigneesResponse> => {
+  return useQuery<TTarsModelAssigneesResponse>(
     [QueryKeys.tarsModelPermissions, modelProfileId ?? ''],
     () => dataService.getTarsModelPermission(modelProfileId as string),
     {
-      select: (data) => data.principals ?? [],
       enabled: modelProfileId != null,
       ...adminQueryOptions,
       ...config,

@@ -40,7 +40,10 @@ jest.mock('~/server/services/PluginService', () => mockPluginService);
 /** The image toolkit factory always yields both tools; the loader is expected
  *  to narrow the result to the tools the agent actually selected. */
 jest.mock('../structured/OpenAIImageTools', () =>
-  jest.fn(async () => [{ name: 'image_gen_oai' }, { name: 'image_edit_oai' }]),
+  Object.assign(
+    jest.fn(async () => [{ name: 'image_gen_oai' }, { name: 'image_edit_oai' }]),
+    { getOpenAIImageModel: () => 'gpt-image-2.5-flare' },
+  ),
 );
 
 jest.mock('~/server/services/Config', () => ({

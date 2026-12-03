@@ -14,12 +14,12 @@
     "api/server/routes/agents/__tests__/openapi.contract.spec.js": [
       "packages/api/openapi/agents.openapi.json"
     ],
-    "api/server/services/Config/catalog.tarsVertex.spec.js": [
+    "api/server/services/Config/catalog.tarsLiteLLM.spec.js": [
       "packages/api/src/endpoints/config/",
       "packages/api/src/endpoints/models.ts",
+      "packages/api/src/tars/litellm.ts",
       "packages/api/src/tars/models.ts",
-      "packages/api/src/tars/sysconfig.ts",
-      "packages/api/src/tars/vertex.ts"
+      "packages/api/src/tars/sysconfig.ts"
     ],
     "api/server/services/__tests__/MCP.tarsToolError.spec.js": ["api/server/services/MCP.js"],
     "api/server/services/__tests__/toolCapabilityGates.spec.js": [

@@ -18,6 +18,8 @@ const {
   hostPortFromUrl,
   withTarsMcpConfig,
   tarsMcpInjectionFailed,
+  withTarsLiteLLMProviderEndpoints,
+  tarsLiteLLMEndpointsInjectionFailed,
   withWorkflowMcpConfig,
   workflowMcpInjectionFailed,
   fetchWorkflowProjects,
@@ -87,7 +89,11 @@ function fetchLangflowProjects() {
  * guard keeps repeated failing loads from stacking timers.
  */
 function scheduleTarsMcpRetry() {
-  if ((!tarsMcpInjectionFailed() && !workflowMcpInjectionFailed()) || tarsMcpRetryTimer) {
+  const failed =
+    tarsMcpInjectionFailed() ||
+    workflowMcpInjectionFailed() ||
+    tarsLiteLLMEndpointsInjectionFailed();
+  if (!failed || tarsMcpRetryTimer) {
     return;
   }
   tarsMcpRetryTimer = setTimeout(() => {
@@ -113,7 +119,10 @@ const loadBaseConfig = async (mode) => {
     await withTarsMcpConfig(
       withLangflowAllowedAddress(
         await AppService({
-          config: applySlackWorkspaceEnvironment(config, process.env),
+          config: await withTarsLiteLLMProviderEndpoints(
+            applySlackWorkspaceEnvironment(config, process.env),
+            { onChange: () => invalidateConfigCaches() },
+          ),
           paths,
           systemTools,
           expandCustomEndpoint,

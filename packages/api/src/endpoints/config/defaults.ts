@@ -11,8 +11,8 @@ import {
   getGoogleModels,
   getBedrockModels,
 } from '~/endpoints/models';
+import { withTarsLiteLLMModels } from '~/tars/litellm';
 import { getSafeErrorMetadata } from '~/utils/errors';
-import { withTarsVertexModels } from '~/tars/vertex';
 import { isUserProvided } from '~/utils/common';
 import { mergeHeaders } from '~/utils/headers';
 import { configuredModelList } from './models';
@@ -42,24 +42,29 @@ export interface DefaultModelLoaders {
   getGoogleModels: typeof getGoogleModels;
   getBedrockModels: typeof getBedrockModels;
   fetchModels?: (params: FetchModelsParams) => Promise<string[]>;
-  /** Appends the pwc_tars `(enterprise)` Gemini profiles to the Google list. */
-  withTarsVertexModels?: typeof withTarsVertexModels;
 }
 
-/** Invoke only the requested provider, retaining the existing discovery/cache path. */
+const DEFAULT_LOADERS: DefaultModelLoaders = {
+  getOpenAIModels,
+  getAnthropicModels,
+  getGoogleModels,
+  getBedrockModels,
+  fetchModels,
+};
+
+/**
+ * Invoke only the requested provider, retaining the existing discovery/cache path.
+ * `listing` leaves out the gateway models listed in a provider group of their own: pass it
+ * for a list shown to people, and leave it out where a request's model is checked, so a
+ * conversation or agent saved with such a model under OpenAI keeps working.
+ */
 export async function loadDefaultEndpointModels(
   req: ServerRequest,
   appConfig: AppConfig,
   endpoint: string,
   options?: DefaultCatalogOptions,
-  loaders: DefaultModelLoaders = {
-    getOpenAIModels,
-    getAnthropicModels,
-    getGoogleModels,
-    getBedrockModels,
-    fetchModels,
-    withTarsVertexModels,
-  },
+  loaders: DefaultModelLoaders = DEFAULT_LOADERS,
+  listing = false,
 ): Promise<TModelsConfig> {
   const env = options?.env ?? process.env;
   const strict = options?.strictDiscovery ? { strictDiscovery: true } : {};
@@ -72,50 +77,63 @@ export async function loadDefaultEndpointModels(
   const allHeaders = appConfig.endpoints?.all?.headers;
   const sources: Record<string, () => string[] | Promise<string[]>> = {
     [EModelEndpoint.openAI]: () =>
-      loaders.getOpenAIModels({
-        user: req.user?.id,
-        userObject: req.user,
-        headers: mergeHeaders(allHeaders, appConfig.endpoints?.openAI?.headers),
-        configuredModels: configuredModelList(appConfig, EModelEndpoint.openAI),
-        ...strict,
-        ...(userKey &&
-        getUserKeyValues &&
-        (isUserProvided(process.env.OPENAI_REVERSE_PROXY) ||
-          canUseStoredKey(process.env.OPENAI_REVERSE_PROXY))
-          ? {
-              getUserConnection: () => getUserKeyValues(userKey),
-              allowedAddresses: appConfig.endpoints?.allowedAddresses,
-            }
-          : {}),
-      }),
+      withTarsLiteLLMModels(
+        EModelEndpoint.openAI,
+        () =>
+          loaders.getOpenAIModels({
+            user: req.user?.id,
+            userObject: req.user,
+            headers: mergeHeaders(allHeaders, appConfig.endpoints?.openAI?.headers),
+            configuredModels: configuredModelList(appConfig, EModelEndpoint.openAI),
+            ...strict,
+            ...(userKey &&
+            getUserKeyValues &&
+            (isUserProvided(process.env.OPENAI_REVERSE_PROXY) ||
+              canUseStoredKey(process.env.OPENAI_REVERSE_PROXY))
+              ? {
+                  getUserConnection: () => getUserKeyValues(userKey),
+                  allowedAddresses: appConfig.endpoints?.allowedAddresses,
+                }
+              : {}),
+          }),
+        listing,
+      ),
     [EModelEndpoint.anthropic]: () =>
-      loaders.getAnthropicModels({
-        user: req.user?.id,
-        userObject: req.user,
-        headers: mergeHeaders(allHeaders, appConfig.endpoints?.anthropic?.headers),
-        vertexModels: appConfig.endpoints?.anthropic?.vertexConfig?.modelNames,
-        configuredModels: configuredModelList(appConfig, EModelEndpoint.anthropic),
-        ...strict,
-        ...(userKey && getUserKey && canUseStoredKey(process.env.ANTHROPIC_REVERSE_PROXY)
-          ? { getUserApiKey: () => getUserKey(userKey) }
-          : {}),
-      }),
+      withTarsLiteLLMModels(
+        EModelEndpoint.anthropic,
+        () =>
+          loaders.getAnthropicModels({
+            user: req.user?.id,
+            userObject: req.user,
+            headers: mergeHeaders(allHeaders, appConfig.endpoints?.anthropic?.headers),
+            vertexModels: appConfig.endpoints?.anthropic?.vertexConfig?.modelNames,
+            configuredModels: configuredModelList(appConfig, EModelEndpoint.anthropic),
+            ...strict,
+            ...(userKey && getUserKey && canUseStoredKey(process.env.ANTHROPIC_REVERSE_PROXY)
+              ? { getUserApiKey: () => getUserKey(userKey) }
+              : {}),
+          }),
+        listing,
+      ),
     [EModelEndpoint.azureOpenAI]: () =>
       loaders.getOpenAIModels({ user: req.user?.id, azure: true, ...strict }),
     [EModelEndpoint.assistants]: () => loaders.getOpenAIModels({ assistants: true, ...strict }),
     [EModelEndpoint.azureAssistants]: () => loaders.getOpenAIModels({ azure: true, ...strict }),
-    [EModelEndpoint.google]: async () => {
-      const models = await loaders.getGoogleModels({
-        configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
-        fetch: appConfig.endpoints?.google?.fetch,
-        apiKey: env.GOOGLE_KEY,
-        reverseProxyUrl: env.GOOGLE_REVERSE_PROXY,
-        envModels: env.GOOGLE_MODELS,
-        fetchModels: loaders.fetchModels ?? fetchModels,
-        ...strict,
-      });
-      return loaders.withTarsVertexModels ? loaders.withTarsVertexModels(models) : models;
-    },
+    [EModelEndpoint.google]: () =>
+      withTarsLiteLLMModels(
+        EModelEndpoint.google,
+        () =>
+          loaders.getGoogleModels({
+            configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
+            fetch: appConfig.endpoints?.google?.fetch,
+            apiKey: env.GOOGLE_KEY,
+            reverseProxyUrl: env.GOOGLE_REVERSE_PROXY,
+            envModels: env.GOOGLE_MODELS,
+            fetchModels: loaders.fetchModels ?? fetchModels,
+            ...strict,
+          }),
+        listing,
+      ),
     [EModelEndpoint.bedrock]: () => loaders.getBedrockModels(),
   };
   if (!Object.prototype.hasOwnProperty.call(sources, endpoint)) {

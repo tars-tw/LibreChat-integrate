@@ -25,6 +25,12 @@ jest.mock('~/tars/models', () => ({
   getTarsLocalModelNames: (...args: unknown[]) => mockGetTarsLocalModelNames(...args),
 }));
 
+const mockGetTarsLiteLLMProviderModels = jest.fn();
+jest.mock('~/tars/litellm', () => ({
+  tarsLiteLLMEndpointProviders: jest.requireActual('~/tars/litellm').tarsLiteLLMEndpointProviders,
+  getTarsLiteLLMProviderModels: (...args: unknown[]) => mockGetTarsLiteLLMProviderModels(...args),
+}));
+
 import { SCOPED_TOKEN_CONFIG_KEY_PREFIX } from '../keys';
 import { createLoadConfigModels, configuredModelList } from './models';
 import { createEnvReferencePolicy } from '~/app/allowlist';
@@ -951,5 +957,41 @@ describe('createLoadConfigModels – pwc_tars local endpoint (tars://local)', ()
     const result = await loadConfigModels(req);
 
     expect(result['PlainProxy']).toEqual(['fallback-model']);
+  });
+});
+
+describe('createLoadConfigModels – a provider group on the LiteLLM gateway (tars://litellm/…)', () => {
+  const fetchModels = jest.fn();
+  const req = { user: { id: 'user-1' }, config: undefined } as unknown as ServerRequest;
+
+  beforeEach(() => {
+    fetchModels.mockReset().mockResolvedValue(['from-baseURL']);
+    mockGetTarsLiteLLMProviderModels.mockReset();
+  });
+
+  it("lists the gateway's models of the claimed providers and never fetches the placeholder URL", async () => {
+    mockGetTarsLiteLLMProviderModels.mockResolvedValue(['deepseek-flash', 'deepseek-v4-pro']);
+    const loadConfigModels = createLoadConfigModels({
+      getAppConfig: jest.fn().mockResolvedValue({
+        endpoints: {
+          [EModelEndpoint.custom]: [
+            {
+              name: 'DeepSeek',
+              baseURL: 'tars://litellm/deepseek',
+              apiKey: '${tars:KEY_LITELLM_API_KEY}',
+              models: { default: ['deepseek-v4-pro'] },
+            },
+          ],
+        },
+      }),
+      getUserKeyValues: jest.fn(),
+      fetchModels,
+    });
+
+    const result = await loadConfigModels(req);
+
+    expect(mockGetTarsLiteLLMProviderModels).toHaveBeenCalledWith(['deepseek']);
+    expect(fetchModels).not.toHaveBeenCalled();
+    expect(result['DeepSeek']).toEqual(['deepseek-flash', 'deepseek-v4-pro']);
   });
 });
