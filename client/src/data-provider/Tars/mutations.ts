@@ -2253,6 +2253,12 @@ export interface TarsWebsiteBindingsInput {
   description?: string;
   enabled: boolean;
   knowledgeBaseIds: string[];
+  /**
+   * Chosen on create only. An edit leaves them out, so a base bound later is
+   * split with the settings pwc_tars stored on the site.
+   */
+  chunkSize?: number;
+  chunkOverlap?: number;
 }
 
 export interface TarsWebsiteBindingsResult {
