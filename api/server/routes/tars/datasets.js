@@ -73,7 +73,7 @@ router.get('/knowledge-bases/:id/datasets', async (req, res) => {
  * @access 知識庫清單 (kb.list) or pwc_tars admin
  */
 router.post('/knowledge-bases/:id/websites', async (req, res) => {
-  const { name, url, description, enabled, chunkSize } = req.body ?? {};
+  const { name, url, description, enabled, chunkSize, chunkOverlap } = req.body ?? {};
   if (!name || !url) {
     return res.status(400).json({ error: 'name and url are required' });
   }
@@ -85,7 +85,8 @@ router.post('/knowledge-bases/:id/websites', async (req, res) => {
       url,
       description,
       enabled,
-      chunkSize: chunkSize != null ? Number(chunkSize) : undefined,
+      chunkSize: chunkSize != null && chunkSize !== '' ? Number(chunkSize) : undefined,
+      chunkOverlap: chunkOverlap != null && chunkOverlap !== '' ? Number(chunkOverlap) : undefined,
     });
     return res.status(201).json({ website });
   } catch (error) {

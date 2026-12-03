@@ -39,21 +39,54 @@ const websiteRow = {
 
 afterEach(() => jest.restoreAllMocks());
 
+const accounts = [
+  { id: 'user-1', username: 'milk', display_name: 'Milk Chen', status: 'active' },
+  { id: '1', username: 'tars', display_name: null, status: 'active' },
+];
+
+/** Answers the website list and the account list by path. */
+const routeFetch = (usersResponse: Response) =>
+  jest.spyOn(global, 'fetch').mockImplementation(async (input) =>
+    String(input).includes('/api/user_settings/get_users')
+      ? usersResponse
+      : buildResponse(200, {
+          dataset_websites: [
+            { ...websiteRow, created_by: 'user-1', updated_by: 'schedule_job' },
+            { ...websiteRow, id: 'w-2', created_by: '1', updated_by: null },
+          ],
+          knowledge_bases: [{ id: 'kb-1', name: '客服知識庫' }, { name: 'no id' }],
+        }),
+  );
+
 describe('fetchTarsWebsites', () => {
-  it('returns the rows and the import targets from one request', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
-      buildResponse(200, {
-        dataset_websites: [websiteRow],
-        knowledge_bases: [{ id: 'kb-1', name: '客服知識庫' }, { name: 'no id' }],
-      }),
-    );
+  it('returns the rows and the import targets from the website listing', async () => {
+    routeFetch(buildResponse(200, { users: accounts }));
 
     const result = await fetchTarsWebsites(BASE_URL);
 
-    expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.websites[0].knowledge_base_names).toEqual(['客服知識庫']);
     /** A target with no id could never be imported into; drop it. */
     expect(result.knowledgeBases).toEqual([{ id: 'kb-1', name: '客服知識庫' }]);
+  });
+
+  it('names the accounts behind the author ids, leaving other writers unnamed', async () => {
+    routeFetch(buildResponse(200, { users: accounts }));
+
+    const [first, second] = (await fetchTarsWebsites(BASE_URL)).websites;
+
+    expect(first.created_by_user).toEqual({ username: 'milk', display_name: 'Milk Chen' });
+    expect(first.updated_by_user).toBeNull();
+    expect(second.created_by_user).toEqual({ username: 'tars', display_name: null });
+    expect(second.updated_by_user).toBeNull();
+  });
+
+  it('still lists the websites when the accounts cannot be read', async () => {
+    routeFetch(buildResponse(500, { error: 'boom' }));
+
+    const result = await fetchTarsWebsites(BASE_URL);
+
+    expect(result.websites).toHaveLength(2);
+    expect(result.websites[0].created_by_user).toBeNull();
   });
 });
 
@@ -150,6 +183,57 @@ describe('createTarsWebsite', () => {
       url: 'https://example.com',
       status: 0,
       created_by: 'user-1',
+    });
+  });
+
+  /** Stored now, so the import that binds a knowledge base later splits the same way. */
+  it('stores the chosen chunk settings on an unbound row', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(201, { dataset_website: { id: 'w-1' } }));
+
+    await createTarsWebsite(
+      'user-1',
+      {
+        knowledgeBaseId: '',
+        name: 'Docs',
+        url: 'https://example.com',
+        chunkSize: 800,
+        chunkOverlap: 20,
+      },
+      BASE_URL,
+    );
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      name: 'Docs',
+      url: 'https://example.com',
+      status: 1,
+      chunk_size: 800,
+      chunk_overlap: 20,
+      created_by: 'user-1',
+    });
+  });
+
+  it('crawls into the named knowledge base with the chosen chunk settings', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(200, { dataset_websites: { id: 'w-1' } }));
+
+    await createTarsWebsite(
+      'user-1',
+      {
+        knowledgeBaseId: 'kb-1',
+        name: 'Docs',
+        url: 'https://example.com',
+        chunkSize: 1000,
+        chunkOverlap: 50,
+      },
+      BASE_URL,
+    );
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({
+      chunk_size: 1000,
+      chunk_overlap: 50,
     });
   });
 

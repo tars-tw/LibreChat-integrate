@@ -1,16 +1,17 @@
 import { ExternalLink } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 import { Button, OGDialog, OGDialogTemplate } from '@librechat/client';
-import type { TTarsWebsiteSource } from 'librechat-data-provider';
+import type { TTarsWebsiteAuthor, TTarsWebsiteSource } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
+import { SCHEDULE_JOB_AUTHOR, boundNames, formatWebsiteTime, storedChunk } from './helpers';
 import { formatCount } from '../Knowledge/Detail/helpers';
-import { boundNames } from './helpers';
 import { useLocalize } from '~/hooks';
 
 /**
  * Everything pwc_tars stores about one website dataset.
  *
- * The crawl results (size, chunk size, tokens) are written back by the import,
- * so this is where an operator confirms what a run actually produced.
+ * The crawl results (words, tokens, chunk settings) are written back by the
+ * import, so this is where an operator confirms what a run actually produced.
  */
 export default function WebsiteDetails({
   website,
@@ -20,7 +21,22 @@ export default function WebsiteDetails({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const { i18n } = useTranslation();
   const names = boundNames(website);
+  const chunk = storedChunk(website);
+
+  const authorName = (id: string | null, author: TTarsWebsiteAuthor | null | undefined) => {
+    if (author != null) {
+      const name = author.display_name?.trim() ?? '';
+      return name === '' || name === author.username
+        ? author.username
+        : localize('com_ui_tars_web_author', { 0: name, 1: author.username });
+    }
+    if (id === SCHEDULE_JOB_AUTHOR) {
+      return localize('com_ui_tars_web_author_schedule');
+    }
+    return id ?? '';
+  };
 
   const row = (labelKey: TranslationKeys, value: string) => (
     <div className="grid grid-cols-3 gap-3 py-1.5">
@@ -34,6 +50,7 @@ export default function WebsiteDetails({
       <OGDialogTemplate
         title={website.name ?? localize('com_ui_tars_web_details')}
         showCloseButton={true}
+        showCancelButton={false}
         className="w-11/12 max-w-lg"
         main={
           <div className="space-y-3">
@@ -63,14 +80,31 @@ export default function WebsiteDetails({
               )}
               {row('com_ui_tars_web_word_count', formatCount(website.word_count))}
               {row('com_ui_tars_web_tokens', formatCount(website.tokens))}
-              {row('com_ui_tars_web_size', formatCount(website.size))}
-              {row('com_ui_tars_web_chunk_size', formatCount(website.chunk_size))}
-              {row('com_ui_tars_web_tags', website.tags ?? '')}
-              {row('com_ui_tars_web_metatype', website.website_metatype ?? '')}
-              {row('com_ui_tars_web_created_by', website.created_by ?? '')}
-              {row('com_ui_tars_db_created_at', website.created_at ?? '')}
-              {row('com_ui_tars_web_updated_by', website.updated_by ?? '')}
-              {row('com_ui_tars_db_updated_at', website.updated_at ?? '')}
+              {row(
+                'com_ui_tars_web_chunk_settings',
+                chunk == null
+                  ? ''
+                  : localize('com_ui_tars_web_chunk_summary', {
+                      0: String(chunk.chunkSize),
+                      1: String(chunk.chunkOverlap),
+                    }),
+              )}
+              {row(
+                'com_ui_tars_web_created_by',
+                authorName(website.created_by, website.created_by_user),
+              )}
+              {row(
+                'com_ui_tars_db_created_at',
+                formatWebsiteTime(website.created_at, i18n.language),
+              )}
+              {row(
+                'com_ui_tars_web_updated_by',
+                authorName(website.updated_by, website.updated_by_user),
+              )}
+              {row(
+                'com_ui_tars_db_updated_at',
+                formatWebsiteTime(website.updated_at, i18n.language),
+              )}
             </dl>
           </div>
         }
