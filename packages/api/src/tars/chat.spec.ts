@@ -142,6 +142,62 @@ describe('createTarsChatMirror', () => {
     });
   });
 
+  /** The audit's 執行明細 names what the turn's 知識庫檢索 could search, not the 專用腦's. */
+  /** Chat tools run definitions-only: the saved agent's tool names live in its definitions. */
+  it("lists the knowledge bases a saved agent's 知識庫檢索 reached in the request row", async () => {
+    const tars = mockTars();
+    const answerTars = jest.mocked(global.fetch).getMockImplementation()!;
+    jest.mocked(global.fetch).mockImplementation(async (url, init) =>
+      String(url).includes('/chat_knowledge_bases')
+        ? ({
+            status: 200,
+            ok: true,
+            json: async () => ({
+              data: [
+                { id: 'kb-spec', name: 'GP 規格' },
+                { id: 'kb-other', name: 'Other' },
+              ],
+            }),
+          } as Response)
+        : answerTars(url, init),
+    );
+
+    await createTarsChatMirror(makeDeps())(
+      makeReq({
+        user: { id: 'lc-user', tarsId: 'tars-kb-user' },
+        body: { parentMessageId: 'parent-1', endpoint: 'agents', agent_id: 'agent_spec' },
+      }),
+      {
+        conversationId: nextConvo(),
+        domainId: '100',
+        query: 'Which spec?',
+        messageId: 'msg-kb',
+        turn: answer('This one.'),
+        outcome: {},
+        agent: {
+          id: 'agent_spec',
+          tools: [],
+          toolDefinitions: [{ name: 'tars_knowledge_search' }, { name: 'web_search' }, null],
+          tars_knowledge_bases: { rag_agent: ['kb-spec', 'kb-gone'] },
+        },
+      },
+    );
+
+    const trace = tars.message()?.trace as Record<string, unknown>[];
+    const [request] = trace;
+    const provenance = trace.find((record) => record.type === 'provenance');
+    expect(request).toMatchObject({
+      type: 'request',
+      uses_brain_knowledge_bases: true,
+      knowledge_base_ids: ['kb-spec'],
+      knowledge_base_names: ['GP 規格'],
+    });
+    expect(provenance).toMatchObject({
+      type: 'provenance',
+      available_tools: ['tars_knowledge_search', 'web_search'],
+    });
+  });
+
   it('reuses an existing link and only pushes the title', async () => {
     const tars = mockTars();
     const deps = makeDeps({ getConvo: jest.fn(async () => ({ tarsConversationId: 'tc-old' })) });

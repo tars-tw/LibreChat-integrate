@@ -4,8 +4,10 @@ import {
   FileSources,
   stripAgentIdSuffix,
   isEphemeralAgentId,
+  TARS_SWITCH_TOOLS,
   TARS_AUDIT_NO_AGENT,
   normalizeTarsMessageTrace,
+  TARS_GENERAL_KNOWLEDGE_BASE_ID,
 } from 'librechat-data-provider';
 import type {
   TTarsAuditQuery,
@@ -18,6 +20,7 @@ import type {
   TTarsAuditErrorBody,
   TTarsAuditErrorCode,
   TTarsAuditOptionsResponse,
+  TTarsAgentKnowledgeBases,
 } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { StoredFileRef } from '~/storage/path';
@@ -38,16 +41,26 @@ import { TARS_MIRROR_SOURCE } from './trace';
  * A message audit row as pwc_tars sends it (`POST /api/settings/query_message_reports`
  * → `data[]`). pwc_tars joins `message`, `conversation`, `sys_user` and the
  * long-term memory tables, folds in the period's feedback, and reads `agent_id`
- * off the mirrored trace; the agent's name lives only in LibreChat.
+ * and the 知識庫檢索 switch off the mirrored trace; the agent's name and knowledge
+ * bases live only in LibreChat. Its own `knowledge_base_name` is the conversation's
+ * 專用腦's, which every chat run here is on, so it is replaced.
  */
 type RawAuditMessage = Omit<
   TTarsAuditMessage,
-  'agent_id' | 'agent_name' | 'conversation_is_deleted'
+  | 'agent_id'
+  | 'agent_name'
+  | 'conversation_is_deleted'
+  | 'knowledge_base_ids'
+  | 'knowledge_base_name'
+  | 'uses_knowledge_search'
 > & {
   agent_id?: string | null;
   /** Sent by a pwc_tars without the agent column; the conversation flag then falls back to it. */
   conversation_is_deleted?: boolean | null;
   domain_name?: string | null;
+  knowledge_base_name?: string | null;
+  /** Sent by a pwc_tars that reads the switch off the trace; older ones leave it out. */
+  uses_knowledge_search?: boolean | null;
 };
 
 /** Filters the operator submits. Dates are `YYYY-MM-DD` in Asia/Taipei. */
@@ -57,6 +70,10 @@ export type TarsAuditQuery = TTarsAuditQuery;
 export interface TarsAuditAgentRef {
   id: string;
   name?: string | null;
+  /** Its knowledge-base picks per tool; the report reads 知識庫檢索's. */
+  tars_knowledge_bases?: TTarsAgentKnowledgeBases | null;
+  /** The tools it carries; 知識庫檢索 is on while it carries that card's. */
+  tools?: string[] | null;
 }
 
 /** Where the report looks agents up; LibreChat's agent store, supplied by the route. */
@@ -114,27 +131,35 @@ const toOptions = (rows: RawOption[] | undefined): { id: string; label: string }
 const byName = (a: { name: string }, b: { name: string }): number => a.name.localeCompare(b.name);
 
 /**
+ * pwc_tars's picker data for the audit page: every user, and the knowledge bases that
+ * are enabled. Called as the acting admin, since pwc_tars gates it behind `@admin_required`.
+ */
+const fetchAuditPickerData = async (
+  tarsId: string,
+  baseUrl?: string,
+): Promise<RawFilterOptions> => {
+  const response = await tarsFetch<TarsAuditEnvelope<RawFilterOptions>>(
+    '/api/settings/prepare_audit_data',
+    { baseUrl, asUser: tarsId },
+  );
+  return response?.data ?? {};
+};
+
+/**
  * The users, agents and knowledge bases the filter bar offers. pwc_tars returns
  * every user regardless of status but only enabled knowledge bases, which
  * matches auditing: a disabled account's past messages still need to be
  * findable. Agents come from LibreChat, read alongside.
- *
- * pwc_tars gates the route behind `@admin_required`, so it is called as the
- * acting admin.
  */
 export async function fetchTarsAuditFilterOptions(
   tarsId: string,
   directory: TarsAuditAgentDirectory,
   baseUrl?: string,
 ): Promise<TTarsAuditOptionsResponse> {
-  const [response, agents] = await Promise.all([
-    tarsFetch<TarsAuditEnvelope<RawFilterOptions>>('/api/settings/prepare_audit_data', {
-      baseUrl,
-      asUser: tarsId,
-    }),
+  const [data, agents] = await Promise.all([
+    fetchAuditPickerData(tarsId, baseUrl),
     directory.findAgents(),
   ]);
-  const data = response?.data ?? {};
   return {
     users: toOptions(data.users).map(({ id, label }) => ({ id, username: label })),
     agents: agents
@@ -153,26 +178,86 @@ const savedAgentId = (agentId: string | null | undefined): string | null => {
   return stripAgentIdSuffix(agentId);
 };
 
+const KNOWLEDGE_SEARCH_TOOLS = new Set<string>(TARS_SWITCH_TOOLS.rag_agent);
+
+/**
+ * Whether 知識庫檢索 was on for a row's turn. A chat without an agent switches it per turn,
+ * which the trace records; a saved agent carries it as a tool, and the mirror long recorded
+ * no tools for one, so the agent's own tools decide as well.
+ */
+const usedKnowledgeSearch = (
+  traced: boolean | null | undefined,
+  agent: TarsAuditAgentRef | undefined,
+): boolean =>
+  traced === true || (agent?.tools ?? []).some((tool) => KNOWLEDGE_SEARCH_TOOLS.has(tool));
+
+/** What a turn's 知識庫檢索 reached; see `TTarsAuditMessage.knowledge_base_ids`. */
+const searchedKnowledgeBaseIds = (
+  usesSearch: boolean,
+  agentId: string | null,
+  agent: TarsAuditAgentRef | undefined,
+): string[] => {
+  if (!usesSearch) {
+    return [];
+  }
+  if (agentId == null) {
+    return [TARS_GENERAL_KNOWLEDGE_BASE_ID];
+  }
+  const picks = agent?.tars_knowledge_bases?.rag_agent;
+  return Array.isArray(picks) ? [...new Set(picks.filter((id) => typeof id === 'string'))] : [];
+};
+
+/** The agents and knowledge bases a report's rows are named from. */
+interface AuditDirectory {
+  agents: Map<string, TarsAuditAgentRef>;
+  /** Enabled knowledge bases by id; one since disabled reads by its id. */
+  knowledgeBaseNames: Map<string, string>;
+}
+
 const toAuditMessage = (
-  { domain_name: _domain, ...row }: RawAuditMessage,
-  names: Map<string, string>,
+  {
+    domain_name: _domain,
+    knowledge_base_name: _brainKnowledgeBases,
+    uses_knowledge_search: usesSearch,
+    ...row
+  }: RawAuditMessage,
+  { agents, knowledgeBaseNames }: AuditDirectory,
 ): TTarsAuditMessage => {
   const agentId = savedAgentId(row.agent_id);
+  const agent = agentId == null ? undefined : agents.get(agentId);
+  const usedSearch = usedKnowledgeSearch(usesSearch, agent);
+  const knowledgeBaseIds = searchedKnowledgeBaseIds(usedSearch, agentId, agent);
   return {
     ...row,
     agent_id: agentId,
-    agent_name: agentId == null ? null : (names.get(agentId) ?? null),
+    agent_name: agent == null ? null : agent.name?.trim() || agent.id,
+    knowledge_base_ids: knowledgeBaseIds,
+    knowledge_base_name:
+      knowledgeBaseIds.map((id) => knowledgeBaseNames.get(id) ?? id).join(', ') || null,
+    uses_knowledge_search: usedSearch,
     conversation_is_deleted: row.conversation_is_deleted ?? row.is_deleted === true,
   };
 };
 
-/** Keeps the rows whose agent was picked; `TARS_AUDIT_NO_AGENT` stands for none. */
-const filterByAgents = (rows: TTarsAuditMessage[], agentIds: string[]): TTarsAuditMessage[] => {
-  if (agentIds.length === 0) {
+/**
+ * Keeps the rows whose agent and knowledge bases were picked; `TARS_AUDIT_NO_AGENT`
+ * stands for none. pwc_tars cannot apply either: it holds agent ids but not agents,
+ * and it would match knowledge bases through the conversation's 專用腦.
+ */
+const filterRows = (
+  rows: TTarsAuditMessage[],
+  { agent_ids: agentIds = [], knowledge_base_ids: knowledgeBaseIds = [] }: TarsAuditQuery,
+): TTarsAuditMessage[] => {
+  if (agentIds.length === 0 && knowledgeBaseIds.length === 0) {
     return rows;
   }
-  const picked = new Set(agentIds);
-  return rows.filter((row) => picked.has(row.agent_id ?? TARS_AUDIT_NO_AGENT));
+  const agents = new Set(agentIds);
+  const knowledgeBases = new Set(knowledgeBaseIds);
+  return rows.filter(
+    (row) =>
+      (agents.size === 0 || agents.has(row.agent_id ?? TARS_AUDIT_NO_AGENT)) &&
+      (knowledgeBases.size === 0 || row.knowledge_base_ids.some((id) => knowledgeBases.has(id))),
+  );
 };
 
 /**
@@ -216,8 +301,8 @@ export function summarizeTarsAudit(
 }
 
 /**
- * Runs the audit query, names each row's agent and applies the agent filter,
- * which pwc_tars cannot: it holds agent ids but not agents. The statistics are
+ * Runs the audit query, names each row's agent and knowledge bases and applies the
+ * agent and knowledge-base filters ({@link filterRows}). The statistics are
  * then rebuilt from the filtered rows, so pwc_tars's own `chart_data` (grouped
  * by specialized brain) is not read.
  *
@@ -233,9 +318,8 @@ export async function fetchTarsAuditReport(
   directory: TarsAuditAgentDirectory,
   baseUrl?: string,
 ): Promise<TTarsAuditReport> {
-  const response = await tarsFetch<TarsAuditEnvelope<RawReport>>(
-    '/api/settings/query_message_reports',
-    {
+  const [response, pickerData] = await Promise.all([
+    tarsFetch<TarsAuditEnvelope<RawReport>>('/api/settings/query_message_reports', {
       method: 'POST',
       timeoutMs: REPORT_TIMEOUT_MS,
       baseUrl,
@@ -245,12 +329,12 @@ export async function fetchTarsAuditReport(
         filter_user_ids: query.filter_user_ids ?? [],
         start_date: query.start_date,
         end_date: query.end_date,
-        knowledge_base_ids: query.knowledge_base_ids ?? [],
         query_filter: query.query_filter ?? '',
         source: TARS_MIRROR_SOURCE,
       },
-    },
-  );
+    }),
+    fetchAuditPickerData(tarsId, baseUrl),
+  ]);
 
   const rawRows = response?.data?.data ?? [];
   const agentIds = [
@@ -259,11 +343,15 @@ export async function fetchTarsAuditReport(
     ),
   ];
   const agents = agentIds.length > 0 ? await directory.findAgents(agentIds) : [];
-  /** An agent that exists but was never named reads by its id, as the picker lists it. */
-  const names = new Map(agents.map((agent) => [agent.id, agent.name?.trim() || agent.id]));
-  const rows = filterByAgents(
-    rawRows.map((row) => toAuditMessage(row, names)),
-    query.agent_ids ?? [],
+  const auditDirectory: AuditDirectory = {
+    agents: new Map(agents.map((agent) => [agent.id, agent])),
+    knowledgeBaseNames: new Map(
+      toOptions(pickerData.knowledge_bases).map(({ id, label }) => [id, label]),
+    ),
+  };
+  const rows = filterRows(
+    rawRows.map((row) => toAuditMessage(row, auditDirectory)),
+    query,
   );
   const kept = new Set(rows.map((row) => row.message_id));
   const { summary, details } = summarizeTarsAudit(rows, query);
@@ -297,7 +385,30 @@ export async function fetchTarsMessageTrace(
   if (!trace) {
     throw new TarsRequestError(502, 'get_message_execution_trace', MALFORMED_TRACE);
   }
-  return trace;
+  return keepListedKnowledgeBases(trace);
+}
+
+/**
+ * A request row LibreChat listed 知識庫檢索's reach on says what it listed: pwc_tars puts
+ * the conversation's 專用腦's knowledge bases in place of a list that came empty (an agent
+ * whose picks the user may not use in chat reaches none).
+ */
+function keepListedKnowledgeBases(trace: TTarsMessageTrace): TTarsMessageTrace {
+  const listedNone = (row: TTarsMessageTrace['trace'][number]): boolean =>
+    row.event_type === 'request' &&
+    row.payload?.knowledge_base_ids?.length === 0 &&
+    (row.payload.knowledge_base_names?.length ?? 0) > 0;
+  if (!trace.trace.some(listedNone)) {
+    return trace;
+  }
+  return {
+    ...trace,
+    trace: trace.trace.map((row) =>
+      listedNone(row) && row.payload
+        ? { ...row, payload: { ...row.payload, knowledge_base_names: [] } }
+        : row,
+    ),
+  };
 }
 
 /**

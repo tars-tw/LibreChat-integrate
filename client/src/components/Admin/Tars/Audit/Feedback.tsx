@@ -15,6 +15,7 @@ import {
   FEEDBACK_KINDS,
   hasFeedbackKind,
   FEEDBACK_COLUMNS,
+  knowledgeBaseLabels,
 } from './helpers';
 import { downloadBlob, formatDateTime, toCsvBlob, toDateValue } from '../Users/helpers';
 import { AgentBadge, CommentBox, RatingBadges } from './Badges';
@@ -216,6 +217,7 @@ export default function FeedbackTable({
     const format: CellFormat = {
       date: (value) => formatDateTime(value, locale),
       agent: (row) => agentLabel(row, localize),
+      knowledgeBases: (row) => knowledgeBaseLabels(row, localize).join(', '),
       deletedUser: localize('com_ui_tars_audit_trace_user_deleted'),
     };
     const headers = FEEDBACK_COLUMNS.map((column) => localize(column.labelKey));
