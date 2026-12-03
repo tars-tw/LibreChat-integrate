@@ -17,6 +17,7 @@ export const EMBEDDING_DIMENSION_LABEL_KEYS: Record<TTarsEmbeddingSplitBy, Trans
 const PURPOSE_LABEL_KEYS: Record<string, TranslationKeys> = {
   kb_ingest: 'com_ui_tars_embedding_purpose_kb_ingest',
   kb_query: 'com_ui_tars_embedding_purpose_kb_query',
+  langflow: 'com_ui_tars_embedding_purpose_langflow',
   memory: 'com_ui_tars_embedding_purpose_memory',
   mcp_tool_rank: 'com_ui_tars_embedding_purpose_mcp_tool_rank',
 };
@@ -39,10 +40,14 @@ const SERIES_CLASSES = [
 /**
  * Each purpose's slot, the same in every period and view. Slot 3, the palette's
  * least saturated light step, goes to tool ranking: pwc_tars embeds for it only
- * when a chat offers more MCP tools than its cap.
+ * when a chat offers more MCP tools than its cap. Workflow (Langflow embedding on
+ * the gateway itself) comes last so the earlier purposes keep their colors.
  */
 const PURPOSE_SLOTS = new Map(
-  ['kb_query', 'kb_ingest', 'mcp_tool_rank', 'memory'].map((purpose, slot) => [purpose, slot]),
+  ['kb_query', 'kb_ingest', 'mcp_tool_rank', 'memory', 'langflow'].map((purpose, slot) => [
+    purpose,
+    slot,
+  ]),
 );
 
 /** The folded series: the solid neutral the audit trace breakdown gives its "other" share. */

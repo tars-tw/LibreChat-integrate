@@ -9,7 +9,7 @@ interface TarsKeyedTool {
 }
 
 /** The provider named to the user while no gateway is configured. */
-const GATEWAY_PROVIDER = 'LiteLLM';
+const GATEWAY_PROVIDER = 'TARS-LLM';
 
 /**
  * Manifest tools whose model is reached through the LiteLLM gateway while pwc_tars is
@@ -65,7 +65,7 @@ export async function loadTarsToolAuthValues(
   const routed = await tarsLiteLLMToolAuthValues(keyed.authField, gateway?.model, gateway?.tarsId);
   if (!routed) {
     throw new Error(
-      `Image model "${gateway?.model ?? ''}" is not a LiteLLM model (add it in LiteLLM's Admin UI)`,
+      `Image model "${gateway?.model ?? ''}" is not a TARS-LLM model (add it in TARS-LLM's Admin UI)`,
     );
   }
   return routed;

@@ -10,6 +10,15 @@ describe('Langflow addresses', () => {
     );
   });
 
+  it('brings Langflow back to a path inside it, and to nothing else', () => {
+    expect(langflowSignInUrl('t', '/flow/abc?x=1')).toBe(
+      'http://localhost:7860/api/v1/tars/sso?ticket=t&next=%2Fflow%2Fabc%3Fx%3D1',
+    );
+    for (const next of ['https://evil.test', '//evil.test', 'flows', '']) {
+      expect(langflowSignInUrl('t', next)).toBe('http://localhost:7860/api/v1/tars/sso?ticket=t');
+    }
+  });
+
   describe('signOutOfLangflow', () => {
     const originalFetch = global.fetch;
 
