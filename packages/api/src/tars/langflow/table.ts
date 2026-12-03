@@ -168,7 +168,6 @@ export function createTarsTableTaskTool(options: TarsTableToolOptions): DynamicS
               'TARS_TABLE_TASK_TIMEOUT_MS',
               TARS_TABLE_TASK_DEFAULT_TIMEOUT_MS,
             ),
-            librechatUserId: options.librechatUserId,
             tarsUserId: options.tarsUserId,
             usage: tarsUsageAttribution(domainId, config),
             accessMode: tarsAccessModeOf(domainId),

@@ -237,7 +237,6 @@ describe('runTarsPluginTool', () => {
       tarsUserId: 'tars-user-1',
       domainId: '100',
       model: 'GPT-5.4-mini',
-      librechatUserId: 'lc-user-1',
     });
 
     expect(result.content).toBe('characters: 15\nwords: 3');
@@ -257,8 +256,6 @@ describe('runTarsPluginTool', () => {
     expect((init as RequestInit).headers).toEqual(
       expect.objectContaining({
         'X-TARS-Service-Key': 'service-key',
-        'X-Use-Librechat-Gateway': 'true',
-        'X-Librechat-User-Id': 'lc-user-1',
         'X-TARS-User-Id': 'tars-user-1',
       }),
     );

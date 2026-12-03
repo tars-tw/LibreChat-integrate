@@ -30,6 +30,8 @@ export interface GeminiSttConfig {
   url?: string;
   apiKey: string;
   model: string;
+  /** Extra request headers (the LiteLLM gateway's user and app tags). */
+  headers?: Record<string, string>;
 }
 
 export interface GeminiTranscriptionInput {
@@ -81,7 +83,11 @@ export async function transcribeWithGemini({
     generationConfig: { temperature: 0, maxOutputTokens: MAX_OUTPUT_TOKENS },
   };
   const options: AxiosRequestConfig = {
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
+    headers: {
+      ...config.headers,
+      'Content-Type': 'application/json',
+      'x-goog-api-key': config.apiKey,
+    },
     timeout: TRANSCRIBE_TIMEOUT_MS,
   };
   applyAxiosProxyConfig(options, url);

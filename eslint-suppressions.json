@@ -286,11 +286,6 @@
       "count": 1
     }
   },
-  "client/src/components/Admin/Tars/Models/Modal.tsx": {
-    "shadcn/no-restyle": {
-      "count": 10
-    }
-  },
   "client/src/components/Admin/Tars/Roles/Details.tsx": {
     "shadcn/no-raw-colors": {
       "count": 1

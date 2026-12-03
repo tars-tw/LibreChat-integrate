@@ -1133,7 +1133,7 @@ export async function createAgentChatCompletion(
      * Caller tools are only bound when the target agent brings none of its own:
      * a non-empty `toolDefinitions` switches the whole run to event-driven
      * dispatch, which would route the agent's own tools through the stop
-     * handler below and break them. `/v1m` always resolves a bare agent.
+     * handler below and break them.
      */
     if (clientToolDefinitions.length > 0) {
       const agentToolDefinitions = initializedAgent.toolDefinitions as LCTool[] | undefined;
@@ -1316,8 +1316,8 @@ export async function createAgentChatCompletion(
 
     /**
      * Client-side tools are schema-only, so the graph dispatches this event
-     * instead of invoking anything. Stopping here is what makes `/v1m` a pure
-     * passthrough: LibreChat hands the calls back and the caller executes them,
+     * instead of invoking anything. Stopping here hands the calls back for the
+     * caller to execute,
      * exactly as an OpenAI client expects. Both the reject and the abort are
      * needed — the reject unblocks the waiting ToolNode batch, the abort
      * guarantees the graph cannot start another model turn.

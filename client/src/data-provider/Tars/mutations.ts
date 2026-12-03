@@ -2,6 +2,7 @@ import { QueryKeys, dataService } from 'librechat-data-provider';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
   TTarsTicket,
+  TTarsLiteLLMMirror,
   TTarsDomain,
   TTarsPrompt,
   TTarsDocument,
@@ -66,9 +67,6 @@ import type {
   TTarsBulkUserUpdatePayload,
   TTarsUserGroupInput,
   TTarsUserGroupWithMembers,
-  TTarsModelProfileInput,
-  TTarsModelProfileSync,
-  TTarsModelProfileWriteResult,
   TTarsModelPermissionSaveResult,
   TTarsModelPermissionSavePayload,
   TTarsRoleInput,
@@ -1582,53 +1580,17 @@ const invalidateModelProfiles = (queryClient: ReturnType<typeof useQueryClient>)
   invalidateTarsModelGrants(queryClient);
 };
 
-export const useCreateTarsModelProfileMutation = (
-  options?: UseMutationOptions<TTarsModelProfileWriteResult, unknown, TTarsModelProfileInput>,
-): UseMutationResult<TTarsModelProfileWriteResult, unknown, TTarsModelProfileInput> => {
+/** Admin: copy LiteLLM's model list into pwc_tars now rather than at the next minute. */
+export const useRunTarsLiteLLMMirrorMutation = (
+  options?: UseMutationOptions<TTarsLiteLLMMirror, unknown, void>,
+): UseMutationResult<TTarsLiteLLMMirror, unknown, void> => {
   const queryClient = useQueryClient();
-  return useMutation((data: TTarsModelProfileInput) => dataService.createTarsModelProfile(data), {
+  return useMutation(() => dataService.runTarsLiteLLMMirror(), {
     ...options,
-    onSuccess: (...args) => {
+    onSuccess: (data, ...rest) => {
+      queryClient.setQueryData([QueryKeys.tarsLiteLLMMirror], data);
       invalidateModelProfiles(queryClient);
-      /** A value sent with the model was stored as that provider's sys_config key. */
-      if (args[1].sysConfigKey && args[1].apiKeyValue) {
-        queryClient.invalidateQueries([QueryKeys.tarsSysConfigs], { refetchType: 'all' });
-        queryClient.invalidateQueries([QueryKeys.endpoints]);
-      }
-      options?.onSuccess?.(...args);
-    },
-  });
-};
-
-type ModelProfileUpdate = { id: string; data: TTarsModelProfileInput };
-
-export const useUpdateTarsModelProfileMutation = (
-  options?: UseMutationOptions<TTarsModelProfileWriteResult, unknown, ModelProfileUpdate>,
-): UseMutationResult<TTarsModelProfileWriteResult, unknown, ModelProfileUpdate> => {
-  const queryClient = useQueryClient();
-  return useMutation(
-    ({ id, data }: ModelProfileUpdate) => dataService.updateTarsModelProfile(id, data),
-    {
-      ...options,
-      onSuccess: (...args) => {
-        invalidateModelProfiles(queryClient);
-        options?.onSuccess?.(...args);
-      },
-    },
-  );
-};
-
-type ModelProfileDeleteResult = { success: boolean; sync: TTarsModelProfileSync | null };
-
-export const useDeleteTarsModelProfileMutation = (
-  options?: UseMutationOptions<ModelProfileDeleteResult, unknown, string>,
-): UseMutationResult<ModelProfileDeleteResult, unknown, string> => {
-  const queryClient = useQueryClient();
-  return useMutation((id: string) => dataService.deleteTarsModelProfile(id), {
-    ...options,
-    onSuccess: (...args) => {
-      invalidateModelProfiles(queryClient);
-      options?.onSuccess?.(...args);
+      options?.onSuccess?.(data, ...rest);
     },
   });
 };

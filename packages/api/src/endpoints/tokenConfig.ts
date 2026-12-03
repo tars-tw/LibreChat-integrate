@@ -19,6 +19,7 @@ import { buildTokenConfigMap } from '~/endpoints/pricing';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { resolveGoogleAuth } from './google/auth';
 import { tokenConfigCache } from '~/cache';
+import { isTarsConfigured } from '~/tars/client';
 
 export interface ResolveTokenConfigParams {
   appConfig?: AppConfig;
@@ -116,16 +117,22 @@ export type GoogleBillingConfig = Pick<
   'googleUsesVertex' | 'googleLocation'
 > & { userUsesVertex?: (userId: string) => Promise<boolean> };
 
-/** Resolve existing deployment settings at the application wiring boundary. */
+/**
+ * Resolve existing deployment settings at the application wiring boundary. On a pwc_tars
+ * deployment Google models run on the Gemini API protocol through the LiteLLM gateway, whatever
+ * `GOOGLE_KEY` says (it need not be set there at all).
+ */
 export function getGoogleBillingConfig(
   environment: {
     GOOGLE_KEY?: string;
     GOOGLE_LOC?: string;
+    TARS_AUTH_URL?: string;
   },
   getUserKey?: (params: { userId: string; name: string; activeOnly: boolean }) => Promise<string>,
 ): GoogleBillingConfig {
   return {
-    googleUsesVertex: !environment.GOOGLE_KEY?.trim(),
+    googleUsesVertex:
+      !isTarsConfigured(environment.TARS_AUTH_URL) && !environment.GOOGLE_KEY?.trim(),
     googleLocation: environment.GOOGLE_LOC,
     ...(environment.GOOGLE_KEY === 'user_provided' &&
       getUserKey && {

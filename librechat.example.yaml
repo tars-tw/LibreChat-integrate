@@ -117,6 +117,10 @@ projects:
 #     intervalMs: 60000        # how often the due writes are resent (5000-3600000 ms)
 #     batchSize: 50            # writes per round; a round stops while pwc_tars does not answer (1-1000)
 #     maxAgeMs: 604800000      # how long a write is retried before it is given up (60000 ms-30 days)
+#   # Models and provider keys are managed in LiteLLM's
+#   # Admin UI; 模型管理 links there and only assigns who may use each model.
+#   litellm:
+#     adminUrl: 'https://litellm.example.com/ui'   # as an admin's browser reaches it
 
 # Langfuse connections are managed through Settings > Langfuse when available.
 # That flow verifies the credentials and stores the secret key encrypted; do not
@@ -1061,8 +1065,8 @@ endpoints:
   #   # (user's timezone, to the second). Defaults to false.
   #   promptMessageTimestamps: false
   #   # (optional) Append "Current date: YYYY-MM-DD (Weekday)" in the user's timezone to every
-  #   # agent turn. Skipped when the instructions already use {{current_date}}-style vars and
-  #   # for the LLM gateway (/api/agents/v1m). Defaults to true; set false to turn it off.
+  #   # agent turn. Skipped when the instructions already use {{current_date}}-style vars.
+  #   # Defaults to true; set false to turn it off.
   #   injectCurrentDate: true
   #   # (optional) When conversation titles are generated:
   #   #   immediate (default): generate as soon as the request is made, in parallel

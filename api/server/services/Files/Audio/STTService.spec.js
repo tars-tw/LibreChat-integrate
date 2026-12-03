@@ -40,6 +40,7 @@ jest.mock('@librechat/api', () => ({
   getValidatedLanguageCode: jest.requireActual('@librechat/api').getValidatedLanguageCode,
   prepareOpenAISTTRequest: jest.requireActual('@librechat/api').prepareOpenAISTTRequest,
   resolveTarsSchemaApiKey: jest.fn(async (schema) => schema),
+  routeSpeechThroughTarsLiteLLM: jest.fn(async () => null),
   convertSpeechTranscript: jest.fn((text) => text),
   transcribeWithGemini: jest.fn(),
   applySSRFSafeAgentIfDirect: jest.fn(),
@@ -167,6 +168,61 @@ describe('STTService.getProviderSchema provider detection', () => {
     expect(provider).toBe('openai');
     const [micProvider] = await service.getProviderSchema(req);
     expect(micProvider).toBe('openai');
+  });
+});
+
+describe('STTService.getProviderSchema through the LiteLLM gateway', () => {
+  const { routeSpeechThroughTarsLiteLLM, resolveTarsSchemaApiKey } = require('@librechat/api');
+
+  it('uses the gateway schema and exemptions, and skips the provider key', async () => {
+    const routedSchema = {
+      url: 'http://litellm:4000/v1/audio/transcriptions',
+      apiKey: 'sk-shared',
+    };
+    routeSpeechThroughTarsLiteLLM.mockResolvedValueOnce({
+      schema: routedSchema,
+      allowedAddresses: ['litellm:4000'],
+    });
+    resolveTarsSchemaApiKey.mockClear();
+    const req = {
+      user: { tarsId: 'tars-7' },
+      config: {
+        speech: {
+          stt: { openai: { apiKey: '${tars:KEY_OPEN_AI_API}', model: 'gpt-4o-mini-transcribe' } },
+        },
+      },
+    };
+
+    await expect(new STTService().getProviderSchema(req)).resolves.toEqual([
+      'openai',
+      routedSchema,
+      ['litellm:4000'],
+    ]);
+    expect(routeSpeechThroughTarsLiteLLM).toHaveBeenCalledWith(
+      'openai',
+      req.config.speech.stt.openai,
+      undefined,
+      'tars-7',
+    );
+    expect(resolveTarsSchemaApiKey).not.toHaveBeenCalled();
+  });
+
+  it('sends the gateway headers with an OpenAI transcription request', () => {
+    const [, , headers] = new STTService().openAIProvider(
+      {
+        url: 'http://litellm:4000/v1/audio/transcriptions',
+        apiKey: 'sk-shared',
+        model: 'm',
+        headers: { 'x-litellm-tags': 'app=librechat' },
+      },
+      {},
+      {},
+      undefined,
+    );
+    expect(headers).toMatchObject({
+      'x-litellm-tags': 'app=librechat',
+      Authorization: 'Bearer sk-shared',
+    });
   });
 });
 

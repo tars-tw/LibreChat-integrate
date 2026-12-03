@@ -14,6 +14,11 @@ import type {
   AnthropicModelOptions,
   ProviderInitializeParams,
 } from '~/types';
+import {
+  resolveTarsLiteLLMRoute,
+  routeOpenAIConfigThroughTarsLiteLLM,
+  routeAnthropicConfigThroughTarsLiteLLM,
+} from '~/tars/litellm';
 import { isTarsLocalEndpoint, resolveTarsLocalModelBaseURL } from '~/tars/models';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { parseTarsConfigRef, resolveTarsConfigValue } from '~/tars/sysconfig';
@@ -239,14 +244,21 @@ export async function initializeCustom(
     throw new Error(`Config not found for the ${endpoint} custom endpoint.`);
   }
 
-  let CUSTOM_API_KEY = await resolveTarsConfigValue(configuredEndpoint.apiKey ?? '');
-  let CUSTOM_BASE_URL = extractEnvVariable(configuredEndpoint.baseURL ?? '');
+  const requestedModel = (model_parameters?.model as string | undefined) ?? '';
+  const isAnthropicProvider = configuredEndpoint.provider === EModelEndpoint.anthropic;
+  /** pwc_tars profile models (its vLLM and Azure deployments) go through the LiteLLM gateway. */
+  const liteLLMRoute = await resolveTarsLiteLLMRoute(requestedModel);
+  let CUSTOM_API_KEY = liteLLMRoute
+    ? liteLLMRoute.apiKey
+    : await resolveTarsConfigValue(configuredEndpoint.apiKey ?? '');
+  let CUSTOM_BASE_URL = liteLLMRoute
+    ? `${liteLLMRoute.baseURL}${isAnthropicProvider ? '' : '/v1'}`
+    : extractEnvVariable(configuredEndpoint.baseURL ?? '');
 
   /** A pwc_tars local endpoint routes per-model: the requested model's vLLM
    *  host is resolved live from the pwc_tars registry (models can live on
    *  different hosts). Unresolvable → the model is not currently served. */
   if (isTarsLocalEndpoint(CUSTOM_BASE_URL)) {
-    const requestedModel = (model_parameters?.model as string | undefined) ?? '';
     const resolvedBaseURL = await resolveTarsLocalModelBaseURL(requestedModel);
     if (!resolvedBaseURL) {
       throw new Error(
@@ -411,7 +423,7 @@ export async function initializeCustom(
   const modelOptions = effortCheck == null ? requestedOptions : await effortCheck;
 
   let options: InitializeResultBase;
-  if (endpointConfig.provider === EModelEndpoint.anthropic) {
+  if (isAnthropicProvider) {
     /** Native Anthropic `/v1/messages` client against the custom baseURL/apiKey.
      *  `useLegacyContent` is intentionally left unset (matches the built-in
      *  Anthropic endpoint, which uses native content formatting). */
@@ -437,6 +449,13 @@ export async function initializeCustom(
       options.useLegacyContent = true;
       options.endpointTokenConfig = endpointTokenConfig;
     }
+  }
+
+  if (liteLLMRoute) {
+    const route = isAnthropicProvider
+      ? routeAnthropicConfigThroughTarsLiteLLM
+      : routeOpenAIConfigThroughTarsLiteLLM;
+    route(options, liteLLMRoute, user?.tarsId);
   }
 
   const streamRate = clientOptions.streamRate as number | undefined;

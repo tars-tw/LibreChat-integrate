@@ -509,7 +509,6 @@ export async function createTarsBuiltinTool(
           inputs,
           context,
           longRunning: manifest.long_running,
-          librechatUserId: options.librechatUserId,
           tarsUserId,
           usage: tarsUsageAttribution(options.domainId, config),
           accessMode: tarsAccessModeOf(scopeOf(options)),

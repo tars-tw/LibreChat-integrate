@@ -463,11 +463,6 @@ const startServer = async () => {
   app.use(noIndex);
   /** Signed provider deliveries: before every body parser, since the signature covers the raw body. */
   app.use('/api/agents/events/in', routes.ingress);
-  /** The LLM gateway relays whole prompts from pwc_tars — a table task's map
-   *  batch carries a knowledge base's worth of documents — which the app-wide
-   *  3mb cap rejected as "request entity too large". Its parser runs first, so
-   *  the global one below skips the already-parsed body. */
-  app.use('/api/agents/v1m', express.json({ limit: process.env.LLM_GATEWAY_BODY_LIMIT || '50mb' }));
   app.use(excludeRumBodyParser(express.json({ limit: '3mb' })));
   app.use(excludeRumBodyParser(express.urlencoded({ extended: true, limit: '3mb' })));
   app.use(handleJsonParseError);

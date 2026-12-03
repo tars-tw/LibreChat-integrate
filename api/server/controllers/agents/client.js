@@ -235,7 +235,6 @@ const {
   hasEntityEmbeddings,
   restoreGoogleThoughtSignatures,
   getGoogleHistoryFormatOptions,
-  withTarsVertexUsageModel,
   repairTarsGeneratedLinks,
   reportTarsFallbackUsage,
   reportTarsCollectedUsage,
@@ -795,7 +794,7 @@ class AgentClient extends BaseClient {
       }));
     }
     /** @type {string} */
-    this.model = withTarsVertexUsageModel(this.options.agent.model_parameters).model;
+    this.model = this.options.agent.model_parameters.model;
     /** The key for the usage object's input tokens
      * @type {string} */
     this.inputTokensKey = 'input_tokens';
@@ -6295,7 +6294,7 @@ class AgentClient extends BaseClient {
       await this.recordCollectedUsage({
         collectedUsage,
         context: 'title',
-        model: withTarsVertexUsageModel(clientOptions).model,
+        model: clientOptions.model,
         balance: balanceConfig,
         transactions: transactionsConfig,
         messageId: this.responseMessageId,

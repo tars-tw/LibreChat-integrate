@@ -207,57 +207,34 @@ export type TTarsModelProfilesResponse = {
   profiles: TTarsModelProfile[];
 };
 
-/** Create/update payload. On update an omitted field is kept and '' clears it. */
-export type TTarsModelProfileInput = {
-  name?: string;
-  displayName?: string;
-  version?: string;
-  type?: string;
-  description?: string;
-  config?: string;
-  endpoint?: string;
-  apiVersion?: string;
-  /** Update only: pwc_tars creates every profile enabled. */
-  enabled?: boolean;
-  /**
-   * Create only, cloud types: the pwc_tars `sys_config` key (`KEY_OPEN_AI_API`, ...) whose
-   * API key the model calls the provider with. pwc_tars refuses a cloud model without one.
-   */
-  sysConfigKey?: string;
-  /** Create only: a value to store under `sysConfigKey` before the key is checked. */
-  apiKeyValue?: string;
+/** A LiteLLM model pwc_tars does not list, and why. */
+export type TTarsLiteLLMMirrorIssue = {
+  model: string;
+  id: string | null;
+  reason: string;
+};
+
+/** One copy of LiteLLM's model list into pwc_tars's model rows, or a preview of the next one. */
+export type TTarsLiteLLMMirrorResult = {
+  /** Models LiteLLM listed. */
+  models: number;
+  created: string[];
+  updated: string[];
+  removed: string[];
+  issues: TTarsLiteLLMMirrorIssue[];
+  errors: string[];
 };
 
 /**
- * pwc_tars `GET /api/model/cloud_type_rules`: how a model type maps to the `sys_config`
- * API key it needs, and whether each key already holds a usable value (never the value).
+ * While `managed`, models are added, changed and removed in LiteLLM's Admin UI
+ * (`adminUrl`, from librechat.yaml `tars.litellm.adminUrl`), and 模型管理 only
+ * assigns who may use them.
  */
-export type TTarsCloudTypeRules = {
-  cloud_types: string[];
-  local_types: string[];
-  local_type_prefixes: string[];
-  /** Provider-specific types; a type left out (the generic `CLOUD`) may use any of `all_keys`. */
-  type_to_key: Record<string, string>;
-  all_keys: string[];
-  key_labels: Record<string, string>;
-  key_status: Record<string, boolean>;
-};
-
-/**
- * What pwc_tars retargeted when a profile was disabled, deleted or renamed:
- * the model the references now point at and how many rows of each kind moved.
- */
-export type TTarsModelProfileSync = {
-  target: { id: string; name: string } | null;
-  knowledge_base: number;
-  sys_model: number;
-  sys_rag_model: number;
-  sys_domain: number;
-};
-
-export type TTarsModelProfileWriteResult = {
-  profile: TTarsModelProfile;
-  sync: TTarsModelProfileSync | null;
+export type TTarsLiteLLMMirror = {
+  managed: boolean;
+  applied: boolean;
+  result: TTarsLiteLLMMirrorResult | null;
+  adminUrl: string | null;
 };
 
 /** Who a pwc_tars permission grant (`sys_mcp_permission`, `sys_model_permission`) is assigned to. */

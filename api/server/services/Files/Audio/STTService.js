@@ -16,6 +16,7 @@ const {
   prepareOpenAISTTRequest,
   resolveTarsSchemaApiKey,
   convertSpeechTranscript,
+  routeSpeechThroughTarsLiteLLM,
   transcribeWithGemini,
   applySSRFSafeAgentIfDirect,
   contentFilterBlockResponse,
@@ -158,6 +159,15 @@ class STTService {
 
     const [provider, schema] = resolved;
     logger.debug(`[STT] Using provider "${provider}" for endpoint "${endpoint ?? '(none)'}"`);
+    const routed = await routeSpeechThroughTarsLiteLLM(
+      provider,
+      schema,
+      sttSchema.allowedAddresses,
+      req?.user?.tarsId,
+    );
+    if (routed) {
+      return [provider, routed.schema, routed.allowedAddresses];
+    }
     return [provider, await resolveTarsSchemaApiKey(schema), sttSchema.allowedAddresses];
   }
 

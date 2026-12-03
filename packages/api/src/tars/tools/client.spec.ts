@@ -57,7 +57,6 @@ const run = (options: Partial<Parameters<typeof runTarsBuiltinTool>[1]> = {}) =>
     inputs: { instruction: 'x' },
     context: { knowledge_base_ids: 'kb-1' },
     longRunning: true,
-    librechatUserId: 'lc-user',
     ...options,
   });
 
@@ -95,8 +94,6 @@ describe('runTarsBuiltinTool', () => {
     expect(url).toBe(`${TOOL_URL}/stream`);
     expect((init as RequestInit).headers).toMatchObject({
       'X-TARS-Service-Key': 'service-key',
-      'X-Use-Librechat-Gateway': 'true',
-      'X-Librechat-User-Id': 'lc-user',
       Accept: 'text/event-stream',
     });
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({

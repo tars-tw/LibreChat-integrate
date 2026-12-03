@@ -1,6 +1,5 @@
 import { logger } from '@librechat/data-schemas';
-import { EModelEndpoint, extractEnvVariable } from 'librechat-data-provider';
-import { isUserProvided, checkUserKeyExpiry } from '~/utils';
+import { extractEnvVariable } from 'librechat-data-provider';
 import { tarsFetch, isTarsConfigured } from './client';
 
 /** A pwc_tars system parameter (系統參數設定). Mirrors `SysConfig.to_dict()`. */
@@ -29,22 +28,10 @@ export interface TarsSysConfigUpdate {
   status?: string;
 }
 
-/** Providers whose API key can be centrally managed in the pwc_tars sys_config table. */
-export type TarsKeyedProvider =
-  | EModelEndpoint.openAI
-  | EModelEndpoint.anthropic
-  | EModelEndpoint.google;
-
-const TARS_PROVIDER_KEY_MAP: Record<TarsKeyedProvider, string> = {
-  [EModelEndpoint.openAI]: 'KEY_OPEN_AI_API',
-  [EModelEndpoint.anthropic]: 'KEY_ANTHROPIC_API',
-  [EModelEndpoint.google]: 'KEY_GEMINI_API',
-};
-
 /**
  * Every sys_config row, regardless of `is_displayed`. `/api/sys_config/prepare_data`
- * is not used because pwc_tars seeds the provider keys with `is_displayed=false`
- * (its own UI edits them on the system-settings page), so that listing omits them.
+ * is not used because pwc_tars seeds some keys with `is_displayed=false`, so that
+ * listing omits them.
  */
 const SYSCONFIG_LIST_PATH = '/api/settings/list_sys_configs';
 const SYSCONFIG_CACHE_TTL_MS = 30_000;
@@ -130,49 +117,6 @@ export async function getTarsSysConfigValue(key: string): Promise<string | undef
     await inflight;
   }
   return cachedKeys?.get(key);
-}
-
-/** The active sys_config API key for a provider — see {@link getTarsSysConfigValue}. */
-export async function getTarsProviderApiKey(
-  provider: TarsKeyedProvider,
-): Promise<string | undefined> {
-  return getTarsSysConfigValue(TARS_PROVIDER_KEY_MAP[provider]);
-}
-
-/**
- * Expiry guard for personal keys of TARS-keyed providers: returns false while
- * the key is still valid, returns true when it is expired but an active
- * sys_config key covers the provider — the caller must then ignore the
- * personal key so the sys_config fallback applies — and otherwise rethrows
- * the expiry error.
- */
-export async function isExpiredKeyCoveredByTars(
-  expiresAt: string,
-  provider: TarsKeyedProvider,
-): Promise<boolean> {
-  try {
-    checkUserKeyExpiry(expiresAt, provider);
-    return false;
-  } catch (error) {
-    if (await getTarsProviderApiKey(provider)) {
-      return true;
-    }
-    throw error;
-  }
-}
-
-/**
- * Precedence: the `user_provided` env sentinel wins (per-user key flows are
- * never intercepted) > active/valid sys_config value > env value.
- */
-export async function resolveTarsProviderKey(
-  envValue: string | undefined,
-  provider: TarsKeyedProvider,
-): Promise<string | undefined> {
-  if (isUserProvided(envValue)) {
-    return envValue;
-  }
-  return (await getTarsProviderApiKey(provider)) ?? envValue;
 }
 
 /** A `librechat.yaml` value of the form `${tars:KEY}`: read from pwc_tars sys_config, not env. */

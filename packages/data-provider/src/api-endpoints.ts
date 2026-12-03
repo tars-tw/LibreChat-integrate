@@ -742,9 +742,8 @@ export const tarsUsersImportTemplate = () => `${BASE_URL}/api/tars/users/import-
 export const tarsUsersExportLog = () => `${BASE_URL}/api/tars/users/export-log`;
 export const tarsModels = () => `${BASE_URL}/api/tars/models`;
 export const tarsModelProfiles = () => `${BASE_URL}/api/tars/model-profiles`;
-export const tarsModelProfile = (id: string) =>
-  `${BASE_URL}/api/tars/model-profiles/${encodeURIComponent(id)}`;
-export const tarsCloudTypeRules = () => `${BASE_URL}/api/tars/model-profiles/cloud-type-rules`;
+/** GET previews pwc_tars's next copy of LiteLLM's model list, POST makes it now. */
+export const tarsLiteLLMMirror = () => `${BASE_URL}/api/tars/model-profiles/litellm`;
 /** Every model's direct assignees (`sys_model_permission`). */
 export const tarsModelPermissions = () => `${BASE_URL}/api/tars/model-permissions`;
 /** One model's assignees: GET reads them, PUT overwrites them. */

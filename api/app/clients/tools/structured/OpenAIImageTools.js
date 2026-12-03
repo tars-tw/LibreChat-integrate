@@ -18,9 +18,13 @@ const {
   getImageGenClientOptions,
   appendImageEditOptions,
   resolveImageOutputFormat,
+  tarsLiteLLMToolTransport,
 } = require('@librechat/api');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { getFiles } = require('~/models');
+
+/** The image model the tool calls, which also decides whether the LiteLLM gateway serves it. */
+const getOpenAIImageModel = () => process.env.IMAGE_GEN_OAI_MODEL || 'gpt-image-2.5-flare';
 
 const displayMessage =
   "The tool displayed an image. All generated images are already plainly visible, so don't repeat the descriptions in detail. Do not list download links as they are available in the UI already. The user may download the images by clicking on them, but do not mention anything about downloading to the user.";
@@ -89,7 +93,7 @@ function createOpenAIImageTools(fields = {}) {
   let apiKey = fields.IMAGE_GEN_OAI_API_KEY ?? getApiKey();
   const closureConfig = { apiKey };
 
-  const imageModel = process.env.IMAGE_GEN_OAI_MODEL || 'gpt-image-2.5-flare';
+  const imageModel = getOpenAIImageModel();
 
   let baseURL = 'https://api.openai.com/v1/';
   if (!override && process.env.IMAGE_GEN_OAI_BASEURL) {
@@ -111,6 +115,14 @@ function createOpenAIImageTools(fields = {}) {
       'Content-Type': 'application/json',
     };
     closureConfig.apiKey = process.env.IMAGE_GEN_OAI_API_KEY;
+  }
+
+  /** pwc_tars's LiteLLM gateway, when it serves the image model (see loadTarsToolAuthValues). */
+  const gateway = tarsLiteLLMToolTransport(fields);
+  if (gateway) {
+    baseURL = `${gateway.baseURL}/v1/`;
+    closureConfig.baseURL = baseURL;
+    closureConfig.defaultHeaders = gateway.headers;
   }
 
   const imageFiles = fields.imageFiles ?? [];
@@ -315,6 +327,7 @@ function createOpenAIImageTools(fields = {}) {
 
       /** @type {import('axios').RawAxiosHeaders} */
       let headers = {
+        ...gateway?.headers,
         ...formData.getHeaders(),
       };
 
@@ -393,3 +406,4 @@ function createOpenAIImageTools(fields = {}) {
 }
 
 module.exports = createOpenAIImageTools;
+module.exports.getOpenAIImageModel = getOpenAIImageModel;

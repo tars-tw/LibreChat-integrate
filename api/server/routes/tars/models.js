@@ -2,16 +2,13 @@ const express = require('express');
 const { logger } = require('@librechat/data-schemas');
 const {
   fetchTarsModelProfiles,
-  fetchTarsCloudTypeRules,
-  createTarsModelProfile,
-  updateTarsModelProfile,
-  deleteTarsModelProfile,
+  fetchTarsLiteLLMMirror,
   getTarsUserModelList,
   saveTarsModelAssignees,
   fetchTarsModelAssignees,
   fetchTarsModelPermissions,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess, configMiddleware } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
 
 /** Admins, and anyone whose role (own or an enabled group's) was given this page. */
@@ -58,65 +55,33 @@ router.get('/model-profiles', requireModelMenu, async (req, res) => {
 });
 
 /**
- * @route GET /api/tars/model-profiles/cloud-type-rules
- * @desc Which pwc_tars sys_config API key each cloud model type needs, and whether
- *       each key is configured (never its value). Backs the Add Model dialog's
- *       API key picker. Declared before any `/model-profiles/:id` route.
+ * @route GET /api/tars/model-profiles/litellm
+ * @desc Whether LiteLLM manages the models, a preview of pwc_tars's next copy of
+ *       its model list, and LiteLLM's Admin UI address (`tars.litellm.adminUrl`).
  * @access Menu grant (admin.model_management)
  */
-router.get('/model-profiles/cloud-type-rules', requireModelMenu, async (req, res) => {
+router.get('/model-profiles/litellm', requireModelMenu, configMiddleware, async (req, res) => {
   try {
-    const rules = await fetchTarsCloudTypeRules(req.user.tarsId);
-    return res.json(rules ?? null);
+    const adminUrl = req.config?.config?.tars?.litellm?.adminUrl;
+    return res.json(await fetchTarsLiteLLMMirror(req.user.tarsId, { adminUrl }));
   } catch (error) {
-    logger.error('[GET /api/tars/model-profiles/cloud-type-rules] Failed', error);
-    return relayTarsError(res, error, 'Failed to fetch pwc_tars cloud type rules');
+    logger.error('[GET /api/tars/model-profiles/litellm] Failed', error);
+    return relayTarsError(res, error, 'Failed to read the LiteLLM model mirror');
   }
 });
 
 /**
- * @route POST /api/tars/model-profiles
- * @desc Create a model profile.
+ * @route POST /api/tars/model-profiles/litellm
+ * @desc Copy LiteLLM's model list into pwc_tars now instead of at the next minute.
  * @access Menu grant (admin.model_management)
  */
-router.post('/model-profiles', requireModelMenu, async (req, res) => {
+router.post('/model-profiles/litellm', requireModelMenu, configMiddleware, async (req, res) => {
   try {
-    const profile = await createTarsModelProfile(req.user.tarsId, req.body ?? {});
-    return res.status(201).json({ profile, sync: null });
+    const adminUrl = req.config?.config?.tars?.litellm?.adminUrl;
+    return res.json(await fetchTarsLiteLLMMirror(req.user.tarsId, { run: true, adminUrl }));
   } catch (error) {
-    logger.error('[POST /api/tars/model-profiles] Failed', error);
-    return relayTarsError(res, error, 'Failed to create pwc_tars model profile');
-  }
-});
-
-/**
- * @route PUT /api/tars/model-profiles/:id
- * @desc Update a model profile's fields or enabled flag; reports what a
- *       disable/rename moved onto another model.
- * @access Menu grant (admin.model_management)
- */
-router.put('/model-profiles/:id', requireModelMenu, async (req, res) => {
-  try {
-    const result = await updateTarsModelProfile(req.user.tarsId, req.params.id, req.body ?? {});
-    return res.json(result);
-  } catch (error) {
-    logger.error('[PUT /api/tars/model-profiles/:id] Failed', error);
-    return relayTarsError(res, error, 'Failed to update pwc_tars model profile');
-  }
-});
-
-/**
- * @route DELETE /api/tars/model-profiles/:id
- * @desc Soft-delete a model profile; reports what moved onto another model.
- * @access Menu grant (admin.model_management)
- */
-router.delete('/model-profiles/:id', requireModelMenu, async (req, res) => {
-  try {
-    const result = await deleteTarsModelProfile(req.user.tarsId, req.params.id);
-    return res.json({ success: true, ...result });
-  } catch (error) {
-    logger.error('[DELETE /api/tars/model-profiles/:id] Failed', error);
-    return relayTarsError(res, error, 'Failed to delete pwc_tars model profile');
+    logger.error('[POST /api/tars/model-profiles/litellm] Failed', error);
+    return relayTarsError(res, error, 'Failed to mirror the LiteLLM models');
   }
 });
 

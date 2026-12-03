@@ -1,3 +1,4 @@
+const { withTarsGatewayEndpoints } = require('@librechat/api');
 const { EModelEndpoint, getEnabledEndpoints } = require('librechat-data-provider');
 const loadAsyncEndpoints = require('./loadAsyncEndpoints');
 const { config } = require('./EndpointService');
@@ -15,7 +16,7 @@ async function loadDefaultEndpointsConfig(appConfig) {
     ? await loadAsyncEndpoints(appConfig)
     : { google: false };
 
-  const endpointConfig = {
+  const endpointConfig = withTarsGatewayEndpoints({
     [EModelEndpoint.openAI]: config[EModelEndpoint.openAI],
     [EModelEndpoint.agents]: config[EModelEndpoint.agents],
     [EModelEndpoint.assistants]: assistants,
@@ -24,7 +25,7 @@ async function loadDefaultEndpointsConfig(appConfig) {
     [EModelEndpoint.google]: google,
     [EModelEndpoint.anthropic]: config[EModelEndpoint.anthropic],
     [EModelEndpoint.bedrock]: config[EModelEndpoint.bedrock],
-  };
+  });
 
   const orderedAndFilteredEndpoints = enabledEndpoints.reduce((config, key, index) => {
     if (endpointConfig[key]) {

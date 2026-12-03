@@ -1,4 +1,5 @@
 export * from './access';
+export * from './litellm';
 export * from './managed';
 export * from './assets';
 export * from './about';
@@ -53,7 +54,6 @@ export * from './token';
 export * from './trace';
 export * from './usage';
 export * from './usageReport';
-export * from './vertex';
 export * from './web';
 export * from './websites';
 export * from './workflow';

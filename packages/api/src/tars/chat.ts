@@ -28,7 +28,6 @@ import { tarsSwitchScope, tarsAgentKnowledgeBasesOf, listTarsScopedKnowledgeBase
 import { isTemporaryChat, getTarsMemoryAudit, scheduleTarsMemoryUpdate } from './memory';
 import { reportTarsUsage, savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
 import { getTarsToolAuditTrace } from './tools/auditTrace';
-import { withTarsVertexUsageModel } from './vertex';
 import { takeTarsFailedToolCalls } from './failure';
 import { getTarsTurnFiles } from './files/turn';
 import { isTarsConfigured } from './client';
@@ -416,9 +415,7 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
       const modelParameters = isRecord(agent?.model_parameters) ? agent.model_parameters : null;
       const model =
         textOf(input.model) ||
-        textOf(
-          modelParameters && withTarsVertexUsageModel(modelParameters as { model?: string }).model,
-        ) ||
+        textOf(modelParameters?.model) ||
         textOf(agent?.model) ||
         textOf(req.body?.model) ||
         null;

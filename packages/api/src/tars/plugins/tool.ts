@@ -248,7 +248,6 @@ export async function createTarsPluginTool(
           dataFileRefs: toTarsDataFileRefsContext(options.dataFiles, options.librechatUserId),
           fileInput: await readFileInput(options.loadFileInput),
           history: await readHistory(options.loadHistory),
-          librechatUserId: options.librechatUserId,
           onProgress: (message) => options.reportProgress?.(message, config),
           signal: config?.signal,
         });

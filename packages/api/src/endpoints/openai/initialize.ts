@@ -9,15 +9,10 @@ import {
   mergeHeaders,
   resolveHeaders,
   isUserProvided,
-  isNoUserKeyError,
   checkUserKeyExpiry,
   getAzureCredentials,
 } from '~/utils';
-import {
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
-  isExpiredKeyCoveredByTars,
-} from '~/tars/sysconfig';
+import { requireTarsLiteLLMRoute, routeOpenAIConfigThroughTarsLiteLLM } from '~/tars/litellm';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { getOpenAIEndpointParameters } from './parameters';
 import { resolveEndpointRuntime } from '~/types';
@@ -58,12 +53,7 @@ export async function initializeOpenAI(
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
   const openAIConfig = appConfig?.endpoints?.[EModelEndpoint.openAI];
   const allConfig = appConfig?.endpoints?.all;
-  const { PROXY, AZURE_API_KEY } = process.env;
-  /** sys_config-managed key overrides env unless the admin opted into per-user keys. */
-  const OPENAI_API_KEY = await resolveTarsProviderKey(
-    process.env.OPENAI_API_KEY,
-    EModelEndpoint.openAI,
-  );
+  const { PROXY, OPENAI_API_KEY, AZURE_API_KEY } = process.env;
 
   const { key: expiresAt } = requestBody;
   const modelName = model_parameters?.model as string | undefined;
@@ -86,42 +76,28 @@ export async function initializeOpenAI(
         groupMap: azureConfig.groupMap,
       })
     : null;
-  const needsUserKey = userProvidesKey && !mappedAzureConfig;
-  const needsUserURL = userProvidesURL && !mappedAzureConfig?.baseURL;
-
-  const isOpenAIProvider = endpoint === EModelEndpoint.openAI;
-  /** An expired personal key is ignored when an active sys_config key covers
-   *  the openAI endpoint; Azure and user-provided-URL flows keep the strict
-   *  expiry check. */
-  let expiredKeyCovered = false;
-  if (expiresAt && (needsUserKey || needsUserURL)) {
-    if (isOpenAIProvider && !userProvidesURL) {
-      expiredKeyCovered = await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.openAI);
-    } else {
-      checkUserKeyExpiry(expiresAt, endpoint);
-    }
-  }
+  /**
+   * pwc_tars models are LiteLLM models: the gateway holds the provider key, so neither a
+   * personal nor an env key (nor a personal base URL) is asked for, and a model it does not
+   * serve is refused rather than sent on the endpoint's own path.
+   */
+  const liteLLMRoute =
+    endpoint === EModelEndpoint.openAI ? await requireTarsLiteLLMRoute(modelName) : null;
+  const needsUserKey = userProvidesKey && !mappedAzureConfig && !liteLLMRoute;
+  const needsUserURL = userProvidesURL && !mappedAzureConfig?.baseURL && !liteLLMRoute;
 
   let userValues: UserKeyValues | null = null;
-  if (!expiredKeyCovered && (needsUserKey || needsUserURL)) {
-    try {
-      userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
-    } catch (error) {
-      /** A missing personal key is tolerated only where sys_config can supply
-       *  the openAI key below; Azure and user-provided-URL flows keep throwing. */
-      if (!isOpenAIProvider || userProvidesURL || !isNoUserKeyError(error)) {
-        throw error;
-      }
-      userValues = null;
-    }
+  if (expiresAt && (needsUserKey || needsUserURL)) {
+    checkUserKeyExpiry(expiresAt, endpoint);
+  }
+  if (needsUserKey || needsUserURL) {
+    userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
   }
 
-  let apiKey = userProvidesKey
+  const providerKey = userProvidesKey
     ? userValues?.apiKey
     : credentials[endpoint as keyof typeof credentials];
-  if (isOpenAIProvider && userProvidesKey && !apiKey) {
-    apiKey = await getTarsProviderApiKey(EModelEndpoint.openAI);
-  }
+  let apiKey = liteLLMRoute?.apiKey ?? providerKey;
   const baseURL = userProvidesURL ? userValues?.baseURL : configuredBaseURL;
 
   const clientOptions: OpenAIConfigOptions = {
@@ -233,6 +209,9 @@ export async function initializeOpenAI(
   };
 
   const options: InitializeResultBase = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
+  if (liteLLMRoute) {
+    routeOpenAIConfigThroughTarsLiteLLM(options, liteLLMRoute, user?.tarsId);
+  }
   if (clientOptions.azure) {
     options.azureOptions = { ...clientOptions.azure };
   }

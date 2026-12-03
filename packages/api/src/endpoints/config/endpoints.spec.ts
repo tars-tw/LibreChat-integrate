@@ -12,17 +12,6 @@ import type { EndpointsConfigDeps } from './endpoints';
 import type { ServerRequest } from '~/types';
 import { resolveToolApprovalPolicy } from '~/agents/hitl/policy';
 
-const mockGetTarsProviderApiKey = jest.fn();
-const mockGetTarsVertexServiceKey = jest.fn();
-jest.mock('~/tars/sysconfig', () => ({
-  ...jest.requireActual('~/tars/sysconfig'),
-  getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
-}));
-jest.mock('~/tars/vertex', () => ({
-  ...jest.requireActual('~/tars/vertex'),
-  getTarsVertexServiceKey: () => mockGetTarsVertexServiceKey(),
-}));
-
 import { createEndpointsConfigService } from './endpoints';
 import { createAppConfigService } from '~/app/service';
 
@@ -905,72 +894,5 @@ describe('createEndpointsConfigService', () => {
 describe('defaultAgentCapabilities', () => {
   it('includes AgentCapabilities.skills so skills are enabled by default', () => {
     expect(defaultAgentCapabilities).toContain(AgentCapabilities.skills);
-  });
-});
-
-describe('getEndpointsConfig – dynamic userProvide via sys_config', () => {
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
-  it('flips userProvide to false when sys_config has an active key', async () => {
-    const deps = createMockDeps({
-      loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
-        [EModelEndpoint.openAI]: { userProvide: true, order: 0 },
-        [EModelEndpoint.anthropic]: { userProvide: true, order: 1 },
-      }),
-    });
-    mockGetTarsProviderApiKey.mockImplementation((provider: unknown) =>
-      Promise.resolve(provider === EModelEndpoint.openAI ? 'sk-tars' : undefined),
-    );
-
-    const { getEndpointsConfig } = createEndpointsConfigService(deps);
-    const result = await getEndpointsConfig(fakeReq());
-
-    expect(result?.[EModelEndpoint.openAI]).toEqual(
-      expect.objectContaining({ userProvide: false }),
-    );
-    expect(result?.[EModelEndpoint.anthropic]).toEqual(
-      expect.objectContaining({ userProvide: true }),
-    );
-  });
-
-  it('treats a Vertex AI service account as covering the google endpoint only', async () => {
-    const deps = createMockDeps({
-      loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
-        [EModelEndpoint.google]: { userProvide: true, order: 0 },
-        [EModelEndpoint.anthropic]: { userProvide: true, order: 1 },
-      }),
-    });
-    mockGetTarsProviderApiKey.mockResolvedValue(undefined);
-    mockGetTarsVertexServiceKey.mockResolvedValue({ project_id: 'acme-gemini' });
-
-    const { getEndpointsConfig } = createEndpointsConfigService(deps);
-    const result = await getEndpointsConfig(fakeReq());
-
-    expect(result?.[EModelEndpoint.google]).toEqual(
-      expect.objectContaining({ userProvide: false }),
-    );
-    expect(result?.[EModelEndpoint.anthropic]).toEqual(
-      expect.objectContaining({ userProvide: true }),
-    );
-    expect(mockGetTarsVertexServiceKey).toHaveBeenCalledTimes(1);
-  });
-
-  it('leaves non-sentinel endpoints untouched and skips the sys_config lookup', async () => {
-    const deps = createMockDeps({
-      loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
-        [EModelEndpoint.openAI]: { userProvide: false, order: 0 },
-        [EModelEndpoint.google]: false,
-      }),
-    });
-
-    const { getEndpointsConfig } = createEndpointsConfigService(deps);
-    const result = await getEndpointsConfig(fakeReq());
-
-    expect(result?.[EModelEndpoint.openAI]).toEqual(
-      expect.objectContaining({ userProvide: false }),
-    );
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
   });
 });

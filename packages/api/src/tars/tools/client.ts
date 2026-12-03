@@ -52,8 +52,6 @@ export interface TarsBuiltinToolResult {
 /** How one direct pwc_tars tool call is made; shared by built-in and plugin tools. */
 export interface TarsServiceToolCallOptions {
   timeoutMs: number;
-  /** The account the LLM gateway bills when the tool calls a model itself. */
-  librechatUserId?: string;
   /** The linked pwc_tars user; pwc_tars scopes knowledge-base access to it. */
   tarsUserId?: string;
   /** The chat the call serves; pwc_tars files its embedding usage under it. */
@@ -96,7 +94,6 @@ async function streamToolRun<T>(
     {
       body,
       timeoutMs: options.timeoutMs,
-      librechatUserId: options.librechatUserId,
       tarsUserId: options.tarsUserId,
       usage: options.usage,
       accessMode: options.accessMode,
@@ -135,7 +132,6 @@ export async function runTarsServiceTool<T>(
     const legacy = await langflowServiceFetch<T>(path, {
       body,
       timeoutMs: options.timeoutMs,
-      librechatUserId: options.librechatUserId,
       tarsUserId: options.tarsUserId,
       usage: options.usage,
       accessMode: options.accessMode,
@@ -175,7 +171,6 @@ export async function runTarsBuiltinTool(
       timeoutMs: options.longRunning
         ? langflowTimeoutMs('TARS_TABLE_TASK_TIMEOUT_MS', TARS_TABLE_TASK_DEFAULT_TIMEOUT_MS)
         : langflowTimeoutMs('TARS_AGENT_TIMEOUT_MS', TARS_CAPABILITY_DEFAULT_TIMEOUT_MS),
-      librechatUserId: options.librechatUserId,
       tarsUserId: options.tarsUserId,
       usage: options.usage,
       accessMode: options.accessMode,

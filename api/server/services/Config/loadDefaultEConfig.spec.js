@@ -1,5 +1,6 @@
 const mockGetEnabledEndpoints = jest.fn();
 const mockLoadAsyncEndpoints = jest.fn();
+const mockWithTarsGatewayEndpoints = jest.fn((endpoints) => endpoints);
 
 function mockOptionalModule(moduleName, factory) {
   try {
@@ -26,6 +27,10 @@ function mockDependencies() {
   }));
 
   jest.doMock('./loadAsyncEndpoints', () => mockLoadAsyncEndpoints);
+
+  jest.doMock('@librechat/api', () => ({
+    withTarsGatewayEndpoints: (endpoints) => mockWithTarsGatewayEndpoints(endpoints),
+  }));
 
   jest.doMock('./EndpointService', () => ({
     config: {
@@ -69,6 +74,29 @@ describe('loadDefaultEndpointsConfig', () => {
     expect(mockLoadAsyncEndpoints).toHaveBeenCalledTimes(1);
     expect(result).toEqual({
       google: { userProvide: false, order: 0 },
+    });
+  });
+
+  it('orders the endpoints pwc_tars turns on, from the config it was handed', async () => {
+    mockGetEnabledEndpoints.mockReturnValue(['openAI', 'azureOpenAI', 'google', 'anthropic']);
+    mockLoadAsyncEndpoints.mockResolvedValue({ google: false });
+    mockWithTarsGatewayEndpoints.mockImplementationOnce((endpoints) => ({
+      ...endpoints,
+      openAI: { userProvide: false },
+      google: { userProvide: false },
+      anthropic: { userProvide: false },
+    }));
+    const loadDefaultEndpointsConfig = require('./loadDefaultEConfig');
+
+    const result = await loadDefaultEndpointsConfig();
+
+    expect(mockWithTarsGatewayEndpoints).toHaveBeenCalledWith(
+      expect.objectContaining({ anthropic: false, google: false, azureOpenAI: false }),
+    );
+    expect(result).toEqual({
+      openAI: { userProvide: false, order: 0 },
+      google: { userProvide: false, order: 2 },
+      anthropic: { userProvide: false, order: 3 },
     });
   });
 });

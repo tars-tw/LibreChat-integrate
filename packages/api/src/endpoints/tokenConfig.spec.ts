@@ -566,3 +566,16 @@ it.each([
     });
   },
 );
+
+describe('getGoogleBillingConfig', () => {
+  it('bills Google as Vertex AI only when no GOOGLE_KEY is set and pwc_tars is not', () => {
+    expect(getGoogleBillingConfig({ GOOGLE_LOC: 'eu' }).googleUsesVertex).toBe(true);
+    expect(getGoogleBillingConfig({ GOOGLE_KEY: 'k' }).googleUsesVertex).toBe(false);
+  });
+
+  it('bills Google as the Gemini API on a pwc_tars deployment, with no GOOGLE_KEY at all', () => {
+    expect(getGoogleBillingConfig({ TARS_AUTH_URL: 'http://tars:5000', GOOGLE_LOC: 'eu' })).toEqual(
+      { googleUsesVertex: false, googleLocation: 'eu' },
+    );
+  });
+});

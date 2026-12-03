@@ -196,8 +196,10 @@ const loadTools = async ({
       }),
     image_gen_oai: async (_toolContextMap, dynamicToolContextMap) => {
       const authValues =
-        (await loadTarsToolAuthValues('image_gen_oai')) ??
-        (await loadAuthValues({ userId: user, authFields: getAuthFields('image_gen_oai') }));
+        (await loadTarsToolAuthValues('image_gen_oai', {
+          model: createOpenAIImageTools.getOpenAIImageModel(),
+          tarsId: options.req?.user?.tarsId,
+        })) ?? (await loadAuthValues({ userId: user, authFields: getAuthFields('image_gen_oai') }));
       const imageFiles = options.tool_resources?.[EToolResources.image_edit]?.files ?? [];
       const toolContext = buildImageToolContext({
         imageFiles,
@@ -221,7 +223,10 @@ const loadTools = async ({
     },
     gemini_image_gen: async (_toolContextMap, dynamicToolContextMap) => {
       const authValues =
-        (await loadTarsToolAuthValues('gemini_image_gen')) ??
+        (await loadTarsToolAuthValues('gemini_image_gen', {
+          model: createGeminiImageTool.getGeminiImageModel(),
+          tarsId: options.req?.user?.tarsId,
+        })) ??
         (await loadAuthValues({
           userId: user,
           authFields: getAuthFields('gemini_image_gen'),
@@ -470,7 +475,6 @@ const loadTools = async ({
           tarsUserId: options.req?.user?.tarsId,
           domainId: options.req?.body?.domain_id,
           model: agent?.model,
-          librechatUserId: user,
           auditTraceOwner: options.req,
         });
       continue;
@@ -480,7 +484,6 @@ const loadTools = async ({
           tarsUserId: options.req?.user?.tarsId,
           domainId: options.req?.body?.domain_id,
           model: agent?.model,
-          librechatUserId: user,
           auditTraceOwner: options.req,
         });
       continue;
@@ -503,7 +506,6 @@ const loadTools = async ({
       requestedTools[tool] = async () =>
         createTarsChartTool({
           model: agent?.model,
-          librechatUserId: user,
           auditTraceOwner: options.req,
         });
       continue;

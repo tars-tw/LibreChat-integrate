@@ -1156,12 +1156,6 @@ export interface InitializeAgentParams {
    * meta user messages before the LLM call.
    */
   manualSkills?: string[];
-  /**
-   * `false` keeps today's date out of the prompt even when
-   * `endpoints.agents.injectCurrentDate` is on. The LLM gateway passes it: its
-   * caller (pwc_tars) builds the whole prompt, date included.
-   */
-  injectCurrentDate?: boolean;
 }
 
 /**
@@ -2955,7 +2949,6 @@ export async function initializeAgent(
   /** Without a date the model guesses "today" from its training data, so relative ranges
    * ("the last month") reach tools as dates a year or more in the past. */
   const shouldInjectCurrentDate =
-    params.injectCurrentDate !== false &&
     appConfig?.endpoints?.agents?.injectCurrentDate === true &&
     !hasTemporalSpecialVars(agent.instructions ?? '');
 

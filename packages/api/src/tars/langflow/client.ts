@@ -15,15 +15,6 @@ import { tarsFetch, tarsStream } from '~/tars/client';
 /** pwc_tars sys_config key holding the shared secret for `/api/langflow-service/*`. */
 const SERVICE_KEY_CONFIG = 'KEY_LANGFLOW_API_KEY';
 const SERVICE_KEY_HEADER = 'X-TARS-Service-Key';
-/**
- * Headers that make pwc_tars drive the capability's LLM through LibreChat's
- * gateway. Always sent: pwc_tars hosts the tools but no longer carries language
- * models of its own, so every nested loop runs on LibreChat's models and quota.
- * `X-Librechat-User-Id` is what makes the gateway bill the acting user rather
- * than the anonymous service account.
- */
-const GATEWAY_HEADER = 'X-Use-Librechat-Gateway';
-const GATEWAY_USER_HEADER = 'X-Librechat-User-Id';
 /** The pwc_tars user acting behind the call; pwc_tars limits knowledge bases to what it may open. */
 const TARS_USER_HEADER = 'X-TARS-User-Id';
 /** Who the call's embedding usage belongs to in pwc_tars `embedding_usage_log`. */
@@ -171,8 +162,6 @@ export function langflowToolResult(
 
 export interface LangflowRequestOptions {
   timeoutMs: number;
-  /** The account the gateway resolves models and quota for. */
-  librechatUserId?: string;
   /** The linked pwc_tars user; without it pwc_tars refuses knowledge-base access. */
   tarsUserId?: string;
   /** The chat the call serves; pwc_tars files its embedding usage under it. */
@@ -243,7 +232,6 @@ export interface LangflowServiceFetchOptions extends LangflowRequestOptions {
 }
 
 async function langflowServiceHeaders({
-  librechatUserId,
   tarsUserId,
   usage,
   accessMode,
@@ -256,12 +244,8 @@ async function langflowServiceHeaders({
   }
   const headers: Record<string, string> = {
     [SERVICE_KEY_HEADER]: key,
-    [GATEWAY_HEADER]: 'true',
     [USAGE_OWNER_HEADER]: 'caller',
   };
-  if (librechatUserId) {
-    headers[GATEWAY_USER_HEADER] = librechatUserId;
-  }
   if (tarsUserId) {
     headers[TARS_USER_HEADER] = tarsUserId;
   }

@@ -139,31 +139,35 @@ export const tarsProtocolUsesHostName = (protocol: string | null | undefined): b
   protocol === 'SMB';
 
 /**
- * The `model_profile.type` values the model admin page offers. pwc_tars has
- * normalised every row to CLOUD (provider-hosted) or VLLM (on-premises) — see
- * its `fix_model_profile.sql` — and seeds GOOGLE_VERTEX, which it hides while no
- * Vertex AI key is configured. AZURE_OPENAI marks an Azure OpenAI deployment, which
- * authenticates with `KEY_AZURE_OPENAI_API` instead of the OpenAI key. Older type
- * names still classify there, so a row carrying one keeps it until an admin picks
- * one of these.
+ * The `model_profile.type` values pwc_tars's mirror of LiteLLM's model list writes:
+ * CLOUD (provider-hosted), VLLM (on-premises), GOOGLE_VERTEX, AZURE_OPENAI. The model
+ * admin page gives each its own badge; older type names still show as written.
  */
 export const TARS_MODEL_TYPES = ['CLOUD', 'VLLM', 'GOOGLE_VERTEX', 'AZURE_OPENAI'] as const;
 
-export type TTarsModelType = (typeof TARS_MODEL_TYPES)[number];
+/**
+ * What a model is for, kept in pwc_tars `model_profile.config.capability` (absent means chat).
+ * Only chat models reach the chat model picker; image generation models serve the image tools
+ * through the LiteLLM gateway.
+ */
+export const TARS_MODEL_CAPABILITIES = ['chat', 'transcription', 'image_generation'] as const;
 
-export const isTarsModelType = (value: unknown): value is TTarsModelType =>
-  TARS_MODEL_TYPES.includes(value as TTarsModelType);
+export type TTarsModelCapability = (typeof TARS_MODEL_CAPABILITIES)[number];
 
-/** Longest display name a model may be given; pwc_tars stores up to 255 characters. */
-export const TARS_MODEL_DISPLAY_NAME_MAX = 100;
+export const isTarsModelCapability = (value: unknown): value is TTarsModelCapability =>
+  TARS_MODEL_CAPABILITIES.includes(value as TTarsModelCapability);
 
-/** pwc_tars calls a model's endpoint as an OpenAI-compatible base URL, so it must be absolute http(s). */
-export const isTarsModelEndpoint = (value: string | null | undefined): boolean => {
+/** The capability a stored `model_profile.config` declares; chat when it names none or cannot be read. */
+export const tarsModelCapabilityOf = (config: string | null | undefined): TTarsModelCapability => {
   try {
-    const url = new URL((value ?? '').trim());
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== '';
+    const parsed: unknown = JSON.parse(config || '{}');
+    const capability =
+      parsed != null && typeof parsed === 'object' && 'capability' in parsed
+        ? parsed.capability
+        : undefined;
+    return isTarsModelCapability(capability) ? capability : 'chat';
   } catch {
-    return false;
+    return 'chat';
   }
 };
 
@@ -1019,6 +1023,14 @@ export const tarsConfigSchema = z.object({
         .default(6 * 60 * 60 * 1000),
     })
     .prefault({}),
+  /** The LiteLLM gateway every pwc_tars model is managed in and called through. */
+  litellm: z
+    .object({
+      /** LiteLLM's Admin UI as an admin's browser reaches it (e.g. `https://litellm.example.com/ui`);
+       *  模型管理 links there. Unset, the page only says where models are managed. */
+      adminUrl: z.string().url().optional(),
+    })
+    .prefault({}),
   /** pwc_tars's personal memory (Memory Assist): recalled before each turn, updated after it. */
   memoryAssist: z
     .object({
@@ -1086,6 +1098,7 @@ export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflo
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
 export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];
+export type TTarsLiteLLMConfig = z.infer<typeof tarsConfigSchema>['litellm'];
 
 /** Resource `_meta` key an MCP server (pwc_tars for attachment responses) sets on a part it sends
  *  as a file, so it is saved whatever `tars.mcpFiles.textTypes` lists. */

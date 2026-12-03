@@ -22,12 +22,10 @@ jest.mock('~/utils', () => ({
   checkUserKeyExpiry: jest.fn(),
 }));
 
-const mockGetTarsProviderApiKey = jest.fn();
-const mockIsExpiredKeyCoveredByTars = jest.fn().mockResolvedValue(false);
-jest.mock('~/tars/sysconfig', () => ({
-  ...jest.requireActual('~/tars/sysconfig'),
-  getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
-  isExpiredKeyCoveredByTars: (...args: unknown[]) => mockIsExpiredKeyCoveredByTars(...args),
+const mockRequireTarsLiteLLMRoute = jest.fn().mockResolvedValue(null);
+jest.mock('~/tars/litellm', () => ({
+  ...jest.requireActual('~/tars/litellm'),
+  requireTarsLiteLLMRoute: (...args: unknown[]) => mockRequireTarsLiteLLMRoute(...args),
 }));
 
 import { getAzureCredentials } from '~/utils';
@@ -329,53 +327,98 @@ describe('initializeOpenAI – custom headers', () => {
   });
 });
 
-describe('initializeOpenAI – sentinel key chain', () => {
+describe('initializeOpenAI – pwc_tars models through LiteLLM', () => {
+  const route = { baseURL: 'http://litellm:4000', apiKey: 'sk-shared' };
   const noUserKeyError = () => new Error(JSON.stringify({ type: 'no_user_key' }));
+
+  async function initialize(
+    env: Record<string, string | undefined>,
+    prepare?: (params: BaseInitializeParams) => void,
+  ) {
+    const params = createParams(env);
+    prepare?.(params);
+    try {
+      return await initializeOpenAI(params);
+    } finally {
+      (params as unknown as { _restore: () => void })._restore();
+    }
+  }
+
+  beforeEach(() => {
+    mockGetOpenAIConfig.mockImplementation(() => ({
+      llmConfig: { model: 'gpt-4' },
+      configOptions: {},
+    }));
+  });
 
   afterEach(() => {
     jest.clearAllMocks();
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(null);
   });
 
-  it('prefers the stored personal key without consulting sys_config', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
+  it('asks for no personal key and builds the config on the gateway key', async () => {
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+    let db: BaseInitializeParams['db'] | undefined;
+
+    const result = await initialize({ OPENAI_API_KEY: 'user_provided' }, (params) => {
+      (params.req as unknown as { user: Record<string, unknown> }).user.tarsId = 'tars-7';
+      (params.req as unknown as { body: Record<string, unknown> }).body = { key: '2020-01-01' };
+      db = params.db;
+    });
+
+    expect(mockRequireTarsLiteLLMRoute).toHaveBeenCalledWith('gpt-4');
+    expect(db?.getUserKeyValues).not.toHaveBeenCalled();
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-user-key',
+      'sk-shared',
       expect.any(Object),
       EModelEndpoint.openAI,
     );
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
+    expect(result.llmConfig).toMatchObject({ apiKey: 'sk-shared' });
+    expect(result.configOptions).toMatchObject({
+      baseURL: 'http://litellm:4000/v1',
+      defaultHeaders: { 'x-litellm-tags': 'app=librechat', 'x-litellm-customer-id': 'tars-7' },
+    });
   });
 
-  it('falls back to the sys_config key when the user has no stored key', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
+  it('uses the gateway key over an env key', async () => {
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+
+    await initialize({ OPENAI_API_KEY: 'sk-env' });
+
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-tars',
+      'sk-shared',
       expect.any(Object),
       EModelEndpoint.openAI,
     );
+  });
+
+  it('keeps a model the gateway does not serve on the env key and transport, as upstream', async () => {
+    const result = await initialize({ OPENAI_API_KEY: 'sk-env' });
+
+    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+      'sk-env',
+      expect.any(Object),
+      EModelEndpoint.openAI,
+    );
+    expect(result.configOptions).toEqual({});
+  });
+
+  it('asks an unrouted model for the personal key, with no pwc_tars fallback', async () => {
+    await expect(
+      initialize({ OPENAI_API_KEY: 'user_provided' }, (params) => {
+        (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
+      }),
+    ).rejects.toThrow('no_user_key');
   });
 
   it('resolves the stored key for gateway-shaped requests without a `key` body field', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.req as unknown as { body: Record<string, unknown> }).body = {};
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-    expect(params.db.getUserKeyValues).toHaveBeenCalledWith({
+    let db: BaseInitializeParams['db'] | undefined;
+    await initialize({ OPENAI_API_KEY: 'user_provided' }, (params) => {
+      (params.req as unknown as { body: Record<string, unknown> }).body = {};
+      db = params.db;
+    });
+
+    expect(db?.getUserKeyValues).toHaveBeenCalledWith({
       userId: 'user-1',
       name: EModelEndpoint.openAI,
     });
@@ -386,70 +429,48 @@ describe('initializeOpenAI – sentinel key chain', () => {
     );
   });
 
-  it('throws when neither a personal key nor a sys_config key exists', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue(undefined);
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow();
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
+  it('never routes azureOpenAI', async () => {
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+
+    await expect(
+      initialize({ AZURE_API_KEY: 'user_provided' }, (params) => {
+        params.endpoint = EModelEndpoint.azureOpenAI;
+        (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
+      }),
+    ).rejects.toThrow('no_user_key');
+    expect(mockRequireTarsLiteLLMRoute).not.toHaveBeenCalled();
   });
 
-  it('rethrows non-NO_USER_KEY errors instead of masking them with sys_config', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(
-      new Error(JSON.stringify({ type: 'invalid_user_key' })),
+  it('routes a pwc_tars model past a user-provided base URL without reading it', async () => {
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+    let db: BaseInitializeParams['db'] | undefined;
+
+    const result = await initialize(
+      { OPENAI_API_KEY: 'user_provided', OPENAI_REVERSE_PROXY: AuthType.USER_PROVIDED },
+      (params) => {
+        db = params.db;
+      },
     );
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow('invalid_user_key');
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-  });
 
-  it('ignores an expired personal key when sys_config covers it', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.req as unknown as { body: Record<string, unknown> }).body = { key: '2020-01-01' };
-    mockIsExpiredKeyCoveredByTars.mockResolvedValueOnce(true);
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-    expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
+    expect(db?.getUserKeyValues).not.toHaveBeenCalled();
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-tars',
-      expect.any(Object),
+      'sk-shared',
+      expect.objectContaining({ reverseProxyUrl: undefined }),
       EModelEndpoint.openAI,
     );
+    expect(result.configOptions?.baseURL).toBe('http://litellm:4000/v1');
   });
 
-  it('propagates the expiry error when sys_config does not cover the expired key', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.req as unknown as { body: Record<string, unknown> }).body = { key: '2020-01-01' };
-    mockIsExpiredKeyCoveredByTars.mockRejectedValueOnce(
-      new Error(JSON.stringify({ type: 'expired_user_key' })),
-    );
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow('expired_user_key');
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-  });
+  it('refuses a model the gateway does not serve before reading any personal key', async () => {
+    mockRequireTarsLiteLLMRoute.mockRejectedValue(new Error('Model "gpt-4" is not available'));
+    let db: BaseInitializeParams['db'] | undefined;
 
-  it('keeps the azureOpenAI flow throwing on a missing personal key', async () => {
-    const params = createParams({ AZURE_API_KEY: 'user_provided' });
-    params.endpoint = EModelEndpoint.azureOpenAI;
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow('no_user_key');
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
+    await expect(
+      initialize({ OPENAI_API_KEY: 'user_provided' }, (params) => {
+        db = params.db;
+      }),
+    ).rejects.toThrow('Model "gpt-4" is not available');
+    expect(db?.getUserKeyValues).not.toHaveBeenCalled();
+    expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
   });
 });

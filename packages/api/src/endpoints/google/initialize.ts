@@ -1,6 +1,6 @@
 import path from 'path';
 import { Providers } from '@librechat/agents';
-import { ErrorTypes, EModelEndpoint, AuthKeys } from 'librechat-data-provider';
+import { EModelEndpoint, AuthKeys } from 'librechat-data-provider';
 import type {
   InitializeResultBase,
   GoogleConfigOptions,
@@ -8,21 +8,14 @@ import type {
   ProviderInitializeParams,
 } from '~/types';
 import {
-  isTarsVertexModel,
-  assertTarsVertexModel,
-  getTarsVertexServiceKey,
-  tarsVertexModelMetadata,
-  getTarsVertexClientOptions,
-  assertTarsVertexServiceAccount,
-} from '~/tars/vertex';
-import {
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
-  isExpiredKeyCoveredByTars,
-} from '~/tars/sysconfig';
-import { isEnabled, mergeHeaders, resolveHeaders, loadServiceKey, isNoUserKeyError } from '~/utils';
+  isEnabled,
+  loadServiceKey,
+  checkUserKeyExpiry,
+  mergeHeaders,
+  resolveHeaders,
+} from '~/utils';
+import { requireTarsLiteLLMRoute, addTarsLiteLLMGoogleHeaders } from '~/tars/litellm';
 import { nameVertexToolResponses } from '~/agents/vertex';
-import { getGoogleModels } from '~/endpoints/models';
 import { resolveEndpointRuntime } from '~/types';
 import { getGoogleTokenConfig } from './pricing';
 import { getGoogleConfig } from './llm';
@@ -40,70 +33,37 @@ export async function initializeGoogle(
 ): Promise<InitializeResultBase> {
   const { endpoint, model_parameters, db } = params;
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
-  const {
-    GOOGLE_REVERSE_PROXY,
-    GOOGLE_AUTH_HEADER,
-    GOOGLE_LOC: configuredLocation,
-    PROXY,
-  } = process.env;
+  const { GOOGLE_REVERSE_PROXY, GOOGLE_AUTH_HEADER, PROXY } = process.env;
   const modelName = typeof model_parameters?.model === 'string' ? model_parameters.model : '';
-  /** A pwc_tars `(enterprise)` Gemini runs on Vertex AI under pwc_tars's own credential. */
-  const isTarsVertex = isTarsVertexModel(modelName);
-  const isVertexEndpoint = endpoint === Providers.VERTEXAI || isTarsVertex;
-  /** sys_config-managed key overrides env; the Vertex path takes no API key from pwc_tars. */
-  const GOOGLE_KEY = isVertexEndpoint
-    ? process.env.GOOGLE_KEY
-    : await resolveTarsProviderKey(process.env.GOOGLE_KEY, EModelEndpoint.google);
+  /**
+   * pwc_tars models are LiteLLM models, reached on the Gemini API protocol, `(enterprise)`
+   * ones included: the gateway holds the Vertex credential and region and routes on the
+   * model name, so the Vertex path below is skipped altogether. A model it does not serve is
+   * refused rather than sent with an env, personal or service-account credential.
+   */
+  const liteLLMRoute = await requireTarsLiteLLMRoute(modelName);
+  const GOOGLE_KEY = liteLLMRoute?.apiKey ?? process.env.GOOGLE_KEY;
   const isUserProvided = GOOGLE_KEY === 'user_provided';
+  const isVertexEndpoint = !liteLLMRoute && endpoint === Providers.VERTEXAI;
   const useUserProvidedGoogleKey = !isVertexEndpoint && isUserProvided;
   const { key: expiresAt } = requestBody;
 
   let userKey = null;
-  let tarsFallbackKey: string | undefined;
-  if (useUserProvidedGoogleKey) {
-    /** An expired personal key is ignored when an active sys_config key
-     *  covers the provider — the fallback below then supplies it. */
-    const expiredKeyCovered = expiresAt
-      ? await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.google)
-      : false;
-    if (!expiredKeyCovered && user?.id) {
-      try {
-        userKey = await db.getUserKey({ userId: user.id, name: EModelEndpoint.google });
-      } catch (error) {
-        /** No stored personal key is a soft miss — sys_config may cover it below. */
-        if (!isNoUserKeyError(error)) {
-          throw error;
-        }
-        userKey = null;
-      }
-    }
-    if (userKey == null) {
-      tarsFallbackKey = await getTarsProviderApiKey(EModelEndpoint.google);
-      if (!tarsFallbackKey) {
-        throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
-      }
-    }
+  if (expiresAt && useUserProvidedGoogleKey) {
+    checkUserKeyExpiry(expiresAt, EModelEndpoint.google);
   }
-  const useUserKey = useUserProvidedGoogleKey && userKey != null;
-  const effectiveGoogleKey = tarsFallbackKey ?? GOOGLE_KEY;
+  if (useUserProvidedGoogleKey) {
+    userKey = await db.getUserKey({ userId: user?.id ?? '', name: EModelEndpoint.google });
+  }
 
-  /**
-   * Independent reads, so a slow pwc_tars costs one timeout. The location read further down stays
-   * after them: it tells a missing row from an unknown one by the name list this leaves cached.
-   */
-  const [tarsVertexKey] = isTarsVertex
-    ? await Promise.all([
-        getTarsVertexServiceKey(),
-        getGoogleModels().then((models) => assertTarsVertexModel(modelName, models)),
-      ])
-    : [undefined];
-  let serviceKey: Record<string, unknown> = tarsVertexKey ?? {};
+  let serviceKey: Record<string, unknown> = {};
 
   /** Check if GOOGLE_KEY is provided at all (including 'user_provided') */
   const isGoogleKeyProvided =
-    !isVertexEndpoint && ((effectiveGoogleKey && effectiveGoogleKey.trim() !== '') || useUserKey);
+    !isVertexEndpoint &&
+    ((GOOGLE_KEY && GOOGLE_KEY.trim() !== '') || (useUserProvidedGoogleKey && userKey != null));
 
-  if (!tarsVertexKey && (isVertexEndpoint || !isGoogleKeyProvided) && loadServiceKey) {
+  if ((isVertexEndpoint || !isGoogleKeyProvided) && loadServiceKey) {
     /** Only attempt to load service key if GOOGLE_KEY is not provided */
     try {
       const serviceKeyPath =
@@ -122,15 +82,11 @@ export async function initializeGoogle(
     nameVertexToolResponses();
   }
 
-  if (isTarsVertex) {
-    assertTarsVertexServiceAccount(modelName, serviceKey);
-  }
-
-  const credentials: GoogleCredentials = useUserKey
+  const credentials: GoogleCredentials = useUserProvidedGoogleKey
     ? (userKey as GoogleCredentials)
     : {
         [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey,
-        ...(!isVertexEndpoint && { [AuthKeys.GOOGLE_API_KEY]: effectiveGoogleKey }),
+        ...(!isVertexEndpoint && { [AuthKeys.GOOGLE_API_KEY]: GOOGLE_KEY }),
       };
 
   let clientOptions: GoogleConfigOptions = {};
@@ -172,8 +128,8 @@ export async function initializeGoogle(
     : undefined;
 
   clientOptions = {
-    reverseProxyUrl: GOOGLE_REVERSE_PROXY ?? undefined,
-    authHeader: isEnabled(GOOGLE_AUTH_HEADER) ?? undefined,
+    reverseProxyUrl: liteLLMRoute?.baseURL ?? GOOGLE_REVERSE_PROXY ?? undefined,
+    authHeader: liteLLMRoute ? false : (isEnabled(GOOGLE_AUTH_HEADER) ?? undefined),
     proxy: PROXY ?? undefined,
     ...(headers && { headers }),
     modelOptions: model_parameters ?? {},
@@ -184,22 +140,16 @@ export async function initializeGoogle(
         process.env.GCLOUD_PROJECT ??
         process.env.GOOGLE_PROJECT_ID)
       : undefined,
-    ...(isTarsVertex &&
-      (await getTarsVertexClientOptions(modelName, model_parameters, configuredLocation))),
     ...clientOptions,
   };
 
   const result = getGoogleConfig(credentials, clientOptions);
+  if (liteLLMRoute) {
+    addTarsLiteLLMGoogleHeaders(result, user?.tarsId);
+  }
 
   if (clientOptions.streamRate != null) {
     result.llmConfig._lc_stream_delay = clientOptions.streamRate;
-  }
-
-  if (isTarsVertex) {
-    result.llmConfig.metadata = {
-      ...result.llmConfig.metadata,
-      ...tarsVertexModelMetadata(modelName),
-    };
   }
 
   const model = result.llmConfig.model;

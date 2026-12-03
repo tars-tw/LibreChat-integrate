@@ -1,16 +1,12 @@
-import { ErrorTypes, EModelEndpoint, AuthKeys } from 'librechat-data-provider';
+import { EModelEndpoint, AuthKeys } from 'librechat-data-provider';
 import type {
   InitializeResultBase,
   AnthropicConfigOptions,
   ProviderInitializeParams,
 } from '~/types';
-import {
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
-  isExpiredKeyCoveredByTars,
-} from '~/tars/sysconfig';
+import { requireTarsLiteLLMRoute, routeAnthropicConfigThroughTarsLiteLLM } from '~/tars/litellm';
 import { loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
-import { isEnabled, isNoUserKeyError, mergeHeaders } from '~/utils';
+import { checkUserKeyExpiry, isEnabled, mergeHeaders } from '~/utils';
 import { resolveEndpointRuntime } from '~/types';
 import { getLLMConfig } from './llm';
 
@@ -42,7 +38,16 @@ export async function initializeAnthropic(
   const useVertexAI =
     (vertexConfig && vertexConfig.enabled !== false) || isEnabled(process.env.ANTHROPIC_USE_VERTEX);
 
-  if (useVertexAI) {
+  const modelName = typeof model_parameters?.model === 'string' ? model_parameters.model : '';
+  /**
+   * pwc_tars models are LiteLLM models: the gateway holds the provider credential, and a model
+   * it does not serve is refused rather than sent with an env or personal key.
+   */
+  const liteLLMRoute = await requireTarsLiteLLMRoute(modelName);
+
+  if (liteLLMRoute) {
+    credentials[AuthKeys.ANTHROPIC_API_KEY] = liteLLMRoute.apiKey;
+  } else if (useVertexAI) {
     // Load credentials with optional YAML config overrides
     const credentialOptions = vertexConfig ? getVertexCredentialOptions(vertexConfig) : undefined;
     credentials = await loadAnthropicVertexCredentials(credentialOptions);
@@ -55,41 +60,18 @@ export async function initializeAnthropic(
       };
     }
   } else {
-    /** sys_config-managed key overrides env; the Vertex path never consults pwc_tars. */
-    const anthropicKey = await resolveTarsProviderKey(ANTHROPIC_API_KEY, EModelEndpoint.anthropic);
-    const isUserProvided = anthropicKey === 'user_provided';
+    const isUserProvided = ANTHROPIC_API_KEY === 'user_provided';
 
-    let anthropicApiKey = isUserProvided ? undefined : anthropicKey;
-    if (isUserProvided) {
-      /** An expired personal key is ignored when an active sys_config key
-       *  covers the provider — the fallback below then supplies it. */
-      const expiredKeyCovered = expiresAt
-        ? await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.anthropic)
-        : false;
-      if (!expiredKeyCovered && user?.id) {
-        try {
-          anthropicApiKey = await db.getUserKey({
-            userId: user.id,
-            name: EModelEndpoint.anthropic,
-          });
-        } catch (error) {
-          /** No stored personal key is a soft miss — sys_config may cover it below. */
-          if (!isNoUserKeyError(error)) {
-            throw error;
-          }
-          anthropicApiKey = undefined;
-        }
-      }
-      if (!anthropicApiKey) {
-        anthropicApiKey = await getTarsProviderApiKey(EModelEndpoint.anthropic);
-      }
-      if (!anthropicApiKey) {
-        throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
-      }
-    }
+    const anthropicApiKey = isUserProvided
+      ? await db.getUserKey({ userId: user?.id ?? '', name: EModelEndpoint.anthropic })
+      : ANTHROPIC_API_KEY;
 
     if (!anthropicApiKey) {
       throw new Error('Anthropic API key not provided. Please provide it again.');
+    }
+
+    if (expiresAt && isUserProvided) {
+      checkUserKeyExpiry(expiresAt, EModelEndpoint.anthropic);
     }
 
     credentials[AuthKeys.ANTHROPIC_API_KEY] = anthropicApiKey;
@@ -109,12 +91,15 @@ export async function initializeAnthropic(
     },
     ...(headers && { headers }),
     // Pass Vertex AI options if configured
-    ...(vertexOptions && { vertexOptions }),
+    ...(!liteLLMRoute && vertexOptions && { vertexOptions }),
     // Pass full Vertex AI config including model mappings
-    ...(vertexConfig && { vertexConfig }),
+    ...(!liteLLMRoute && vertexConfig && { vertexConfig }),
   };
 
   const result = getLLMConfig(credentials, clientOptions);
+  if (liteLLMRoute) {
+    routeAnthropicConfigThroughTarsLiteLLM(result, liteLLMRoute, user?.tarsId);
+  }
 
   if (anthropicConfig?.streamRate != null) {
     result.llmConfig._lc_stream_delay = anthropicConfig.streamRate;

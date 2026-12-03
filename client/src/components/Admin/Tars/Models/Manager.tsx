@@ -1,26 +1,8 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Plus,
-  User,
-  Users,
-  Search,
-  Pencil,
-  Trash2,
-  UserPlus,
-  ChevronUp,
-  ChevronDown,
-} from 'lucide-react';
-import {
-  Alert,
-  Input,
-  Button,
-  Switch,
-  Spinner,
-  Dropdown,
-  OGDialog,
-  OGDialogTemplate,
-} from '@librechat/client';
+import { tarsModelCapabilityOf } from 'librechat-data-provider';
+import { Input, Button, Spinner, Dropdown } from '@librechat/client';
+import { User, Users, Search, UserPlus, ChevronUp, ChevronDown } from 'lucide-react';
 import type {
   TTarsModelProfile,
   TTarsPrincipalInfo,
@@ -29,26 +11,24 @@ import type {
 } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import {
-  useTarsModelProfilesQuery,
-  useTarsModelPermissionsQuery,
-  useDeleteTarsModelProfileMutation,
-  useUpdateTarsModelProfileMutation,
-} from '~/data-provider';
-import {
   isProfileEnabled,
   collectModelTypes,
   displayModelType,
   displayDescription,
   modelTypeBadgeClass,
 } from './helpers';
+import {
+  useTarsModelProfilesQuery,
+  useTarsLiteLLMMirrorQuery,
+  useTarsModelPermissionsQuery,
+} from '~/data-provider';
 import { TYPE_ICON_COLOR } from '~/components/McpSettings/McpPermissionPrincipals';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import AssigneesCell from '~/components/Tars/Assignees';
 import { formatDateTime } from '../Users/helpers';
 import ModelAssignModal from './Assign';
-import ModelProfileModal from './Modal';
-import useFeedback from './useFeedback';
 import { useLocalize } from '~/hooks';
+import LiteLLMPanel from './LiteLLM';
 import { cn } from '~/utils';
 
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -113,6 +93,11 @@ const PRINCIPAL_TYPES: TTarsPrincipalType[] = ['user', 'group'];
 
 const INFINITY = '\u221E';
 
+const CAPABILITY_LABELS: Record<string, TranslationKeys> = {
+  transcription: 'com_ui_tars_models_capability_transcription',
+  image_generation: 'com_ui_tars_models_capability_image_generation',
+};
+
 /** A model nobody is assigned to: the same icon as a count, with ∞ for "everyone". */
 function OpenToAllCell({ type, label }: { type: TTarsPrincipalType; label: string }) {
   const Icon = type === 'group' ? Users : User;
@@ -146,9 +131,10 @@ export default function ModelProfileManager() {
   const localize = useLocalize();
   const dropdownSearch = useTarsDropdownSearch();
   const { i18n } = useTranslation();
-  const { notifySuccess, notifyError } = useFeedback();
 
   const { data: profiles = [], isLoading, isError } = useTarsModelProfilesQuery();
+  /** Models are LiteLLM's (mirrored into pwc_tars): this page only assigns who may use them. */
+  const { data: mirror } = useTarsLiteLLMMirrorQuery();
   const {
     data: permissions,
     isLoading: permissionsLoading,
@@ -164,10 +150,6 @@ export default function ModelProfileManager() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
 
-  const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState<TTarsModelProfile | null>(null);
-  const [deleting, setDeleting] = useState<TTarsModelProfile | null>(null);
-  const [disabling, setDisabling] = useState<TTarsModelProfile | null>(null);
   const [assigning, setAssigning] = useState<TTarsModelProfile | null>(null);
 
   const types = useMemo(() => collectModelTypes(profiles), [profiles]);
@@ -220,40 +202,6 @@ export default function ModelProfileManager() {
     () => filtered.slice(currentPage * pageSize, currentPage * pageSize + pageSize),
     [filtered, currentPage, pageSize],
   );
-
-  const toggleMutation = useUpdateTarsModelProfileMutation({
-    onSuccess: ({ profile, sync }) => {
-      notifySuccess(
-        localize(
-          isProfileEnabled(profile)
-            ? 'com_ui_tars_models_enabled_toast'
-            : 'com_ui_tars_models_disabled_toast',
-          { name: profile.name },
-        ),
-        sync,
-      );
-      setDisabling(null);
-    },
-    onError: notifyError,
-  });
-  const togglingId = toggleMutation.isLoading ? toggleMutation.variables?.id : undefined;
-
-  const deleteMutation = useDeleteTarsModelProfileMutation({
-    onSuccess: ({ sync }) => {
-      notifySuccess(localize('com_ui_tars_models_deleted'), sync);
-      setDeleting(null);
-    },
-    onError: notifyError,
-  });
-
-  /** Enabling is harmless; disabling moves other settings off the model, so it asks first. */
-  const handleToggle = (profile: TTarsModelProfile, enabled: boolean) => {
-    if (enabled) {
-      toggleMutation.mutate({ id: profile.id, data: { enabled: true } });
-      return;
-    }
-    setDisabling(profile);
-  };
 
   /** Dates read best newest-first, so that column starts descending. */
   const toggleSort = (field: SortField) => {
@@ -317,8 +265,14 @@ export default function ModelProfileManager() {
     ));
   };
 
+  const capabilityLabel = (profile: TTarsModelProfile) => {
+    const key = CAPABILITY_LABELS[tarsModelCapabilityOf(profile.config)];
+    return key ? localize(key) : null;
+  };
+
   return (
     <div className="space-y-4">
+      {mirror != null && <LiteLLMPanel mirror={mirror} />}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-96 max-w-full">
@@ -331,10 +285,6 @@ export default function ModelProfileManager() {
               className="pl-9"
             />
           </div>
-          <Button variant="submit" onClick={() => setCreating(true)}>
-            <Plus className="icon-sm mr-1" />
-            {localize('com_ui_tars_models_add')}
-          </Button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -431,6 +381,10 @@ export default function ModelProfileManager() {
                         ) : (
                           <span className="text-text-secondary">—</span>
                         )}
+                        <SubLine
+                          label={localize('com_ui_tars_models_capability')}
+                          value={capabilityLabel(profile)}
+                        />
                       </td>
                       <td className="text-text-secondary px-3 py-2">
                         <Truncated value={profile.endpoint ?? ''} className="font-mono text-xs" />
@@ -444,25 +398,18 @@ export default function ModelProfileManager() {
                       </td>
                       {assigneeCells(profile)}
                       <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
-                          <Switch
-                            aria-label={localize('com_ui_tars_models_toggle', {
-                              name: profile.name,
-                            })}
-                            checked={enabled}
-                            disabled={togglingId === profile.id}
-                            onCheckedChange={(checked) => handleToggle(profile, checked)}
-                          />
-                          {togglingId === profile.id ? (
-                            <Spinner className="icon-sm" />
-                          ) : (
-                            <span className="text-text-secondary text-xs">
-                              {enabled
-                                ? localize('com_ui_tars_users_enabled')
-                                : localize('com_ui_tars_users_disabled')}
-                            </span>
+                        <span
+                          className={cn(
+                            'inline-block rounded-full px-2 py-0.5 text-xs font-medium',
+                            enabled
+                              ? 'bg-status-success/15 text-status-success'
+                              : 'bg-surface-tertiary text-text-secondary',
                           )}
-                        </div>
+                        >
+                          {enabled
+                            ? localize('com_ui_tars_users_enabled')
+                            : localize('com_ui_tars_users_disabled')}
+                        </span>
                       </td>
                       <td className="text-text-secondary px-3 py-2">
                         {formatDateTime(profile.updated_at ?? profile.created_at, i18n.language) ||
@@ -480,24 +427,6 @@ export default function ModelProfileManager() {
                             className="text-text-secondary hover:text-text-primary rounded p-1.5"
                           >
                             <UserPlus className="icon-sm" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={localize('com_ui_edit')}
-                            title={localize('com_ui_edit')}
-                            onClick={() => setEditing(profile)}
-                            className="text-text-secondary hover:text-text-primary rounded p-1.5"
-                          >
-                            <Pencil className="icon-sm" />
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={localize('com_ui_delete')}
-                            title={localize('com_ui_delete')}
-                            onClick={() => setDeleting(profile)}
-                            className="text-text-destructive hover:text-text-destructive rounded p-1.5"
-                          >
-                            <Trash2 className="icon-sm" />
                           </button>
                         </div>
                       </td>
@@ -551,92 +480,12 @@ export default function ModelProfileManager() {
         </>
       )}
 
-      {(creating || editing != null) && (
-        <ModelProfileModal
-          key={editing?.id ?? 'create'}
-          profile={editing ?? undefined}
-          profiles={profiles}
-          onOpenChange={(open) => {
-            if (!open) {
-              setCreating(false);
-              setEditing(null);
-            }
-          }}
-        />
-      )}
-
       {assigning != null && (
         <ModelAssignModal
           key={assigning.id}
           profile={assigning}
           onClose={() => setAssigning(null)}
         />
-      )}
-
-      {disabling != null && (
-        <OGDialog open={true} onOpenChange={(open) => !open && setDisabling(null)}>
-          <OGDialogTemplate
-            title={localize('com_ui_tars_models_disable')}
-            className="w-11/12 max-w-md"
-            showCloseButton={true}
-            main={
-              <div className="space-y-2">
-                <p className="text-text-secondary text-sm">
-                  {localize('com_ui_tars_models_disable_confirm', { name: disabling.name })}
-                </p>
-                <Alert variant="warning" role="note">
-                  {localize('com_ui_tars_models_cascade_warning')}
-                </Alert>
-              </div>
-            }
-            buttons={
-              <Button
-                variant="destructive"
-                onClick={() =>
-                  toggleMutation.mutate({ id: disabling.id, data: { enabled: false } })
-                }
-                disabled={toggleMutation.isLoading}
-              >
-                {toggleMutation.isLoading ? (
-                  <Spinner />
-                ) : (
-                  localize('com_ui_tars_models_disable_action')
-                )}
-              </Button>
-            }
-          />
-        </OGDialog>
-      )}
-
-      {deleting != null && (
-        <OGDialog open={true} onOpenChange={(open) => !open && setDeleting(null)}>
-          <OGDialogTemplate
-            title={localize('com_ui_tars_models_delete')}
-            className="w-11/12 max-w-md"
-            showCloseButton={true}
-            main={
-              <div className="space-y-2">
-                <p className="text-text-secondary text-sm">
-                  {localize('com_ui_tars_models_delete_confirm', { name: deleting.name })}
-                </p>
-                {isProfileEnabled(deleting) && (
-                  <Alert variant="warning" role="note">
-                    {localize('com_ui_tars_models_cascade_warning')}
-                  </Alert>
-                )}
-              </div>
-            }
-            buttons={
-              <Button
-                variant="destructive"
-                onClick={() => deleteMutation.mutate(deleting.id)}
-                disabled={deleteMutation.isLoading}
-              >
-                {deleteMutation.isLoading ? <Spinner /> : localize('com_ui_delete')}
-              </Button>
-            }
-          />
-        </OGDialog>
       )}
     </div>
   );

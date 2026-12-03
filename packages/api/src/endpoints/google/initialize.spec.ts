@@ -25,25 +25,14 @@ jest.mock('~/utils', () => ({
     mockCheckUserKeyExpiry(expiresAt, endpoint),
 }));
 
-const mockGetTarsProviderApiKey = jest.fn();
-const mockGetTarsVertexServiceKey = jest.fn();
+const mockRequireTarsLiteLLMRoute = jest.fn().mockResolvedValue(null);
 /**
- * Only the sysconfig and vertex modules: the whole `~/tars` barrel reaches `cacheConfig`, which
- * calls the mocked `isEnabled` at load time, before `mockIsEnabled` is initialised.
+ * Only the LiteLLM module: the whole `~/tars` barrel reaches `cacheConfig`, which calls the
+ * mocked `isEnabled` at load time, before `mockIsEnabled` is initialised.
  */
-jest.mock('~/tars/sysconfig', () => ({
-  ...jest.requireActual('~/tars/sysconfig'),
-  getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
-}));
-jest.mock('~/tars/vertex', () => ({
-  ...jest.requireActual('~/tars/vertex'),
-  getTarsVertexServiceKey: () => mockGetTarsVertexServiceKey(),
-}));
-
-const mockGetGoogleModels = jest.fn(async (): Promise<string[]> => []);
-/** Its module reaches `cacheConfig` too, for the same reason as above. */
-jest.mock('~/endpoints/models', () => ({
-  getGoogleModels: () => mockGetGoogleModels(),
+jest.mock('~/tars/litellm', () => ({
+  ...jest.requireActual('~/tars/litellm'),
+  requireTarsLiteLLMRoute: (...args: unknown[]) => mockRequireTarsLiteLLMRoute(...args),
 }));
 
 const mockNameVertexToolResponses = jest.fn();
@@ -372,57 +361,25 @@ describe('initializeGoogle streamRate resolution', () => {
   });
 });
 
-describe('initializeGoogle – sentinel key chain', () => {
+describe('initializeGoogle – models the gateway does not serve', () => {
   const originalEnv = process.env;
-  const noUserKeyError = () => new Error(JSON.stringify({ type: 'no_user_key' }));
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env = { ...originalEnv };
-    process.env.GOOGLE_KEY = 'user_provided';
+    delete process.env.GOOGLE_SERVICE_KEY_FILE;
   });
 
   afterAll(() => {
     process.env = originalEnv;
   });
 
-  it('prefers the stored personal key without consulting sys_config', async () => {
+  it('asks for the personal key, with no pwc_tars fallback', async () => {
+    process.env.GOOGLE_KEY = 'user_provided';
     const db = createDb();
-    await initializeGoogle({
-      req: createReq(),
-      endpoint: EModelEndpoint.google,
-      model_parameters: { model: 'gemini-2.5-flash' },
-      db,
-    });
-
-    const [credentials] = getGoogleConfigCall();
-    expect(credentials).toBe('user-google-key');
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-  });
-
-  it('falls back to the sys_config key when the user has no stored key', async () => {
-    const db = createDb();
-    (db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('g-tars-key');
-
-    await initializeGoogle({
-      req: createReq(),
-      endpoint: EModelEndpoint.google,
-      model_parameters: { model: 'gemini-2.5-flash' },
-      db,
-    });
-
-    const [credentials] = getGoogleConfigCall();
-    expect(credentials).toEqual(
-      expect.objectContaining({ [AuthKeys.GOOGLE_API_KEY]: 'g-tars-key' }),
+    (db.getUserKey as jest.Mock).mockRejectedValue(
+      new Error(JSON.stringify({ type: 'no_user_key' })),
     );
-    expect(mockGetTarsProviderApiKey).toHaveBeenCalledWith(EModelEndpoint.google);
-  });
-
-  it('throws NO_USER_KEY when neither a personal key nor a sys_config key exists', async () => {
-    const db = createDb();
-    (db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue(undefined);
 
     await expect(
       initializeGoogle({
@@ -432,53 +389,39 @@ describe('initializeGoogle – sentinel key chain', () => {
         db,
       }),
     ).rejects.toThrow('no_user_key');
+    expect(mockRequireTarsLiteLLMRoute).toHaveBeenCalledWith('gemini-2.5-flash');
   });
 
-  it('rethrows non-NO_USER_KEY errors instead of masking them with sys_config', async () => {
-    const db = createDb();
-    (db.getUserKey as jest.Mock).mockRejectedValue(
-      new Error(JSON.stringify({ type: 'invalid_user_key' })),
-    );
-    mockGetTarsProviderApiKey.mockResolvedValue('g-tars-key');
-
-    await expect(
+  it('names tool responses on the Vertex client, and leaves the Gemini API alone', async () => {
+    process.env.GOOGLE_KEY = 'test-key';
+    mockLoadServiceKey.mockResolvedValue(null);
+    const init = (endpoint: string) =>
       initializeGoogle({
         req: createReq(),
-        endpoint: EModelEndpoint.google,
-        model_parameters: { model: 'gemini-2.5-flash' },
-        db,
-      }),
-    ).rejects.toThrow('invalid_user_key');
-  });
+        endpoint,
+        model_parameters: { model: 'gemini-3.5-flash' },
+        db: createDb(),
+      });
 
-  it('never consults sys_config on the vertexai endpoint', async () => {
-    mockLoadServiceKey.mockResolvedValue(null);
-    const db = createDb();
+    await init(Providers.VERTEXAI);
+    expect(mockNameVertexToolResponses).toHaveBeenCalledTimes(1);
 
-    await initializeGoogle({
-      req: createReq(),
-      endpoint: Providers.VERTEXAI,
-      model_parameters: { model: 'gemini-2.5-flash' },
-      db,
-    });
-
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-    expect(db.getUserKey).not.toHaveBeenCalled();
+    mockNameVertexToolResponses.mockClear();
+    await init(EModelEndpoint.google);
+    expect(mockNameVertexToolResponses).not.toHaveBeenCalled();
   });
 });
 
-describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () => {
-  const originalEnv = process.env;
-  const serviceKey = {
-    type: 'service_account',
-    project_id: 'acme-gemini',
-    client_email: 'tars@acme-gemini.iam.gserviceaccount.com',
-    private_key: 'pk',
-  };
+describe('initializeGoogle – pwc_tars models through the LiteLLM gateway', () => {
+  const route = { baseURL: 'http://litellm:4000', apiKey: 'sk-shared' };
 
   const initializeModel = (model: string) =>
     initializeGoogle({
-      req: createReq(),
+      runtime: {
+        appConfig: {} as never,
+        user: { id: 'user-1', tarsId: 'tars-7' } as never,
+        requestBody: {},
+      },
       endpoint: EModelEndpoint.google,
       model_parameters: { model },
       db: createDb(),
@@ -486,260 +429,101 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env = { ...originalEnv };
-    process.env.GOOGLE_KEY = 'user_provided';
-    process.env.VERTEX_PROJECT_ID = 'env-project';
-    mockGetGoogleModels.mockResolvedValue([
-      'gemini-3.5-flash(enterprise)',
-      'gemini-2.5-pro(enterprise)',
-    ]);
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+    mockGetGoogleConfig.mockImplementation((credentials, options) =>
+      jest.requireActual('./llm').getGoogleConfig(credentials, options),
+    );
   });
 
   afterAll(() => {
-    process.env = originalEnv;
-    mockGetGoogleModels.mockResolvedValue([]);
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(null);
+    mockGetGoogleConfig.mockReset();
   });
 
-  it('refuses an unlisted model without waiting on the key read', async () => {
-    mockGetTarsVertexServiceKey.mockReturnValue(new Promise(() => undefined));
-
-    await expect(initializeModel('gemini-9-flash(enterprise)')).rejects.toThrow(
-      'not listed by pwc_tars',
-    );
-  });
-
-  it('names tool responses on the Vertex client, and leaves the Gemini API alone', async () => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-
-    await initializeModel('gemini-3.5-flash(enterprise)');
-    expect(mockNameVertexToolResponses).toHaveBeenCalledTimes(1);
-
-    mockNameVertexToolResponses.mockClear();
-    await initializeModel('gemini-3.5-flash');
-    expect(mockNameVertexToolResponses).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['a name neither listed nor pinned', 'gemini-9-flash(enterprise)'],
-    ['a marker placed elsewhere in the name', 'gemini(enterprise)-3.5-flash'],
-    ['a path in the name', 'gemini-3.5-flash(enterprise)/../../../endpoints/other'],
-  ])('refuses %s before building a client', async (_label, model) => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-
-    await expect(initializeModel(model)).rejects.toThrow('not listed by pwc_tars');
-
-    expect(mockGetGoogleConfig).not.toHaveBeenCalled();
-  });
-
-  it('runs a model pwc_tars lists without a pin', async () => {
-    const { invalidateTarsModelProfilesCache } = jest.requireActual('~/tars/models');
-    invalidateTarsModelProfilesCache();
-    process.env.TARS_AUTH_URL = 'http://tars.test';
-    mockGetGoogleModels.mockResolvedValue([]);
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-    const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(
-      async (url) =>
-        ({
-          status: 200,
-          ok: true,
-          json: async () =>
-            String(url).includes('get_model_list')
-              ? [{ model_name: 'gemini-3.5-flash(enterprise)' }]
-              : { model_profiles: [{ name: 'gemini-3.5-flash(enterprise)', endpoint: null }] },
-        }) as Response,
-    );
-
-    await initializeModel('gemini-3.5-flash(enterprise)');
-
-    expect(mockGetGoogleConfig).toHaveBeenCalled();
-    fetchMock.mockRestore();
-    invalidateTarsModelProfilesCache();
-  });
-
-  it('refuses a listed model whose row the endpoint list lacks', async () => {
-    const { invalidateTarsModelProfilesCache } = jest.requireActual('~/tars/models');
-    invalidateTarsModelProfilesCache();
-    process.env.TARS_AUTH_URL = 'http://tars.test';
-    delete process.env.GOOGLE_LOC;
-    mockGetGoogleModels.mockResolvedValue([]);
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-    const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(
-      async (url) =>
-        ({
-          status: 200,
-          ok: true,
-          json: async () =>
-            String(url).includes('get_model_list')
-              ? [{ model_name: 'gemini-3.5-flash(enterprise)' }]
-              : { model_profiles: [] },
-        }) as Response,
-    );
-
-    await expect(initializeModel('gemini-3.5-flash(enterprise)')).rejects.toThrow(
-      'has no known location',
-    );
-
-    expect(mockGetGoogleConfig).not.toHaveBeenCalled();
-    fetchMock.mockRestore();
-    invalidateTarsModelProfilesCache();
-  });
-
-  describe('when pwc_tars cannot say where a model runs', () => {
-    const { invalidateTarsModelProfilesCache } = jest.requireActual('~/tars/models');
-    const model = 'gemini-3.5-flash(enterprise)';
-    let fetchMock: jest.SpyInstance;
-
-    beforeEach(() => {
-      invalidateTarsModelProfilesCache();
-      process.env.TARS_AUTH_URL = 'http://tars.test';
-      delete process.env.GOOGLE_LOC;
-      mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-      fetchMock = jest.spyOn(global, 'fetch').mockRejectedValue(new Error('down'));
-    });
-
-    afterEach(() => {
-      fetchMock.mockRestore();
-      invalidateTarsModelProfilesCache();
-    });
-
-    it('refuses a pinned model rather than send it to global', async () => {
-      await expect(initializeModel(model)).rejects.toThrow('no known location');
-
-      expect(mockGetGoogleConfig).not.toHaveBeenCalled();
-    });
-
-    it('runs it on GOOGLE_LOC, with nothing to read', async () => {
-      process.env.GOOGLE_LOC = 'asia-east1';
-
-      await initializeModel(model);
-
-      expect(getGoogleConfigCall()[1].defaultLocation).toBe('asia-east1');
-      expect(fetchMock).not.toHaveBeenCalled();
-    });
-  });
-
-  it('runs on Vertex with the sys_config service account and the bare model id', async () => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
+  it('refuses a model the gateway does not serve before reading any credential', async () => {
+    mockRequireTarsLiteLLMRoute.mockRejectedValue(new Error('Model "x" is not available'));
     const db = createDb();
+    await expect(
+      initializeGoogle({
+        runtime: { appConfig: {} as never, user: { id: 'user-1' } as never, requestBody: {} },
+        endpoint: EModelEndpoint.google,
+        model_parameters: { model: 'x' },
+        db,
+      }),
+    ).rejects.toThrow('Model "x" is not available');
+    expect(db.getUserKey).not.toHaveBeenCalled();
+    expect(mockGetGoogleConfig).not.toHaveBeenCalled();
+  });
 
-    const result = await initializeGoogle({
-      req: createReq(),
-      endpoint: EModelEndpoint.google,
-      model_parameters: { model: 'gemini-3.5-flash(enterprise)', temperature: 0.2 },
-      db,
-    });
-
-    expect(result.llmConfig).toMatchObject({
-      metadata: { tars_model: 'gemini-3.5-flash(enterprise)' },
-    });
+  it('runs a pwc_tars model on the Gemini API protocol against the gateway, under its own name', async () => {
+    const result = await initializeModel('gemini-3.8-flash (enterprise)');
 
     const [credentials, options] = getGoogleConfigCall();
-    expect(credentials).toEqual({ [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey });
-    expect(options).toMatchObject({
-      forceVertex: true,
-      projectId: undefined,
-      modelOptions: { model: 'gemini-3.5-flash', temperature: 0.2 },
+    expect(credentials).toEqual({
+      [AuthKeys.GOOGLE_SERVICE_KEY]: {},
+      [AuthKeys.GOOGLE_API_KEY]: 'sk-shared',
     });
-    expect(db.getUserKey).not.toHaveBeenCalled();
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
+    expect(options).toMatchObject({
+      reverseProxyUrl: route.baseURL,
+      authHeader: false,
+      forceVertex: false,
+    });
+    expect(result.provider).toBe(Providers.GOOGLE);
+    expect(result.llmConfig).toMatchObject({
+      model: 'gemini-3.8-flash (enterprise)',
+      baseUrl: route.baseURL,
+    });
+    expect(mockNameVertexToolResponses).not.toHaveBeenCalled();
     expect(mockLoadServiceKey).not.toHaveBeenCalled();
   });
 
-  it('falls back to the service key file when sys_config holds none', async () => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(undefined);
-    mockLoadServiceKey.mockResolvedValue(serviceKey);
-    process.env.GOOGLE_SERVICE_KEY_FILE = '/keys/vertex.json';
+  it('asks for no personal key and skips the Vertex path, whatever the env or endpoint', async () => {
+    const originalKey = process.env.GOOGLE_KEY;
+    process.env.GOOGLE_KEY = 'user_provided';
+    const db = createDb();
+    try {
+      const result = await initializeGoogle({
+        runtime: {
+          appConfig: {} as never,
+          user: { id: 'user-1', tarsId: 'tars-7' } as never,
+          requestBody: { key: '2020-01-01' },
+        },
+        endpoint: Providers.VERTEXAI,
+        model_parameters: { model: 'gemini-3.5-flash' },
+        db,
+      });
 
-    await initializeModel('gemini-2.5-pro(enterprise)');
-
-    expect(mockLoadServiceKey).toHaveBeenCalledWith('/keys/vertex.json');
-    const [credentials, options] = getGoogleConfigCall();
-    expect(credentials).toEqual({ [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey });
-    expect(options).toMatchObject({ modelOptions: { model: 'gemini-2.5-pro' } });
+      expect(result.provider).toBe(Providers.GOOGLE);
+      expect(getGoogleConfigCall()[0]).toMatchObject({ [AuthKeys.GOOGLE_API_KEY]: 'sk-shared' });
+    } finally {
+      if (originalKey === undefined) {
+        delete process.env.GOOGLE_KEY;
+      } else {
+        process.env.GOOGLE_KEY = originalKey;
+      }
+    }
+    expect(db.getUserKey).not.toHaveBeenCalled();
+    expect(mockCheckUserKeyExpiry).not.toHaveBeenCalled();
+    expect(mockLoadServiceKey).not.toHaveBeenCalled();
+    expect(mockNameVertexToolResponses).not.toHaveBeenCalled();
   });
 
-  it('refuses with a setup hint when no service account is available', async () => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(undefined);
-    mockLoadServiceKey.mockResolvedValue(null);
+  it('sends the user, the app and the chosen thinking level as gateway headers', async () => {
+    const result = await initializeGoogle({
+      runtime: {
+        appConfig: {} as never,
+        user: { id: 'user-1', tarsId: 'tars-7' } as never,
+        requestBody: {},
+      },
+      endpoint: EModelEndpoint.google,
+      model_parameters: { model: 'gemini-3.6-flash', thinking: true, thinkingLevel: 'high' },
+      db: createDb(),
+    });
 
-    await expect(initializeModel('gemini-3.5-flash(enterprise)')).rejects.toThrow(
-      'KEY_VERTEX_AI_API',
-    );
-    expect(mockGetGoogleConfig).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    ['a project, which Vertex could not bill', { client_email: 'a@b.c', private_key: 'pk' }],
-    ['a private key, which Google auth signs with', { project_id: 'p', client_email: 'a@b.c' }],
-    ['a client email, as an OAuth client lacks', { project_id: 'p', private_key: 'pk' }],
-  ])('refuses a key file without %s', async (_label, key) => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(undefined);
-    mockLoadServiceKey.mockResolvedValue(key);
-
-    await expect(initializeModel('gemini-3.5-flash(enterprise)')).rejects.toThrow(
-      'needs a service account',
-    );
-  });
-
-  it('refuses when reading the key file throws, instead of calling Vertex without a project', async () => {
-    mockGetTarsVertexServiceKey.mockResolvedValue(undefined);
-    mockLoadServiceKey.mockRejectedValue(new Error('EACCES'));
-
-    await expect(initializeModel('gemini-3.5-flash(enterprise)')).rejects.toThrow(
-      'needs a service account',
-    );
-  });
-
-  it('ignores a configured GOOGLE_KEY, which is not a Vertex credential', async () => {
-    process.env.GOOGLE_KEY = 'real-gemini-api-key';
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-    mockGetTarsProviderApiKey.mockResolvedValue('tars-gemini-key');
-
-    await initializeModel('gemini-3.5-flash(enterprise)');
-
-    const [credentials, options] = getGoogleConfigCall();
-    expect(credentials).toEqual({ [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey });
-    expect(options).toMatchObject({ forceVertex: true });
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-  });
-
-  it("drops the Gemini API's reverse proxy and auth header, and defaults to the global location", async () => {
-    process.env.GOOGLE_REVERSE_PROXY = 'https://gemini-proxy.example.com';
-    process.env.GOOGLE_AUTH_HEADER = 'true';
-    mockIsEnabled.mockReturnValue(true);
-    mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-
-    await initializeModel('gemini-3.5-flash(enterprise)');
-
-    const [, options] = getGoogleConfigCall();
-    expect(options.reverseProxyUrl).toBeUndefined();
-    expect(options.authHeader).toBeUndefined();
-    expect(options.defaultLocation).toBe('global');
-  });
-
-  it('keeps the reverse proxy and auth header for an unmarked model', async () => {
-    process.env.GOOGLE_REVERSE_PROXY = 'https://gemini-proxy.example.com';
-    process.env.GOOGLE_AUTH_HEADER = 'true';
-    mockIsEnabled.mockReturnValue(true);
-
-    await initializeModel('gemini-3.5-flash');
-
-    const [, options] = getGoogleConfigCall();
-    expect(options.reverseProxyUrl).toBe('https://gemini-proxy.example.com');
-    expect(options.authHeader).toBe(true);
-    expect(options.defaultLocation).toBeUndefined();
-  });
-
-  it('leaves unmarked Gemini models on the Gemini API key chain', async () => {
-    await initializeModel('gemini-3.5-flash');
-
-    expect(mockGetTarsVertexServiceKey).not.toHaveBeenCalled();
-    expect(mockGetGoogleConfig.mock.results[0].value.llmConfig).not.toHaveProperty('metadata');
-    const [credentials, options] = getGoogleConfigCall();
-    expect(credentials).toBe('user-google-key');
-    expect(options).toMatchObject({
-      forceVertex: false,
-      modelOptions: { model: 'gemini-3.5-flash' },
+    expect((result.llmConfig as { customHeaders?: Record<string, string> }).customHeaders).toEqual({
+      'x-litellm-tags': 'app=librechat',
+      'x-litellm-customer-id': 'tars-7',
+      'x-tars-reasoning-effort': 'high',
     });
   });
 });

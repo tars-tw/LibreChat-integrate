@@ -9,7 +9,7 @@ import type {
   TTarsSysConfig,
   TTarsModelProfile,
   TTarsModelProfilesResponse,
-  TTarsCloudTypeRules,
+  TTarsLiteLLMMirror,
   TTarsPrincipalInfo,
   TTarsModelPermission,
   TTarsModelPermissionsResponse,
@@ -910,16 +910,15 @@ export const useTarsModelProfilesQuery = (
 };
 
 /**
- * Admin: the cloud type → API key rules and key status for the Add Model dialog.
- * Re-read on every open: a key set or cleared since (API Keys tab, an earlier model)
- * changes what the dialog must ask for.
+ * Admin: a preview of pwc_tars's next copy of LiteLLM's model list (where 模型管理's models
+ * come from); `managed` is false only while LiteLLM is not configured.
  */
-export const useTarsCloudTypeRulesQuery = (
-  config?: UseQueryOptions<TTarsCloudTypeRules>,
-): QueryObserverResult<TTarsCloudTypeRules> => {
-  return useQuery<TTarsCloudTypeRules>(
-    [QueryKeys.tarsCloudTypeRules],
-    () => dataService.getTarsCloudTypeRules(),
+export const useTarsLiteLLMMirrorQuery = (
+  config?: UseQueryOptions<TTarsLiteLLMMirror>,
+): QueryObserverResult<TTarsLiteLLMMirror> => {
+  return useQuery<TTarsLiteLLMMirror>(
+    [QueryKeys.tarsLiteLLMMirror],
+    () => dataService.getTarsLiteLLMMirror(),
     { ...adminQueryOptions, refetchOnMount: 'always', ...config },
   );
 };

@@ -2323,27 +2323,12 @@ export const getTarsModelProfiles = (): Promise<t.TTarsModelProfilesResponse> =>
   return request.get(endpoints.tarsModelProfiles());
 };
 
-export const createTarsModelProfile = (
-  data: t.TTarsModelProfileInput,
-): Promise<t.TTarsModelProfileWriteResult> => {
-  return request.post(endpoints.tarsModelProfiles(), data);
+export const getTarsLiteLLMMirror = (): Promise<t.TTarsLiteLLMMirror> => {
+  return request.get(endpoints.tarsLiteLLMMirror());
 };
 
-export const getTarsCloudTypeRules = (): Promise<t.TTarsCloudTypeRules> => {
-  return request.get(endpoints.tarsCloudTypeRules());
-};
-
-export const updateTarsModelProfile = (
-  id: string,
-  data: t.TTarsModelProfileInput,
-): Promise<t.TTarsModelProfileWriteResult> => {
-  return request.put(endpoints.tarsModelProfile(id), data);
-};
-
-export const deleteTarsModelProfile = (
-  id: string,
-): Promise<{ success: boolean; sync: t.TTarsModelProfileSync | null }> => {
-  return request.delete(endpoints.tarsModelProfile(id));
+export const runTarsLiteLLMMirror = (): Promise<t.TTarsLiteLLMMirror> => {
+  return request.post(endpoints.tarsLiteLLMMirror(), {});
 };
 
 export const getTarsModelPermissions = (): Promise<t.TTarsModelPermissionsResponse> => {

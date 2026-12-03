@@ -2471,10 +2471,7 @@ describe('initializeAgent — stable and dynamic instruction fields', () => {
   });
 
   describe('injectCurrentDate', () => {
-    const initializeWithDate = async (
-      setup: (mocks: ReturnType<typeof createMocks>) => void,
-      injectCurrentDate?: boolean,
-    ) => {
+    const initializeWithDate = async (setup: (mocks: ReturnType<typeof createMocks>) => void) => {
       const mocks = createMocks();
       const { agent, req, res, loadTools, db } = mocks;
       req.config = { endpoints: { agents: { injectCurrentDate: true } } } as never;
@@ -2490,7 +2487,6 @@ describe('initializeAgent — stable and dynamic instruction fields', () => {
           endpointOption: { endpoint: EModelEndpoint.agents },
           allowedProviders: new Set([Providers.OPENAI]),
           isInitialAgent: true,
-          injectCurrentDate,
         },
         db,
       );
@@ -2523,12 +2519,6 @@ describe('initializeAgent — stable and dynamic instruction fields', () => {
       const result = await initializeWithDate(({ req }) => {
         req.config = { endpoints: { agents: { injectCurrentDate: false } } } as never;
       });
-
-      expect(result.additional_instructions).toBeUndefined();
-    });
-
-    it('stays off when the caller opts out, as the LLM gateway does', async () => {
-      const result = await initializeWithDate(() => undefined, false);
 
       expect(result.additional_instructions).toBeUndefined();
     });
