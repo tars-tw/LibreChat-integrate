@@ -18,7 +18,7 @@ export function StatusChip({ status }: { status: string | null | undefined }) {
 }
 
 /** One group of fields under a tinted heading. */
-function Block({
+export function Block({
   icon: Icon,
   tint,
   title,
@@ -50,7 +50,7 @@ function Block({
  * column, the value beside it, so the two never read as one line of text. A
  * wide field takes the full row; `—` rather than a blank keeps the table even.
  */
-function Field({
+export function Field({
   label,
   value,
   wide,
@@ -86,7 +86,7 @@ function Field({
 }
 
 /** A property table: bordered, its last row's rule hidden under the frame. */
-function Fields({ children }: { children: ReactNode }) {
+export function Fields({ children }: { children: ReactNode }) {
   return (
     <div className="border-border-light overflow-hidden rounded-lg border">
       <dl className="-mb-px grid @3xl:grid-cols-2">{children}</dl>

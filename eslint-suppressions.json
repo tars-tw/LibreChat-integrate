@@ -320,11 +320,6 @@
       "count": 4
     }
   },
-  "client/src/components/Admin/Tars/Schedules/ActionDialog.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
   "client/src/components/Admin/Tars/Schedules/LoadFailed.tsx": {
     "shadcn/no-raw-colors": {
       "count": 1
@@ -336,16 +331,6 @@
   "client/src/components/Admin/Tars/Schedules/Manager.tsx": {
     "shadcn/no-restyle": {
       "count": 3
-    }
-  },
-  "client/src/components/Admin/Tars/Schedules/Settings.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 4
-    }
-  },
-  "client/src/components/Admin/Tars/Schedules/Table.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
     }
   },
   "client/src/components/Admin/Tars/SysConfig/Manager.tsx": {

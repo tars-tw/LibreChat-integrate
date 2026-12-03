@@ -1,4 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useId, useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ArrowRight, RotateCw } from 'lucide-react';
 import {
   Alert,
   Button,
@@ -9,82 +11,108 @@ import {
   Spinner,
   useToastContext,
 } from '@librechat/client';
-import type { TTarsSchedule, TTarsScheduleDatasetType } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from './Settings';
-import { useCreateTarsScheduleMutation, useTarsKnowledgeBaseDatasetsQuery } from '~/data-provider';
+import {
+  useTarsSchedulesQuery,
+  useTarsKnowledgeBasesQuery,
+  useCreateTarsScheduleMutation,
+  useTarsKnowledgeBaseDatasetsQuery,
+} from '~/data-provider';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import ScheduleSettings, { settingsInvalid } from './Settings';
-import { datasetTypeKey, defaultStart } from './helpers';
+import { scheduleSources } from './sources';
+import SourcePicker from './SourcePicker';
+import { defaultStart } from './helpers';
 import { useLocalize } from '~/hooks';
 
-interface Candidate {
+/** A numbered heading, so the three choices read in the order they depend on each other. */
+function Step({
+  index,
+  id,
+  label,
+  required = true,
+}: {
+  index: number;
   id: string;
-  type: TTarsScheduleDatasetType;
-  name: string;
+  label: string;
+  required?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-2">
+      <span
+        className="bg-surface-tertiary text-text-secondary flex size-5 items-center justify-center rounded-full text-xs font-medium"
+        aria-hidden
+      >
+        {index}
+      </span>
+      <Label id={id}>
+        {label}
+        {required && <span className="text-status-error-strong ml-0.5">*</span>}
+      </Label>
+    </div>
+  );
 }
 
-/** `type:id`, so two datasets of different kinds can never collide. */
-const optionValue = (candidate: Candidate) => `${candidate.type}:${candidate.id}`;
-
 /**
- * Schedules a dataset that is already imported.
+ * Schedules a website or document-group import that is already in a knowledge
+ * base.
  *
- * pwc_tars' own page could only set a schedule during import, which meant
- * re-importing to add one afterwards. `create_schedule` never required that —
- * it takes the dataset id, its kind and the knowledge base.
+ * The knowledge base is the dialog's first choice rather than a filter that has
+ * to be set on the page before the button works. It starts on whatever the page
+ * is showing, and is fixed when opened from one knowledge base's own page.
  *
- * Only websites and document groups are offered: those are the two kinds this
- * fork manages, and a dataset that already has a schedule is left out so a
- * second one cannot be armed against it.
+ * Every source is listed, a scheduled one disabled with the reason beside it;
+ * a document group is matched and sent by its import, since pwc_tars refuses a
+ * group imported twice without knowing which import is meant.
  */
 export default function ScheduleCreateDialog({
-  knowledgeBaseId,
-  schedules,
+  knowledgeBaseId: initialKnowledgeBaseId,
+  lockKnowledgeBase = false,
   onClose,
 }: {
-  knowledgeBaseId: string;
-  schedules: TTarsSchedule[];
+  knowledgeBaseId?: string;
+  lockKnowledgeBase?: boolean;
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const navigate = useNavigate();
+  const ids = useId();
   const dropdownSearch = useTarsDropdownSearch();
   const { showToast } = useToastContext();
 
-  const datasetsQuery = useTarsKnowledgeBaseDatasetsQuery(knowledgeBaseId);
-  const [selected, setSelected] = useState('');
-  const [value, setValue] = useState<ScheduleSettingsValue>({
+  const [knowledgeBaseId, setKnowledgeBaseId] = useState(initialKnowledgeBaseId ?? '');
+  const [picked, setPicked] = useState('');
+  const [value, setValue] = useState<ScheduleSettingsValue>(() => ({
     frequency: '1',
     frequencyUnit: 'day',
     startTime: defaultStart(),
     endTime: '',
+  }));
+
+  const knowledgeBasesQuery = useTarsKnowledgeBasesQuery({ enabled: !lockKnowledgeBase });
+  const datasetsQuery = useTarsKnowledgeBaseDatasetsQuery(knowledgeBaseId);
+  const schedulesQuery = useTarsSchedulesQuery(knowledgeBaseId, {
+    enabled: knowledgeBaseId !== '',
   });
 
-  const candidates: Candidate[] = useMemo(() => {
-    const data = datasetsQuery.data;
-    if (data == null) {
-      return [];
-    }
-    const scheduled = new Set(
-      schedules.map((schedule) => `${schedule.dataset_type}:${schedule.dataset_id}`),
-    );
-    const websites: Candidate[] = data.websites.map((site) => ({
-      id: site.id,
-      type: 'website' as const,
-      name: site.name ?? site.url ?? site.id,
-    }));
-    const groups: Candidate[] = data.file_systems.map((link) => ({
-      id: link.dataset_file_system_id,
-      type: 'file_system' as const,
-      name: link.name ?? link.dataset_file_system_id,
-    }));
-    return [...websites, ...groups].filter((candidate) => !scheduled.has(optionValue(candidate)));
-  }, [datasetsQuery.data, schedules]);
+  const sources = useMemo(
+    () =>
+      datasetsQuery.data == null || schedulesQuery.data == null
+        ? []
+        : scheduleSources(datasetsQuery.data, schedulesQuery.data, localize),
+    [datasetsQuery.data, schedulesQuery.data, localize],
+  );
 
-  useEffect(() => {
-    if (selected === '' && candidates.length > 0) {
-      setSelected(optionValue(candidates[0]));
-    }
-  }, [candidates, selected]);
+  /** Falls back to the first free source, so a list with one choice needs no click. */
+  const chosen =
+    sources.find((source) => source.key === picked && source.schedule == null) ??
+    sources.find((source) => source.schedule == null);
+
+  const knowledgeBaseName =
+    (knowledgeBasesQuery.data ?? []).find((kb) => kb.id === knowledgeBaseId)?.name ??
+    datasetsQuery.data?.knowledge_base?.name ??
+    '';
 
   const createMutation = useCreateTarsScheduleMutation({
     onSuccess: () => {
@@ -95,48 +123,98 @@ export default function ScheduleCreateDialog({
       showToast({ message: localize('com_ui_tars_sched_create_failed'), status: 'error' }),
   });
 
-  const chosen = candidates.find((candidate) => optionValue(candidate) === selected);
   const canCreate = chosen != null && !settingsInvalid(value) && !createMutation.isLoading;
 
-  /** Loading, nothing left to schedule, and the form are three outcomes. */
-  const body = () => {
-    if (datasetsQuery.isLoading) {
+  const create = () => {
+    if (chosen == null) {
+      return;
+    }
+    createMutation.mutate({
+      datasetId: chosen.datasetId,
+      datasetType: chosen.type,
+      associationId: chosen.associationId,
+      knowledgeBaseId,
+      frequency: Number(value.frequency),
+      frequencyUnit: value.frequencyUnit,
+      startTime: value.startTime,
+      endTime: value.endTime === '' ? undefined : value.endTime,
+    });
+  };
+
+  const sourcesBody = () => {
+    if (knowledgeBaseId === '') {
       return (
-        <div className="flex h-32 items-center justify-center">
+        <p className="border-border-light text-text-secondary rounded-lg border border-dashed px-3 py-6 text-center text-sm">
+          {localize('com_ui_tars_sched_source_pick_kb_first')}
+        </p>
+      );
+    }
+    if (datasetsQuery.isLoading || schedulesQuery.isLoading) {
+      return (
+        <div className="flex h-24 items-center justify-center">
           <Spinner />
         </div>
       );
     }
-    if (candidates.length === 0) {
+    if (datasetsQuery.isError || schedulesQuery.isError) {
+      return (
+        <Alert variant="error" role="alert">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{localize('com_ui_tars_sched_sources_failed')}</span>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                void datasetsQuery.refetch();
+                void schedulesQuery.refetch();
+              }}
+            >
+              <RotateCw className="size-3.5" aria-hidden />
+              {localize('com_ui_refresh')}
+            </Button>
+          </div>
+        </Alert>
+      );
+    }
+    if (sources.length === 0) {
       return (
         <Alert variant="neutral" role="note">
-          {localize('com_ui_tars_sched_no_candidates')}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span>{localize('com_ui_tars_sched_source_none')}</span>
+            {!lockKnowledgeBase && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => navigate(`/knowledge-bases/${knowledgeBaseId}`)}
+              >
+                {localize('com_ui_tars_sched_open_kb')}
+                <ArrowRight className="size-3.5" aria-hidden />
+              </Button>
+            )}
+          </div>
         </Alert>
       );
     }
     return (
-      <>
-        <div className="space-y-1.5">
-          <Label id="tars-sched-dataset-label">{localize('com_ui_tars_sched_dataset')}</Label>
-          <Dropdown
-            {...dropdownSearch}
-            value={selected}
-            onChange={setSelected}
-            options={candidates.map((candidate) => {
-              const key = datasetTypeKey(candidate.type);
-              return {
-                value: optionValue(candidate),
-                label: key != null ? `${candidate.name} (${localize(key)})` : candidate.name,
-              };
-            })}
-            aria-labelledby="tars-sched-dataset-label"
-            variant="field"
-            className="w-full"
-          />
-        </div>
-
-        <ScheduleSettings value={value} onChange={setValue} />
-      </>
+      <div className="space-y-2">
+        <SourcePicker
+          sources={sources}
+          value={chosen?.key ?? ''}
+          onChange={setPicked}
+          aria-labelledby={`${ids}-source`}
+        />
+        {chosen == null ? (
+          <Alert variant="neutral" role="note">
+            {localize('com_ui_tars_sched_no_candidates')}
+          </Alert>
+        ) : (
+          sources.some((source) => source.schedule != null) && (
+            <p className="text-text-secondary text-xs">
+              {localize('com_ui_tars_sched_source_scheduled_note')}
+            </p>
+          )
+        )}
+      </div>
     );
   };
 
@@ -144,29 +222,59 @@ export default function ScheduleCreateDialog({
     <OGDialog open={true} onOpenChange={(open) => !open && !createMutation.isLoading && onClose()}>
       <OGDialogTemplate
         title={localize('com_ui_tars_sched_new')}
+        description={localize('com_ui_tars_sched_new_desc')}
         /* Overflow stays visible so a list can drop below this short dialog instead of being
            clipped by its scroll box; a screen too short for the dialog scrolls it again. */
-        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
+        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:960px)]:overflow-y-auto"
         showCloseButton={true}
         mainClassName="min-w-0"
-        main={<div className="min-w-0 space-y-4">{body()}</div>}
+        main={
+          <div className="min-w-0 space-y-5">
+            <section className="space-y-2">
+              <Step
+                index={1}
+                id={`${ids}-kb`}
+                label={localize('com_ui_tars_sched_knowledge_base')}
+              />
+              {lockKnowledgeBase ? (
+                <p className="border-border-light bg-surface-secondary text-text-primary rounded-lg border px-3 py-2 text-sm">
+                  {knowledgeBaseName}
+                </p>
+              ) : (
+                <Dropdown
+                  {...dropdownSearch}
+                  value={knowledgeBaseId}
+                  onChange={(next) => {
+                    setKnowledgeBaseId(next);
+                    setPicked('');
+                  }}
+                  options={knowledgeBasePickerOptions(knowledgeBasesQuery.data ?? [])}
+                  placeholder={localize('com_ui_tars_sched_pick_kb')}
+                  aria-labelledby={`${ids}-kb`}
+                  variant="field"
+                  className="w-full"
+                />
+              )}
+            </section>
+
+            <section className="space-y-2">
+              <Step index={2} id={`${ids}-source`} label={localize('com_ui_tars_sched_source')} />
+              {sourcesBody()}
+            </section>
+
+            <section className="space-y-2">
+              <Step
+                index={3}
+                id={`${ids}-settings`}
+                label={localize('com_ui_tars_sched_settings')}
+                required={false}
+              />
+              <ScheduleSettings value={value} onChange={setValue} />
+            </section>
+          </div>
+        }
         buttons={
-          <Button
-            variant="submit"
-            disabled={!canCreate}
-            onClick={() =>
-              chosen != null &&
-              createMutation.mutate({
-                datasetId: chosen.id,
-                datasetType: chosen.type,
-                knowledgeBaseId,
-                frequency: Number(value.frequency),
-                frequencyUnit: value.frequencyUnit,
-                startTime: value.startTime,
-                endTime: value.endTime === '' ? undefined : value.endTime,
-              })
-            }
-          >
+          <Button variant="submit" disabled={!canCreate} onClick={create}>
             {createMutation.isLoading ? <Spinner className="size-4" /> : localize('com_ui_create')}
           </Button>
         }

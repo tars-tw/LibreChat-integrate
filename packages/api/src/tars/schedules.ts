@@ -35,6 +35,8 @@ export interface TarsSchedule {
   retry_count: number;
   max_retry_count: number;
   last_status: string | null;
+  /** The last run's outcome as stored, before an expired end time rewrites `last_status` to `stopped`. */
+  result_status?: string | null;
   description: string | null;
   message: string | null;
   /** Only meaningful for `file_system` schedules; it lives on the link row. */

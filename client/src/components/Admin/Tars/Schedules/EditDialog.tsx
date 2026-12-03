@@ -20,7 +20,7 @@ export default function ScheduleEditDialog({
 }: {
   schedule: TTarsSchedule;
   onClose: () => void;
-  onSaved: () => void;
+  onSaved?: () => void;
 }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -36,7 +36,7 @@ export default function ScheduleEditDialog({
     onSuccess: () => {
       showToast({ message: localize('com_ui_tars_sched_updated'), status: 'success' });
       onClose();
-      onSaved();
+      onSaved?.();
     },
     onError: () => showToast({ message: localize('com_ui_tars_admin_error'), status: 'error' }),
   });
