@@ -11,13 +11,14 @@ import {
   shortDateTime,
   distinctLabels,
   MESSAGE_COLUMNS,
+  csvContinuation,
   groupConversations,
   knowledgeBaseLabels,
   CONVERSATION_COLUMNS,
   conversationCellText,
   conversationAgentLabel,
 } from '../helpers';
-import { toCsvBlob } from '../../Users/helpers';
+import { toCsvBlob, CSV_CELL_LIMIT } from '../../Users/helpers';
 
 const localize = (key: string, values?: Record<string, string>) =>
   values ? `${key}:${Object.values(values).join(',')}` : key;
@@ -150,6 +151,142 @@ describe('CSV cells', () => {
 
   it('quotes a bare carriage return so it cannot split the row', async () => {
     expect(await csvOf(['a\rb'])).toBe('"a\rb"');
+  });
+});
+
+describe('CSV cells too long for Excel', () => {
+  const readBlob = (blob: Blob) =>
+    new Promise<string>((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.readAsText(blob);
+    });
+
+  /** RFC 4180, as Excel reads it: quoted cells may hold commas, quotes and line breaks. */
+  const parseCsv = (text: string): string[][] => {
+    const rows: string[][] = [];
+    let cells: string[] = [];
+    let cell = '';
+    let quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const char = text[i];
+      if (quoted) {
+        if (char === '"' && text[i + 1] === '"') {
+          cell += '"';
+          i++;
+        } else if (char === '"') {
+          quoted = false;
+        } else {
+          cell += char;
+        }
+      } else if (char === '"') {
+        quoted = true;
+      } else if (char === ',') {
+        cells.push(cell);
+        cell = '';
+      } else if (char === '\r' && text[i + 1] === '\n') {
+        rows.push([...cells, cell]);
+        cells = [];
+        cell = '';
+        i++;
+      } else {
+        cell += char;
+      }
+    }
+    rows.push([...cells, cell]);
+    return rows;
+  };
+
+  const rowsOf = async (...args: Parameters<typeof toCsvBlob>) =>
+    parseCsv((await readBlob(toCsvBlob(...args))).replace(/^\uFEFF/, '')).slice(1);
+
+  /** A markdown table like the one that broke the customer's export. */
+  const table = (length: number) => {
+    const lines = ['| 物質 | CAS |', '|---|---|'];
+    for (let i = 0; lines.join('\n').length < length; i++) {
+      lines.push(`| HCFC-${i} 五氟二氯丙烷 | 422-56-0 |`);
+    }
+    return lines.join('\n');
+  };
+
+  const continued = {
+    label: (part: number, total: number) => `(續上列 ${part}/${total})`,
+    keep: new Set([0]),
+  };
+  const headers = ['user', 'reply', 'model', 'tokens'];
+
+  it('keeps a row whose cells all fit as one row', async () => {
+    const reply = table(CSV_CELL_LIMIT - 100);
+    expect(await rowsOf(headers, [['ada', reply, 'gpt', '12']], continued)).toEqual([
+      ['ada', reply, 'gpt', '12'],
+    ]);
+  });
+
+  it('continues a long cell on the rows below, at line breaks, repeating only the kept columns', async () => {
+    const reply = table(CSV_CELL_LIMIT * 2 + 500);
+    const rows = await rowsOf(
+      headers,
+      [
+        ['ada', reply, 'gpt', '12'],
+        ['bob', 'short', 'gpt', '3'],
+      ],
+      continued,
+    );
+
+    expect(rows.map((r) => [r[0], r[2], r[3]])).toEqual([
+      ['ada', 'gpt', '12'],
+      ['ada', '', ''],
+      ['ada', '', ''],
+      ['bob', 'gpt', '3'],
+    ]);
+    const parts = rows.slice(0, 3).map((r) => r[1]);
+    expect(parts.every((part) => part.length <= CSV_CELL_LIMIT + 20)).toBe(true);
+    expect(parts[1].startsWith('(續上列 2/3)\n| HCFC-')).toBe(true);
+    expect(parts[2].startsWith('(續上列 3/3)\n| HCFC-')).toBe(true);
+    const rejoined = [parts[0], ...parts.slice(1).map((part) => part.replace(/^.*\n/, ''))];
+    expect(rejoined.join('\n')).toBe(reply);
+  });
+
+  it('gives each long cell its own parts and leaves the rows it does not need empty', async () => {
+    const rows = await rowsOf(
+      headers,
+      [['ada', table(CSV_CELL_LIMIT * 2 + 500), table(CSV_CELL_LIMIT + 500), '12']],
+      continued,
+    );
+    expect(rows).toHaveLength(3);
+    expect(rows[1][2].startsWith('(續上列 2/2)')).toBe(true);
+    expect(rows[2][2]).toBe('');
+  });
+
+  it('repeats every other column and adds no label when the export names neither', async () => {
+    const rows = await rowsOf(headers, [['ada', table(CSV_CELL_LIMIT + 500), 'gpt', '12']]);
+    expect(rows.map((r) => [r[0], r[2], r[3]])).toEqual([
+      ['ada', 'gpt', '12'],
+      ['ada', 'gpt', '12'],
+    ]);
+    expect(rows[1][1].startsWith('| HCFC-')).toBe(true);
+  });
+
+  it('never cuts a character in half when there is no line break to cut at', async () => {
+    const text = `a${'😀'.repeat(CSV_CELL_LIMIT)}`;
+    const rows = await rowsOf(['h'], [[text]]);
+    expect(rows.map((r) => r[0]).join('')).toBe(text);
+    expect(rows.every(([part]) => !/^[\udc00-\udfff]/.test(part))).toBe(true);
+  });
+
+  it('keeps who, which agent, which conversation and when on the report and feedback CSVs', () => {
+    const report = [...CONVERSATION_COLUMNS, ...MESSAGE_COLUMNS];
+    const kept = csvContinuation(report, localize).keep!;
+    expect([...kept].map((index) => report[index].field)).toEqual([
+      'username',
+      'agent_name',
+      'conversation_name',
+      'created_at',
+      'agent_name',
+    ]);
+    expect(csvContinuation(report, localize).label!(2, 3)).toBe(
+      'com_ui_tars_audit_csv_continued:2,3',
+    );
   });
 });
 
