@@ -556,6 +556,60 @@ describe('tars memory', () => {
       expect(status).toBe(404);
     });
 
+    describe('write timeout', () => {
+      /** Answers only when aborted, as a pwc_tars still re-embedding the profile would. */
+      const hangUntilAborted = () =>
+        fetchMock.mockImplementation(
+          (_url: unknown, init: { signal: AbortSignal }) =>
+            new Promise((_resolve, reject) => {
+              init.signal.addEventListener('abort', () =>
+                reject(
+                  Object.assign(new Error('This operation was aborted'), { name: 'AbortError' }),
+                ),
+              );
+            }),
+        );
+
+      const settleAfter = async (
+        pending: Promise<{ status: number; body: unknown }>,
+        ms: number,
+      ) => {
+        let settled = false;
+        void pending.then(() => {
+          settled = true;
+        });
+        await jest.advanceTimersByTimeAsync(ms);
+        return settled;
+      };
+
+      beforeEach(() => jest.useFakeTimers());
+      afterEach(() => jest.useRealTimers());
+
+      it('waits past the 15s default of other pwc_tars calls before giving up a write', async () => {
+        hangUntilAborted();
+        const pending = run('create', { user, body: { content: 'a' } });
+        expect(await settleAfter(pending, 59_000)).toBe(false);
+        await jest.advanceTimersByTimeAsync(1_000);
+        await expect(pending).resolves.toEqual({
+          status: 504,
+          body: { error: 'pwc_tars did not answer in time; the change may still apply.' },
+        });
+      });
+
+      it.each([
+        ['update', { params: { id: '1' }, body: { content: 'a' } }],
+        ['remove', { params: { id: '1' } }],
+        ['clear', {}],
+      ] as const)('follows tars.memoryAssist.writeTimeoutMs on %s', async (handler, req) => {
+        hangUntilAborted();
+        const config = { config: { tars: { memoryAssist: { writeTimeoutMs: 5_000 } } } };
+        const pending = run(handler, { user, config, ...req });
+        expect(await settleAfter(pending, 4_999)).toBe(false);
+        await jest.advanceTimersByTimeAsync(1);
+        await expect(pending).resolves.toMatchObject({ status: 504 });
+      });
+    });
+
     it('answers 500 when the upkeep choice cannot be stored', async () => {
       updateMemoryAutoUpdate.mockRejectedValueOnce(new Error('db down'));
       const { status } = await run('preferences', { user, body: { memoryAutoUpdate: true } });
