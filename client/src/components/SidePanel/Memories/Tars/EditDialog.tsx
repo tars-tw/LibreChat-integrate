@@ -60,9 +60,12 @@ export default function TarsMemoryEditDialog({
   }
 
   const content = isProfile ? withEditedItem(row, text) : text;
+  /** What the profile holds now, so one stored past the limits can still be edited down. */
+  const heldItems = memory.items ?? [];
   /** The whole profile is checked for its limits, this line for not being emptied. */
   const error =
-    getTarsMemoryError(memory.memory_type, text) ?? getTarsMemoryError(memory.memory_type, content);
+    getTarsMemoryError(memory.memory_type, text, heldItems) ??
+    getTarsMemoryError(memory.memory_type, content, heldItems);
 
   const handleSave = () => {
     if (error) {
