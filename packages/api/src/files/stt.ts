@@ -17,6 +17,8 @@ export interface OpenAISTTSchema {
   model: string;
   language?: string;
   extraParams?: Record<string, STTExtraParamValue>;
+  /** Extra request headers, such as the routing headers a gateway in front of the provider reads. */
+  headers?: Record<string, string>;
 }
 
 export interface OpenAISTTRequestData {
@@ -27,6 +29,7 @@ export interface OpenAISTTRequestData {
 }
 
 export interface OpenAISTTHeaders {
+  [header: string]: string | undefined;
   'Content-Type': 'multipart/form-data';
   Authorization?: string;
 }
@@ -136,6 +139,7 @@ export function prepareOpenAISTTRequest(
   Object.assign(data, safeParams);
 
   const headers: OpenAISTTHeaders = {
+    ...schema?.headers,
     'Content-Type': 'multipart/form-data',
     ...(apiKey && { Authorization: `Bearer ${apiKey}` }),
   };

@@ -6,7 +6,6 @@ import type { TarsTemporaryTurnFields } from './memory';
 import type { TarsTraceUsage } from './trace';
 import { hasRecordedPrimaryUsage, hasRecordedProviderUsage } from '~/agents/usage';
 import { isTarsConfigured, tarsFetch } from './client';
-import { withTarsVertexUsageModel } from './vertex';
 import { takeTarsToolUsage } from './tools/usage';
 import { isTemporaryChat } from './memory';
 import { deferTarsWrite } from './outbox';
@@ -219,8 +218,7 @@ function profileModel(
   fallback: string | null | undefined,
 ): string | null {
   const parameters = agent?.model_parameters;
-  const model =
-    parameters != null ? withTarsVertexUsageModel(parameters as { model?: string }).model : null;
+  const model = parameters != null ? (parameters as { model?: unknown }).model : null;
   return (typeof model === 'string' && model) || fallback || null;
 }
 
@@ -368,7 +366,7 @@ export function reportTarsFallbackUsage(
  * Reports a remote agent API run (`/api/agents/v1/chat/completions`, the Responses API), which
  * no chat mirror carries, as `chat` usage with the tokens its pwc_tars tools returned: LibreChat
  * sends `X-TARS-Usage-Owner: caller` on every tool call, so pwc_tars logs none of them itself.
- * Not for the LLM gateway (`/v1m`), whose calls pwc_tars makes and meters. Never throws.
+ * Never throws.
  */
 export function reportTarsApiUsage(
   req: TarsUsageRequest | null | undefined,

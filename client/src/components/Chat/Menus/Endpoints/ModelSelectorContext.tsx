@@ -1,13 +1,14 @@
 import React, {
   createContext,
   useContext,
+  useCallback,
+  useEffect,
   useState,
   useMemo,
-  useEffect,
-  useCallback,
   useRef,
 } from 'react';
 import debounce from 'lodash/debounce';
+import { useSetRecoilState } from 'recoil';
 import {
   EModelEndpoint,
   PermissionBits,
@@ -32,6 +33,7 @@ import { filterItems, getModelName } from './utils';
 import useModelSpecs from '~/hooks/Agents/specs';
 import useEndpointFallback from './fallback';
 import { pickModelNames } from './labels';
+import store from '~/store';
 
 type ModelSelectorContextType = {
   // State
@@ -349,15 +351,14 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     ],
   );
 
-  /**
-   * The locked selection the fallback below last replaced. The new conversation re-renders
-   * before the replacement reaches `selectedValues`, so without it the effect saw the same
-   * locked model again, started another conversation, and looped until React aborted (#185).
-   */
-  const replacedLockedRef = useRef<string | null>(null);
-
   /** A stale default/last selection can point at a model the whitelist no longer exposes
-   *  (e.g. from localStorage predating it) — switch to the first remaining one, once. */
+   *  (e.g. from localStorage predating it, or a `?model=` link) — swap in the first remaining
+   *  one on the current conversation. Not through `handleSelectModel`: starting a new
+   *  conversation navigates, and the route then re-applies the remembered (stale) setup, which
+   *  traded the two models back and forth until React aborted the render. Once per stale
+   *  selection, so nothing that restores it can loop. */
+  const setConversation = useSetRecoilState(store.conversationByIndex(0));
+  const replacedSelection = useRef<string | null>(null);
   useEffect(() => {
     if (!tarsAllowedSet) {
       return;
@@ -370,21 +371,19 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     if (!selectedEndpoint || !isModelLocked(selectedEndpoint, selectedModel)) {
       return;
     }
-    const fallback = selectedEndpoint.models?.[0];
-    const lockedKey = `${getConversation()?.conversationId ?? ''}|${endpointValue}|${selectedModel}`;
-    if (!fallback || replacedLockedRef.current === lockedKey) {
+    const fallback = selectedEndpoint.models?.[0]?.name;
+    const selection = `${endpointValue}\u0000${selectedModel}`;
+    if (!fallback || replacedSelection.current === selection) {
       return;
     }
-    replacedLockedRef.current = lockedKey;
-    handleSelectModel(selectedEndpoint, fallback.name);
-  }, [
-    tarsAllowedSet,
-    selectedValues,
-    mappedEndpoints,
-    isModelLocked,
-    handleSelectModel,
-    getConversation,
-  ]);
+    replacedSelection.current = selection;
+    setConversation((prev) =>
+      prev?.endpoint === endpointValue && prev.model === selectedModel
+        ? { ...prev, model: fallback }
+        : prev,
+    );
+    setSelectedValues({ endpoint: endpointValue, model: fallback, modelSpec: '' });
+  }, [tarsAllowedSet, selectedValues, mappedEndpoints, isModelLocked, setConversation]);
 
   useEndpointFallback({
     enabled: startupConfig?.tarsAuth === true && !onSelectModel && !spec && !tarsModelsLoading,

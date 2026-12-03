@@ -82,4 +82,45 @@ describe('loadDefaultEndpointsConfig', () => {
     expect(await loadDefaultEndpointsConfig({}, 'google')).toEqual({});
     expect(mockLoadAsyncEndpoints).toHaveBeenCalledTimes(2);
   });
+
+  describe('with pwc_tars configured', () => {
+    const tarsAuthUrl = process.env.TARS_AUTH_URL;
+
+    beforeEach(() => {
+      process.env.TARS_AUTH_URL = 'http://tars.test';
+    });
+
+    afterAll(() => {
+      if (tarsAuthUrl === undefined) {
+        delete process.env.TARS_AUTH_URL;
+        return;
+      }
+      process.env.TARS_AUTH_URL = tarsAuthUrl;
+    });
+
+    it('turns the gateway endpoints on, asking no user for a key, in their configured order', async () => {
+      mockGetEnabledEndpoints.mockReturnValue(['openAI', 'azureOpenAI', 'google', 'anthropic']);
+      mockLoadAsyncEndpoints.mockResolvedValue({ google: false });
+      const loadDefaultEndpointsConfig = require('./loadDefaultEConfig');
+
+      expect(await loadDefaultEndpointsConfig()).toEqual({
+        openAI: { userProvide: false, order: 0 },
+        google: { userProvide: false, order: 2 },
+        anthropic: { userProvide: false, order: 3 },
+      });
+    });
+
+    it('turns on a gateway endpoint selected by name', async () => {
+      mockGetEnabledEndpoints.mockReturnValue(['openAI', 'google', 'anthropic']);
+      mockLoadAsyncEndpoints.mockResolvedValue({ google: { userProvide: true } });
+      const loadDefaultEndpointsConfig = require('./loadDefaultEConfig');
+
+      expect(await loadDefaultEndpointsConfig({}, 'anthropic')).toEqual({
+        anthropic: { userProvide: false, order: 2 },
+      });
+      expect(await loadDefaultEndpointsConfig({}, 'google')).toEqual({
+        google: { userProvide: false, order: 1 },
+      });
+    });
+  });
 });

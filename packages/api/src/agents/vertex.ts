@@ -3,7 +3,6 @@ import { getChatModelClass, Providers } from '@librechat/agents';
 import type { AIMessage, BaseMessage, ToolMessage } from '@librechat/agents/langchain/messages';
 import type { LCTool } from '@librechat/agents';
 import { resolveJsonSchemaRefs, normalizeJsonSchema, sanitizeGeminiSchema } from '~/mcp/zod';
-import { toTarsVertexModelId } from '~/tars/vertex';
 
 type Schema = Record<string, unknown>;
 
@@ -46,11 +45,7 @@ export function getVertexToolCallSignature(
   provider?: string,
   model?: string | null,
 ): string | undefined {
-  const modelId =
-    toTarsVertexModelId(model ?? '')
-      .toLowerCase()
-      .split('/')
-      .pop() ?? '';
+  const modelId = (model ?? '').toLowerCase().split('/').pop() ?? '';
   return provider === Providers.VERTEXAI && GEMINI_3_PLUS_PATTERN.test(modelId)
     ? SKIP_THOUGHT_SIGNATURE
     : undefined;
