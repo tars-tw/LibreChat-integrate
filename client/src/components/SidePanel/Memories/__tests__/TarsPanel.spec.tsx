@@ -235,6 +235,16 @@ describe('TarsMemoryPanel', () => {
     expect(mockCreate).toHaveBeenCalledWith('回答時先列出依據文件', expect.any(Object));
   });
 
+  it('counts the typed items live in the hint', async () => {
+    render(<TarsMemoryPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_add' }));
+    const field = await screen.findByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    expect(screen.getByText(/^com_ui_tars_memory_hint_add:/)).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: '甲\n乙\n乙' } });
+    expect(screen.getByText(/^com_ui_tars_memory_hint_add_count:.*"adding":2/)).toBeInTheDocument();
+  });
+
   it('refuses an addition past the profile limit', async () => {
     const items = Array.from({ length: 30 }, (_, i) => `item ${i}`);
     mockQuery = {
@@ -423,6 +433,23 @@ describe('TarsMemoryPanel', () => {
       name: 'com_ui_tars_memory_content',
     });
     fireEvent.change(field, { target: { value: ' ' } });
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+  });
+
+  it('lets a profile stored past the item limit be edited but not grown', async () => {
+    const items = Array.from({ length: 35 }, (_, i) => `偏好 ${i}`);
+    const overLimit = { ...profile, items, content: items.map((i) => `- ${i}`).join('\n') };
+    mockQuery = { data: [overLimit], isLoading: false, isError: false };
+    render(<TarsMemoryPanel />);
+    fireEvent.click(screen.getAllByRole('button', { name: 'com_ui_edit_memory' })[0]);
+    const field = await screen.findByRole('textbox', {
+      name: 'com_ui_tars_memory_content',
+    });
+
+    fireEvent.change(field, { target: { value: '偏好 0 改寫' } });
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeEnabled();
+
+    fireEvent.change(field, { target: { value: '偏好 0\n新增一項' } });
     expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
   });
 

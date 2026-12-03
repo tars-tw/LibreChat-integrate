@@ -3,6 +3,7 @@ import {
   profileLines,
   categoryLabelKey,
   getTarsMemoryError,
+  getTarsMemoryAddCount,
   getTarsMemoryAddError,
   getTarsMemoryFailureKey,
 } from './validate';
@@ -28,11 +29,30 @@ describe('getTarsMemoryError', () => {
 
   it('accepts a profile at its limits and refuses one past them', () => {
     expect(getTarsMemoryError('profile', lines(profileMaxItems))).toBeNull();
-    expect(getTarsMemoryError('profile', lines(profileMaxItems + 1))?.key).toBe(
-      'com_ui_tars_memory_error_profile_items',
-    );
+    expect(getTarsMemoryError('profile', lines(profileMaxItems + 1))).toEqual({
+      key: 'com_ui_tars_memory_error_profile_items',
+      values: { max: profileMaxItems, total: profileMaxItems + 1 },
+    });
     expect(getTarsMemoryError('profile', 'x'.repeat(profileMaxItemChars))).toBeNull();
     expect(getTarsMemoryError('profile', 'x'.repeat(profileMaxItemChars + 1))?.key).toBe(
+      'com_ui_tars_memory_error_profile_length',
+    );
+  });
+
+  it('lets a profile stored past the item limit shrink but not grow', () => {
+    const stored = lines(profileMaxItems + 5).split('\n');
+    expect(getTarsMemoryError('profile', lines(profileMaxItems + 4), stored)).toBeNull();
+    expect(getTarsMemoryError('profile', lines(profileMaxItems + 6), stored)).toEqual({
+      key: 'com_ui_tars_memory_error_profile_held',
+      values: { held: profileMaxItems + 5, max: profileMaxItems },
+    });
+  });
+
+  it('keeps a stored over-long line but refuses a new one', () => {
+    const long = 'x'.repeat(profileMaxItemChars + 50);
+    const stored = [long, 'a', 'b'];
+    expect(getTarsMemoryError('profile', `${long}\na`, stored)).toBeNull();
+    expect(getTarsMemoryError('profile', `${long}y\na`, stored)?.key).toBe(
       'com_ui_tars_memory_error_profile_length',
     );
   });
@@ -54,7 +74,23 @@ describe('getTarsMemoryAddError', () => {
 
   it('counts what the profile holds toward the limit', () => {
     expect(getTarsMemoryAddError('new', held.slice(1))).toBeNull();
-    expect(getTarsMemoryAddError('new', held)?.key).toBe('com_ui_tars_memory_error_profile_items');
+  });
+
+  it('says the profile is full when it already holds the limit', () => {
+    expect(getTarsMemoryAddError('new', held)).toEqual({
+      key: 'com_ui_tars_memory_error_profile_full',
+      values: { held: profileMaxItems, max: profileMaxItems },
+    });
+    expect(getTarsMemoryAddError('new', [...held, 'extra'])?.key).toBe(
+      'com_ui_tars_memory_error_profile_full',
+    );
+  });
+
+  it('says how many lines are still free when the addition does not fit', () => {
+    expect(getTarsMemoryAddError('new 1\nnew 2\nnew 3', held.slice(2))).toEqual({
+      key: 'com_ui_tars_memory_error_profile_room',
+      values: { held: profileMaxItems - 2, max: profileMaxItems, adding: 3, room: 2 },
+    });
   });
 
   it('does not count a line the profile already holds', () => {
@@ -68,11 +104,24 @@ describe('getTarsMemoryAddError', () => {
   });
 });
 
+describe('getTarsMemoryAddCount', () => {
+  it('counts only lines new to the profile, once each', () => {
+    const held = ['a', 'b'];
+    expect(getTarsMemoryAddCount('', held)).toMatchObject({ held: 2, adding: 0, total: 2 });
+    expect(getTarsMemoryAddCount('- a\nc\nc\n\nd', held)).toMatchObject({
+      held: 2,
+      adding: 2,
+      total: 4,
+    });
+  });
+});
+
 describe('getTarsMemoryFailureKey', () => {
   it.each([
     [404, 'com_ui_tars_memory_error_stale'],
     [400, 'com_ui_tars_memory_error_invalid'],
     [503, 'com_ui_tars_memory_error_load'],
+    [504, 'com_ui_tars_memory_error_timeout'],
     [500, 'com_ui_tars_memory_error_save'],
   ])('maps %i', (status, key) => {
     expect(getTarsMemoryFailureKey({ response: { status } })).toBe(key);
