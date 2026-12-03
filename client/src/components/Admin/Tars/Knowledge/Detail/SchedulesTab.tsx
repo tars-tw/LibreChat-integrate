@@ -3,9 +3,11 @@ import { Spinner } from '@librechat/client';
 import { CalendarClock } from 'lucide-react';
 import type { TTarsSchedule } from 'librechat-data-provider';
 import ScheduleCreateDialog from '../../Schedules/CreateDialog';
-import ScheduleActionDialog from '../../Schedules/ActionDialog';
 import ScheduleLoadFailed from '../../Schedules/LoadFailed';
 import { useTarsSchedulesQuery } from '~/data-provider';
+import { scheduleState } from '../../Schedules/helpers';
+import ScheduleSheet from '../../Schedules/Detail';
+import OrphanNotice from '../../Schedules/Orphans';
 import ScheduleTable from '../../Schedules/Table';
 import { matchesName } from './helpers';
 import { useLocalize } from '~/hooks';
@@ -26,11 +28,17 @@ export default function SchedulesTab({
 }) {
   const localize = useLocalize();
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<TTarsSchedule | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const schedulesQuery = useTarsSchedulesQuery(knowledgeBaseId);
   const schedules = useMemo(() => schedulesQuery.data ?? [], [schedulesQuery.data]);
+  const orphans = useMemo(
+    () => schedules.filter((schedule) => scheduleState(schedule) === 'orphan'),
+    [schedules],
+  );
+  /** Read back from the list, so the panel follows a run or an edit and closes once deleted. */
+  const selected = schedules.find((schedule) => schedule.id === selectedId);
 
   const visible = useMemo(
     () => schedules.filter((schedule) => matchesName(schedule.dataset_name, search)),
@@ -60,7 +68,13 @@ export default function SchedulesTab({
         </div>
       );
     }
-    return <ScheduleTable schedules={visible} locale={locale} onSelect={setSelected} />;
+    return (
+      <ScheduleTable
+        schedules={visible}
+        locale={locale}
+        onSelect={(schedule: TTarsSchedule) => setSelectedId(schedule.id)}
+      />
+    );
   };
 
   return (
@@ -74,20 +88,18 @@ export default function SchedulesTab({
         onAdd={() => setCreating(true)}
       />
 
+      {!schedulesQuery.isLoading && <OrphanNotice orphans={orphans} />}
+
       {body()}
 
       {selected != null && (
-        <ScheduleActionDialog
-          schedule={selected}
-          locale={locale}
-          onClose={() => setSelected(null)}
-        />
+        <ScheduleSheet schedule={selected} locale={locale} onClose={() => setSelectedId(null)} />
       )}
 
       {creating && (
         <ScheduleCreateDialog
           knowledgeBaseId={knowledgeBaseId}
-          schedules={schedules}
+          lockKnowledgeBase
           onClose={() => setCreating(false)}
         />
       )}

@@ -5,8 +5,8 @@ import { ACTION_ORDER, actionConfig, actionTint } from './helpers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
-/** One count card; pressing it narrows the trail to what it counts. */
-function CountCard({
+/** One count card; pressing it narrows the list below to what it counts. */
+export function CountCard({
   label,
   value,
   icon: Icon,
