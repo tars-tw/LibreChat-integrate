@@ -1902,7 +1902,20 @@ export type TTarsAuditMessage = {
   model_response: string | null;
   conversation_id: string | null;
   conversation_name: string | null;
+  /**
+   * The knowledge bases 知識庫檢索 reached on this turn: the saved agent's picks for it,
+   * 通用知識庫 for a chat run without one, none when the switch was off or the agent has
+   * since been deleted (whose knowledge bases cannot be known). Read off the agent as it
+   * is now, not as it was on the turn.
+   */
+  knowledge_base_ids: string[];
+  /** Their names, joined with `, `; null when there are none. */
   knowledge_base_name: string | null;
+  /**
+   * Whether 知識庫檢索 was on for the turn: as the mirrored trace recorded it, or for a
+   * saved agent, also whenever the agent carries the tool now.
+   */
+  uses_knowledge_search: boolean;
   model_name: string | null;
   created_at: string | null;
   upload_files: string | null;
@@ -2049,6 +2062,8 @@ export type TTarsTracePayload = {
   domain_name?: string | null;
   database_names?: string[];
   knowledge_base_names?: string[];
+  /** What 知識庫檢索 could search, as LibreChat listed it when it mirrored the turn. */
+  knowledge_base_ids?: string[];
   langflow_names?: string[];
   system_version?: string | null;
   sql_schema_injected?: string | null;

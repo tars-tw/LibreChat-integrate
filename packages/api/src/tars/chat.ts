@@ -1,7 +1,11 @@
 import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import { TARS_MESSAGE_STATUS } from 'librechat-data-provider';
-import type { TEphemeralAgent, TTarsMemoryAssistConfig } from 'librechat-data-provider';
+import type {
+  TEphemeralAgent,
+  TTarsMemoryAssistConfig,
+  TTarsAgentKnowledgeBases,
+} from 'librechat-data-provider';
 import type { TarsMemoryUser, TarsMemoryAccessDeps, TarsTemporaryTurnFields } from './memory';
 import type { TarsTurnSource, TarsTurnOutcome, TarsMessageInput } from './mirror';
 import type { TarsTraceInput, TarsTraceUsage, TarsTurnFile } from './trace';
@@ -14,9 +18,15 @@ import {
   syncTarsConversationName,
   resolveTarsMessageOutcome,
 } from './mirror';
+import {
+  sumTarsUsage,
+  resolveTarsUsage,
+  buildTarsMirrorTrace,
+  resolveTarsTurnSwitches,
+} from './trace';
+import { tarsSwitchScope, tarsAgentKnowledgeBasesOf, listTarsScopedKnowledgeBases } from './scope';
 import { isTemporaryChat, getTarsMemoryAudit, scheduleTarsMemoryUpdate } from './memory';
 import { reportTarsUsage, savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
-import { sumTarsUsage, resolveTarsUsage, buildTarsMirrorTrace } from './trace';
 import { getTarsToolAuditTrace } from './tools/auditTrace';
 import { withTarsVertexUsageModel } from './vertex';
 import { takeTarsFailedToolCalls } from './failure';
@@ -65,6 +75,53 @@ export interface TarsMirrorAgent {
   model?: string | null;
   model_parameters?: Record<string, unknown> | null;
   tools?: TarsTraceInput['availableTools'];
+  /**
+   * The same tools as definitions. Chat tools run event-driven, which leaves `tools`
+   * empty, so a saved agent's tools are known only from these.
+   */
+  toolDefinitions?: ReadonlyArray<{ name?: string } | null> | null;
+  tars_knowledge_bases?: TTarsAgentKnowledgeBases | null;
+}
+
+/** Every tool the turn equipped, by name, whether as an instance or as a definition. */
+function equippedToolNames(agent: TarsMirrorAgent | null | undefined): string[] {
+  const names = new Set<string>();
+  for (const tool of [...listOf(agent?.tools), ...listOf(agent?.toolDefinitions?.slice())]) {
+    const name = typeof tool === 'string' ? tool : tool?.name;
+    if (typeof name === 'string' && name !== '') {
+      names.add(name);
+    }
+  }
+  return [...names];
+}
+
+/**
+ * What 知識庫檢索 could search on the turn, for the trace's request row: the scope the
+ * tools ran in (a saved agent's picks, narrowed by the chat's selection, else the chat's
+ * 專用腦), which they listed moments ago, so this is normally a cache hit. Undefined
+ * when the switch was off or the list cannot be read.
+ */
+async function listTurnKnowledgeBases(
+  tarsId: string,
+  agent: TarsMirrorAgent | null | undefined,
+  toolNames: string[],
+  ephemeralAgent: TEphemeralAgent | null | undefined,
+  domainId: string | null | undefined,
+): Promise<TarsTraceInput['knowledgeBases']> {
+  if (!resolveTarsTurnSwitches(ephemeralAgent, toolNames).knowledge) {
+    return undefined;
+  }
+  try {
+    const picks = tarsAgentKnowledgeBasesOf(agent, ephemeralAgent?.tars_rag_selection);
+    const bases = await listTarsScopedKnowledgeBases(
+      tarsId,
+      tarsSwitchScope(picks, 'rag_agent', domainId),
+    );
+    return bases.map(({ id, name }) => ({ id, name }));
+  } catch (error) {
+    logger.warn('[mirrorChatToTars] Could not list the knowledge bases the turn reached', error);
+    return undefined;
+  }
 }
 
 export interface TarsChatMirrorInput {
@@ -408,6 +465,7 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
             agentId,
           });
       const turnFields = buildTarsTurnFields(turn);
+      const toolNames = equippedToolNames(agent);
       const history = await loadHistory(
         req,
         conversationId,
@@ -439,10 +497,17 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
           isRegenerate: req.body?.isRegenerate,
           turnFiles,
           modelParameters,
-          availableTools: agent?.tools,
+          availableTools: toolNames,
           usage: turnUsage,
           threadFiles: getTarsTurnFiles(req),
           memoryContext: await getTarsMemoryAudit(req),
+          knowledgeBases: await listTurnKnowledgeBases(
+            tarsId,
+            agent,
+            toolNames,
+            req.body?.ephemeralAgent,
+            input.domainId,
+          ),
           toolAuditTrace: getTarsToolAuditTrace(req),
           failedToolCalls,
           toolUsage,

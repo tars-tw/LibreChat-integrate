@@ -215,6 +215,12 @@ export interface TarsTraceInput {
   threadFiles?: Partial<Record<TarsThreadFileKind, TarsThreadFile[] | null>> | null;
   /** What this turn recalled from personal memory; absent when it did not try. */
   memoryContext?: TarsMemoryAudit | null;
+  /**
+   * What 知識庫檢索 could search on this turn: a saved agent's picks, else 通用腦's,
+   * as the user may use them in chat. Absent when the switch was off or the list could
+   * not be read; pwc_tars then names the conversation's 專用腦's instead.
+   */
+  knowledgeBases?: ReadonlyArray<{ id: string; name: string }> | null;
 }
 
 /** An attachment of the message being answered, as the message stores it. */
@@ -779,8 +785,14 @@ function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
       endpoint: input.endpoint ?? null,
       agent_id: input.agentId ?? null,
       domain_id: input.domainId != null && input.domainId !== '' ? String(input.domainId) : null,
-      /** 知識庫檢索 searches the brain's knowledge bases; pwc_tars fills in their names. */
+      /** pwc_tars reads the switch off this flag, and names the brain's knowledge bases
+       *  when none are listed with it. */
       ...(turnSwitches.knowledge && { uses_brain_knowledge_bases: true }),
+      ...(turnSwitches.knowledge &&
+        input.knowledgeBases && {
+          knowledge_base_ids: input.knowledgeBases.map((base) => base.id),
+          knowledge_base_names: input.knowledgeBases.map((base) => base.name),
+        }),
     },
     {
       type: TARS_TRACE_EVENT.requestRaw,

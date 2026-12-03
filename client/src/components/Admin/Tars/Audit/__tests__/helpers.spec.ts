@@ -1,4 +1,5 @@
 import type { TTarsAuditMessage } from 'librechat-data-provider';
+import type { CellFormat } from '../helpers';
 import {
   cellText,
   agentKind,
@@ -9,7 +10,9 @@ import {
   relativeTime,
   shortDateTime,
   distinctLabels,
+  MESSAGE_COLUMNS,
   groupConversations,
+  knowledgeBaseLabels,
   CONVERSATION_COLUMNS,
   conversationCellText,
   conversationAgentLabel,
@@ -29,7 +32,9 @@ const row = (overrides: Partial<TTarsAuditMessage>): TTarsAuditMessage => ({
   model_response: 'a',
   conversation_id: 'c-1',
   conversation_name: 'Invoices',
+  knowledge_base_ids: [],
   knowledge_base_name: null,
+  uses_knowledge_search: false,
   model_name: null,
   created_at: null,
   upload_files: null,
@@ -97,7 +102,12 @@ describe('conversation cells', () => {
     expect(conversationCellText(conversation, column('username'), localize)).toBe(
       'com_ui_tars_audit_trace_user_deleted',
     );
-    const format = { date: () => '', agent: () => '', deletedUser: 'gone' };
+    const format: CellFormat = {
+      date: () => '',
+      agent: () => '',
+      knowledgeBases: () => '',
+      deletedUser: 'gone',
+    };
     expect(cellText(row({ username: null }), column('username'), format)).toBe('gone');
   });
 
@@ -140,6 +150,49 @@ describe('CSV cells', () => {
 
   it('quotes a bare carriage return so it cannot split the row', async () => {
     expect(await csvOf(['a\rb'])).toBe('"a\rb"');
+  });
+});
+
+describe('knowledge-base labels', () => {
+  it('lists the names, or none when 知識庫檢索 reached nothing', () => {
+    expect(
+      knowledgeBaseLabels(row({ knowledge_base_name: 'Tax rules, GP 規格' }), localize),
+    ).toEqual(['Tax rules', 'GP 規格']);
+    expect(knowledgeBaseLabels(row({}), localize)).toEqual([]);
+  });
+
+  /**
+   * A deleted agent's tools and picks are gone with it, so neither whether nor where it
+   * searched can be known.
+   */
+  it('says the agent was deleted for every turn of one', () => {
+    const deleted = { agent_id: 'agent_gone', agent_name: null };
+    for (const uses_knowledge_search of [true, false]) {
+      expect(knowledgeBaseLabels(row({ ...deleted, uses_knowledge_search }), localize)).toEqual([
+        'com_ui_tars_audit_kb_agent_deleted',
+      ]);
+    }
+    expect(knowledgeBaseLabels(row({ agent_id: null, agent_name: null }), localize)).toEqual([]);
+  });
+
+  it('exports the same text in the knowledge-base column', () => {
+    const kbColumn = MESSAGE_COLUMNS.find((c) => c.field === 'knowledge_base_name')!;
+    const format: CellFormat = {
+      date: () => '',
+      agent: () => '',
+      knowledgeBases: (r) => knowledgeBaseLabels(r, localize).join(', '),
+      deletedUser: '',
+    };
+    expect(cellText(row({ knowledge_base_name: 'Tax rules, GP 規格' }), kbColumn, format)).toBe(
+      'Tax rules, GP 規格',
+    );
+    expect(
+      cellText(
+        row({ agent_id: 'agent_gone', agent_name: null, uses_knowledge_search: true }),
+        kbColumn,
+        format,
+      ),
+    ).toBe('com_ui_tars_audit_kb_agent_deleted');
   });
 });
 
