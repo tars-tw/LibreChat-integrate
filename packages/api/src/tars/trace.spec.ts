@@ -86,6 +86,21 @@ describe('buildTarsTraceRecords', () => {
     expect(build({ ephemeralAgent: { rag_agent: true } })[0]).toMatchObject({
       uses_brain_knowledge_bases: true,
     });
+    /** What the switch could search is listed when known, so pwc_tars never names the brain's. */
+    const knowledgeBases = [
+      { id: 'kb-spec', name: 'GP 規格' },
+      { id: 'kb-tax', name: 'Tax rules' },
+    ];
+    expect(build({ ephemeralAgent: { rag_agent: true }, knowledgeBases })[0]).toMatchObject({
+      uses_brain_knowledge_bases: true,
+      knowledge_base_ids: ['kb-spec', 'kb-tax'],
+      knowledge_base_names: ['GP 規格', 'Tax rules'],
+    });
+    expect(build({ ephemeralAgent: { rag_agent: true }, knowledgeBases: [] })[0]).toMatchObject({
+      knowledge_base_ids: [],
+      knowledge_base_names: [],
+    });
+    expect(build({ knowledgeBases })[0]).not.toHaveProperty('knowledge_base_ids');
     expect(records[1].payload).toMatchObject({
       source: 'librechat',
       reasoning_effort: 'low',

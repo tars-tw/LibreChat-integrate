@@ -492,6 +492,12 @@ export const mergeTarsPluginFunctions = (
 export const TARS_GENERAL_DOMAIN_ID = 100;
 
 /**
+ * pwc_tars `SysConst.GENERAL_KNOWLEDGE_BASE_ID` (通用知識庫): the one knowledge base
+ * 通用腦 reaches, so a chat run without an agent that had 知識庫檢索 on searched it.
+ */
+export const TARS_GENERAL_KNOWLEDGE_BASE_ID = 'kmgeneral';
+
+/**
  * Name of the custom endpoint serving pwc_tars local (vLLM) models — the one whose
  * `baseURL` is `tars://local` in librechat.yaml. The client never sees the base URL,
  * so it identifies the endpoint by this name; keep the two in step.
@@ -751,6 +757,7 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'available_tools',
       'data_files',
       'degradation_notes',
+      'knowledge_base_ids',
     ].map((key) => [key, 'texts']),
   ),
   input: 'json',

@@ -14,9 +14,11 @@ const { relayTarsError } = require('./relay');
 
 const router = express.Router();
 
-/** The audit report names agents from LibreChat's own store; pwc_tars holds only their ids. */
+/** The audit report names agents, and their knowledge bases, from LibreChat's own store;
+ *  pwc_tars holds only their ids. */
 const agentDirectory = {
-  findAgents: (ids) => db.getAgents(ids ? { id: { $in: ids } } : {}, 'id name'),
+  findAgents: (ids) =>
+    db.getAgents(ids ? { id: { $in: ids } } : {}, 'id name tars_knowledge_bases tools'),
 };
 
 /** Only string ids survive; pwc_tars builds SQL `IN` clauses from these. */
