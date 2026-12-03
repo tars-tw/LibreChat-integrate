@@ -3376,6 +3376,7 @@
   "com_ui_tars_audit_agent_deleted": "已刪除的 AI Agent（{{0}}）",
   "com_ui_tars_audit_agent_deleted_short": "已刪除的 Agent",
   "com_ui_tars_audit_kb_agent_deleted": "Agent 已刪除",
+  "com_ui_tars_audit_csv_continued": "（續上列 {{0}}/{{1}}）",
   "com_ui_tars_audit_untitled_conversation": "（未命名對話）",
   "com_ui_tars_audit_trace_aborted": "中止",
   "com_ui_tars_audit_trace_aborted_no_response": "（本次生成已中止，尚無回覆內容）",
