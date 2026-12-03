@@ -128,3 +128,50 @@ describe('Tars composer prompts panel', () => {
     ).not.toBeInTheDocument();
   });
 });
+
+describe('Tars composer prompts panel variables', () => {
+  const content =
+    '收件人：{{收件對象}}\n語氣：{{語氣:正式|輕鬆}}\n目前日期: {{current_date}}\n目前使用者: {{current_user}}';
+
+  beforeEach(() => {
+    mockPrompts.current = [prompt({ id: 'v', name: 'TEST-1', content })];
+  });
+
+  it('asks only for the variables the user fills in, special variables left out', async () => {
+    const user = userEvent.setup();
+    render(<Panel onInsert={jest.fn()} />);
+
+    await user.click(screen.getByText('TEST-1'));
+
+    expect(screen.getByLabelText('收件對象')).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: '語氣' })).toBeInTheDocument();
+    expect(screen.queryByText('current_date')).not.toBeInTheDocument();
+    expect(screen.queryByText('current_user')).not.toBeInTheDocument();
+    expect(screen.queryByText('語氣:正式|輕鬆')).not.toBeInTheDocument();
+  });
+
+  it('inserts the typed values, drops an empty field and leaves special variables to insertPrompt', async () => {
+    const user = userEvent.setup();
+    const onInsert = jest.fn();
+    render(<Panel onInsert={onInsert} />);
+
+    await user.click(screen.getByText('TEST-1'));
+    await user.type(screen.getByLabelText('收件對象'), '王小明');
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_prompts_insert' }));
+
+    expect(onInsert).toHaveBeenCalledWith(
+      '收件人：王小明\n語氣：\n目前日期: {{current_date}}\n目前使用者: {{current_user}}',
+    );
+  });
+
+  it('inserts a prompt with only special variables straight away', async () => {
+    const user = userEvent.setup();
+    const onInsert = jest.fn();
+    mockPrompts.current = [prompt({ id: 's', name: 'dates', content: '今天 {{current_date}}' })];
+    render(<Panel onInsert={onInsert} />);
+
+    await user.click(screen.getByText('dates'));
+
+    expect(onInsert).toHaveBeenCalledWith('今天 {{current_date}}');
+  });
+});
