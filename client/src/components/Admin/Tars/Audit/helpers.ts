@@ -1,4 +1,5 @@
 import type { TTarsAuditMessage } from 'librechat-data-provider';
+import type { CsvContinuation } from '../Users/helpers';
 import type { TranslationKeys } from '~/hooks';
 import { toDateValue } from '../Users/helpers';
 
@@ -306,6 +307,22 @@ export const knowledgeBaseLabels = (
   agentKind(row) === 'deleted'
     ? [localize('com_ui_tars_audit_kb_agent_deleted')]
     : knowledgeBaseNames(row);
+
+/** What a continuation row of an audit CSV repeats, so it still reads as its message. */
+const CSV_KEY_FIELDS = new Set(['username', 'agent_name', 'conversation_name', 'created_at']);
+
+/**
+ * How an audit CSV lays out a message too long for one Excel cell: the rest goes on the
+ * rows below, each part labelled, repeating only who, which agent, which conversation and
+ * when, so counts and totals summed in Excel still count the message once.
+ */
+export const csvContinuation = (columns: AuditColumn[], localize: Localize): CsvContinuation => ({
+  label: (part, total) =>
+    localize('com_ui_tars_audit_csv_continued', { 0: String(part), 1: String(total) }),
+  keep: new Set(
+    columns.flatMap((column, index) => (CSV_KEY_FIELDS.has(column.field) ? [index] : [])),
+  ),
+});
 
 /** A conversation's messages in reading order, oldest first. */
 export const chronological = (messages: AuditRow[]): AuditRow[] =>
