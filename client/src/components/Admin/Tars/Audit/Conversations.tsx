@@ -8,7 +8,9 @@ import {
   PAGE_SIZES,
   relativeTime,
   shortDateTime,
+  csvContinuation,
   conversationAgents,
+  knowledgeBaseLabels,
   CONVERSATION_COLUMNS,
   conversationCellText,
 } from './helpers';
@@ -219,11 +221,11 @@ export default function ConversationTable({
     const format: CellFormat = {
       date: (value) => formatDateTime(value, locale),
       agent: (row) => agentLabel(row, localize),
+      knowledgeBases: (row) => knowledgeBaseLabels(row, localize).join(', '),
       deletedUser: localize('com_ui_tars_audit_trace_user_deleted'),
     };
-    const headers = [...CONVERSATION_COLUMNS, ...columns].map((column) =>
-      localize(column.labelKey),
-    );
+    const exported = [...CONVERSATION_COLUMNS, ...columns];
+    const headers = exported.map((column) => localize(column.labelKey));
     const body = conversations.flatMap((conversation) => {
       const lead = CONVERSATION_COLUMNS.map((column) =>
         conversationCellText(conversation, column, localize),
@@ -234,7 +236,10 @@ export default function ConversationTable({
       ]);
     });
     const stamp = toDateValue(new Date()).replace(/-/g, '');
-    downloadBlob(toCsvBlob(headers, body), `${exportName}_${stamp}.csv`);
+    downloadBlob(
+      toCsvBlob(headers, body, csvContinuation(exported, localize)),
+      `${exportName}_${stamp}.csv`,
+    );
   };
 
   const now = new Date();

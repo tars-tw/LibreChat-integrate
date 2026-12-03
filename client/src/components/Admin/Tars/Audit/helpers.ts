@@ -1,4 +1,5 @@
 import type { TTarsAuditMessage } from 'librechat-data-provider';
+import type { CsvContinuation } from '../Users/helpers';
 import type { TranslationKeys } from '~/hooks';
 import { toDateValue } from '../Users/helpers';
 
@@ -10,7 +11,7 @@ export interface AuditColumn {
   /** On until the operator turns it off; locked columns are always on. */
   defaultOn?: boolean;
   /** Rendered specially by the table rather than as plain text. */
-  kind?: 'response' | 'boolean' | 'comments' | 'number' | 'agent';
+  kind?: 'response' | 'boolean' | 'comments' | 'number' | 'agent' | 'knowledge';
   className?: string;
 }
 
@@ -22,7 +23,7 @@ export interface AuditColumn {
 export const MESSAGE_COLUMNS: AuditColumn[] = [
   { field: 'user_query', labelKey: 'com_ui_tars_audit_col_query', locked: true },
   { field: 'response', labelKey: 'com_ui_tars_audit_col_response', locked: true, kind: 'response' },
-  { field: 'knowledge_base_name', labelKey: 'com_ui_tars_audit_col_kb' },
+  { field: 'knowledge_base_name', labelKey: 'com_ui_tars_audit_col_kb', kind: 'knowledge' },
   { field: 'model_name', labelKey: 'com_ui_tars_audit_col_model' },
   { field: 'created_at', labelKey: 'com_ui_tars_audit_col_created_at', locked: true },
   { field: 'upload_files', labelKey: 'com_ui_tars_audit_col_upload' },
@@ -287,12 +288,41 @@ export const dayLabel = (value: string | null | undefined, locale: string): stri
   });
 };
 
-/** The knowledge bases a message names; pwc_tars joins several with `, `. */
+/** The knowledge bases a message's 知識庫檢索 reached, by name; the server joins several with `, `. */
 export const knowledgeBaseNames = (row: Pick<AuditRow, 'knowledge_base_name'>): string[] =>
   (row.knowledge_base_name ?? '')
     .split(', ')
     .map((name) => name.trim())
     .filter((name) => name !== '');
+
+/**
+ * What a message's knowledge bases read as: their names, or — for an agent since deleted,
+ * whose tools and picks are gone with it, so what it searched cannot be known — that the
+ * agent was deleted.
+ */
+export const knowledgeBaseLabels = (
+  row: Pick<AuditRow, 'agent_id' | 'agent_name' | 'knowledge_base_name'>,
+  localize: Localize,
+): string[] =>
+  agentKind(row) === 'deleted'
+    ? [localize('com_ui_tars_audit_kb_agent_deleted')]
+    : knowledgeBaseNames(row);
+
+/** What a continuation row of an audit CSV repeats, so it still reads as its message. */
+const CSV_KEY_FIELDS = new Set(['username', 'agent_name', 'conversation_name', 'created_at']);
+
+/**
+ * How an audit CSV lays out a message too long for one Excel cell: the rest goes on the
+ * rows below, each part labelled, repeating only who, which agent, which conversation and
+ * when, so counts and totals summed in Excel still count the message once.
+ */
+export const csvContinuation = (columns: AuditColumn[], localize: Localize): CsvContinuation => ({
+  label: (part, total) =>
+    localize('com_ui_tars_audit_csv_continued', { 0: String(part), 1: String(total) }),
+  keep: new Set(
+    columns.flatMap((column, index) => (CSV_KEY_FIELDS.has(column.field) ? [index] : [])),
+  ),
+});
 
 /** A conversation's messages in reading order, oldest first. */
 export const chronological = (messages: AuditRow[]): AuditRow[] =>
@@ -426,6 +456,7 @@ export const commentLines = (raw: string | null | undefined): string[] =>
 export interface CellFormat {
   date: (value: string | null | undefined) => string;
   agent: (row: AuditRow) => string;
+  knowledgeBases: (row: AuditRow) => string;
   /** What a hard-deleted account reads as; its messages stay in the report. */
   deletedUser: string;
 }
@@ -446,6 +477,8 @@ export const cellText = (row: AuditRow, column: AuditColumn, format: CellFormat)
       return String(row[column.field as 'like_counts' | 'dislike_counts'] ?? 0);
     case 'agent':
       return format.agent(row);
+    case 'knowledge':
+      return format.knowledgeBases(row);
     default:
       break;
   }

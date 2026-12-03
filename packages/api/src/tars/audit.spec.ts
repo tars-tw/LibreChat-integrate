@@ -11,9 +11,13 @@ import jwt from 'jsonwebtoken';
 import { validateHeaderValue } from 'http';
 import { Readable, Writable } from 'stream';
 import { finished } from 'stream/promises';
-import { FileSources, TARS_AUDIT_NO_AGENT } from 'librechat-data-provider';
+import {
+  FileSources,
+  TARS_AUDIT_NO_AGENT,
+  TARS_GENERAL_KNOWLEDGE_BASE_ID,
+} from 'librechat-data-provider';
 import type { Response as ExpressResponse } from 'express';
-import type { TTarsMessageTrace } from 'librechat-data-provider';
+import type { TTarsMessageTrace, TTarsAgentKnowledgeBases } from 'librechat-data-provider';
 import type { JwtPayload } from 'jsonwebtoken';
 import type { TarsAuditStoredFile } from './audit';
 import {
@@ -53,9 +57,6 @@ const buildResponse = (status: number, body: unknown): Response =>
     json: async () => body,
   }) as Response;
 
-const bodyOf = (fetchMock: jest.SpyInstance): Record<string, unknown> =>
-  JSON.parse((fetchMock.mock.calls[0][1] as RequestInit).body as string);
-
 const actingUserOf = (fetchMock: jest.SpyInstance): string => {
   const headers = (fetchMock.mock.calls[0][1] as RequestInit).headers as Record<string, string>;
   return (
@@ -66,7 +67,14 @@ const actingUserOf = (fetchMock: jest.SpyInstance): string => {
 };
 
 /** An in-memory agent store with a spy, standing in for LibreChat's `getAgents`. */
-const directoryOf = (agents: { id: string; name?: string | null }[]) => ({
+const directoryOf = (
+  agents: {
+    id: string;
+    name?: string | null;
+    tars_knowledge_bases?: TTarsAgentKnowledgeBases | null;
+    tools?: string[] | null;
+  }[],
+) => ({
   findAgents: jest.fn(async (ids?: string[]) =>
     ids ? agents.filter((agent) => ids.includes(agent.id)) : agents,
   ),
@@ -200,32 +208,51 @@ describe('fetchTarsAuditReport', () => {
 
   const query = { start_date: '2026-08-01', end_date: '2026-08-08' };
 
+  const KNOWLEDGE_BASES = [
+    { id: TARS_GENERAL_KNOWLEDGE_BASE_ID, name: '通用知識庫' },
+    { id: 'kb-spec', name: 'GP 規格' },
+    { id: 'kb-tax', name: 'Tax rules' },
+  ];
+
+  /** The report and, alongside it, the picker data the knowledge-base names come from. */
   const respondWith = (rows: Record<string, unknown>[], feedback: unknown[] = []) =>
     jest
       .spyOn(global, 'fetch')
-      .mockResolvedValue(
-        buildResponse(200, { success: true, data: { data: rows, feedback_data: feedback } }),
+      .mockImplementation(async (url) =>
+        String(url).includes('/prepare_audit_data')
+          ? buildResponse(200, { success: true, data: { knowledge_bases: KNOWLEDGE_BASES } })
+          : buildResponse(200, { success: true, data: { data: rows, feedback_data: feedback } }),
       );
+
+  const reportCallOf = (fetchMock: jest.SpyInstance): RequestInit =>
+    fetchMock.mock.calls.find(([url]) =>
+      String(url).includes('/query_message_reports'),
+    )?.[1] as RequestInit;
+
+  const reportBodyOf = (fetchMock: jest.SpyInstance): Record<string, unknown> =>
+    JSON.parse(reportCallOf(fetchMock).body as string);
 
   /** pwc_tars's own chats belong to its own report, so only the mirrored ones are asked for. */
   it('sends every filter pwc_tars knows, defaulting the optional ones', async () => {
     const fetchMock = respondWith([]);
     await fetchTarsAuditReport('7', query, NO_AGENTS, BASE_URL);
 
-    expect((fetchMock.mock.calls[0][1] as RequestInit).method).toBe('POST');
-    expect(bodyOf(fetchMock)).toEqual({
+    expect(reportCallOf(fetchMock).method).toBe('POST');
+    expect(reportBodyOf(fetchMock)).toEqual({
       user_id: '7',
       filter_user_ids: [],
       start_date: '2026-08-01',
       end_date: '2026-08-08',
-      knowledge_base_ids: [],
       query_filter: '',
       source: 'librechat',
     });
   });
 
-  /** pwc_tars holds agent ids, not agents, so the agent filter never goes upstream. */
-  it('forwards users, knowledge bases and keyword but keeps the agent filter', async () => {
+  /**
+   * pwc_tars holds agent ids, not agents, and would match knowledge bases through the
+   * conversation's 專用腦, so neither filter goes upstream.
+   */
+  it('forwards users and keyword but keeps the agent and knowledge-base filters', async () => {
     const fetchMock = respondWith([]);
     await fetchTarsAuditReport(
       '7',
@@ -239,13 +266,108 @@ describe('fetchTarsAuditReport', () => {
       NO_AGENTS,
       BASE_URL,
     );
-    const body = bodyOf(fetchMock);
-    expect(body).toMatchObject({
-      filter_user_ids: ['3', '4'],
-      knowledge_base_ids: ['21'],
-      query_filter: 'invoice',
-    });
+    const body = reportBodyOf(fetchMock);
+    expect(body).toMatchObject({ filter_user_ids: ['3', '4'], query_filter: 'invoice' });
     expect(body).not.toHaveProperty('agent_ids');
+    expect(body).not.toHaveProperty('knowledge_base_ids');
+  });
+
+  /**
+   * Every chat here is on 通用腦, so pwc_tars's brain-derived name says 通用知識庫 for all
+   * of them; the turn's 知識庫檢索 switch and the agent's own picks decide instead.
+   */
+  it("names the knowledge bases the turn's 知識庫檢索 reached, never the brain's", async () => {
+    respondWith(
+      [
+        row({ message_id: 'm-agent', agent_id: 'agent_a', uses_knowledge_search: true }),
+        row({ message_id: 'm-agent-off', agent_id: 'agent_a', uses_knowledge_search: false }),
+        row({ message_id: 'm-general', agent_id: null, uses_knowledge_search: true }),
+        row({ message_id: 'm-general-off', agent_id: null, uses_knowledge_search: false }),
+        row({ message_id: 'm-deleted', agent_id: 'agent_gone', uses_knowledge_search: true }),
+        row({ message_id: 'm-older-tars', agent_id: 'agent_a' }),
+        row({ message_id: 'm-tooled', agent_id: 'agent_t', uses_knowledge_search: false }),
+        row({ message_id: 'm-general-tooled', agent_id: null, uses_knowledge_search: false }),
+      ].map((entry) => ({ ...entry, knowledge_base_name: '通用知識庫' })),
+    );
+    const directory = directoryOf([
+      {
+        id: 'agent_a',
+        name: 'Spec bot',
+        tars_knowledge_bases: {
+          rag_agent: ['kb-spec', 'kb-disabled', 'kb-spec'],
+          sql_agent: ['kb-tax'],
+        },
+      },
+      {
+        id: 'agent_t',
+        name: 'Tax bot',
+        tools: ['web_search', 'tars_knowledge_search'],
+        tars_knowledge_bases: { rag_agent: ['kb-tax'] },
+      },
+    ]);
+    const report = await fetchTarsAuditReport('7', query, directory, BASE_URL);
+
+    expect(
+      report.data.map((r) => [
+        r.message_id,
+        r.uses_knowledge_search,
+        r.knowledge_base_ids,
+        r.knowledge_base_name,
+      ]),
+    ).toEqual([
+      ['m-agent', true, ['kb-spec', 'kb-disabled'], 'GP 規格, kb-disabled'],
+      ['m-agent-off', false, [], null],
+      ['m-general', true, [TARS_GENERAL_KNOWLEDGE_BASE_ID], '通用知識庫'],
+      ['m-general-off', false, [], null],
+      ['m-deleted', true, [], null],
+      ['m-older-tars', false, [], null],
+      ['m-tooled', true, ['kb-tax'], 'Tax rules'],
+      ['m-general-tooled', false, [], null],
+    ]);
+  });
+
+  it('filters by knowledge base, leaving out what cannot be known', async () => {
+    respondWith(
+      [
+        row({ message_id: 'm-spec', agent_id: 'agent_a', uses_knowledge_search: true }),
+        row({ message_id: 'm-tax', agent_id: 'agent_b', uses_knowledge_search: true }),
+        row({ message_id: 'm-general', agent_id: null, uses_knowledge_search: true }),
+        row({ message_id: 'm-off', agent_id: 'agent_a', uses_knowledge_search: false }),
+        row({ message_id: 'm-deleted', agent_id: 'agent_gone', uses_knowledge_search: true }),
+      ],
+      [
+        { message_id: 'm-spec', like_count: 1 },
+        { message_id: 'm-tax', like_count: 1 },
+      ],
+    );
+    const directory = directoryOf([
+      { id: 'agent_a', name: 'Spec bot', tars_knowledge_bases: { rag_agent: ['kb-spec'] } },
+      { id: 'agent_b', name: 'Tax bot', tars_knowledge_bases: { rag_agent: ['kb-tax'] } },
+    ]);
+    const report = await fetchTarsAuditReport(
+      '7',
+      { ...query, knowledge_base_ids: ['kb-spec', TARS_GENERAL_KNOWLEDGE_BASE_ID] },
+      directory,
+      BASE_URL,
+    );
+    expect(report.data.map((r) => r.message_id)).toEqual(['m-spec', 'm-general']);
+    expect(report.feedback_data.map((entry) => entry.message_id)).toEqual(['m-spec']);
+  });
+
+  it('applies the agent and knowledge-base filters together', async () => {
+    respondWith([
+      row({ message_id: 'm-spec', agent_id: 'agent_a', uses_knowledge_search: true }),
+      row({ message_id: 'm-general', agent_id: null, uses_knowledge_search: true }),
+    ]);
+    const report = await fetchTarsAuditReport(
+      '7',
+      { ...query, agent_ids: [TARS_AUDIT_NO_AGENT], knowledge_base_ids: ['kb-spec'] },
+      directoryOf([
+        { id: 'agent_a', name: 'Spec bot', tars_knowledge_bases: { rag_agent: ['kb-spec'] } },
+      ]),
+      BASE_URL,
+    );
+    expect(report.data).toEqual([]);
   });
 
   it('names each row by its saved agent and drops the brain', async () => {
@@ -426,6 +548,43 @@ describe('fetchTarsMessageTrace', () => {
     error_message: null,
     response_latency: 1.5,
   };
+
+  /** pwc_tars puts the 專用腦's knowledge bases in place of an empty list LibreChat sent. */
+  it('keeps the knowledge bases LibreChat listed for the turn, even none', async () => {
+    const request = (id: string, payload: Record<string, unknown>) => ({
+      id,
+      seq: 0,
+      event_type: 'request',
+      payload: { type: 'request', uses_brain_knowledge_bases: true, ...payload },
+    });
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      buildResponse(200, {
+        success: true,
+        data: {
+          message,
+          user: null,
+          trace: [
+            request('listed-none', {
+              knowledge_base_ids: [],
+              knowledge_base_names: ['通用知識庫'],
+            }),
+            request('listed', { knowledge_base_ids: ['kb-1'], knowledge_base_names: ['GP 規格'] }),
+            request('older', { knowledge_base_names: ['通用知識庫'] }),
+          ],
+          unapplied_regenerate_count: 0,
+          conversation_history: [],
+        },
+      }),
+    );
+
+    const result = await fetchTarsMessageTrace('42', 'm-1', BASE_URL);
+
+    expect(result.trace.map((row) => row.payload?.knowledge_base_names)).toEqual([
+      [],
+      ['GP 規格'],
+      ['通用知識庫'],
+    ]);
+  });
 
   it('requests the encoded message id as the acting admin and relays the body', async () => {
     const trace = [{ id: 't-1', seq: 1, event_type: 'request', payload: { query: 'q' } }];
