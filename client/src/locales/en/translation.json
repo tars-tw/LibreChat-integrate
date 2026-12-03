@@ -4737,6 +4737,7 @@
   "com_ui_tars_audit_agent_deleted": "Deleted AI Agent ({{0}})",
   "com_ui_tars_audit_agent_deleted_short": "Deleted agent",
   "com_ui_tars_audit_kb_agent_deleted": "Agent deleted",
+  "com_ui_tars_audit_csv_continued": "(continued {{0}}/{{1}})",
   "com_ui_tars_audit_untitled_conversation": "Untitled conversation",
   "com_ui_tars_audit_trace_aborted": "Aborted",
   "com_ui_tars_audit_trace_aborted_no_response": "(This generation was aborted — no response yet)",
