@@ -10,6 +10,19 @@ describe('Langflow addresses', () => {
     );
   });
 
+  it('brings Langflow back to a path inside it, and to nothing else', () => {
+    const appearance = { theme: 'light', language: 'en' } as const;
+    const fragment = '#tars_theme=light&tars_lang=en';
+    expect(langflowSignInUrl('t', appearance, '/flow/abc?x=1')).toBe(
+      `http://localhost:7860/api/v1/tars/sso?ticket=t&next=%2Fflow%2Fabc%3Fx%3D1${fragment}`,
+    );
+    for (const next of ['https://evil.test', '//evil.test', 'flows', '']) {
+      expect(langflowSignInUrl('t', appearance, next)).toBe(
+        `http://localhost:7860/api/v1/tars/sso?ticket=t${fragment}`,
+      );
+    }
+  });
+
   describe('signOutOfLangflow', () => {
     const originalFetch = global.fetch;
 

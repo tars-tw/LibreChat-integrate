@@ -3,6 +3,7 @@ import { User, Users, Trash2 } from 'lucide-react';
 import { PrincipalType } from 'librechat-data-provider';
 import { Chip, Button, Spinner, OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { TPrincipal, TTarsPrincipalInfo } from 'librechat-data-provider';
+import type { ReactNode } from 'react';
 import {
   permissionPrincipalKey,
   TYPE_ICON_COLOR,
@@ -215,6 +216,8 @@ export function AssigneeEditor({
 interface AssignDialogProps {
   title: string;
   hint: string;
+  /** Rendered between the hint and the assignee editor, for a control of the grant as a whole. */
+  header?: ReactNode;
   /** Shown while nobody is assigned. */
   emptyText: string;
   /** `undefined` until the saved assignees arrive; later refetches keep the admin's edits. */
@@ -232,6 +235,7 @@ interface AssignDialogProps {
 export default function AssignDialog({
   title,
   hint,
+  header,
   emptyText,
   saved,
   isSaving,
@@ -261,6 +265,8 @@ export default function AssignDialog({
         main={
           <div className="space-y-4 pr-1">
             <p className="text-text-secondary text-xs">{hint}</p>
+
+            {header}
 
             <AssigneeEditor
               assignees={assignees}

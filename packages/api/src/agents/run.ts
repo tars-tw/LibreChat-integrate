@@ -279,6 +279,9 @@ import { createToolNames, withPresentName } from '~/agents/hitl/names';
 import { supportsQueuedCompaction } from '~/agents/queuedCompaction';
 import { isObjectOption, isTransportOption } from '~/app/rebinding';
 import { prepareQueuedCodeFileContext } from '~/files/code/queued';
+import { getProviderConfig } from '~/endpoints/config/providers';
+import { createSafeUser, createSafeAgent } from '~/utils/env';
+import { tarsLiteLLMEndpointProviders } from '~/tars/litellm';
 import { shareDeferredDefinitions } from '~/agents/deferral';
 import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getReasoningReplayTarget } from './reasoningReplay';
@@ -2152,21 +2155,13 @@ function resolveSummarizationProvider(
      * common same-endpoint title/summary case never reaches here — it reuses
      * the agent's client via `isSameEndpointAsAgent` in `shapeSummarizationConfig`.)
      */
-    if (isUserProvided(rawApiKey) || isUserProvided(rawBaseURL)) {
-      return {
-        ...refuse(
-          'each user enters the API key or address of that endpoint, and a summary needs ones the server sets.',
-        ),
-        provider: rawProvider,
-      };
-    }
-    if (isTarsLocalEndpoint(rawBaseURL)) {
-      return {
-        ...refuse(
-          'the address of a pwc_tars local endpoint is resolved per model, and a summary needs one the server sets.',
-        ),
-        provider: rawProvider,
-      };
+    if (
+      isUserProvided(rawApiKey) ||
+      isUserProvided(rawBaseURL) ||
+      isTarsLocalEndpoint(rawBaseURL) ||
+      tarsLiteLLMEndpointProviders(rawBaseURL)
+    ) {
+      return { provider: rawProvider };
     }
     const { allowedAddresses } = appConfig.endpoints ?? {};
     /** An address of the parameters' own is guarded with them (`guardSummarizationOptions`). */

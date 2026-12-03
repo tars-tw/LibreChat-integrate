@@ -192,19 +192,25 @@ describe('model permission admin proxy', () => {
   it('reads one model by id and defaults to no assignees on a bare reply', async () => {
     const fetchMock = jest
       .spyOn(global, 'fetch')
-      .mockResolvedValueOnce(buildResponse(200, envelope([principal])))
+      .mockResolvedValueOnce(buildResponse(200, { ...envelope([principal]), everyone: true }))
       .mockResolvedValueOnce(buildResponse(200, { success: true }));
 
-    await expect(fetchTarsModelAssignees('admin-1', '1', BASE_URL)).resolves.toEqual([principal]);
+    await expect(fetchTarsModelAssignees('admin-1', '1', BASE_URL)).resolves.toEqual({
+      everyone: true,
+      principals: [principal],
+    });
     expect(requestOf(fetchMock)).toMatchObject({
       path: '/api/model/permission',
       query: { model_profile_id: '1' },
       actingUser: 'admin-1',
     });
-    await expect(fetchTarsModelAssignees('admin-1', '1', BASE_URL)).resolves.toEqual([]);
+    await expect(fetchTarsModelAssignees('admin-1', '1', BASE_URL)).resolves.toEqual({
+      everyone: false,
+      principals: [],
+    });
   });
 
-  it('saves one model, sending only the model id and principals', async () => {
+  it('saves one model, sending the model id, whether it is open to everyone and its principals', async () => {
     const result = { model_profile_id: '1', user_count: 1, group_count: 1 };
     const fetchMock = jest
       .spyOn(global, 'fetch')
@@ -214,14 +220,14 @@ describe('model permission admin proxy', () => {
       { principal_type: 'user' as const, principal_id: 'u1' },
     ];
 
-    await expect(saveTarsModelAssignees('admin-1', '1', { principals }, BASE_URL)).resolves.toEqual(
-      result,
-    );
+    await expect(
+      saveTarsModelAssignees('admin-1', '1', { everyone: false, principals }, BASE_URL),
+    ).resolves.toEqual(result);
     expect(requestOf(fetchMock)).toEqual({
       path: '/api/model/permission/save',
       query: {},
       method: 'POST',
-      body: { model_profile_id: '1', principals },
+      body: { model_profile_id: '1', everyone: false, principals },
       actingUser: 'admin-1',
     });
   });
@@ -236,7 +242,7 @@ describe('model permission admin proxy', () => {
       .mockResolvedValueOnce(buildResponse(200, []));
 
     await expect(getTarsUserModelList('u1')).resolves.toMatchObject({ models: ['gpt-5.4'] });
-    await saveTarsModelAssignees('admin-1', '1', { principals: [] });
+    await saveTarsModelAssignees('admin-1', '1', { everyone: true, principals: [] });
     await expect(getTarsUserModelList('u1')).resolves.toMatchObject({ models: [] });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -251,7 +257,7 @@ describe('model permission admin proxy', () => {
     const call = saveTarsModelAssignees(
       'admin-1',
       '1',
-      { principals: [{ principal_type: 'group', principal_id: 'g2' }] },
+      { everyone: false, principals: [{ principal_type: 'group', principal_id: 'g2' }] },
       BASE_URL,
     );
     await expect(call).rejects.toBeInstanceOf(TarsRequestError);

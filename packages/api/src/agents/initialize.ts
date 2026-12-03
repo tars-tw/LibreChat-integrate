@@ -192,6 +192,7 @@ import { getGoogleInputTokenLimit, getGoogleOutputReserve } from '~/endpoints/go
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
+import { holdToTarsLiteLLMModel, getTarsLiteLLMContextWindow } from '~/tars/litellm';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
 import { registerAgentBuilderTools, resolveAgentBuilderWrites } from './builder';
 import { withReadAttachmentTextTool, notePagedReadWindow } from '~/files/paged';
@@ -1810,22 +1811,18 @@ export async function initializeAgent(
   );
   const finalModelOptions = pinAgentModel(modelOptions, agent.model);
 
-  /** A remote agent calls no model of ours, so a missing key for one must not stop it. */
-  const options: InitializeResultBase =
-    a2aTools != null
-      ? { llmConfig: { model: agent.model ?? undefined } }
-      : await getOptions({
-          runtime: {
-            appConfig,
-            user,
-            requestBody: runtime.requestBody,
-          },
-          endpoint: provider,
-          model_parameters: finalModelOptions,
-          inferenceParameters: inference.customParameters,
-          db,
-          signal: params.signal,
-        });
+  const options: InitializeResultBase = await getOptions({
+    runtime: {
+      appConfig,
+      user,
+      requestBody: runtime.requestBody,
+    },
+    endpoint: provider,
+    model_parameters: finalModelOptions,
+    inferenceParameters: inference.customParameters,
+    db,
+  });
+  await holdToTarsLiteLLMModel(options);
 
   if (usesNativeWebSearch) {
     options.tools = locateNativeWebSearch(
@@ -1872,11 +1869,15 @@ export async function initializeAgent(
     useResponsesApi ? modelKwargs?.max_completion_tokens : modelKwargs?.max_output_tokens,
     0,
   );
-  const modelContextTokens = getModelMaxTokens(
-    tokensModel ?? '',
-    providerEndpointMap[overrideProvider as keyof typeof providerEndpointMap],
-    options.endpointTokenConfig,
-  );
+  /** A gateway model's window is the one LiteLLM records for it. */
+  const gatewayContextTokens = await getTarsLiteLLMContextWindow(tokensModel);
+  const modelContextTokens =
+    gatewayContextTokens ??
+    getModelMaxTokens(
+      tokensModel ?? '',
+      providerEndpointMap[overrideProvider as keyof typeof providerEndpointMap],
+      options.endpointTokenConfig,
+    );
   const agentMaxContextTokens = optionalChainWithEmptyCheck(
     maxContextTokens,
     modelContextTokens,

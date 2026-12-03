@@ -77,8 +77,8 @@ jest.mock('@librechat/client', () => {
 
 const LANGFLOW = 'http://localhost:7860';
 
-const signInUrl = (ticket: string, theme = 'light', language = 'zh-Hant') =>
-  `${LANGFLOW}/api/v1/tars/sso?ticket=${encodeURIComponent(ticket)}#tars_theme=${theme}&tars_lang=${language}`;
+const signInUrl = (ticket: string, theme = 'light', language = 'zh-Hant', next = '') =>
+  `${LANGFLOW}/api/v1/tars/sso?ticket=${encodeURIComponent(ticket)}${next}#tars_theme=${theme}&tars_lang=${language}`;
 
 /** The view on a page showing `theme`, its language seeded as LibreChat's own setting would be. */
 const viewIn = (theme: 'light' | 'dark') => (
@@ -232,5 +232,55 @@ describe('LangflowView', () => {
     fireEvent.load(frame);
     expect(post).toHaveBeenLastCalledWith(message, LANGFLOW);
     expect(post).toHaveBeenCalledTimes(2);
+  });
+
+  describe("when Langflow's session ends inside the iframe", () => {
+    const askFromFrame = (data: unknown, source?: Window | null) => {
+      const frame = screen.getByTitle('com_ui_langflow') as HTMLIFrameElement;
+      act(() => {
+        window.dispatchEvent(
+          new MessageEvent('message', {
+            data,
+            origin: window.location.origin,
+            source: source === undefined ? frame.contentWindow : source,
+          }),
+        );
+      });
+      return frame;
+    };
+
+    it("signs the iframe in again into the admin's chosen workspace, back to Langflow's page", async () => {
+      mockUser = { role: 'ADMIN' };
+      mockOutcomes = [{ ticket: 'own' }, { ticket: 'u42' }, { ticket: 'u42-again' }];
+      renderView();
+      await userEvent.selectOptions(screen.getByLabelText('workspace'), 'user:u-42');
+      const ack = jest.spyOn(
+        (screen.getByTitle('com_ui_langflow') as HTMLIFrameElement).contentWindow as Window,
+        'postMessage',
+      );
+
+      askFromFrame({ type: 'tars:workflow-reauth', next: '/flow/abc' });
+
+      expect(ack).toHaveBeenCalledWith(
+        { type: 'tars:workflow-reauth-ack' },
+        window.location.origin,
+      );
+      expect(mockMutate).toHaveBeenLastCalledWith({ type: 'user', tarsId: 'u-42' });
+      expect(screen.getByTitle('com_ui_langflow')).toHaveAttribute(
+        'src',
+        signInUrl('u42-again', 'light', 'zh-Hant', '&next=%2Fflow%2Fabc'),
+      );
+      expect(screen.getByLabelText('workspace')).toHaveValue('user:u-42');
+    });
+
+    it('ignores messages that do not come from its own iframe', () => {
+      mockOutcomes = [{ ticket: 'ticket-1' }];
+      renderView();
+
+      askFromFrame({ type: 'tars:workflow-reauth' }, window);
+      askFromFrame({ type: 'something-else' });
+
+      expect(mockMutate).toHaveBeenCalledTimes(1);
+    });
   });
 });

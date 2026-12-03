@@ -19,15 +19,28 @@ export interface LangflowAppearance {
 }
 
 /**
- * Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app. The
- * appearance goes in the fragment, which the browser carries over the redirect, so Langflow has
- * it before its first paint.
+ * Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app, to
+ * `next` when that is a path inside Langflow (Langflow checks it again). The appearance goes in
+ * the fragment, which the browser carries over the redirect, so Langflow has it before its first
+ * paint.
  */
-export function langflowSignInUrl(ticket: string, { theme, language }: LangflowAppearance): string {
+export function langflowSignInUrl(
+  ticket: string,
+  { theme, language }: LangflowAppearance,
+  next?: string,
+): string {
   const url = langflowEndpoint('api/v1/tars/sso');
   url.searchParams.set('ticket', ticket);
+  if (next?.startsWith('/') && !next.startsWith('//')) {
+    url.searchParams.set('next', next);
+  }
   url.hash = new URLSearchParams({ tars_theme: theme, tars_lang: language }).toString();
   return url.toString();
+}
+
+/** Leaves this page for Langflow, replacing it in the history so Back does not return to a spent ticket. */
+export function openLangflow(url: string): void {
+  window.location.replace(url);
 }
 
 /**

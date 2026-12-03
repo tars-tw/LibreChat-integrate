@@ -71,7 +71,7 @@ import type {
   TTarsUserGroupInput,
   TTarsUserGroupWithMembers,
   TTarsModelPermissionSaveResult,
-  TTarsModelPermissionSavePayload,
+  TTarsModelAccessSavePayload,
   TTarsRoleInput,
   TTarsRoleDetail,
   TTarsSystemSettings,
@@ -1715,7 +1715,7 @@ export const useRunTarsLiteLLMMirrorMutation = (
   });
 };
 
-type ModelPermissionSave = { modelProfileId: string; data: TTarsModelPermissionSavePayload };
+type ModelPermissionSave = { modelProfileId: string; data: TTarsModelAccessSavePayload };
 type ModelPermissionSaveResponse = { result: TTarsModelPermissionSaveResult };
 
 export const useSaveTarsModelPermissionMutation = (
