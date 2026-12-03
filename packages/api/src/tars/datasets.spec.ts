@@ -533,8 +533,8 @@ describe('importTarsWebsiteDataset', () => {
     expect(bodyOf(fetchMock).status).toBe(0);
   });
 
-  /** Omitting it lets pwc_tars apply its own WEBSITE_MAX_TOKENS default. */
-  it('leaves chunk_size out when the caller did not choose one', async () => {
+  /** Omitting them lets pwc_tars use the site's stored settings, then its defaults. */
+  it('leaves the chunk settings out when the caller did not choose them', async () => {
     const fetchMock = jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(buildResponse(200, { dataset_websites: { id: 'w-1' } }));
@@ -546,6 +546,28 @@ describe('importTarsWebsiteDataset', () => {
     );
 
     expect(bodyOf(fetchMock)).not.toHaveProperty('chunk_size');
+    expect(bodyOf(fetchMock)).not.toHaveProperty('chunk_overlap');
+  });
+
+  /** An overlap of 0 is a real choice, not a missing value. */
+  it('sends the chosen chunk size and overlap, zero included', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(200, { dataset_websites: { id: 'w-1' } }));
+
+    await importTarsWebsiteDataset(
+      'user-1',
+      {
+        knowledgeBaseId: 'kb-1',
+        name: 'Docs',
+        url: 'https://x.test',
+        chunkSize: 1200,
+        chunkOverlap: 0,
+      },
+      BASE_URL,
+    );
+
+    expect(bodyOf(fetchMock)).toMatchObject({ chunk_size: 1200, chunk_overlap: 0 });
   });
 });
 
