@@ -59,25 +59,60 @@ export const profileLines = (text: string): string[] =>
     .map((line) => line.trim().replace(BULLET_PATTERN, '').trim())
     .filter(Boolean);
 
-/** pwc_tars's profile limits, on the lines given and the size the profile would reach. */
-function getProfileError(lines: string[], total: number): TarsMemoryError | null {
+/**
+ * pwc_tars's profile limits, on the lines given and the size the profile would reach.
+ * `itemsError` is what passing the item limit says, which depends on what the profile
+ * already holds. `heldItems` grandfathers a profile stored past the limits: it may keep
+ * its size and its long lines unchanged, so the user can delete their way back under them.
+ */
+function getProfileError(
+  lines: string[],
+  total: number,
+  itemsError: TarsMemoryError,
+  heldItems: readonly string[] = [],
+): TarsMemoryError | null {
   const { profileMaxItems, profileMaxItemChars } = TARS_MEMORY_LIMITS;
   if (lines.length === 0) {
     return { key: 'com_ui_field_required' };
   }
-  if (total > profileMaxItems) {
-    return { key: 'com_ui_tars_memory_error_profile_items', values: { max: profileMaxItems } };
+  if (total > Math.max(profileMaxItems, heldItems.length)) {
+    return itemsError;
   }
-  return lines.some((line) => line.length > profileMaxItemChars)
+  const heldLong = new Set(heldItems.filter((item) => item.length > profileMaxItemChars));
+  return lines.some((line) => line.length > profileMaxItemChars && !heldLong.has(line))
     ? { key: 'com_ui_tars_memory_error_profile_length', values: { max: profileMaxItemChars } }
     : null;
 }
 
+/** The item-limit error of an edit: a profile already past the limit may only shrink. */
+function editItemsError(total: number, held: number): TarsMemoryError {
+  const max = TARS_MEMORY_LIMITS.profileMaxItems;
+  return held > max
+    ? { key: 'com_ui_tars_memory_error_profile_held', values: { held, max } }
+    : { key: 'com_ui_tars_memory_error_profile_items', values: { max, total } };
+}
+
+/** The item-limit error of an add, naming how full the profile is and how much was typed. */
+function addItemsError(held: number, adding: number): TarsMemoryError {
+  const max = TARS_MEMORY_LIMITS.profileMaxItems;
+  return held >= max
+    ? { key: 'com_ui_tars_memory_error_profile_full', values: { held, max } }
+    : {
+        key: 'com_ui_tars_memory_error_profile_room',
+        values: { held, max, adding, room: max - held },
+      };
+}
+
 /** The same limits pwc_tars enforces on save, so a bad edit never leaves the dialog. */
-export function getTarsMemoryError(type: TTarsMemoryType, text: string): TarsMemoryError | null {
+export function getTarsMemoryError(
+  type: TTarsMemoryType,
+  text: string,
+  heldItems: readonly string[] = [],
+): TarsMemoryError | null {
   if (type === 'profile') {
     const lines = profileLines(text);
-    return getProfileError(lines, lines.length);
+    const itemsError = editItemsError(lines.length, heldItems.length);
+    return getProfileError(lines, lines.length, itemsError, heldItems);
   }
   const fact = text.split(/\s+/).filter(Boolean).join(' ');
   if (!fact) {
@@ -89,13 +124,21 @@ export function getTarsMemoryError(type: TTarsMemoryType, text: string): TarsMem
     : null;
 }
 
+/** What adding `text` to a profile holding `heldItems` would do; repeats of held lines do not count. */
+export function getTarsMemoryAddCount(text: string, heldItems: readonly string[]) {
+  const lines = profileLines(text);
+  const held = new Set(heldItems).size;
+  const total = new Set([...heldItems, ...lines]).size;
+  return { lines, held, adding: total - held, total };
+}
+
 /** Checks lines being added to a profile that already holds `heldItems`; repeats do not count. */
 export function getTarsMemoryAddError(
   text: string,
   heldItems: readonly string[],
 ): TarsMemoryError | null {
-  const lines = profileLines(text);
-  return getProfileError(lines, new Set([...heldItems, ...lines]).size);
+  const { lines, held, adding, total } = getTarsMemoryAddCount(text, heldItems);
+  return getProfileError(lines, total, addItemsError(held, adding));
 }
 
 /** What a failed save or delete tells the user, by what the status means for this API. */
@@ -106,6 +149,9 @@ export function getTarsMemoryFailureKey(error: unknown): TranslationKeys {
   }
   if (status === 400) {
     return 'com_ui_tars_memory_error_invalid';
+  }
+  if (status === 504) {
+    return 'com_ui_tars_memory_error_timeout';
   }
   return status === 503 ? 'com_ui_tars_memory_error_load' : 'com_ui_tars_memory_error_save';
 }

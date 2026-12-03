@@ -71,16 +71,21 @@ async function listTarsMemories(tarsId: string): Promise<TTarsMemory[]> {
 }
 
 /** Deletes all of the user's memory, their profile included. */
-async function clearTarsMemories(tarsId: string): Promise<void> {
-  await tarsFetch('/api/memory/memories', { method: 'DELETE', asUser: tarsId });
+async function clearTarsMemories(tarsId: string, timeoutMs: number): Promise<void> {
+  await tarsFetch('/api/memory/memories', { method: 'DELETE', asUser: tarsId, timeoutMs });
 }
 
 /** Adds the user's own lines to their profile, creating it when they have none. */
-async function createTarsMemory(tarsId: string, content: string): Promise<TTarsMemory | undefined> {
+async function createTarsMemory(
+  tarsId: string,
+  content: string,
+  timeoutMs: number,
+): Promise<TTarsMemory | undefined> {
   const reply = await tarsFetch<TarsEnvelope<TTarsMemory>>('/api/memory/memories', {
     method: 'POST',
     body: { content },
     asUser: tarsId,
+    timeoutMs,
   });
   return reply.data;
 }
@@ -90,17 +95,19 @@ async function updateTarsMemory(
   tarsId: string,
   id: string,
   content: string,
+  timeoutMs: number,
 ): Promise<TTarsMemory | undefined> {
   const reply = await tarsFetch<TarsEnvelope<TTarsMemory>>(`/api/memory/memories/${id}`, {
     method: 'PUT',
     body: { content },
     asUser: tarsId,
+    timeoutMs,
   });
   return reply.data;
 }
 
-async function deleteTarsMemory(tarsId: string, id: string): Promise<void> {
-  await tarsFetch(`/api/memory/memories/${id}`, { method: 'DELETE', asUser: tarsId });
+async function deleteTarsMemory(tarsId: string, id: string, timeoutMs: number): Promise<void> {
+  await tarsFetch(`/api/memory/memories/${id}`, { method: 'DELETE', asUser: tarsId, timeoutMs });
 }
 
 /** pwc_tars's cap on one `delete_by_conversation` request. */
@@ -446,9 +453,15 @@ export async function scheduleTarsMemoryUpdate(
 /**
  * The status a route answers a memory failure with. A 404 means the record's id is
  * stale, since each edit and each background profile rewrite replaces it; a 503 means
- * the store is warming up, busy or down, which the panel tells apart from a bug.
+ * the store is warming up, busy or down, which the panel tells apart from a bug; a 504
+ * means pwc_tars did not answer in time, and since it finishes a write after the request
+ * is dropped, the change may still land.
  */
 function replyWithError(res: Response, error: unknown, fallback: string): void {
+  if (error instanceof Error && error.name === 'AbortError') {
+    res.status(504).json({ error: 'pwc_tars did not answer in time; the change may still apply.' });
+    return;
+  }
   if (error instanceof TarsRequestError && error.status === 503) {
     res.status(503).json({ error: error.serverMessage ?? fallback });
     return;
@@ -491,6 +504,10 @@ const forLinkedUser =
       replyWithError(res, error, fallback);
     }
   };
+
+/** How long a write waits for pwc_tars (`tars.memoryAssist.writeTimeoutMs`). */
+const writeTimeoutOf = (req: MemoryRequest): number =>
+  req.config?.config?.tars?.memoryAssist?.writeTimeoutMs ?? MEMORY_DEFAULTS.writeTimeoutMs;
 
 const requiredContent = (req: MemoryRequest, res: Response): string | null => {
   const content: unknown = req.body?.content;
@@ -545,8 +562,8 @@ export function createTarsMemoryHandlers({ updateMemoryAutoUpdate }: TarsMemoryH
       }
       res.json({ memories: await listTarsMemories(tarsId) });
     }),
-    clear: forLinkedUser('Failed to clear the memories', async (tarsId, _req, res) => {
-      await clearTarsMemories(tarsId);
+    clear: forLinkedUser('Failed to clear the memories', async (tarsId, req, res) => {
+      await clearTarsMemories(tarsId, writeTimeoutOf(req));
       res.json({ cleared: true });
     }),
     create: forLinkedUser('Failed to add the memory', async (tarsId, req, res) => {
@@ -554,7 +571,7 @@ export function createTarsMemoryHandlers({ updateMemoryAutoUpdate }: TarsMemoryH
       if (content == null) {
         return;
       }
-      const memory = await createTarsMemory(tarsId, content);
+      const memory = await createTarsMemory(tarsId, content, writeTimeoutOf(req));
       res.status(201).json({ memory });
     }),
     update: forLinkedUser('Failed to update the memory', async (tarsId, req, res) => {
@@ -566,14 +583,14 @@ export function createTarsMemoryHandlers({ updateMemoryAutoUpdate }: TarsMemoryH
       if (content == null) {
         return;
       }
-      res.json({ memory: await updateTarsMemory(tarsId, id, content) });
+      res.json({ memory: await updateTarsMemory(tarsId, id, content, writeTimeoutOf(req)) });
     }),
     remove: forLinkedUser('Failed to delete the memory', async (tarsId, req, res) => {
       const id = validId(req, res);
       if (id == null) {
         return;
       }
-      await deleteTarsMemory(tarsId, id);
+      await deleteTarsMemory(tarsId, id, writeTimeoutOf(req));
       res.json({ id });
     }),
   };

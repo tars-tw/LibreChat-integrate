@@ -971,6 +971,10 @@ export const tarsConfigSchema = z.object({
       /** How often an open memory panel re-reads the list, which background updates change.
        *  `0` turns it off, leaving a re-read on opening the panel and on returning to the tab. */
       panelRefreshMs: z.number().int().min(0).max(3600000).default(30000),
+      /** How long adding, editing, deleting or clearing memory waits for pwc_tars, which
+       *  re-embeds the whole profile on each write. pwc_tars finishes a write it has started,
+       *  so past this the panel says the change may still land instead of calling it failed. */
+      writeTimeoutMs: z.number().int().min(5000).max(300000).default(60000),
     })
     .prefault({}),
   /** Chat mirrors and token usage reports that failed while pwc_tars was down or slow, kept in

@@ -11,8 +11,8 @@ import {
   Textarea,
   useToastContext,
 } from '@librechat/client';
+import { getTarsMemoryAddCount, getTarsMemoryAddError, getTarsMemoryFailureKey } from './validate';
 import { useCreateTarsMemoryMutation, useGetUserQuery } from '~/data-provider';
-import { getTarsMemoryAddError, getTarsMemoryFailureKey } from './validate';
 import { useLocalize } from '~/hooks';
 
 interface TarsMemoryAddDialogProps {
@@ -36,6 +36,7 @@ export default function TarsMemoryAddDialog({
   const { mutate: createMemory, isLoading } = useCreateTarsMemoryMutation();
   const [text, setText] = useState('');
   const error = getTarsMemoryAddError(text, heldItems);
+  const { held, adding } = getTarsMemoryAddCount(text, heldItems);
   /** A pristine field stays quiet; the disabled button already says it needs content. */
   const showError = text !== '' && error != null;
 
@@ -95,11 +96,15 @@ export default function TarsMemoryAddDialog({
               <FieldMessage
                 id="tars-memory-new-message"
                 message={showError ? localize(error.key, error.values) : null}
-                hint={localize('com_ui_tars_memory_hint_add', {
-                  count: heldItems.length,
-                  items: TARS_MEMORY_LIMITS.profileMaxItems,
-                  chars: TARS_MEMORY_LIMITS.profileMaxItemChars,
-                })}
+                hint={localize(
+                  adding > 0 ? 'com_ui_tars_memory_hint_add_count' : 'com_ui_tars_memory_hint_add',
+                  {
+                    count: held,
+                    adding,
+                    items: TARS_MEMORY_LIMITS.profileMaxItems,
+                    chars: TARS_MEMORY_LIMITS.profileMaxItemChars,
+                  },
+                )}
               />
             </div>
           </div>
