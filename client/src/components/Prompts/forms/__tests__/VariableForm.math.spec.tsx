@@ -42,3 +42,28 @@ describe('VariableForm preview', () => {
     );
   });
 });
+
+describe('VariableForm fields', () => {
+  const special = {
+    _id: 'group-2',
+    name: 'Mail',
+    productionPrompt: {
+      prompt: 'To {{recipient}} on {{current_date}} as {{current_user}}, {{tone:formal|casual}}',
+    },
+  } as unknown as TPromptGroup;
+
+  it('fills special variables itself and removes a field left empty on submit', async () => {
+    mockSubmitPrompt.mockClear();
+    render(<VariableForm group={special} onClose={jest.fn()} />);
+
+    expect(screen.getAllByRole('textbox')).toHaveLength(1);
+    expect(screen.queryByLabelText('current_date')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Amy' } });
+    fireEvent.submit(screen.getByRole('textbox').closest('form')!);
+
+    await waitFor(() => expect(mockSubmitPrompt).toHaveBeenCalledTimes(1));
+    const sent = mockSubmitPrompt.mock.calls[0][0] as string;
+    expect(sent).toMatch(/^To Amy on \d{4}-\d{2}-\d{2} \(\w+\) as Tester, $/);
+  });
+});
