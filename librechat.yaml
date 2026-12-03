@@ -239,3 +239,12 @@ mcpServers:
     # name the chatting user, so every connection is per-user anyway.
     chatMenu: false
     startup: true
+
+# pwc_tars personal memory (Memory Assist). Every field is optional and defaults to the
+# value shown. Do not also configure the native `memory:` block.
+tars:
+  memoryAssist:
+    enabled: true            # false also turns off the panel and /api/tars/memory
+    contextTimeoutMs: 6000   # how long a turn waits for the recall (500-30000 ms)
+    panelRefreshMs: 30000    # how often an open panel re-reads the list (0-3600000 ms, 0 = off)
+    writeTimeoutMs: 60000    # how long adding, editing, deleting or clearing waits for pwc_tars (5000-300000 ms)
