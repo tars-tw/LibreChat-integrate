@@ -3,20 +3,6 @@ import type { TPromptGroup, TTarsPrompt } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { getResponseErrorCode } from './errors';
 
-/**
- * Detects the presence of variables in the given text, excluding those found in `specialVariables`.
- */
-export const detectVariables = (text: string): boolean => {
-  // Extract all variables with a simple regex
-  const allVariablesRegex = /{{([^{}]+?)}}/gi;
-  const matches = Array.from(text.matchAll(allVariablesRegex)).map((match) =>
-    match[1].trim().toLowerCase(),
-  );
-
-  // Check if any non-special variables exist
-  return matches.some((variable) => !specialVariables[variable]);
-};
-
 export const wrapVariable = (variable: string) => `{{${variable}}}`;
 
 export const extractUniqueVariables = (text: string): string[] => {
@@ -28,6 +14,62 @@ export const extractUniqueVariables = (text: string): string[] => {
   }
   return Array.from(variables);
 };
+
+export type PromptVariable = {
+  /** The placeholder as written, braces included: what a filled-in value replaces. */
+  token: string;
+  /** The field's label; a special variable's lowercase key. */
+  name: string;
+  kind: 'text' | 'select' | 'special';
+  /** A `select`'s choices, from `{{name:option1|option2}}`; the user may still type their own. */
+  options: string[];
+};
+
+/** Matches the way `replaceSpecialVars` resolves them: case and surrounding spaces ignored. */
+export const isSpecialVariable = (variable: string): boolean =>
+  Object.prototype.hasOwnProperty.call(specialVariables, variable.trim().toLowerCase());
+
+export const parsePromptVariable = (variable: string): PromptVariable => {
+  const token = wrapVariable(variable);
+  const content = variable.trim();
+  if (isSpecialVariable(content)) {
+    return { token, name: content.toLowerCase(), kind: 'special', options: [] };
+  }
+  const colonIndex = content.indexOf(':');
+  if (colonIndex > 0) {
+    const options = content
+      .slice(colonIndex + 1)
+      .split('|')
+      .map((option) => option.trim())
+      .filter(Boolean);
+    if (options.length > 1) {
+      return { token, name: content.slice(0, colonIndex).trim(), kind: 'select', options };
+    }
+  }
+  return { token, name: content, kind: 'text', options: [] };
+};
+
+/**
+ * The variables a user fills in before a prompt is used, in order of first appearance.
+ * Special variables are left out: `insertPrompt` / `submitPrompt` fill them in.
+ */
+export const extractPromptFields = (text: string): PromptVariable[] =>
+  extractUniqueVariables(text).reduce<PromptVariable[]>((fields, variable) => {
+    const parsed = parsePromptVariable(variable);
+    if (parsed.kind !== 'special' && parsed.name) {
+      fields.push(parsed);
+    }
+    return fields;
+  }, []);
+
+/** Puts each value in place of its token, literally; a field left empty leaves nothing behind. */
+export const fillPromptFields = (
+  text: string,
+  entries: { token: string; value?: string }[],
+): string => entries.reduce((acc, { token, value }) => acc.split(token).join(value ?? ''), text);
+
+/** Whether the text has any variable the user fills in (special variables excluded). */
+export const detectVariables = (text: string): boolean => extractPromptFields(text).length > 0;
 
 export const extractVariableInfo = (text: string) => {
   const regex = /{{(.*?)}}/g;

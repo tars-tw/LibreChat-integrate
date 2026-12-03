@@ -1,6 +1,6 @@
-import { useMemo, useState, useCallback } from 'react';
+import { useId, useMemo, useState, useCallback } from 'react';
 import { Plus, ArrowLeft, ChevronDown } from 'lucide-react';
-import { Spinner, Button, TextareaAutosize } from '@librechat/client';
+import { Input, Label, Button, Spinner, InputCombobox, TextareaAutosize } from '@librechat/client';
 import type {
   TTarsPrompt,
   TTarsPromptInput,
@@ -13,9 +13,14 @@ import {
   PROMPT_SCOPE_META,
   promptGroupLabel,
 } from '~/components/Prompts/Tars/scopes';
+import {
+  detectVariables,
+  fillPromptFields,
+  extractPromptFields,
+  extractUniqueVariables,
+} from '~/utils';
 import { usePromptCategoryFilter } from '~/components/Prompts/Tars/filter';
 import CategoryFilter from '~/components/Prompts/Tars/CategoryFilter';
-import { extractUniqueVariables, detectVariables } from '~/utils';
 import useTarsChatPrompts from '~/hooks/Tars/useTarsChatPrompts';
 import { useCreateTarsPromptMutation } from '~/data-provider';
 import { useLocalize } from '~/hooks';
@@ -23,12 +28,6 @@ import { cn } from '~/utils';
 
 /** Quick-create ("+") is hidden in TARS; prompts are created from the prompts side panel. */
 const SHOW_QUICK_CREATE = false;
-
-const fillVariables = (content: string, values: Record<string, string>): string =>
-  Object.entries(values).reduce(
-    (acc, [name, value]) => acc.split(`{{${name}}}`).join(value),
-    content,
-  );
 
 type Mode = { kind: 'list' } | { kind: 'variables'; prompt: TTarsPrompt } | { kind: 'create' };
 
@@ -275,6 +274,11 @@ function ListView({
   );
 }
 
+/**
+ * Fills a prompt's variables before insertion, by the same rules as the `/` command's
+ * dialog: special variables are left for `insertPrompt` to fill in, `{{name:a|b}}` offers
+ * its options while still taking any text, and a field left empty leaves nothing behind.
+ */
 function VariablesView({
   prompt,
   onBack,
@@ -285,31 +289,58 @@ function VariablesView({
   onInsert: (text: string) => void;
 }) {
   const localize = useLocalize();
-  const variables = useMemo(() => extractUniqueVariables(prompt.content), [prompt.content]);
+  const idPrefix = useId();
+  const fields = useMemo(() => extractPromptFields(prompt.content), [prompt.content]);
   const [values, setValues] = useState<Record<string, string>>({});
+
+  const setValue = (token: string, value: string) =>
+    setValues((prev) => ({ ...prev, [token]: value }));
+
+  const handleInsert = () =>
+    onInsert(
+      fillPromptFields(
+        prompt.content,
+        fields.map(({ token }) => ({ token, value: values[token] })),
+      ),
+    );
 
   return (
     <>
       <PanelHeader title={prompt.name} onBack={onBack} />
       <div className="max-h-72 min-h-0 space-y-2 overflow-y-auto px-1">
-        {variables.map((variable) => (
-          <div key={variable}>
-            <label className="text-text-secondary mb-1 block text-xs">{variable}</label>
-            <input
-              value={values[variable] ?? ''}
-              onChange={(e) => setValues((prev) => ({ ...prev, [variable]: e.target.value }))}
-              className="bg-surface-secondary text-text-primary w-full rounded-lg px-3 py-1.5 text-sm focus:outline-none"
-            />
-          </div>
-        ))}
+        {fields.map((field, index) => {
+          const id = `${idPrefix}-${index}`;
+          const value = values[field.token] ?? '';
+          if (field.kind === 'select') {
+            return (
+              <div key={field.token}>
+                <InputCombobox
+                  label={field.name}
+                  placeholder=""
+                  options={field.options}
+                  value={value}
+                  onChange={(next) => setValue(field.token, next)}
+                  onBlur={() => undefined}
+                />
+              </div>
+            );
+          }
+          return (
+            <div key={field.token}>
+              <Label htmlFor={id} className="mb-2 block">
+                {field.name}
+              </Label>
+              <Input
+                id={id}
+                value={value}
+                onChange={(e) => setValue(field.token, e.target.value)}
+              />
+            </div>
+          );
+        })}
       </div>
       <div className="mt-3 flex shrink-0 justify-end px-1">
-        <Button
-          type="button"
-          variant="submit"
-          size="sm"
-          onClick={() => onInsert(fillVariables(prompt.content, values))}
-        >
+        <Button type="button" variant="submit" size="sm" onClick={handleInsert}>
           {localize('com_ui_tars_prompts_insert')}
         </Button>
       </div>
