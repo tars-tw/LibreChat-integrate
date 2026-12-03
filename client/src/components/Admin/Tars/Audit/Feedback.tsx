@@ -14,6 +14,7 @@ import {
   shortDateTime,
   FEEDBACK_KINDS,
   hasFeedbackKind,
+  csvContinuation,
   FEEDBACK_COLUMNS,
   knowledgeBaseLabels,
 } from './helpers';
@@ -223,7 +224,10 @@ export default function FeedbackTable({
     const headers = FEEDBACK_COLUMNS.map((column) => localize(column.labelKey));
     const body = rows.map((row) => FEEDBACK_COLUMNS.map((column) => cellText(row, column, format)));
     const stamp = toDateValue(new Date()).replace(/-/g, '');
-    downloadBlob(toCsvBlob(headers, body), `${exportName}_${stamp}.csv`);
+    downloadBlob(
+      toCsvBlob(headers, body, csvContinuation(FEEDBACK_COLUMNS, localize)),
+      `${exportName}_${stamp}.csv`,
+    );
   };
 
   const now = new Date();

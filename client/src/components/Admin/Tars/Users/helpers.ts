@@ -92,12 +92,74 @@ const escapeCsvCell = (raw: string): string => {
 };
 
 /**
+ * Excel holds at most 32,767 characters in a cell, and opening a CSV with a longer one
+ * spills the rest into the rows below, each line its own row, the cell's later columns
+ * on the last of them. Under that, with room for a label and the formula guard.
+ */
+export const CSV_CELL_LIMIT = 32000;
+
+/** How a row whose cell is too long for Excel continues on the rows below it. */
+export interface CsvContinuation {
+  /** Leads each later part of a split cell, e.g. 「（續上列 2/3）」. */
+  label?: (part: number, total: number) => string;
+  /** The columns a continuation row repeats; every column not split, when omitted. */
+  keep?: ReadonlySet<number>;
+}
+
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff;
+
+/** Cuts text into parts a cell can hold: at a line break in the second half, never inside a character. */
+const splitCellText = (text: string): string[] => {
+  const parts: string[] = [];
+  let rest = text;
+  while (rest.length > CSV_CELL_LIMIT) {
+    const lineBreak = rest.lastIndexOf('\n', CSV_CELL_LIMIT - 1);
+    let cut = lineBreak >= CSV_CELL_LIMIT / 2 ? lineBreak + 1 : CSV_CELL_LIMIT;
+    if (cut === CSV_CELL_LIMIT && isHighSurrogate(rest.charCodeAt(cut - 1))) {
+      cut -= 1;
+    }
+    parts.push(rest.slice(0, cut).replace(/\r?\n$/, ''));
+    rest = rest.slice(cut);
+  }
+  parts.push(rest);
+  return parts;
+};
+
+/** One row, or the rows it takes once every cell too long for Excel is split. */
+const toCsvRows = (row: string[], continuation?: CsvContinuation): string[][] => {
+  const parts = row.map((cell) => (cell.length > CSV_CELL_LIMIT ? splitCellText(cell) : null));
+  const total = parts.reduce((most, split) => Math.max(most, split?.length ?? 1), 1);
+  if (total === 1) {
+    return [row];
+  }
+  return Array.from({ length: total }, (_, index) =>
+    row.map((cell, column) => {
+      const split = parts[column];
+      if (split == null) {
+        return index === 0 || (continuation?.keep?.has(column) ?? true) ? cell : '';
+      }
+      const part = split[index];
+      const label = index > 0 && part != null ? continuation?.label?.(index + 1, split.length) : '';
+      return label ? `${label}\n${part}` : (part ?? '');
+    }),
+  );
+};
+
+/**
  * Builds a UTF-8 CSV with a BOM so Excel opens the CJK columns correctly —
  * the pwc_tars page shipped `.xlsx`, which would cost the client a spreadsheet
- * dependency for an export the browser can produce on its own.
+ * dependency for an export the browser can produce on its own (and `.xlsx` cells
+ * have the same limit). A row with a cell over {@link CSV_CELL_LIMIT} continues
+ * on the rows below it as `continuation` says.
  */
-export const toCsvBlob = (headers: string[], rows: string[][]): Blob => {
-  const lines = [headers, ...rows].map((row) => row.map(escapeCsvCell).join(','));
+export const toCsvBlob = (
+  headers: string[],
+  rows: string[][],
+  continuation?: CsvContinuation,
+): Blob => {
+  const lines = [headers, ...rows.flatMap((row) => toCsvRows(row, continuation))].map((row) =>
+    row.map(escapeCsvCell).join(','),
+  );
   return new Blob([`${BOM}${lines.join('\r\n')}`], { type: 'text/csv;charset=utf-8;' });
 };
 
