@@ -3,24 +3,35 @@ import { useTranslation } from 'react-i18next';
 import { CalendarClock, Plus, RotateCw, Search } from 'lucide-react';
 import { Button, Dropdown, Input, Label, Spinner } from '@librechat/client';
 import type { TTarsSchedule } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
+import type { ScheduleView } from './helpers';
 import { useTarsKnowledgeBasesQuery, useTarsSchedulesQuery } from '~/data-provider';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { knowledgeBasePickerOptions } from '../Sources/helpers';
+import { countViews, inView, scheduleState } from './helpers';
 import ScheduleCreateDialog from './CreateDialog';
-import ScheduleActionDialog from './ActionDialog';
 import ScheduleLoadFailed from './LoadFailed';
+import ScheduleSummary from './Summary';
 import { useLocalize } from '~/hooks';
+import OrphanNotice from './Orphans';
+import ScheduleSheet from './Detail';
 import ScheduleTable from './Table';
 
-/** Sentinel for the "all knowledge bases" option, which has no id of its own. */
+/** Sentinel for the "all" options, which have no value of their own. */
 const ALL = '__all__';
 
+/** API datasets are no longer offered, so the filter leaves them out. */
+const SCHEDULE_TYPES: { value: string; labelKey: TranslationKeys }[] = [
+  { value: 'website', labelKey: 'com_ui_tars_kb_stat_websites' },
+  { value: 'file_system', labelKey: 'com_ui_tars_kb_stat_file_systems' },
+];
+
 /**
- * Every schedule the caller can see, filterable by knowledge base.
+ * Every schedule the caller can see: counted by state in cards that also
+ * filter, then narrowed by knowledge base, type and name.
  *
- * Creating one needs a knowledge base to scope the dataset picker, so the
- * button only becomes available once a specific one is chosen — pwc_tars' own
- * page handled that by navigating away instead.
+ * Creating one is always open: the dialog asks for the knowledge base itself,
+ * starting on the one this page is filtered to.
  */
 export default function ScheduleManager() {
   const localize = useLocalize();
@@ -28,8 +39,10 @@ export default function ScheduleManager() {
   const { i18n } = useTranslation();
 
   const [knowledgeBaseId, setKnowledgeBaseId] = useState(ALL);
+  const [datasetType, setDatasetType] = useState(ALL);
   const [search, setSearch] = useState('');
-  const [selected, setSelected] = useState<TTarsSchedule | null>(null);
+  const [view, setView] = useState<ScheduleView>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
 
   const { data: knowledgeBases = [] } = useTarsKnowledgeBasesQuery();
@@ -37,17 +50,38 @@ export default function ScheduleManager() {
   const schedulesQuery = useTarsSchedulesQuery(scoped);
 
   const schedules = useMemo(() => schedulesQuery.data ?? [], [schedulesQuery.data]);
-  const filtered = useMemo(() => {
+  /** Read back from the list, so the panel follows a run or an edit and closes once deleted. */
+  const selected = schedules.find((schedule) => schedule.id === selectedId);
+  /** The load's own time, so "within 24 hours" stays put between the counts and the rows. */
+  const now = schedulesQuery.dataUpdatedAt || Date.now();
+
+  /** What the knowledge base, type and search leave; the cards count within it. */
+  const narrowed = useMemo(() => {
     const needle = search.trim().toLowerCase();
-    if (needle === '') {
-      return schedules;
-    }
     return schedules.filter(
       (schedule) =>
-        schedule.dataset_name.toLowerCase().includes(needle) ||
-        schedule.knowledge_base_name.toLowerCase().includes(needle),
+        (datasetType === ALL || schedule.dataset_type === datasetType) &&
+        (needle === '' ||
+          schedule.dataset_name.toLowerCase().includes(needle) ||
+          schedule.knowledge_base_name.toLowerCase().includes(needle)),
     );
-  }, [schedules, search]);
+  }, [schedules, search, datasetType]);
+  const counts = useMemo(() => countViews(narrowed, now), [narrowed, now]);
+  const orphans = useMemo(
+    () => narrowed.filter((schedule) => scheduleState(schedule) === 'orphan'),
+    [narrowed],
+  );
+  const filtered = useMemo(
+    () => (view === 'all' ? narrowed : narrowed.filter((schedule) => inView(schedule, view, now))),
+    [narrowed, view, now],
+  );
+
+  /** Leaves the knowledge base alone: it also scopes the request and is chosen on purpose. */
+  const clearFilters = () => {
+    setView('all');
+    setDatasetType(ALL);
+    setSearch('');
+  };
 
   /** Loading, empty and populated are three outcomes, not a nested ternary. */
   const body = () => {
@@ -63,11 +97,15 @@ export default function ScheduleManager() {
       return <ScheduleLoadFailed onRetry={() => void schedulesQuery.refetch()} />;
     }
     if (filtered.length === 0) {
+      const narrowedByUs = schedules.length > 0;
       return (
         <div className="text-text-secondary flex flex-col items-center gap-3 py-16 text-sm">
           <CalendarClock className="text-text-tertiary size-10" aria-hidden />
-          {localize(
-            schedules.length === 0 ? 'com_ui_tars_sched_empty' : 'com_ui_tars_kb_ds_no_match',
+          {localize(narrowedByUs ? 'com_ui_tars_sched_no_match' : 'com_ui_tars_sched_empty')}
+          {narrowedByUs && (
+            <Button variant="outline" size="sm" onClick={clearFilters}>
+              {localize('com_ui_clear_filters')}
+            </Button>
           )}
         </div>
       );
@@ -77,16 +115,23 @@ export default function ScheduleManager() {
         schedules={filtered}
         locale={i18n.language}
         showKnowledgeBase
-        onSelect={setSelected}
+        onSelect={(schedule: TTarsSchedule) => setSelectedId(schedule.id)}
       />
     );
   };
 
   return (
     <div className="space-y-4">
+      <ScheduleSummary
+        counts={counts}
+        view={view}
+        loading={schedulesQuery.isLoading}
+        onChange={setView}
+      />
+
       <div className="flex flex-wrap items-end gap-2">
         <div className="space-y-1.5">
-          <Label id="tars-sched-kb-label">{localize('com_ui_tars_nav_kb_list')}</Label>
+          <Label id="tars-sched-kb-label">{localize('com_ui_tars_sched_knowledge_base')}</Label>
           <Dropdown
             {...dropdownSearch}
             value={knowledgeBaseId}
@@ -100,7 +145,25 @@ export default function ScheduleManager() {
           />
         </div>
 
-        <div className="relative min-w-[14rem] flex-1 sm:max-w-xs">
+        <div className="space-y-1.5">
+          <Label id="tars-sched-type-label">{localize('com_ui_tars_sched_type')}</Label>
+          <Dropdown
+            {...dropdownSearch}
+            value={datasetType}
+            onChange={setDatasetType}
+            options={[
+              { value: ALL, label: localize('com_ui_tars_sched_all_types') },
+              ...SCHEDULE_TYPES.map((type) => ({
+                value: type.value,
+                label: localize(type.labelKey),
+              })),
+            ]}
+            aria-labelledby="tars-sched-type-label"
+            sizeClasses="min-w-[10rem]"
+          />
+        </div>
+
+        <div className="relative min-w-[9rem] flex-1 sm:max-w-xs">
           <Search
             className="text-text-secondary pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2"
             aria-hidden
@@ -130,39 +193,31 @@ export default function ScheduleManager() {
           )}
         </Button>
 
-        <Button
-          variant="submit"
-          onClick={() => setCreating(true)}
-          disabled={scoped == null}
-          title={scoped == null ? localize('com_ui_tars_sched_pick_kb_first') : undefined}
-          className="ml-auto gap-1.5"
-        >
+        <Button variant="submit" onClick={() => setCreating(true)} className="ml-auto gap-1.5">
           <Plus className="size-4" aria-hidden />
           {localize('com_ui_tars_sched_new')}
         </Button>
       </div>
 
-      {scoped == null && (
-        /* Creating needs a knowledge base to scope the dataset picker. */
-        <p className="text-text-secondary text-xs">{localize('com_ui_tars_sched_pick_kb_first')}</p>
+      {!schedulesQuery.isLoading && (
+        <OrphanNotice
+          orphans={orphans}
+          onView={view === 'orphan' ? undefined : () => setView('orphan')}
+        />
       )}
 
       {body()}
 
       {selected != null && (
-        <ScheduleActionDialog
+        <ScheduleSheet
           schedule={selected}
           locale={i18n.language}
-          onClose={() => setSelected(null)}
+          onClose={() => setSelectedId(null)}
         />
       )}
 
-      {creating && scoped != null && (
-        <ScheduleCreateDialog
-          knowledgeBaseId={scoped}
-          schedules={schedules}
-          onClose={() => setCreating(false)}
-        />
+      {creating && (
+        <ScheduleCreateDialog knowledgeBaseId={scoped} onClose={() => setCreating(false)} />
       )}
     </div>
   );

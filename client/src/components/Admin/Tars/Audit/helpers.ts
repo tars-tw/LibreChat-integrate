@@ -216,15 +216,19 @@ const RELATIVE_UNITS: [Intl.RelativeTimeFormatUnit, number][] = [
 /**
  * How long ago a time was ("2 小時前", "昨天"), or `''` once it is a month or more
  * old, where the date alone says more. Under a minute reads as "now".
+ *
+ * `future` lets a time ahead read as "7 天後", for what is scheduled rather than
+ * recorded.
  */
 export const relativeTime = (
   value: string | null | undefined,
   locale: string,
   now: number = Date.now(),
+  future = false,
 ): string => {
   const time = Date.parse(value ?? '');
   /** A record from the future is a clock or time-zone slip; "in 7 hours" would only mislead. */
-  if (Number.isNaN(time) || time - now > 60_000) {
+  if (Number.isNaN(time) || (!future && time - now > 60_000)) {
     return '';
   }
   const format = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' });
