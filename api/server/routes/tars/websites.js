@@ -53,6 +53,10 @@ router.post('/data-sources/websites', async (req, res) => {
       enabled: body.enabled !== false,
       chunkSize:
         body.chunkSize != null && body.chunkSize !== '' ? Number(body.chunkSize) : undefined,
+      chunkOverlap:
+        body.chunkOverlap != null && body.chunkOverlap !== ''
+          ? Number(body.chunkOverlap)
+          : undefined,
     });
     return res.status(201).json({ website });
   } catch (error) {

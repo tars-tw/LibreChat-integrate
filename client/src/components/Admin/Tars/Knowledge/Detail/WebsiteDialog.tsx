@@ -10,14 +10,18 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TTarsDatasetWebsite } from 'librechat-data-provider';
+import type { ChunkSettings } from '../../Websites/helpers';
 import { useImportTarsWebsiteMutation, useUpdateTarsWebsiteMutation } from '~/data-provider';
+import { chunkProblem, defaultChunkSettings, toChunkInput } from '../../Websites/helpers';
+import { ChunkFields, StoredChunk } from '../../Websites/Chunk';
 import { useLocalize } from '~/hooks';
 
 /**
  * Imports a site, or renames one already imported.
  *
- * The URL is fixed at import time — pwc_tars' update endpoint only accepts a
- * name and description, because the crawled chunks belong to the old address.
+ * The URL and chunk settings are fixed at import time — pwc_tars' update
+ * endpoint only accepts a name and description, because the crawled chunks
+ * belong to the old address and were split with the old settings.
  */
 export default function WebsiteDialog({
   knowledgeBaseId,
@@ -37,6 +41,7 @@ export default function WebsiteDialog({
   const [url, setUrl] = useState(website?.url ?? '');
   const [description, setDescription] = useState(website?.description ?? '');
   const [enabled, setEnabled] = useState(website == null ? true : website.status === 1);
+  const [chunk, setChunk] = useState<ChunkSettings>(defaultChunkSettings);
 
   const onError = () =>
     showToast({ message: localize('com_ui_tars_kb_ds_import_failed'), status: 'error' });
@@ -60,8 +65,9 @@ export default function WebsiteDialog({
   const trimmedName = name.trim();
   const trimmedUrl = url.trim();
   const urlInvalid = !isEdit && !/^https?:\/\/\S+$/.test(trimmedUrl);
+  const chunkInvalid = !isEdit && chunkProblem(chunk) != null;
   const isBusy = importMutation.isLoading || updateMutation.isLoading;
-  const canSave = trimmedName !== '' && !urlInvalid && !isBusy;
+  const canSave = trimmedName !== '' && !urlInvalid && !chunkInvalid && !isBusy;
 
   const submit = () => {
     if (!canSave) {
@@ -71,7 +77,13 @@ export default function WebsiteDialog({
       updateMutation.mutate({ websiteId: website.id, name: trimmedName, description });
       return;
     }
-    importMutation.mutate({ name: trimmedName, url: trimmedUrl, description, enabled });
+    importMutation.mutate({
+      name: trimmedName,
+      url: trimmedUrl,
+      description,
+      enabled,
+      ...toChunkInput(chunk),
+    });
   };
 
   return (
@@ -133,6 +145,17 @@ export default function WebsiteDialog({
                 className="border-border-control text-text-primary focus:ring-border-heavy w-full rounded-lg border bg-transparent px-3 py-2 text-sm focus:ring-2 focus:outline-none"
               />
             </div>
+
+            {isEdit && website != null ? (
+              <StoredChunk website={website} />
+            ) : (
+              <ChunkFields
+                idPrefix="tars-site"
+                value={chunk}
+                onChange={setChunk}
+                disabled={isBusy}
+              />
+            )}
 
             {!isEdit && (
               <>

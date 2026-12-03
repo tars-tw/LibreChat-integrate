@@ -1,5 +1,9 @@
+import { logger } from '@librechat/data-schemas';
+import type { TTarsWebsiteAuthor } from 'librechat-data-provider';
 import type { TarsDatasetWebsite, TarsWebsiteImportInput } from './datasets';
+import type { TarsAccount } from './users';
 import { deleteTarsWebsiteDataset, importTarsWebsiteDataset } from './datasets';
+import { fetchTarsUsers } from './users';
 import { tarsFetch } from './client';
 
 /**
@@ -11,6 +15,9 @@ import { tarsFetch } from './client';
 export interface TarsWebsiteSource extends TarsDatasetWebsite {
   knowledge_base_ids: string[];
   knowledge_base_names: string[];
+  /** `null` when the id names no account, e.g. pwc_tars' `schedule_job`. */
+  created_by_user?: TTarsWebsiteAuthor | null;
+  updated_by_user?: TTarsWebsiteAuthor | null;
 }
 
 /** The knowledge bases a website may be imported into (enabled ones only). */
@@ -30,16 +37,42 @@ interface WebsiteListResponse {
 }
 
 /**
+ * pwc_tars accounts by id, for naming who created or updated a website. The
+ * list only decorates the rows, so failing to read it leaves them unnamed
+ * rather than failing the page.
+ */
+async function readTarsAuthors(baseUrl?: string): Promise<Map<string, TTarsWebsiteAuthor>> {
+  const accounts = await fetchTarsUsers(baseUrl).catch((error: unknown) => {
+    logger.warn('[fetchTarsWebsites] Could not read pwc_tars accounts to name authors', error);
+    return [] as TarsAccount[];
+  });
+  return new Map(
+    accounts.map((account) => [
+      account.id,
+      { username: account.username, display_name: account.display_name },
+    ]),
+  );
+}
+
+/**
  * Every website dataset, with its knowledge base and the import targets
  * (`GET /api/dataset_website/get_dataset_websites`). The targets ride along in
- * the same response, so the create form costs no extra request.
+ * the same response, so the create form costs no extra request. pwc_tars
+ * stores authors as account ids, so the accounts are read alongside to name them.
  */
 export async function fetchTarsWebsites(baseUrl?: string): Promise<TarsWebsiteList> {
-  const data = await tarsFetch<WebsiteListResponse>('/api/dataset_website/get_dataset_websites', {
-    baseUrl,
-  });
+  const [data, authors] = await Promise.all([
+    tarsFetch<WebsiteListResponse>('/api/dataset_website/get_dataset_websites', { baseUrl }),
+    readTarsAuthors(baseUrl),
+  ]);
+  const authorOf = (id: string | null): TTarsWebsiteAuthor | null =>
+    id != null ? (authors.get(id) ?? null) : null;
   return {
-    websites: data?.dataset_websites ?? [],
+    websites: (data?.dataset_websites ?? []).map((website) => ({
+      ...website,
+      created_by_user: authorOf(website.created_by),
+      updated_by_user: authorOf(website.updated_by),
+    })),
     knowledgeBases: (data?.knowledge_bases ?? [])
       .filter((kb): kb is { id: string; name: string } => kb?.id != null && kb.name != null)
       .map((kb) => ({ id: kb.id, name: kb.name })),
@@ -117,17 +150,33 @@ export async function updateTarsWebsite(
   return { website: res?.dataset_website ?? null, kbIdsToImport: res?.kb_ids_to_import ?? [] };
 }
 
-/** Creates a website dataset without binding or crawling it. */
+/**
+ * Creates a website dataset without binding or crawling it. The chunk
+ * settings are stored so the import that binds it later splits the same way.
+ */
 export async function createTarsWebsiteRecord(
   tarsId: string,
-  data: { name: string; url: string; description?: string; status?: 0 | 1 },
+  data: {
+    name: string;
+    url: string;
+    description?: string;
+    status?: 0 | 1;
+    chunkSize?: number;
+    chunkOverlap?: number;
+  },
   baseUrl?: string,
 ): Promise<TarsDatasetWebsite | null> {
+  const { chunkSize, chunkOverlap, ...rest } = data;
   const res = await tarsFetch<{ dataset_website?: TarsDatasetWebsite }>(
     '/api/dataset_website/create_dataset_website',
     {
       method: 'POST',
-      body: { ...data, created_by: tarsId },
+      body: {
+        ...rest,
+        ...(chunkSize != null ? { chunk_size: chunkSize } : {}),
+        ...(chunkOverlap != null ? { chunk_overlap: chunkOverlap } : {}),
+        created_by: tarsId,
+      },
       baseUrl,
     },
   );
@@ -157,6 +206,8 @@ export async function createTarsWebsite(
         url: rest.url,
         description: rest.description,
         status: rest.enabled === false ? 0 : 1,
+        chunkSize: rest.chunkSize,
+        chunkOverlap: rest.chunkOverlap,
       },
       baseUrl,
     );
