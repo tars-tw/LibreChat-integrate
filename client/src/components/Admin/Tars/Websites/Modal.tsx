@@ -17,14 +17,17 @@ import {
   NAME_MAX,
   NAME_MIN,
   boundIds,
+  chunkProblem,
   emptyWebsiteForm,
   errorMessage,
   knowledgeBasePickerOptions,
   nameInvalid,
+  toChunkInput,
   toWebsiteForm,
   urlInvalid,
 } from './helpers';
 import { useSaveTarsWebsiteBindingsMutation } from '~/data-provider';
+import { ChunkFields, StoredChunk } from './Chunk';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
 import UnbindWarning from './Unbind';
@@ -41,7 +44,9 @@ import UnbindWarning from './Unbind';
  * open with a busy state rather than closing optimistically.
  *
  * The URL is fixed at import time — pwc_tars does not re-crawl on an edit, so a
- * changed address would not match its chunks.
+ * changed address would not match its chunks. The chunk settings are fixed
+ * too: they are chosen here on create and stored for re-crawls, and an edit
+ * that binds another base leaves them out so pwc_tars uses the stored ones.
  */
 export default function WebsiteModal({
   website,
@@ -105,8 +110,9 @@ export default function WebsiteModal({
 
   const invalidName = nameInvalid(form.name);
   const invalidUrl = urlInvalid(form.url);
+  const invalidChunk = !isEdit && chunkProblem(form) != null;
   const isBusy = saveMutation.isLoading;
-  const canSave = !invalidName && !isBusy && (isEdit || !invalidUrl);
+  const canSave = !invalidName && !isBusy && (isEdit || (!invalidUrl && !invalidChunk));
 
   const submit = () => {
     if (!canSave) {
@@ -119,6 +125,7 @@ export default function WebsiteModal({
       description: form.description,
       enabled: form.enabled,
       knowledgeBaseIds: form.knowledgeBaseIds,
+      ...(isEdit ? {} : toChunkInput(form)),
     });
   };
 
@@ -214,6 +221,17 @@ export default function WebsiteModal({
                 onChange={(event) => set('description', event.target.value)}
               />
             </div>
+
+            {isEdit ? (
+              <StoredChunk website={website} />
+            ) : (
+              <ChunkFields
+                idPrefix="tars-web"
+                value={{ chunkSize: form.chunkSize, chunkOverlap: form.chunkOverlap }}
+                onChange={(chunk) => setForm((prev) => ({ ...prev, ...chunk }))}
+                disabled={isBusy}
+              />
+            )}
 
             {!isEdit && (
               <div className="flex items-center gap-2">
