@@ -42,7 +42,6 @@ import { markTarsMessagesDeleted, markTarsConversationsDeleted } from './deletio
 import { savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
 import { getTarsToolAuditTrace } from './tools/auditTrace';
 import { readTarsAgentFingerprint } from './snapshot';
-import { withTarsVertexUsageModel } from './vertex';
 import { takeTarsFailedToolCalls } from './failure';
 import { tarsReplaySource } from './replay/source';
 import { getTarsTurnFiles } from './files/turn';
@@ -564,9 +563,7 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
       const modelParameters = isRecord(agent?.model_parameters) ? agent.model_parameters : null;
       const model =
         textOf(input.model) ||
-        textOf(
-          modelParameters && withTarsVertexUsageModel(modelParameters as { model?: string }).model,
-        ) ||
+        textOf(modelParameters?.model) ||
         textOf(agent?.model) ||
         textOf(req.body?.model) ||
         null;

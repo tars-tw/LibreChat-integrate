@@ -128,7 +128,7 @@ describe('runTarsRagAgent', () => {
       String(url).includes('/api/langflow-service/rag'),
     )?.[1] as RequestInit;
     expect((init.headers as Record<string, string>)['X-TARS-Service-Key']).toBe('from-sysconfig');
-    expect((init.headers as Record<string, string>)['X-Use-Librechat-Gateway']).toBe('true');
+    expect((init.headers as Record<string, string>)['X-Use-Librechat-Gateway']).toBeUndefined();
   });
 
   it('narrows to the named subset', async () => {

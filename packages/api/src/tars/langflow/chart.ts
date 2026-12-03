@@ -66,8 +66,6 @@ const chartAgentSchema = z.object({
 export interface TarsChartToolOptions {
   /** Model the chat turn runs on; the nested pwc_tars loop inherits it. */
   model?: string;
-  /** The account the LLM gateway resolves models and quota for. */
-  librechatUserId?: string;
   /** The request this tool's own model usage is kept on, for the mirrored turn's totals. */
   auditTraceOwner?: object;
 }
@@ -101,7 +99,6 @@ export function createTarsChartTool(options: TarsChartToolOptions): DynamicStruc
               'TARS_CHART_AGENT_TIMEOUT_MS',
               TARS_CAPABILITY_DEFAULT_TIMEOUT_MS,
             ),
-            librechatUserId: options.librechatUserId,
           },
         );
         logger.debug(

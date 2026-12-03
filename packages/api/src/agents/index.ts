@@ -224,9 +224,6 @@ export * from './turn';
 
 export { createSdkFileHost, createChatSdkFileSession } from './remoteSdk/attachments';
 export type { SdkFileHost, SdkFileSession } from './remoteSdk/attachments';
-export * from './passthrough';
-export * from './gateway';
-
 export * from './sessions/tools';
 export * from './sessions/contract';
 export * from './sessions/send';

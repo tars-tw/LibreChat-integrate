@@ -280,3 +280,34 @@ describe('GeminiImageGen approved error text', () => {
     expect(artifact.content[0].image_url.url).toMatch(/^data:image\/png;base64,/);
   });
 });
+
+describe('GeminiImageGen through the LiteLLM gateway', () => {
+  beforeEach(() => {
+    GoogleGenAI.mockReset();
+    failGeneration(providerError(500));
+  });
+
+  it('builds the client against the gateway with the shared key and its headers', async () => {
+    await run(
+      createTool({
+        GEMINI_API_KEY: 'sk-shared',
+        TARS_LITELLM_BASE_URL: 'http://litellm:4000',
+        TARS_LITELLM_HEADERS: JSON.stringify({ 'x-litellm-tags': 'app=librechat' }),
+      }),
+    );
+
+    expect(GoogleGenAI).toHaveBeenCalledWith({
+      apiKey: 'sk-shared',
+      httpOptions: {
+        baseUrl: 'http://litellm:4000',
+        headers: { 'x-litellm-tags': 'app=librechat' },
+      },
+    });
+  });
+
+  it('keeps the plain Gemini API client without the gateway fields', async () => {
+    await run(createTool());
+
+    expect(GoogleGenAI).toHaveBeenCalledWith({ apiKey: 'gemini-key' });
+  });
+});

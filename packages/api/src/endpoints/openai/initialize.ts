@@ -27,8 +27,7 @@ import {
   getAzureCredentials,
   sanitizeModelName,
 } from '~/utils';
-import { getAzureModelConfig, getOpenAIEndpointParameters } from './parameters';
-import { isTarsManagedKey, resolveTarsProviderKey } from '~/tars/sysconfig';
+import { requireTarsLiteLLMRoute, routeOpenAIConfigThroughTarsLiteLLM } from '~/tars/litellm';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
@@ -122,12 +121,7 @@ export async function initializeOpenAI(
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
   const openAIConfig = appConfig?.endpoints?.[EModelEndpoint.openAI];
   const allConfig = appConfig?.endpoints?.all;
-  const { PROXY, AZURE_API_KEY } = process.env;
-  /** With TARS never the `user_provided` sentinel; Azure has its own key and never waits on it. */
-  const OPENAI_API_KEY =
-    endpoint === EModelEndpoint.openAI
-      ? await resolveTarsProviderKey(process.env.OPENAI_API_KEY, EModelEndpoint.openAI)
-      : process.env.OPENAI_API_KEY;
+  const { PROXY, OPENAI_API_KEY, AZURE_API_KEY } = process.env;
 
   const { key: expiresAt } = requestBody;
   const modelName = model_parameters?.model as string | undefined;
@@ -150,39 +144,29 @@ export async function initializeOpenAI(
         groupMap: azureConfig.groupMap,
       })
     : null;
-  /** The key and the address are a pair: when either is the user's, both come from their record.
-   *  A mapped Azure group has its own key and address, so it never reads one. */
-  const usesUserRecord = (userProvidesKey || userProvidesURL) && !mappedAzureConfig;
+  /**
+   * pwc_tars models are LiteLLM models: the gateway holds the provider key, so neither a
+   * personal nor an env key (nor a personal base URL) is asked for, and a model it does not
+   * serve is refused rather than sent on the endpoint's own path.
+   */
+  const liteLLMRoute =
+    endpoint === EModelEndpoint.openAI ? await requireTarsLiteLLMRoute(modelName) : null;
+  const needsUserKey = userProvidesKey && !mappedAzureConfig && !liteLLMRoute;
+  const needsUserURL = userProvidesURL && !mappedAzureConfig?.baseURL && !liteLLMRoute;
 
   let userValues: UserKeyValues | null = null;
-  if (usesUserRecord) {
-    /** Only a user-provided address gets here with TARS: the organization's key must not go to
-     *  one, and the record holding the user's own key is not read. */
-    if (isTarsManagedKey(endpoint)) {
-      throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
-    }
-    if (expiresAt) {
-      checkUserKeyExpiry(expiresAt, endpoint);
-    }
+  if (expiresAt && (needsUserKey || needsUserURL)) {
+    checkUserKeyExpiry(expiresAt, endpoint);
+  }
+  if (needsUserKey || needsUserURL) {
     userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
-    if (!userValues?.apiKey) {
-      throw new Error(
-        JSON.stringify({
-          type: ErrorTypes.NO_USER_KEY,
-        }),
-      );
-    }
   }
 
-  let apiKey = usesUserRecord
+  const providerKey = userProvidesKey
     ? userValues?.apiKey
     : credentials[endpoint as keyof typeof credentials];
-  let baseURL = configuredBaseURL;
-  if (mappedAzureConfig) {
-    baseURL = mappedAzureConfig.baseURL ?? getSharedAzureBaseURL();
-  } else if (userProvidesURL) {
-    baseURL = userValues?.baseURL;
-  }
+  let apiKey = liteLLMRoute?.apiKey ?? providerKey;
+  const baseURL = userProvidesURL ? userValues?.baseURL : configuredBaseURL;
 
   const clientOptions: OpenAIConfigOptions = {
     proxy: PROXY ?? undefined,
@@ -325,6 +309,9 @@ export async function initializeOpenAI(
   };
 
   const options: InitializeResultBase = getOpenAIConfig(apiKey, finalClientOptions, endpoint);
+  if (liteLLMRoute) {
+    routeOpenAIConfigThroughTarsLiteLLM(options, liteLLMRoute, user?.tarsId);
+  }
   if (clientOptions.azure) {
     options.azureOptions = { ...clientOptions.azure };
   }

@@ -155,7 +155,6 @@ export function createTarsDataTool(options: TarsDataToolOptions): DynamicStructu
               'TARS_DATA_AGENT_TIMEOUT_MS',
               TARS_CAPABILITY_DEFAULT_TIMEOUT_MS,
             ),
-            librechatUserId: options.librechatUserId,
             tarsUserId: options.tarsUserId,
           },
         );

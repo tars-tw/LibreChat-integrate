@@ -3,6 +3,13 @@ import type { AnthropicClientOptions } from '@librechat/agents';
 import type { BaseInitializeParams, ServerRequest } from '~/types';
 import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
 import { FINE_GRAINED_TOOL_STREAMING_BETA } from './helpers';
+
+const mockRequireTarsLiteLLMRoute = jest.fn().mockResolvedValue(null);
+jest.mock('~/tars/litellm', () => ({
+  ...jest.requireActual('~/tars/litellm'),
+  requireTarsLiteLLMRoute: (...args: unknown[]) => mockRequireTarsLiteLLMRoute(...args),
+}));
+
 import { initializeAnthropic } from './initialize';
 
 const getDefaultHeaders = (llmConfig: unknown): Record<string, string> =>
@@ -109,83 +116,91 @@ describe('initializeAnthropic – custom headers', () => {
   });
 });
 
-/** pwc_tars's sys_config listing, holding `rows` as its active parameters. */
-function stubSysConfig(rows: Record<string, string>): void {
-  process.env.TARS_AUTH_URL = 'http://tars.test';
-  invalidateTarsSysConfigCache();
-  const body = Object.entries(rows).map(([key, value]) => ({ key, value, status: 'active' }));
-  jest
-    .spyOn(global, 'fetch')
-    .mockResolvedValue({ status: 200, ok: true, json: async () => body } as Response);
-}
+describe('initializeAnthropic – pwc_tars models through LiteLLM', () => {
+  const route = { baseURL: 'http://litellm:4000', apiKey: 'sk-shared' };
+  const noUserKeyError = () => new Error(JSON.stringify({ type: 'no_user_key' }));
 
-function clearSysConfig(): void {
-  delete process.env.TARS_AUTH_URL;
-  invalidateTarsSysConfigCache();
-  jest.restoreAllMocks();
-}
+  afterEach(() => {
+    jest.clearAllMocks();
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(null);
+  });
 
-describe('initializeAnthropic – sentinel key chain', () => {
-  const getApiKey = (result: { llmConfig: unknown }): string | undefined =>
-    (result.llmConfig as { apiKey?: string }).apiKey;
+  const transportOf = (result: { llmConfig: unknown }) =>
+    result.llmConfig as {
+      apiKey?: string;
+      anthropicApiUrl?: string;
+      clientOptions?: { baseURL?: string; defaultHeaders?: Record<string, string> };
+    };
 
-  const run = async (
-    endpoints: Record<string, unknown> = {},
-    body: Record<string, unknown> = {},
-  ): Promise<{ apiKey: () => Promise<string | undefined>; getUserKey: jest.Mock }> => {
-    const { params, restore } = createParams(endpoints, { ANTHROPIC_API_KEY: 'user_provided' });
-    const getUserKey = params.db.getUserKey as jest.Mock;
-    getUserKey.mockResolvedValue('sk-ant-user');
-    Object.assign((params.req as ServerRequest).body, body);
-    const settled = initializeAnthropic(params).finally(restore);
-    await settled.catch(() => undefined);
-    return { apiKey: async () => getApiKey(await settled), getUserKey };
-  };
+  it('replaces the personal key with the gateway key and points the client at it', async () => {
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
+    (params.req as unknown as { user: Record<string, unknown> }).user.tarsId = 'tars-7';
+    try {
+      const result = transportOf(await initializeAnthropic(params));
+      expect(result.apiKey).toBe('sk-shared');
+      expect(result.anthropicApiUrl).toBe('http://litellm:4000');
+      expect(result.clientOptions?.baseURL).toBe('http://litellm:4000');
+      expect(result.clientOptions?.defaultHeaders).toMatchObject({
+        'x-litellm-tags': 'app=librechat',
+        'x-litellm-customer-id': 'tars-7',
+      });
+    } finally {
+      restore();
+    }
+    expect(mockRequireTarsLiteLLMRoute).toHaveBeenCalledWith('claude-sonnet-4-5');
+    expect(params.db.getUserKey).not.toHaveBeenCalled();
+  });
 
-  describe('with TARS', () => {
-    afterEach(clearSysConfig);
+  it('refuses a model the gateway does not serve before reading any personal key', async () => {
+    mockRequireTarsLiteLLMRoute.mockRejectedValue(new Error('Model "x" is not available'));
+    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
+    try {
+      await expect(initializeAnthropic(params)).rejects.toThrow('Model "x" is not available');
+    } finally {
+      restore();
+    }
+    expect(params.db.getUserKey).not.toHaveBeenCalled();
+  });
 
-    it('uses the sys_config key and never reads the stored personal key, expired or not', async () => {
-      stubSysConfig({ KEY_ANTHROPIC_API: 'sk-ant-tars' });
-      const { apiKey, getUserKey } = await run({}, { key: '2020-01-01' });
-
-      await expect(apiKey()).resolves.toBe('sk-ant-tars');
-      expect(getUserKey).not.toHaveBeenCalled();
-    });
-
-    it.each([
-      ['no sys_config key', {}],
-      ['the sentinel saved as the sys_config key', { KEY_ANTHROPIC_API: 'user_provided' }],
-    ])('throws NO_USER_KEY with %s, even with a personal key stored', async (_label, rows) => {
-      stubSysConfig(rows);
-      const { apiKey, getUserKey } = await run();
-
-      await expect(apiKey()).rejects.toThrow('no_user_key');
-      expect(getUserKey).not.toHaveBeenCalled();
-    });
-
-    it('never consults sys_config on the Vertex path', async () => {
-      stubSysConfig({ KEY_ANTHROPIC_API: 'sk-ant-tars' });
-      const { getUserKey } = await run({
+  it('takes the gateway over Vertex AI for a model it serves', async () => {
+    mockRequireTarsLiteLLMRoute.mockResolvedValue(route);
+    const { params, restore } = createParams(
+      {
         [EModelEndpoint.anthropic]: {
           vertexConfig: { enabled: true, region: 'us-east5', projectId: 'p1' },
         },
-      });
-
-      expect(global.fetch).not.toHaveBeenCalled();
-      expect(getUserKey).not.toHaveBeenCalled();
-    });
+      },
+      { ANTHROPIC_API_KEY: 'user_provided' },
+    );
+    try {
+      const result = await initializeAnthropic(params);
+      expect(transportOf(result).apiKey).toBe('sk-shared');
+      expect(result.llmConfig).not.toHaveProperty('createClient');
+    } finally {
+      restore();
+    }
+    expect(params.db.getUserKey).not.toHaveBeenCalled();
   });
 
-  describe('without TARS', () => {
-    it('uses the stored personal key', async () => {
-      const { apiKey } = await run({}, { key: '2099-01-01' });
-      await expect(apiKey()).resolves.toBe('sk-ant-user');
-    });
+  it('keeps a model the gateway does not serve on the env key, as upstream', async () => {
+    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'sk-ant-env' });
+    try {
+      const result = transportOf(await initializeAnthropic(params));
+      expect(result.apiKey).toBe('sk-ant-env');
+      expect(result.clientOptions?.defaultHeaders).not.toHaveProperty('x-litellm-tags');
+    } finally {
+      restore();
+    }
+  });
 
-    it('refuses an expired personal key', async () => {
-      const { apiKey } = await run({}, { key: '2020-01-01' });
-      await expect(apiKey()).rejects.toThrow('expired_user_key');
-    });
+  it('asks an unrouted model for the personal key, with no pwc_tars fallback', async () => {
+    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
+    (params.db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
+    try {
+      await expect(initializeAnthropic(params)).rejects.toThrow('no_user_key');
+    } finally {
+      restore();
+    }
   });
 });

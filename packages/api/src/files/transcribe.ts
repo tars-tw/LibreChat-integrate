@@ -45,6 +45,8 @@ export interface GeminiSttConfig {
   model: string;
   /** Split an MP4/M4A soundtrack into segments of this length; unset sends every file whole. */
   segmentSeconds?: number;
+  /** Extra request headers (the LiteLLM gateway's user and app tags). */
+  headers?: Record<string, string>;
 }
 
 export interface GeminiTranscriptionInput {
@@ -190,7 +192,11 @@ export async function transcribeWithGemini({
   const base = (config.url || DEFAULT_GEMINI_URL).replace(/\/+$/, '');
   const url = `${base}/models/${encodeURIComponent(config.model)}:generateContent`;
   const options: AxiosRequestConfig = {
-    headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
+    headers: {
+      ...config.headers,
+      'Content-Type': 'application/json',
+      'x-goog-api-key': config.apiKey,
+    },
     timeout: TRANSCRIBE_TIMEOUT_MS,
   };
   applySpeechTransport(options, url, transport);

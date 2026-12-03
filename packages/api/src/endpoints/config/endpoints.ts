@@ -284,37 +284,6 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
       };
     }
 
-    /**
-     * With a `user_provided` env sentinel, an active pwc_tars sys_config key
-     * (for Google, also the Vertex AI service account its `(enterprise)` models
-     * run on) means users need not supply their own — report `userProvide: false` so
-     * the client does not lock the chat input. The sysconfig TTL cache bounds
-     * the per-request cost to at most one fetch per TTL window. `userProvide: true` then
-     * means the admins have set no key yet, and `adminManagedKey` that users cannot either.
-     */
-    const tarsKeyedProviders = [
-      EModelEndpoint.openAI,
-      EModelEndpoint.anthropic,
-      EModelEndpoint.google,
-    ] as const;
-    for (const provider of tarsKeyedProviders) {
-      const entry = mergedConfig[provider];
-      if (!entry) {
-        continue;
-      }
-      const managed = isTarsManagedKey(provider) ? { ...entry, adminManagedKey: true } : entry;
-      mergedConfig[provider] = managed;
-      if (entry.userProvide !== true) {
-        continue;
-      }
-      const covered =
-        (await getTarsProviderApiKey(provider)) ||
-        (provider === EModelEndpoint.google && (await getTarsVertexServiceKey()));
-      if (covered) {
-        mergedConfig[provider] = { ...managed, userProvide: false };
-      }
-    }
-
     return orderEndpointsConfig(mergedConfig as TEndpointsConfig);
   }
 

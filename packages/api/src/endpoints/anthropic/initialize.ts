@@ -5,9 +5,9 @@ import type {
   ProviderInitializeParams,
 } from '~/types';
 import type { AnthropicCredentials, AnthropicVertexCredentials } from '~/types/anthropic';
-import { usesVertexAI, loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
-import { checkUserKeyExpiry, mergeHeaders } from '~/utils';
-import { resolveTarsProviderKey } from '~/tars/sysconfig';
+import { requireTarsLiteLLMRoute, routeAnthropicConfigThroughTarsLiteLLM } from '~/tars/litellm';
+import { loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
+import { checkUserKeyExpiry, isEnabled, mergeHeaders } from '~/utils';
 import { resolveEndpointRuntime } from '~/types';
 import { getLLMConfig } from './llm';
 
@@ -34,7 +34,21 @@ export async function initializeAnthropic(
   /** @type {undefined | import('librechat-data-provider').TVertexAIConfig} */
   const vertexConfig = appConfig?.endpoints?.[EModelEndpoint.anthropic]?.vertexConfig;
 
-  if (usesVertexAI(vertexConfig)) {
+  // Check for Vertex AI configuration: YAML config takes priority over env var
+  // When vertexConfig exists and enabled is not explicitly false, Vertex AI is enabled
+  const useVertexAI =
+    (vertexConfig && vertexConfig.enabled !== false) || isEnabled(process.env.ANTHROPIC_USE_VERTEX);
+
+  const modelName = typeof model_parameters?.model === 'string' ? model_parameters.model : '';
+  /**
+   * pwc_tars models are LiteLLM models: the gateway holds the provider credential, and a model
+   * it does not serve is refused rather than sent with an env or personal key.
+   */
+  const liteLLMRoute = await requireTarsLiteLLMRoute(modelName);
+
+  if (liteLLMRoute) {
+    credentials[AuthKeys.ANTHROPIC_API_KEY] = liteLLMRoute.apiKey;
+  } else if (useVertexAI) {
     // Load credentials with optional YAML config overrides
     const credentialOptions = vertexConfig ? getVertexCredentialOptions(vertexConfig) : undefined;
     credentials = await loadAnthropicVertexCredentials(credentialOptions);
@@ -47,13 +61,11 @@ export async function initializeAnthropic(
       };
     }
   } else {
-    /** With TARS never the `user_provided` sentinel; the Vertex path never consults pwc_tars. */
-    const anthropicKey = await resolveTarsProviderKey(ANTHROPIC_API_KEY, EModelEndpoint.anthropic);
-    const isUserProvided = anthropicKey === 'user_provided';
+    const isUserProvided = ANTHROPIC_API_KEY === 'user_provided';
 
     const anthropicApiKey = isUserProvided
       ? await db.getUserKey({ userId: user?.id ?? '', name: EModelEndpoint.anthropic })
-      : anthropicKey;
+      : ANTHROPIC_API_KEY;
 
     if (!anthropicApiKey) {
       throw new Error('Anthropic API key not provided. Please provide it again.');
@@ -80,12 +92,15 @@ export async function initializeAnthropic(
     },
     ...(headers && { headers }),
     // Pass Vertex AI options if configured
-    ...(vertexOptions && { vertexOptions }),
+    ...(!liteLLMRoute && vertexOptions && { vertexOptions }),
     // Pass full Vertex AI config including model mappings
-    ...(vertexConfig && { vertexConfig }),
+    ...(!liteLLMRoute && vertexConfig && { vertexConfig }),
   };
 
   const result = getLLMConfig(credentials, clientOptions);
+  if (liteLLMRoute) {
+    routeAnthropicConfigThroughTarsLiteLLM(result, liteLLMRoute, user?.tarsId);
+  }
 
   if (anthropicConfig?.streamRate != null) {
     result.llmConfig._lc_stream_delay = anthropicConfig.streamRate;

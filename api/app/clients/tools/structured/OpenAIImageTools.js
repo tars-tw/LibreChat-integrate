@@ -21,9 +21,13 @@ const {
   appendAreaParts,
   resolveDownloadPath,
   resolveImageOutputFormat,
+  tarsLiteLLMToolTransport,
 } = require('@librechat/api');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { getFiles } = require('~/models');
+
+/** The image model the tool calls, which also decides whether the LiteLLM gateway serves it. */
+const getOpenAIImageModel = () => process.env.IMAGE_GEN_OAI_MODEL || 'gpt-image-2.5-flare';
 
 const displayMessage =
   "The tool displayed an image. All generated images are already plainly visible, so don't repeat the descriptions in detail. Do not list download links as they are available in the UI already. The user may download the images by clicking on them, but do not mention anything about downloading to the user.";
@@ -93,7 +97,7 @@ function createOpenAIImageTools(fields = {}) {
   let apiKey = fields.IMAGE_GEN_OAI_API_KEY ?? getApiKey();
   const closureConfig = { apiKey };
 
-  const imageModel = process.env.IMAGE_GEN_OAI_MODEL || 'gpt-image-2.5-flare';
+  const imageModel = getOpenAIImageModel();
 
   let baseURL = 'https://api.openai.com/v1/';
   if (!override && process.env.IMAGE_GEN_OAI_BASEURL) {
@@ -115,6 +119,14 @@ function createOpenAIImageTools(fields = {}) {
       'Content-Type': 'application/json',
     };
     closureConfig.apiKey = apiKey;
+  }
+
+  /** pwc_tars's LiteLLM gateway, when it serves the image model (see loadTarsToolAuthValues). */
+  const gateway = tarsLiteLLMToolTransport(fields);
+  if (gateway) {
+    baseURL = `${gateway.baseURL}/v1/`;
+    closureConfig.baseURL = baseURL;
+    closureConfig.defaultHeaders = gateway.headers;
   }
 
   const imageFiles = fields.imageFiles ?? [];
@@ -276,6 +288,46 @@ function createOpenAIImageTools(fields = {}) {
           {},
         ),
       );
+      for (const imageFile of orderedFiles) {
+        /** @type {NodeStream<File>} */
+        let stream;
+        /** @type {NodeStreamDownloader<File>} */
+        let getDownloadStream;
+        const source = imageFile.source || appFileStrategy;
+        if (!source) {
+          throw new Error('No source found for image file');
+        }
+        if (streamMethods[source]) {
+          getDownloadStream = streamMethods[source];
+        } else {
+          ({ getDownloadStream } = getStrategyFunctions(source));
+          streamMethods[source] = getDownloadStream;
+        }
+        if (!getDownloadStream) {
+          throw new Error(`No download stream method found for source: ${source}`);
+        }
+        stream = await getDownloadStream(req, imageFile.filepath);
+        if (!stream) {
+          throw new Error('Failed to get download stream for image file');
+        }
+        formData.append('image[]', stream, {
+          filename: imageFile.filename,
+          contentType: imageFile.type,
+        });
+      }
+
+      /** @type {import('axios').RawAxiosHeaders} */
+      let headers = {
+        ...gateway?.headers,
+        ...formData.getHeaders(),
+      };
+
+      if (process.env.IMAGE_GEN_OAI_AZURE_API_VERSION && process.env.IMAGE_GEN_OAI_BASEURL) {
+        headers['api-key'] = apiKey;
+      } else {
+        headers['Authorization'] = `Bearer ${apiKey}`;
+      }
+
       /** @type {AbortSignal | undefined} */
       let derivedSignal;
       /** @type {() => void} */
@@ -406,3 +458,4 @@ function createOpenAIImageTools(fields = {}) {
 }
 
 module.exports = createOpenAIImageTools;
+module.exports.getOpenAIImageModel = getOpenAIImageModel;

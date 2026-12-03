@@ -1,6 +1,5 @@
 import { TARS_MODEL_TYPES } from 'librechat-data-provider';
-import type { TTarsModelProfile, TTarsModelProfileSync } from 'librechat-data-provider';
-import type { TranslationKeys } from '~/hooks';
+import type { TTarsModelProfile } from 'librechat-data-provider';
 
 const ZH = 'zh-TW';
 const EN = 'en-US';
@@ -57,38 +56,6 @@ const parseObject = (raw: string | null | undefined): Record<string, unknown> | 
 
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
-/**
- * The model selector shows a description per UI language, stored as
- * `{"zh-TW": …, "en-US": …}`. Older rows hold plain text, which reads the same
- * in every language.
- */
-export const splitDescription = (raw: string | null | undefined): { zh: string; en: string } => {
-  const parsed = parseObject(raw);
-  if (parsed) {
-    return { zh: textOf(parsed[ZH]), en: textOf(parsed[EN]) };
-  }
-  return { zh: raw ?? '', en: '' };
-};
-
-/**
- * Writes the two languages back into the stored JSON, keeping any other locale
- * an earlier editor put there. Both empty with nothing else left → ''.
- */
-export const joinDescription = (raw: string | null | undefined, zh: string, en: string): string => {
-  const next: Record<string, unknown> = { ...(parseObject(raw) ?? {}) };
-  for (const [key, value] of [
-    [ZH, zh.trim()],
-    [EN, en.trim()],
-  ] as const) {
-    if (value) {
-      next[key] = value;
-    } else {
-      delete next[key];
-    }
-  }
-  return Object.keys(next).length > 0 ? JSON.stringify(next) : '';
-};
-
 /** The description in the UI language, falling back to the other one; plain text drops its `[tag]` prefix. */
 export const displayDescription = (raw: string | null | undefined, language: string): string => {
   const parsed = parseObject(raw);
@@ -98,63 +65,6 @@ export const displayDescription = (raw: string | null | undefined, language: str
   const preferred = language.toLowerCase().startsWith('zh') ? [ZH, EN] : [EN, ZH];
   return preferred.map((key) => textOf(parsed[key])).find(Boolean) ?? '';
 };
-
-/** pwc_tars rejects anything but a JSON object; an empty config means "no settings". */
-export const isValidConfig = (text: string): boolean => !text.trim() || parseObject(text) != null;
-
-export const formatConfig = (text: string): string => {
-  const parsed = parseObject(text);
-  return parsed ? JSON.stringify(parsed, null, 2) : text;
-};
-
-/** Whether the model can answer a chat; one that sets no `capability` can, as pwc_tars reads it. */
-const isChatModel = (config: string | null | undefined): boolean => {
-  const capability = parseObject(config)?.capability;
-  return !capability || capability === 'chat';
-};
-
-/**
- * Why a model cannot be the default one, or null when it can: pwc_tars only takes an
- * enabled chat model that nobody in particular is assigned to, so everyone can start on it.
- */
-export const defaultBlockedReason = ({
-  enabled,
-  assigned,
-  config,
-}: {
-  enabled: boolean;
-  assigned: boolean;
-  config: string | null | undefined;
-}): TranslationKeys | null => {
-  if (!enabled) {
-    return 'com_ui_tars_models_default_blocked_disabled';
-  }
-  if (assigned) {
-    return 'com_ui_tars_models_default_blocked_assigned';
-  }
-  return isChatModel(config) ? null : 'com_ui_tars_models_default_blocked_not_chat';
-};
-
-/**
- * Whether an enabled model open to everyone is missing from the chat's list: pwc_tars leaves it
- * out while its server does not answer or its key is unusable. A list not loaded tells nothing.
- */
-export const isUnavailable = (name: string, offered: string[] | null | undefined): boolean =>
-  offered != null && !offered.some((item) => item.toLowerCase() === name.trim().toLowerCase());
-
-/** How many live references pwc_tars moved onto another model, and which one. */
-export const summarizeSync = (
-  sync: TTarsModelProfileSync | null | undefined,
-): { count: number; name: string } | null => {
-  if (!sync?.target) {
-    return null;
-  }
-  const count = sync.knowledge_base + sync.sys_model + sync.sys_rag_model + sync.sys_domain;
-  return count > 0 ? { count, name: sync.target.name } : null;
-};
-
-export const errorStatus = (error: unknown): number | undefined =>
-  (error as { response?: { status?: number } })?.response?.status;
 
 export const errorMessage = (error: unknown): string | undefined =>
   (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
