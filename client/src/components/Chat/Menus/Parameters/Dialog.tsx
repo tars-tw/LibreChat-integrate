@@ -9,9 +9,11 @@ import {
   normalizeEndpointName,
   resolveDropParamsUIKeys,
   applyModelAwareDefaults,
+  applyModelOutputLimit,
 } from 'librechat-data-provider';
 import type { TConversation, TSetOption } from 'librechat-data-provider';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
+import { useModelOutputLimit } from '~/hooks/Endpoint/useModelOutputLimit';
 import ParametersFields from '~/components/SidePanel/Parameters/Fields';
 import ParametersModal from '~/components/SidePanel/Parameters/Modal';
 import { useChatContext, useLiveAnnouncer } from '~/Providers';
@@ -43,6 +45,8 @@ export default function ParametersDialog({
   const model = conversation?.model ?? '';
   /** The staged switch, so turning native search on or off reshapes the settings it routes. */
   const webSearch = (values.web_search ?? conversation?.web_search) as boolean | null | undefined;
+
+  const maxOutput = useModelOutputLimit(endpointsConfig, provider, model);
 
   const bedrockRegions = useMemo(
     () => endpointsConfig?.[provider]?.availableRegions ?? [],
@@ -76,16 +80,19 @@ export default function ParametersDialog({
     const parameters = defaultParams.filter(
       (param) => param != null && !dropParamsSet.has(param.key),
     );
-    const visibleParameters = applyModelAwareDefaults(
-      parameters,
-      overriddenEndpointKey,
-      model,
-      endpointsConfig?.[provider ?? '']?.responsesApiRouting,
-      undefined,
-      webSearch,
-    ).map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param);
+    const visibleParameters = applyModelOutputLimit(
+      applyModelAwareDefaults(
+        parameters,
+        overriddenEndpointKey,
+        model,
+        endpointsConfig?.[provider ?? '']?.responsesApiRouting,
+        undefined,
+        webSearch,
+      ).map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param),
+      maxOutput,
+    );
     return { parameters, visibleParameters };
-  }, [endpointType, endpointsConfig, model, provider, startupConfig, webSearch]);
+  }, [endpointType, endpointsConfig, maxOutput, model, provider, startupConfig, webSearch]);
 
   const paramKeys = useMemo(
     () => new Set(parameters.filter((setting) => setting != null).map((setting) => setting.key)),

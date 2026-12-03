@@ -13,6 +13,7 @@ import type * as t from 'librechat-data-provider';
 import type { AgentForm, StringOption } from '~/common';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
+import { useModelOutputLimit } from '~/hooks/Endpoint/useModelOutputLimit';
 import ParametersFields from '~/components/SidePanel/Parameters/Fields';
 import { useModelReasoning } from '~/hooks/Endpoint/useModelReasoning';
 import ParametersModal from '~/components/SidePanel/Parameters/Modal';
@@ -91,6 +92,7 @@ export default function ModelPanel({
   const { data: endpointsConfig = {} } = useGetEndpointsQuery();
   const { data: startupConfig } = useGetStartupConfig();
   const { modelReasoning } = useModelReasoning(endpointsConfig, tempProvider, tempModel);
+  const maxOutput = useModelOutputLimit(endpointsConfig, tempProvider, tempModel);
 
   /** Display-only labels; the form still stores the model id. */
   const modelLabels = useMemo(
@@ -116,8 +118,17 @@ export default function ModelPanel({
         startupConfig,
         webSearchAllowed,
         modelReasoning,
+        maxOutput,
       }),
-    [endpointsConfig, tempModel, modelReasoning, tempProvider, startupConfig, webSearchAllowed],
+    [
+      endpointsConfig,
+      tempModel,
+      modelReasoning,
+      maxOutput,
+      tempProvider,
+      startupConfig,
+      webSearchAllowed,
+    ],
   );
   /** The rendered set omits role-gated controls; `parameterSettings.parameters`
    *  stays complete so the pruning effect below still recognises them. */

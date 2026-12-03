@@ -64,8 +64,10 @@ const managedMirror: TTarsLiteLLMMirror = {
 
 /** gpt-5.4 is assigned (one group, an active and a disabled user); qwen-local is open to everyone. */
 const permissions: TTarsModelPermission[] = [
+  { model_profile_id: 'p-2', everyone: true, principals: [] },
   {
     model_profile_id: 'p-1',
+    everyone: false,
     principals: [
       { principal_type: 'group', principal_id: 'g1', name: 'BOSS', email: null, is_active: true },
       { principal_type: 'user', principal_id: 'u1', name: 'Amy', email: 'amy@x', is_active: true },
@@ -170,7 +172,7 @@ describe('ModelProfileManager', () => {
     expect(screen.getByText('gpt-5.4')).toBeInTheDocument();
   });
 
-  it('marks a model nobody is assigned to as open to everyone and counts the rest', () => {
+  it('marks a model open to everyone and counts the assignees of the rest', () => {
     render(<ModelProfileManager />);
     const [gpt, qwen] = bodyRows();
     const openToAll = within(qwen).getAllByRole('img', { name: 'com_ui_tars_models_open_to_all' });
@@ -197,6 +199,16 @@ describe('ModelProfileManager', () => {
     expect(screen.getByText('amy@x')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
     expect(screen.getByText('com_ui_tars_mcp_disabled')).toBeInTheDocument();
+  });
+
+  it('calls a model the overview does not list not open, since only administrators can use it', () => {
+    mockPermissions = { data: [permissions[1]], isLoading: false, isError: false };
+    render(<ModelProfileManager />);
+    const [, qwen] = bodyRows();
+    expect(within(qwen).getByText('com_ui_tars_models_closed')).toBeInTheDocument();
+    expect(
+      within(qwen).queryByRole('img', { name: 'com_ui_tars_models_open_to_all' }),
+    ).not.toBeInTheDocument();
   });
 
   it('does not call a model open to everyone before its assignees have loaded', () => {

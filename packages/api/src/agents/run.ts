@@ -191,6 +191,7 @@ import { supportsQueuedCompaction } from '~/agents/queuedCompaction';
 import { prepareQueuedCodeFileContext } from '~/files/code/queued';
 import { getProviderConfig } from '~/endpoints/config/providers';
 import { createSafeUser, createSafeAgent } from '~/utils/env';
+import { tarsLiteLLMEndpointProviders } from '~/tars/litellm';
 import { shareDeferredDefinitions } from '~/agents/deferral';
 import { buildToolApprovalHooks } from '~/agents/hitl/hooks';
 import { getAgentCheckpointer } from '~/agents/checkpointer';
@@ -1399,7 +1400,8 @@ function resolveSummarizationProvider(
     if (
       isUserProvided(rawApiKey) ||
       isUserProvided(rawBaseURL) ||
-      isTarsLocalEndpoint(rawBaseURL)
+      isTarsLocalEndpoint(rawBaseURL) ||
+      tarsLiteLLMEndpointProviders(rawBaseURL)
     ) {
       return { provider: rawProvider };
     }
