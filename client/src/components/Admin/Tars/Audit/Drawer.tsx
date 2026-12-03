@@ -19,8 +19,8 @@ import {
   agentLabel,
   commentLines,
   chronological,
-  knowledgeBaseNames,
   shortDateTime,
+  knowledgeBaseLabels,
   conversationAgents,
 } from './helpers';
 import {
@@ -114,7 +114,7 @@ function Answer({
 
         <div className="flex flex-wrap items-center gap-1.5">
           {showAgent && <AgentBadge label={agentLabel(row, localize)} kind={agentKind(row)} />}
-          {knowledgeBaseNames(row).map((name) => (
+          {knowledgeBaseLabels(row, localize).map((name) => (
             <KnowledgeBadge key={name} name={name} />
           ))}
           {row.model_name ? <ModelBadge name={row.model_name} /> : null}

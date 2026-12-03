@@ -9,6 +9,7 @@ import {
   relativeTime,
   shortDateTime,
   conversationAgents,
+  knowledgeBaseLabels,
   CONVERSATION_COLUMNS,
   conversationCellText,
 } from './helpers';
@@ -219,6 +220,7 @@ export default function ConversationTable({
     const format: CellFormat = {
       date: (value) => formatDateTime(value, locale),
       agent: (row) => agentLabel(row, localize),
+      knowledgeBases: (row) => knowledgeBaseLabels(row, localize).join(', '),
       deletedUser: localize('com_ui_tars_audit_trace_user_deleted'),
     };
     const headers = [...CONVERSATION_COLUMNS, ...columns].map((column) =>
