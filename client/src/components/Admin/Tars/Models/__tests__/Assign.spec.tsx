@@ -11,6 +11,7 @@ const mockSave = jest.fn();
 const mockShowToast = jest.fn();
 let mockSaveOptions: SaveOptions = {};
 let mockAssignees: TTarsPrincipalInfo[] | undefined;
+let mockEveryone = false;
 let mockPicked: TPrincipal[] = [];
 let mockExcludeIds: (string | undefined)[] = [];
 
@@ -46,7 +47,9 @@ jest.mock('@librechat/client', () => ({
 }));
 
 jest.mock('~/data-provider', () => ({
-  useTarsModelAssigneesQuery: () => ({ data: mockAssignees }),
+  useTarsModelAssigneesQuery: () => ({
+    data: mockAssignees == null ? undefined : { everyone: mockEveryone, principals: mockAssignees },
+  }),
   useSaveTarsModelPermissionMutation: (options: SaveOptions) => {
     mockSaveOptions = options;
     return { mutate: mockSave, isLoading: false };
@@ -91,13 +94,18 @@ const save = () => fireEvent.click(screen.getByRole('button', { name: 'com_ui_sa
 const savedCall = () =>
   mockSave.mock.calls[0][0] as {
     modelProfileId: string;
-    data: { principals: Array<{ principal_type: string; principal_id: string }> };
+    data: {
+      everyone: boolean;
+      principals: Array<{ principal_type: string; principal_id: string }>;
+    };
   };
+const everyoneSwitch = () => screen.getByRole('switch', { name: 'com_ui_tars_models_everyone' });
 const savedIds = () => savedCall().data.principals.map((entry) => entry.principal_id);
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockAssignees = saved();
+  mockEveryone = false;
   mockPicked = [];
 });
 
@@ -115,6 +123,7 @@ describe('ModelAssignModal', () => {
     expect(savedCall()).toEqual({
       modelProfileId: 'p-1',
       data: {
+        everyone: false,
         principals: [
           { principal_type: 'group', principal_id: 'g1' },
           { principal_type: 'user', principal_id: 'u2' },
@@ -150,27 +159,52 @@ describe('ModelAssignModal', () => {
     expect(savedIds()).toEqual(['g1', 'u1']);
   });
 
-  it('asks before emptying a restricted model, which opens it to everyone', () => {
+  it('asks before emptying the list of a model that is not open to everyone, which closes it', () => {
     renderModal();
     remove('Amy');
     remove('Old');
     remove('BOSS');
-    expect(screen.getByText('com_ui_tars_models_assigned_empty')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_models_assigned_none')).toBeInTheDocument();
 
+    save();
+    expect(mockSave).not.toHaveBeenCalled();
+    expect(screen.getByText('com_ui_tars_models_close_confirm:gpt-5.4')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'com_ui_tars_models_close_confirm_action' }),
+    );
+    expect(savedCall().data).toEqual({ everyone: false, principals: [] });
+  });
+
+  it('asks before opening a model to everyone, and keeps the list it had', () => {
+    renderModal();
+    fireEvent.click(everyoneSwitch());
     save();
     expect(mockSave).not.toHaveBeenCalled();
     expect(screen.getByText('com_ui_tars_models_open_confirm:gpt-5.4')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_models_open_confirm_action' }));
-    expect(savedCall().data.principals).toEqual([]);
+    expect(savedCall().data.everyone).toBe(true);
+    expect(savedIds()).toEqual(['g1', 'u2', 'u1']);
   });
 
-  it('does not ask when a model nobody was assigned to is saved empty', () => {
+  it('saves a model already open to everyone without asking, with or without a list', () => {
+    mockEveryone = true;
     mockAssignees = [];
     renderModal();
+    expect(everyoneSwitch()).toBeChecked();
+    expect(screen.getByText('com_ui_tars_models_assigned_empty')).toBeInTheDocument();
     save();
-    expect(screen.queryByText('com_ui_tars_models_open_confirm:gpt-5.4')).not.toBeInTheDocument();
-    expect(savedCall().data.principals).toEqual([]);
+    expect(savedCall().data).toEqual({ everyone: true, principals: [] });
+  });
+
+  it('narrows a model open to everyone to its list without asking', () => {
+    mockEveryone = true;
+    renderModal();
+    fireEvent.click(everyoneSwitch());
+    save();
+    expect(savedCall().data.everyone).toBe(false);
+    expect(savedIds()).toEqual(['g1', 'u2', 'u1']);
   });
 
   it('does not ask when the only pick is still waiting in the picker', () => {
@@ -213,6 +247,7 @@ describe('ModelAssignModal', () => {
     mockAssignees = undefined;
     renderModal();
     expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
-    expect(screen.queryByText('com_ui_tars_models_assigned_empty')).not.toBeInTheDocument();
+    expect(screen.queryByText('com_ui_tars_models_assigned_none')).not.toBeInTheDocument();
+    expect(everyoneSwitch()).toBeDisabled();
   });
 });

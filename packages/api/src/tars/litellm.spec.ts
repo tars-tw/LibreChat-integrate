@@ -5,6 +5,7 @@ jest.mock('./sysconfig', () => ({
 }));
 
 import { EModelEndpoint } from 'librechat-data-provider';
+import type { InitializeResultBase } from '~/types';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
 import {
@@ -14,6 +15,14 @@ import {
   anthropicReasoningLevel,
   withTarsLiteLLMModels,
   withTarsGatewayEndpoints,
+  claimedTarsLiteLLMProviders,
+  withTarsLiteLLMProviderEndpoints,
+  tarsLiteLLMEndpointsInjectionFailed,
+  tarsLiteLLMEndpointProviders,
+  getTarsLiteLLMProviderModels,
+  getTarsLiteLLMContextWindow,
+  holdToTarsLiteLLMModel,
+  withTarsLiteLLMTokenomics,
   requireTarsLiteLLMRoute,
   resolveTarsLiteLLMRoute,
   invalidateTarsLiteLLMModels,
@@ -28,7 +37,15 @@ const SYS_CONFIG: Record<string, string> = {
   KEY_LITELLM_API_KEY: 'sk-shared',
 };
 
-type GatewayRow = string | { name: string; model: string; mode?: string };
+type GatewayRow =
+  | string
+  | {
+      name: string;
+      model: string;
+      mode?: string;
+      info?: Record<string, unknown>;
+      params?: Record<string, unknown>;
+    };
 
 /** LiteLLM's `GET /model/info`; a bare name is an OpenAI chat model. */
 function gatewayModels(rows: GatewayRow[] | Error) {
@@ -39,9 +56,21 @@ function gatewayModels(rows: GatewayRow[] | Error) {
     expect(String(input)).toBe('http://litellm:4000/model/info');
     expect((init?.headers as Record<string, string>).Authorization).toBe('Bearer sk-shared');
     const data = rows.map((row) => {
-      const { name, model, mode } =
-        typeof row === 'string' ? { name: row, model: `openai/${row}`, mode: undefined } : row;
-      return { model_name: name, litellm_params: { model }, model_info: { mode } };
+      const { name, model, mode, info, params } =
+        typeof row === 'string'
+          ? {
+              name: row,
+              model: `openai/${row}`,
+              mode: undefined,
+              info: undefined,
+              params: undefined,
+            }
+          : row;
+      return {
+        model_name: name,
+        litellm_params: { model, ...params },
+        model_info: { mode, ...info },
+      };
     });
     return new Response(JSON.stringify({ data }), { status: 200 });
   });
@@ -108,7 +137,7 @@ describe('requireTarsLiteLLMRoute', () => {
   it('refuses a model the gateway does not serve rather than letting it go direct', async () => {
     gatewayModels(['gpt-6-sol']);
     await expect(requireTarsLiteLLMRoute('gpt-4o')).rejects.toThrow(
-      'Model "gpt-4o" is not available: models are served through LiteLLM',
+      'Model "gpt-4o" is not available: models are served through TARS-LLM',
     );
   });
 
@@ -162,6 +191,218 @@ describe('isTarsLiteLLMConfigured', () => {
       key === 'KEY_LITELLM_API_KEY' ? '' : SYS_CONFIG[key],
     );
     await expect(isTarsLiteLLMConfigured()).resolves.toBe(false);
+  });
+});
+
+describe('context windows from LiteLLM', () => {
+  const rows: GatewayRow[] = [
+    { name: 'gpt56-luna-dev', model: 'openai/gpt56-luna-dev', info: { max_input_tokens: 400000 } },
+    {
+      name: 'gpt-5.4',
+      model: 'openai/gpt-5.4',
+      info: { max_input_tokens: 400000, tars: { context_windows: 128000 } },
+    },
+    { name: 'no-window', model: 'openai/no-window', info: { max_input_tokens: null } },
+    { name: 'bad-window', model: 'openai/bad-window', info: { max_input_tokens: '400000' } },
+  ];
+
+  it('reads the window LiteLLM lists, the tars block first', async () => {
+    gatewayModels(rows);
+    await expect(getTarsLiteLLMContextWindow('gpt56-luna-dev')).resolves.toBe(400000);
+    await expect(getTarsLiteLLMContextWindow('gpt-5.4')).resolves.toBe(128000);
+  });
+
+  it('gives none for a model without a usable window or one the gateway does not list', async () => {
+    gatewayModels(rows);
+    await expect(getTarsLiteLLMContextWindow('no-window')).resolves.toBeUndefined();
+    await expect(getTarsLiteLLMContextWindow('bad-window')).resolves.toBeUndefined();
+    await expect(getTarsLiteLLMContextWindow('unlisted')).resolves.toBeUndefined();
+    await expect(getTarsLiteLLMContextWindow(undefined)).resolves.toBeUndefined();
+  });
+
+  it('gives none while the gateway cannot answer', async () => {
+    gatewayModels(new Error('gateway down'));
+    await expect(getTarsLiteLLMContextWindow('gpt-5.4')).resolves.toBeUndefined();
+  });
+
+  it('asks nothing without pwc_tars', async () => {
+    delete process.env.TARS_AUTH_URL;
+    const fetchSpy = gatewayModels(rows);
+    await expect(getTarsLiteLLMContextWindow('gpt-5.4')).resolves.toBeUndefined();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('replaces the window of the listed models in a token-config map and keeps the rest', async () => {
+    gatewayModels(rows);
+    const map = {
+      openAI: {
+        'gpt-5.4': { context: 1050000, prompt: 2.5, completion: 15 },
+        'gpt56-luna-dev': {},
+        'no-window': { context: 8000 },
+      },
+      bedrock: { nova: { context: 300000 } },
+    };
+    await expect(withTarsLiteLLMTokenomics(map)).resolves.toEqual({
+      openAI: {
+        'gpt-5.4': { context: 128000, prompt: 2.5, completion: 15 },
+        'gpt56-luna-dev': { context: 400000 },
+        'no-window': { context: 8000 },
+      },
+      bedrock: { nova: { context: 300000 } },
+    });
+  });
+
+  it('returns the map as it is while the gateway cannot answer', async () => {
+    gatewayModels(new Error('gateway down'));
+    const map = { openAI: { 'gpt-5.4': { context: 1050000 } } };
+    await expect(withTarsLiteLLMTokenomics(map)).resolves.toBe(map);
+  });
+});
+
+/** Built endpoint options, as loose as the client options each provider returns. */
+function builtOptions(
+  llmConfig: Record<string, unknown>,
+  endpointTokenConfig?: InitializeResultBase['endpointTokenConfig'],
+): InitializeResultBase {
+  return {
+    llmConfig: llmConfig as InitializeResultBase['llmConfig'],
+    ...(endpointTokenConfig && { endpointTokenConfig }),
+  };
+}
+
+describe('prices and output limits from LiteLLM', () => {
+  const rows: GatewayRow[] = [
+    {
+      name: 'claude-sonnet-4-6',
+      model: 'anthropic/claude-sonnet-4-6',
+      info: {
+        max_input_tokens: 192000,
+        max_output_tokens: 64000,
+        input_cost_per_token: 3e-6,
+        output_cost_per_token: 1.5e-5,
+        cache_read_input_token_cost: 3e-7,
+        cache_creation_input_token_cost: 3.75e-6,
+        cache_creation_input_token_cost_above_1hr: 6e-6,
+      },
+    },
+    {
+      name: 'gpt56-luna-dev',
+      model: 'openai/gpt56-luna-dev',
+      info: { input_cost_per_token: 1e-6, output_cost_per_token: 2e-6, max_tokens: 400000 },
+      params: { input_cost_per_token: 4.0000000000000003e-7, output_cost_per_token: 1.8e-6 },
+    },
+    {
+      name: 'Qwen3.6-35B-A3B',
+      model: 'hosted_vllm/Qwen3.6-35B-A3B',
+      info: { max_output_tokens: 8000 },
+    },
+  ];
+
+  it("prices the model at LiteLLM's rates, per 1M tokens, with its context window", async () => {
+    gatewayModels(rows);
+    const options = builtOptions(
+      { model: 'claude-sonnet-4-6' },
+      { other: { prompt: 1, completion: 2 } },
+    );
+    await holdToTarsLiteLLMModel(options);
+    expect(options.endpointTokenConfig).toEqual({
+      other: { prompt: 1, completion: 2 },
+      'claude-sonnet-4-6': {
+        prompt: 3,
+        completion: 15,
+        read: 0.3,
+        cacheRead: 0.3,
+        write: 3.75,
+        cacheWrite: 3.75,
+        write1h: 6,
+        context: 192000,
+      },
+    });
+  });
+
+  it('takes a custom price on the deployment over the price list', async () => {
+    gatewayModels(rows);
+    const options = builtOptions({ model: 'gpt56-luna-dev' });
+    await holdToTarsLiteLLMModel(options);
+    expect(options.endpointTokenConfig).toEqual({
+      'gpt56-luna-dev': { prompt: 0.4, completion: 1.8 },
+    });
+  });
+
+  it("lowers an output limit above the model's and leaves the rest as built", async () => {
+    gatewayModels(rows);
+    const options = builtOptions({
+      model: 'claude-sonnet-4-6',
+      maxTokens: 128000,
+      temperature: 0.2,
+      modelKwargs: { max_completion_tokens: 90000, max_output_tokens: 1000 },
+    });
+    await holdToTarsLiteLLMModel(options);
+    expect(options.llmConfig).toEqual({
+      model: 'claude-sonnet-4-6',
+      maxTokens: 64000,
+      temperature: 0.2,
+      modelKwargs: { max_completion_tokens: 64000, max_output_tokens: 1000 },
+    });
+  });
+
+  it('sets no output limit of its own and no entry without both prices', async () => {
+    gatewayModels(rows);
+    const unset = builtOptions({ model: 'Qwen3.6-35B-A3B' });
+    await holdToTarsLiteLLMModel(unset);
+    expect(unset).toEqual({ llmConfig: { model: 'Qwen3.6-35B-A3B' } });
+    const noLimit = builtOptions({ model: 'gpt56-luna-dev', maxTokens: 300000 });
+    await holdToTarsLiteLLMModel(noLimit);
+    expect(noLimit.llmConfig).toEqual({ model: 'gpt56-luna-dev', maxTokens: 300000 });
+  });
+
+  it('leaves a model the gateway does not list, and everything while it cannot answer', async () => {
+    gatewayModels(rows);
+    const unlisted = builtOptions({ model: 'lora-adapter', maxTokens: 999999 });
+    await holdToTarsLiteLLMModel(unlisted);
+    expect(unlisted).toEqual({ llmConfig: { model: 'lora-adapter', maxTokens: 999999 } });
+    invalidateTarsLiteLLMModels();
+    jest.restoreAllMocks();
+    mockSysConfig.mockImplementation(async (key: string) => SYS_CONFIG[key]);
+    gatewayModels(new Error('gateway down'));
+    const down = builtOptions({ model: 'claude-sonnet-4-6', maxTokens: 128000 });
+    await holdToTarsLiteLLMModel(down);
+    expect(down).toEqual({ llmConfig: { model: 'claude-sonnet-4-6', maxTokens: 128000 } });
+  });
+
+  it("gives the client LiteLLM's rates only when the map carries pricing", async () => {
+    gatewayModels(rows);
+    const map = {
+      anthropic: {
+        'claude-sonnet-4-6': { context: 1000000, prompt: 9, completion: 9, cacheRead: 9 },
+      },
+      vLLM: { 'Qwen3.6-35B-A3B': { context: 32000 } },
+    };
+    await expect(withTarsLiteLLMTokenomics(map, true)).resolves.toEqual({
+      anthropic: {
+        'claude-sonnet-4-6': {
+          context: 192000,
+          prompt: 3,
+          completion: 15,
+          cacheRead: 0.3,
+          cacheWrite: 3.75,
+          maxOutput: 64000,
+        },
+      },
+      vLLM: { 'Qwen3.6-35B-A3B': { context: 32000, maxOutput: 8000 } },
+    });
+    await expect(withTarsLiteLLMTokenomics(map)).resolves.toEqual({
+      anthropic: {
+        'claude-sonnet-4-6': {
+          context: 192000,
+          prompt: 9,
+          completion: 9,
+          cacheRead: 9,
+          maxOutput: 64000,
+        },
+      },
+      vLLM: { 'Qwen3.6-35B-A3B': { context: 32000, maxOutput: 8000 } },
+    });
   });
 });
 
@@ -220,6 +461,62 @@ describe('withTarsLiteLLMModels', () => {
     await expect(withTarsLiteLLMModels('openAI', direct)).resolves.toEqual([]);
     await expect(withTarsLiteLLMModels('google', direct)).resolves.toEqual([]);
     expect(direct).not.toHaveBeenCalled();
+  });
+
+  it("lists only OpenAI's own models on OpenAI for people to pick from", async () => {
+    gatewayModels(rows);
+    await expect(withTarsLiteLLMModels('openAI', direct, true)).resolves.toEqual([
+      'gpt-6-sol',
+      'gpt-6-luna',
+    ]);
+    await expect(withTarsLiteLLMModels('anthropic', direct, true)).resolves.toEqual([
+      'claude-sonnet-4-6',
+    ]);
+  });
+});
+
+describe('custom endpoints on the gateway (tars://litellm/<provider>)', () => {
+  it('reads the providers a baseURL claims', () => {
+    expect(tarsLiteLLMEndpointProviders('tars://litellm/deepseek')).toEqual(['deepseek']);
+    expect(tarsLiteLLMEndpointProviders(' tars://litellm/DeepSeek, xai ')).toEqual([
+      'deepseek',
+      'xai',
+    ]);
+    expect(tarsLiteLLMEndpointProviders('tars://litellm/')).toBeNull();
+    expect(tarsLiteLLMEndpointProviders('tars://local')).toBeNull();
+    expect(tarsLiteLLMEndpointProviders('https://api.deepseek.com/v1')).toBeNull();
+    expect(tarsLiteLLMEndpointProviders(undefined)).toBeNull();
+  });
+
+  it('collects what every custom endpoint claims', () => {
+    const claimed = claimedTarsLiteLLMProviders([
+      { baseURL: 'tars://litellm/deepseek' },
+      { baseURL: 'tars://local' },
+      { baseURL: 'tars://litellm/xai,mistral' },
+      {},
+    ]);
+    expect([...claimed].sort()).toEqual(['deepseek', 'mistral', 'xai']);
+    expect(claimedTarsLiteLLMProviders(undefined).size).toBe(0);
+  });
+
+  it("lists the gateway's chat models of the claimed providers", async () => {
+    gatewayModels([
+      'gpt-6-sol',
+      { name: 'deepseek-flash', model: 'deepseek/deepseek-flash' },
+      { name: 'deepseek-v4-pro', model: 'deepseek/deepseek-v4-pro' },
+      { name: 'deepseek-embed', model: 'deepseek/deepseek-embed', mode: 'embedding' },
+    ]);
+    await expect(getTarsLiteLLMProviderModels(['deepseek'])).resolves.toEqual([
+      'deepseek-flash',
+      'deepseek-v4-pro',
+    ]);
+  });
+
+  it('lists nothing without pwc_tars or while the gateway cannot answer', async () => {
+    gatewayModels(new Error('ECONNREFUSED'));
+    await expect(getTarsLiteLLMProviderModels(['deepseek'])).resolves.toEqual([]);
+    delete process.env.TARS_AUTH_URL;
+    await expect(getTarsLiteLLMProviderModels(['deepseek'])).resolves.toEqual([]);
   });
 });
 
@@ -370,5 +667,78 @@ describe('routeSpeechThroughTarsLiteLLM', () => {
     await expect(
       routeSpeechThroughTarsLiteLLM('openai', { model: 'gpt-4o-transcribe' }, undefined),
     ).resolves.toBeNull();
+  });
+});
+
+describe('provider groups written into the config (withTarsLiteLLMProviderEndpoints)', () => {
+  const rows: GatewayRow[] = [
+    'gpt-6-sol',
+    { name: 'gpt-6-luna', model: 'azure/gpt-6-luna' },
+    { name: 'deepseek-v4-pro', model: 'deepseek/deepseek-v4-pro' },
+    { name: 'deepseek-flash', model: 'deepseek/deepseek-flash' },
+    { name: 'grok-5', model: 'xai/grok-5' },
+    { name: 'claude-sonnet-4-6', model: 'anthropic/claude-sonnet-4-6' },
+    { name: 'gemini-3.6-flash', model: 'gemini/gemini-3.6-flash' },
+    { name: 'Qwen3.6-35B-A3B', model: 'hosted_vllm/Qwen3.6-35B-A3B' },
+    { name: 'deepseek-embed', model: 'deepseek/deepseek-embed', mode: 'embedding' },
+  ];
+  const vLLM = { name: 'vLLM', baseURL: 'tars://local', apiKey: 'x', models: { default: ['q'] } };
+
+  it('adds one endpoint per provider the built-in endpoints do not stand for, ahead of the yaml ones', async () => {
+    gatewayModels(rows);
+    const config = await withTarsLiteLLMProviderEndpoints({ endpoints: { custom: [vLLM] } });
+    expect(config.endpoints?.custom).toEqual([
+      {
+        name: 'DeepSeek',
+        apiKey: '${tars:KEY_LITELLM_API_KEY}',
+        baseURL: 'tars://litellm/deepseek',
+        models: { default: ['deepseek-v4-pro', 'deepseek-flash'] },
+        titleConvo: true,
+        titleModel: 'current_model',
+        modelDisplayLabel: 'DeepSeek',
+        addParams: { streamUsage: true },
+      },
+      expect.objectContaining({ name: 'xAI', baseURL: 'tars://litellm/xai' }),
+      vLLM,
+    ]);
+    expect(tarsLiteLLMEndpointsInjectionFailed()).toBe(false);
+  });
+
+  it('leaves a provider a yaml endpoint claims, and a name one takes, to that endpoint', async () => {
+    gatewayModels(rows);
+    const own = { ...vLLM, name: 'Mine', baseURL: 'tars://litellm/deepseek' };
+    const named = { ...vLLM, name: 'xAI', baseURL: 'https://api.x.ai/v1' };
+    const config = await withTarsLiteLLMProviderEndpoints({ endpoints: { custom: [own, named] } });
+    expect(config.endpoints?.custom).toEqual([own, named]);
+  });
+
+  it('changes nothing without pwc_tars, and flags a retry while the gateway cannot answer', async () => {
+    const config = { endpoints: { custom: [vLLM] } };
+    gatewayModels(new Error('ECONNREFUSED'));
+    await expect(withTarsLiteLLMProviderEndpoints(config)).resolves.toBe(config);
+    expect(tarsLiteLLMEndpointsInjectionFailed()).toBe(true);
+    delete process.env.TARS_AUTH_URL;
+    await expect(withTarsLiteLLMProviderEndpoints(config)).resolves.toBe(config);
+    expect(tarsLiteLLMEndpointsInjectionFailed()).toBe(false);
+  });
+
+  it('asks for a config reload once, when a later model list brings a new provider', async () => {
+    gatewayModels(rows);
+    const onChange = jest.fn();
+    await withTarsLiteLLMProviderEndpoints({}, { onChange });
+
+    invalidateTarsLiteLLMModels();
+    jest.restoreAllMocks();
+    gatewayModels([...rows, 'gpt-6-astra']);
+    await resolveTarsLiteLLMRoute('gpt-6-astra');
+    expect(onChange).not.toHaveBeenCalled();
+
+    invalidateTarsLiteLLMModels();
+    jest.restoreAllMocks();
+    gatewayModels([...rows, { name: 'mistral-large', model: 'mistral/mistral-large' }]);
+    await resolveTarsLiteLLMRoute('mistral-large');
+    invalidateTarsLiteLLMModels();
+    await resolveTarsLiteLLMRoute('mistral-large');
+    expect(onChange).toHaveBeenCalledTimes(1);
   });
 });

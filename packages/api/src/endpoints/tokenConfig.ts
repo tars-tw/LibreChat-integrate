@@ -18,11 +18,12 @@ import type { RequestModelsConfigResult } from './config/service';
 import type { TokenomicsDeps } from '~/endpoints/pricing';
 import { getTokenConfigKey, toFreeTokenConfig } from '~/endpoints/custom/initialize';
 import { getGoogleTokenConfig } from '~/endpoints/google/pricing';
+import { withTarsLiteLLMTokenomics } from '~/tars/litellm';
 import { buildTokenConfigMap } from '~/endpoints/pricing';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { resolveGoogleAuth } from './google/auth';
-import { tokenConfigCache } from '~/cache';
 import { isTarsConfigured } from '~/tars/client';
+import { tokenConfigCache } from '~/cache';
 
 export interface ResolveTokenConfigParams {
   appConfig?: AppConfig;
@@ -109,9 +110,12 @@ export async function resolveTokenConfigMap(
     }
   }
 
-  return buildTokenConfigMap(
-    { modelsConfig: resolvedModelsConfig, endpointTokenConfigs, includePricing },
-    deps,
+  return withTarsLiteLLMTokenomics(
+    buildTokenConfigMap(
+      { modelsConfig: resolvedModelsConfig, endpointTokenConfigs, includePricing },
+      deps,
+    ),
+    includePricing,
   );
 }
 

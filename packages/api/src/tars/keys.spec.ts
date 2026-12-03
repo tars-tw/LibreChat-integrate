@@ -107,7 +107,7 @@ describe('withTarsToolKeys', () => {
     for (const tool of tools) {
       expect(tool.authConfig).toBeUndefined();
       expect(tool.authenticated).toBeUndefined();
-      expect(tool.missingKeyProvider).toBe('LiteLLM');
+      expect(tool.missingKeyProvider).toBe('TARS-LLM');
     }
   });
 
@@ -156,7 +156,7 @@ describe('loadTarsToolAuthValues', () => {
 
     await expect(
       loadTarsToolAuthValues('gemini_image_gen', { model: 'gemini-2.5-flash-image' }),
-    ).rejects.toThrow('Image model "gemini-2.5-flash-image" is not a LiteLLM model');
+    ).rejects.toThrow('Image model "gemini-2.5-flash-image" is not a TARS-LLM model');
   });
 
   it('throws while no gateway is configured, whatever env holds', async () => {
@@ -164,7 +164,7 @@ describe('loadTarsToolAuthValues', () => {
     respondWith([{ key: 'KEY_OPEN_AI_API', value: 'sk-live' }]);
 
     await expect(loadTarsToolAuthValues('image_gen_oai', { model: 'gpt-image-2' })).rejects.toThrow(
-      'is not a LiteLLM model',
+      'is not a TARS-LLM model',
     );
   });
 

@@ -111,6 +111,51 @@ describe('Workflow ticket handler', () => {
     expect(deps.recordAudit).not.toHaveBeenCalled();
   });
 
+  it('sends an admin opening Langflow directly into the system account, audited', async () => {
+    const deps = depsWith();
+    const res = mockResponse();
+
+    await createWorkflowTicketHandler(deps)(
+      requestOf(ADMIN, { actAs: { type: 'system-for-admin' } }),
+      res as unknown as Response,
+    );
+
+    expect(ticketFrom(res)).toMatchObject({ sub: 'u-1', act_as_system: true, admin: true });
+    expect(deps.recordAudit).toHaveBeenCalledWith(
+      'u-1',
+      expect.objectContaining({ target_name: '系統共用帳號' }),
+    );
+  });
+
+  it('sends anyone else opening Langflow directly into their own workspace, unaudited', async () => {
+    const deps = depsWith();
+    const res = mockResponse();
+
+    await createWorkflowTicketHandler(deps)(
+      requestOf(DEVELOPER, { actAs: { type: 'system-for-admin' } }),
+      res as unknown as Response,
+    );
+
+    expect(res.status).toHaveBeenCalledWith(200);
+    const claims = ticketFrom(res);
+    expect(claims).toMatchObject({ sub: 'u-2', admin: false });
+    expect(claims).not.toHaveProperty('act_as_system');
+    expect(deps.recordAudit).not.toHaveBeenCalled();
+  });
+
+  it('asks pwc_tars, not the login, whether the person is an admin now', async () => {
+    const deps = depsWith({ readAccess: async () => ({ standing: 'granted', isAdmin: false }) });
+    const res = mockResponse();
+
+    await createWorkflowTicketHandler(deps)(
+      requestOf(ADMIN, { actAs: { type: 'system-for-admin' } }),
+      res as unknown as Response,
+    );
+
+    expect(ticketFrom(res)).not.toHaveProperty('act_as_system');
+    expect(deps.recordAudit).not.toHaveBeenCalled();
+  });
+
   it('refuses a switch requested by a non-admin', async () => {
     const deps = depsWith();
     const res = mockResponse();
