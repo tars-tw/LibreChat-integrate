@@ -5,6 +5,7 @@ import type { TTarsMcpServer } from 'librechat-data-provider';
 import McpServerModal from '../McpServerModal';
 
 const mockUpdate = jest.fn();
+const mockCreate = jest.fn();
 const mockSync = jest.fn();
 const mockShowToast = jest.fn();
 let mockStartupConfig: { serverDomain: string } | undefined;
@@ -26,7 +27,7 @@ jest.mock('~/data-provider', () => {
     useGetStartupConfig: () => ({ data: mockStartupConfig }),
     useSyncTarsMcpServerMutation: () => ({ mutateAsync: mockSync, isLoading: false }),
     useUpdateTarsMcpServerMutation: () => ({ mutateAsync: mockUpdate, isLoading: false }),
-    useCreateTarsMcpServerMutation: () => idle,
+    useCreateTarsMcpServerMutation: () => ({ mutateAsync: mockCreate, isLoading: false }),
     useParseTarsMcpOpenapiMutation: () => idle,
     useTarsMcpSystemVariablesQuery: () => ({ data: [] }),
   };
@@ -60,6 +61,18 @@ const renderModal = (target = server()) => {
     .find((item) => item.getAttribute('id')?.endsWith('connection'));
   fireEvent.mouseDown(tab as HTMLElement);
 };
+
+const tabNamed = (suffix: string) =>
+  screen
+    .getAllByRole('tab')
+    .find((item) => item.getAttribute('id')?.endsWith(suffix)) as HTMLElement;
+
+const openTab = (suffix: string) => fireEvent.mouseDown(tabNamed(suffix));
+
+const type = (label: string, value: string) =>
+  fireEvent.change(screen.getByLabelText(label, { exact: false }), { target: { value } });
+
+const save = () => fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
 
 const pick = async (dropdown: string, option: string) => {
   fireEvent.click(screen.getByRole('combobox', { name: dropdown }));
@@ -127,7 +140,7 @@ describe('McpServerModal OIDC', () => {
   ])('explains %s from a focusable help button without losing its label', async (label, help) => {
     renderModal();
 
-    expect(screen.getByLabelText(label)).toBeInTheDocument();
+    expect(screen.getByLabelText(label, { exact: false, selector: 'input' })).toBeInTheDocument();
     const button = screen.getByRole('button', { name: `com_ui_tars_field_help:${label}` });
     expect(button).toHaveAttribute('type', 'button');
     /** Ariakit ignores a move without a position change unless NODE_ENV is `test`; CI runs `development`. */
@@ -163,7 +176,7 @@ describe('McpServerModal OIDC', () => {
     mockSync.mockResolvedValue({ result: {} });
     renderModal();
     await pick('com_ui_tars_mcp_transport', 'com_ui_tars_mcp_transport_stdio');
-    fireEvent.change(screen.getByLabelText('com_ui_tars_mcp_command'), {
+    fireEvent.change(screen.getByLabelText('com_ui_tars_mcp_command', { exact: false }), {
       target: { value: 'npx' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
@@ -197,7 +210,7 @@ describe('McpServerModal OIDC', () => {
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
 
     expect(mockShowToast).toHaveBeenCalledWith({
-      message: 'com_ui_tars_mcp_invalid_json',
+      message: 'com_ui_tars_mcp_headers_invalid',
       status: 'error',
     });
     expect(mockUpdate).not.toHaveBeenCalled();
@@ -271,5 +284,253 @@ describe('McpServerModal OIDC', () => {
       });
       expect(mockUpdate).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('McpServerModal fields', () => {
+  beforeEach(() => {
+    mockCreate.mockReset().mockResolvedValue({ server: { id: 'new' } });
+    mockUpdate.mockReset().mockResolvedValue({ server: { id: 's1' } });
+    mockSync.mockReset().mockResolvedValue({ result: {} });
+    mockShowToast.mockReset();
+    mockStartupConfig = undefined;
+  });
+
+  const renderNew = () => render(<McpServerModal open onOpenChange={jest.fn()} />);
+
+  it('keeps the name and the OpenAPI URL in their own fields', async () => {
+    renderNew();
+    type('com_ui_name', 'Orders');
+    type('com_ui_tars_mcp_code', 'orders');
+    openTab('connection');
+    expect(screen.getByLabelText('com_ui_tars_mcp_openapi_url', { exact: false })).toHaveValue('');
+    type('com_ui_tars_mcp_openapi_url', 'https://orders.example.com/openapi.json');
+    save();
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0]).toMatchObject({
+      name: 'Orders',
+      code: 'orders',
+      connection_config: { openapi_url: 'https://orders.example.com/openapi.json', timeout: 30 },
+    });
+  });
+
+  it('requires a code before it asks TARS, which refuses a server without one', () => {
+    renderNew();
+    type('com_ui_name', 'Orders');
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_code_required',
+      status: 'error',
+    });
+    expect(screen.getByLabelText('com_ui_tars_mcp_code', { exact: false })).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('sends a cleared description, tag list and priority, so the stored ones go', async () => {
+    render(
+      <McpServerModal
+        open
+        onOpenChange={jest.fn()}
+        server={
+          {
+            id: 's1',
+            name: 'Issues',
+            code: 'issues',
+            description: 'Issue tracker',
+            tags: ['ops'],
+            priority: 5,
+            type: 'external',
+            is_enabled: true,
+            connection_config: { transport: 'stdio', command: 'uvx' },
+          } as unknown as TTarsMcpServer
+        }
+      />,
+    );
+    type('com_ui_description', '');
+    type('com_ui_tars_mcp_tags', '');
+    type('com_ui_tars_mcp_priority', '');
+    save();
+
+    await waitFor(() => expect(mockUpdate).toHaveBeenCalledTimes(1));
+    expect(mockUpdate.mock.calls[0][0].data).toMatchObject({
+      description: '',
+      tags: [],
+      priority: 0,
+    });
+  });
+
+  it('opens the environment tab when its JSON is refused', () => {
+    render(
+      <McpServerModal
+        open
+        onOpenChange={jest.fn()}
+        server={
+          {
+            id: 's1',
+            name: 'Fetch',
+            code: 'fetch',
+            type: 'external',
+            is_enabled: true,
+            connection_config: { transport: 'stdio', command: 'uvx' },
+          } as unknown as TTarsMcpServer
+        }
+      />,
+    );
+    openTab('env');
+    type('com_ui_tars_mcp_env_vars_json', '["not", "an object"]');
+    openTab('basic');
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_env_vars_invalid',
+      status: 'error',
+    });
+    expect(tabNamed('env')).toHaveAttribute('aria-selected', 'true');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('drops an auth choice the new server type does not offer instead of failing on it', async () => {
+    renderNew();
+    type('com_ui_name', 'Fetch');
+    type('com_ui_tars_mcp_code', 'fetch');
+    openTab('connection');
+    await pick('com_ui_tars_mcp_auth', 'com_ui_tars_mcp_auth_login');
+    fireEvent.change(screen.getByLabelText('com_ui_tars_mcp_auth_credentials'), {
+      target: { value: '{broken' },
+    });
+    openTab('basic');
+    await pick('com_ui_tars_mcp_type', 'com_ui_tars_mcp_type_external');
+    openTab('connection');
+    type('com_ui_tars_mcp_command', 'uvx');
+    save();
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0].connection_config).not.toHaveProperty('auth');
+  });
+
+  const externalServer = (config: Record<string, unknown>): TTarsMcpServer =>
+    ({
+      id: 's1',
+      name: 'Fetch',
+      code: 'fetch',
+      type: 'external',
+      is_enabled: true,
+      connection_config: config,
+    }) as unknown as TTarsMcpServer;
+
+  it.each([
+    ['a number', '{"PORT": 8080}'],
+    ['a nested object', '{"OPTS": {"debug": true}}'],
+  ])('refuses an environment variable whose value is %s', (_label, json) => {
+    render(
+      <McpServerModal
+        open
+        onOpenChange={jest.fn()}
+        server={externalServer({ transport: 'stdio', command: 'uvx' })}
+      />,
+    );
+    openTab('env');
+    type('com_ui_tars_mcp_env_vars_json', json);
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_env_vars_invalid',
+      status: 'error',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a header value that is not a string', () => {
+    render(
+      <McpServerModal
+        open
+        onOpenChange={jest.fn()}
+        server={externalServer({ transport: 'streamable_http', url: 'https://mcp.example.com' })}
+      />,
+    );
+    openTab('connection');
+    type('com_ui_tars_mcp_headers_json', '{"X-Retries": 3}');
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_headers_invalid',
+      status: 'error',
+    });
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a static header row with a value but no name instead of dropping it', () => {
+    renderNew();
+    type('com_ui_name', 'Orders');
+    type('com_ui_tars_mcp_code', 'orders');
+    openTab('connection');
+    type('com_ui_tars_mcp_openapi_url', 'https://orders.example.com/openapi.json');
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_mcp_static_header_add' }));
+    type('com_ui_tars_mcp_header_value', '{{TARS_CURRENT_USER_EMAIL}}');
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_header_name_required',
+      status: 'error',
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('sends an API key in the header once the server becomes external', async () => {
+    renderNew();
+    type('com_ui_name', 'Search');
+    type('com_ui_tars_mcp_code', 'search');
+    openTab('connection');
+    await pick('com_ui_tars_mcp_auth', 'com_ui_tars_mcp_auth_api_key');
+    await pick('com_ui_tars_mcp_auth_location', 'com_ui_tars_mcp_auth_in_query');
+    openTab('basic');
+    await pick('com_ui_tars_mcp_type', 'com_ui_tars_mcp_type_external');
+    openTab('connection');
+    await pick('com_ui_tars_mcp_transport', 'com_ui_tars_mcp_transport_http');
+    type('com_ui_tars_mcp_url', 'https://mcp.example.com/mcp');
+    save();
+
+    await waitFor(() => expect(mockCreate).toHaveBeenCalledTimes(1));
+    expect(mockCreate.mock.calls[0][0].connection_config.auth).toMatchObject({
+      type: 'api_key',
+      in: 'header',
+    });
+  });
+
+  it.each(['1.5', '1.0', '1e3'])('refuses priority %s, which is not a typed integer', (value) => {
+    renderNew();
+    type('com_ui_name', 'Orders');
+    type('com_ui_tars_mcp_code', 'orders');
+    type('com_ui_tars_mcp_priority', value);
+    openTab('connection');
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_priority_invalid',
+      status: 'error',
+    });
+    expect(tabNamed('basic')).toHaveAttribute('aria-selected', 'true');
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('refuses a timeout that is not a positive number rather than replacing it', () => {
+    renderNew();
+    type('com_ui_name', 'Orders');
+    type('com_ui_tars_mcp_code', 'orders');
+    openTab('connection');
+    type('com_ui_tars_mcp_openapi_url', 'https://orders.example.com/openapi.json');
+    type('com_ui_tars_mcp_timeout', 'abc');
+    save();
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_mcp_timeout_invalid',
+      status: 'error',
+    });
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 });

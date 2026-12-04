@@ -21,6 +21,7 @@ import type {
   TTarsMcpParsedSpec,
   TTarsMcpParsedTool,
 } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
 import {
   useSyncTarsMcpServerMutation,
   useCreateTarsMcpServerMutation,
@@ -116,6 +117,9 @@ const DEFAULT_AUTH: AuthForm = {
   oidcAudience: '',
 };
 
+/** pwc_tars's executor default (`connection_config.get("timeout", 30)`). */
+const DEFAULT_TIMEOUT = 30;
+
 /** `TabsContent` ships with `mt-2 p-6`; each panel owns its own spacing instead. */
 const TAB_PANEL = 'mt-4 p-0';
 
@@ -173,8 +177,41 @@ function buildAuth(form: AuthForm): Record<string, unknown> | undefined {
     type: 'login',
     token_url: form.tokenUrl,
     token_field: form.tokenField || 'access_token',
-    credentials: JSON.parse(form.credentialsJson || '{}') as Record<string, unknown>,
+    credentials: requireJsonObject(form.credentialsJson),
   };
+}
+
+/** A JSON object field; blank means empty. Anything else (bad JSON, an array, a string) is null. */
+function parseJsonObject(text: string): Record<string, unknown> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.trim() || '{}');
+  } catch {
+    return null;
+  }
+  return parsed != null && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * A JSON object of strings, as headers and environment variables must be: pwc_tars hands them to
+ * httpx and to the subprocess environment, which both fail on any other value at connect time.
+ */
+function parseStringMap(text: string): Record<string, string> | null {
+  const parsed = parseJsonObject(text);
+  if (parsed == null || !Object.values(parsed).every((value) => typeof value === 'string')) {
+    return null;
+  }
+  return parsed as Record<string, string>;
+}
+
+function requireJsonObject(text: string): Record<string, unknown> {
+  const parsed = parseJsonObject(text);
+  if (parsed == null) {
+    throw new SyntaxError('Expected a JSON object');
+  }
+  return parsed;
 }
 
 function toServerType(type?: string): ServerType {
@@ -192,6 +229,72 @@ function supportsOidc(form: Pick<ServerForm, 'type' | 'transport'>): boolean {
   return form.type !== 'external' || form.transport === 'streamable_http';
 }
 
+/** A stdio server has no auth block at all; pwc_tars connects to it by command only. */
+const usesAuth = (form: Pick<ServerForm, 'type' | 'transport'>): boolean =>
+  !(form.type === 'external' && form.transport === 'stdio');
+
+/** External servers only send bearer / api_key as a header, so the other choices do not exist there. */
+const EXTERNAL_AUTH_TYPES = new Set<AuthType>(['none', 'bearer', 'api_key', 'oidc']);
+
+/**
+ * The auth choice that remains valid once the type or transport changes. An option the new kind
+ * does not offer would otherwise stay selected, invisible, and be saved or block the save.
+ */
+function fitAuth(form: ServerForm): AuthForm {
+  const { auth } = form;
+  const type =
+    (auth.type === 'oidc' && !supportsOidc(form)) ||
+    (form.type === 'external' && !EXTERNAL_AUTH_TYPES.has(auth.type))
+      ? 'none'
+      : auth.type;
+  const location = form.type === 'external' ? 'header' : auth.location;
+  return type === auth.type && location === auth.location ? auth : { ...auth, type, location };
+}
+
+/** Required fields left blank, by field, for the save check and the inline errors alike. */
+function missingFields(form: ServerForm) {
+  const blank = (text: string) => text.trim() === '';
+  const oidc = form.auth.type === 'oidc' && usesAuth(form);
+  return {
+    name: blank(form.name),
+    code: blank(form.code),
+    openapiUrl: form.type === 'openapi' && blank(form.openapiUrl),
+    /** custom_api always needs it; openapi only under OIDC, where the user's token goes there. */
+    baseUrl:
+      (form.type === 'custom_api' || (form.type === 'openapi' && oidc)) && blank(form.baseUrl),
+    externalUrl:
+      form.type === 'external' && form.transport === 'streamable_http' && blank(form.externalUrl),
+    command: form.type === 'external' && form.transport === 'stdio' && blank(form.command),
+    oidcIssuer: oidc && blank(form.auth.oidcIssuer),
+    oidcClientId: oidc && blank(form.auth.oidcClientId),
+  };
+}
+
+/** Digits with an optional minus sign; `1.0`, `1e3` and `+1` read as numbers but are not typed integers. */
+const INTEGER_RE = /^-?\d+$/;
+
+/**
+ * The priority as saved: blank means 0, anything else must be a whole number. pwc_tars stores it
+ * in an integer column, where PostgreSQL would round a fraction without saying so.
+ */
+function parsePriority(text: string): number | null {
+  const trimmed = text.trim();
+  if (!trimmed) {
+    return 0;
+  }
+  const priority = Number(trimmed);
+  return INTEGER_RE.test(trimmed) && Number.isSafeInteger(priority) ? priority : null;
+}
+
+/** A timeout field as saved: blank means the default, anything else must be a positive number. */
+function parseTimeout(text: string): number | null {
+  if (!text.trim()) {
+    return DEFAULT_TIMEOUT;
+  }
+  const timeout = Number(text);
+  return Number.isFinite(timeout) && timeout > 0 ? timeout : null;
+}
+
 function toForm(server?: TTarsMcpServer): ServerForm {
   const config = server?.connection_config ?? {};
   return {
@@ -204,7 +307,7 @@ function toForm(server?: TTarsMcpServer): ServerForm {
     tags: (server?.tags ?? []).join(', '),
     openapiUrl: String(config.openapi_url ?? ''),
     baseUrl: String(config.base_url ?? ''),
-    timeout: String(config.timeout ?? 30),
+    timeout: String(config.timeout ?? DEFAULT_TIMEOUT),
     tools: Array.isArray(config.tools) ? (config.tools as Record<string, unknown>[]) : [],
     transport: config.transport === 'streamable_http' ? 'streamable_http' : 'stdio',
     externalUrl: String(config.url ?? ''),
@@ -217,6 +320,21 @@ function toForm(server?: TTarsMcpServer): ServerForm {
     envVarsJson: '{}',
     auth: parseAuthForm(config as Record<string, unknown>),
   };
+}
+
+const RequiredMark = () => <span className="text-status-error-strong"> *</span>;
+
+/** The inline "required" line under a field, once a save was tried with it blank. */
+function RequiredError({ show }: { show: boolean }) {
+  const localize = useLocalize();
+  if (!show) {
+    return null;
+  }
+  return (
+    <p className="text-status-error-strong mt-1 text-xs">
+      {localize('com_ui_tars_models_required')}
+    </p>
+  );
 }
 
 export default function McpServerModal({
@@ -253,6 +371,8 @@ export default function McpServerModal({
   const showEnvTab = form.type === 'external' && form.transport === 'stdio';
   /** Static headers are read for openapi and custom_api; external http has its own JSON field. */
   const showStaticHeaders = form.type === 'openapi' || form.type === 'custom_api';
+  /** Both API types run on pwc_tars's OpenAPI executor, which reads `connection_config.timeout`. */
+  const usesTimeout = form.type === 'openapi' || form.type === 'custom_api';
 
   /** Keeps the active tab valid as the type/transport choice removes tabs from the list. */
   useEffect(() => {
@@ -271,13 +391,11 @@ export default function McpServerModal({
     setForm((prev) => ({ ...prev, [key]: value }));
   const setAuth = <K extends keyof AuthForm>(key: K, value: AuthForm[K]) =>
     setForm((prev) => ({ ...prev, auth: { ...prev.auth, [key]: value } }));
-  /** A choice that leaves the kinds OIDC exists on clears the selection. */
+  /** A choice the new type or transport does not offer is cleared rather than kept hidden. */
   const setConnectionKind = (kind: Partial<Pick<ServerForm, 'type' | 'transport'>>) =>
     setForm((prev) => {
       const next = { ...prev, ...kind };
-      return next.auth.type === 'oidc' && !supportsOidc(next)
-        ? { ...next, auth: { ...next.auth, type: 'none' } }
-        : next;
+      return { ...next, auth: fitAuth(next) };
     });
 
   const handleParse = async () => {
@@ -311,13 +429,13 @@ export default function McpServerModal({
       showToast({ message: localize('com_ui_tars_mcp_openapi_url_required'), status: 'error' });
       return;
     }
-    const timeout = Number(form.timeout);
+    const timeout = parseTimeout(form.timeout);
     const { bound_values: _boundValues, ...naming } = server?.tool_config ?? {};
     try {
       const { parsed: result } = await loadToolsMutation.mutateAsync({
         openapi_url: form.openapiUrl.trim(),
         base_url: form.baseUrl.trim() || undefined,
-        timeout: Number.isFinite(timeout) && timeout > 0 ? timeout : undefined,
+        timeout: timeout ?? undefined,
         tool_config: naming,
       });
       setOpenapiTools(result.tools ?? []);
@@ -329,82 +447,84 @@ export default function McpServerModal({
     }
   };
 
+  const missing = missingFields(form);
+
+  /** Reports a refused save and opens the tab holding the field it names. */
+  const refuse = (key: TranslationKeys, tab: FormTab): null => {
+    showToast({ message: localize(key), status: 'error' });
+    setFormTab(tab);
+    return null;
+  };
+
   const buildInput = (): TTarsMcpServerInput | null => {
-    if (!form.name.trim()) {
-      showToast({ message: localize('com_ui_tars_mcp_name_required'), status: 'error' });
-      return null;
+    if (missing.name) {
+      return refuse('com_ui_tars_mcp_name_required', 'basic');
     }
-    let auth: Record<string, unknown> | undefined;
-    try {
-      auth = buildAuth(form.auth);
-    } catch {
-      showToast({ message: localize('com_ui_tars_mcp_invalid_json'), status: 'error' });
-      return null;
+    if (missing.code) {
+      return refuse('com_ui_tars_mcp_code_required', 'basic');
     }
-
-    if (
-      form.auth.type === 'oidc' &&
-      supportsOidc(form) &&
-      (!form.auth.oidcIssuer.trim() || !form.auth.oidcClientId.trim())
-    ) {
-      showToast({ message: localize('com_ui_tars_mcp_oidc_required'), status: 'error' });
-      return null;
+    const priority = parsePriority(form.priority);
+    if (priority == null) {
+      return refuse('com_ui_tars_mcp_priority_invalid', 'basic');
     }
 
-    const connection: Record<string, unknown> = { ...(auth ? { auth } : {}) };
+    const connection: Record<string, unknown> = {};
+    if (usesAuth(form)) {
+      if (missing.oidcIssuer || missing.oidcClientId) {
+        return refuse('com_ui_tars_mcp_oidc_required', 'connection');
+      }
+      try {
+        const auth = buildAuth(form.auth);
+        if (auth) {
+          connection.auth = auth;
+        }
+      } catch {
+        return refuse('com_ui_tars_mcp_auth_credentials_invalid', 'connection');
+      }
+    }
+
     let envVars: Record<string, string> | undefined;
     if (form.type === 'openapi') {
-      if (!form.openapiUrl.trim()) {
-        showToast({ message: localize('com_ui_tars_mcp_openapi_url_required'), status: 'error' });
-        return null;
+      if (missing.openapiUrl) {
+        return refuse('com_ui_tars_mcp_openapi_url_required', 'connection');
       }
       /** The user's token goes to this URL; without it TARS would take the host from the spec. */
-      if (form.auth.type === 'oidc' && !form.baseUrl.trim()) {
-        showToast({ message: localize('com_ui_tars_mcp_base_url_required'), status: 'error' });
-        return null;
+      if (missing.baseUrl) {
+        return refuse('com_ui_tars_mcp_base_url_required', 'connection');
       }
       connection.openapi_url = form.openapiUrl.trim();
       if (form.baseUrl.trim()) {
         connection.base_url = form.baseUrl.trim();
       }
-      const timeout = Number(form.timeout);
-      connection.timeout = Number.isFinite(timeout) && timeout > 0 ? timeout : 30;
     } else if (form.type === 'custom_api') {
-      if (!form.baseUrl.trim()) {
-        showToast({ message: localize('com_ui_tars_mcp_base_url_required'), status: 'error' });
-        return null;
+      if (missing.baseUrl) {
+        return refuse('com_ui_tars_mcp_base_url_required', 'connection');
       }
       if (form.tools.length === 0) {
-        showToast({ message: localize('com_ui_tars_mcp_tools_required'), status: 'error' });
-        return null;
+        return refuse('com_ui_tars_mcp_tools_required', 'tools');
       }
       connection.base_url = form.baseUrl.trim();
       connection.tools = form.tools;
     } else {
       connection.transport = form.transport;
       if (form.transport === 'streamable_http') {
-        if (!form.externalUrl.trim()) {
-          showToast({ message: localize('com_ui_tars_mcp_url_required'), status: 'error' });
-          return null;
+        if (missing.externalUrl) {
+          return refuse('com_ui_tars_mcp_url_required', 'connection');
         }
         connection.url = form.externalUrl.trim();
         if (form.auth.type !== 'oidc') {
-          try {
-            const headers = JSON.parse(form.headersJson || '{}') as Record<string, unknown>;
-            if (Object.keys(headers).length > 0) {
-              connection.headers = headers;
-            }
-          } catch {
-            showToast({ message: localize('com_ui_tars_mcp_invalid_json'), status: 'error' });
-            return null;
+          const headers = parseStringMap(form.headersJson);
+          if (headers == null) {
+            return refuse('com_ui_tars_mcp_headers_invalid', 'connection');
+          }
+          if (Object.keys(headers).length > 0) {
+            connection.headers = headers;
           }
         }
       } else {
-        if (!form.command.trim()) {
-          showToast({ message: localize('com_ui_tars_mcp_command_required'), status: 'error' });
-          return null;
+        if (missing.command) {
+          return refuse('com_ui_tars_mcp_command_required', 'connection');
         }
-        delete connection.auth;
         connection.command = form.command.trim();
         const args = form.argsText
           .split('\n')
@@ -413,19 +533,28 @@ export default function McpServerModal({
         if (args.length > 0) {
           connection.args = args;
         }
-        try {
-          const parsedEnv = JSON.parse(form.envVarsJson || '{}') as Record<string, string>;
-          if (Object.keys(parsedEnv).length > 0) {
-            envVars = parsedEnv;
-          }
-        } catch {
-          showToast({ message: localize('com_ui_tars_mcp_invalid_json'), status: 'error' });
-          return null;
+        const parsedEnv = parseStringMap(form.envVarsJson);
+        if (parsedEnv == null) {
+          return refuse('com_ui_tars_mcp_env_vars_invalid', 'env');
+        }
+        if (Object.keys(parsedEnv).length > 0) {
+          envVars = parsedEnv;
         }
       }
     }
 
+    if (usesTimeout) {
+      const timeout = parseTimeout(form.timeout);
+      if (timeout == null) {
+        return refuse('com_ui_tars_mcp_timeout_invalid', 'connection');
+      }
+      connection.timeout = timeout;
+    }
+
     if (showStaticHeaders) {
+      if (form.headerRows.some((row) => !row.name.trim() && row.value.trim())) {
+        return refuse('com_ui_tars_mcp_header_name_required', 'connection');
+      }
       /** pwc_tars replaces connection_config wholesale, so stored headers must ride along. */
       const headers = rowsToHeaders(form.headerRows);
       if (Object.keys(headers).length > 0) {
@@ -433,19 +562,22 @@ export default function McpServerModal({
       }
     }
 
-    const priority = Number(form.priority);
     const tags = form.tags
       .split(',')
       .map((tag) => tag.trim())
       .filter(Boolean);
+    /**
+     * pwc_tars updates only the fields a request carries, so a cleared description, tag list or
+     * priority is sent as its empty value; leaving it out would keep the old one.
+     */
     return {
       name: form.name.trim(),
-      code: form.code.trim() || undefined,
-      description: form.description.trim() || undefined,
+      code: form.code.trim(),
+      description: form.description.trim(),
       type: form.type,
       is_enabled: form.enabled,
-      ...(form.priority.trim() !== '' && Number.isFinite(priority) ? { priority } : {}),
-      ...(tags.length > 0 ? { tags } : {}),
+      priority,
+      tags,
       ...(envVars ? { env_vars: envVars } : {}),
       connection_config: connection,
       /** Fixed values live in tool_config next to the naming options already stored there. */
@@ -460,13 +592,6 @@ export default function McpServerModal({
 
     const input = buildInput();
     if (!input) {
-      if (!form.name.trim()) {
-        setFormTab('basic');
-      } else if (form.type === 'custom_api' && form.tools.length === 0) {
-        setFormTab('tools');
-      } else {
-        setFormTab('connection');
-      }
       return;
     }
     try {
@@ -564,7 +689,7 @@ export default function McpServerModal({
               </div>
             </>
           )}
-          <div className={form.auth.type === 'bearer' ? 'col-span-2' : 'col-span-2'}>
+          <div className="col-span-2">
             <Label>{localize('com_ui_tars_mcp_auth_value')}</Label>
             <Input
               className="mt-1"
@@ -597,26 +722,32 @@ export default function McpServerModal({
               label={localize('com_ui_tars_mcp_oidc_issuer')}
               help={localize('com_ui_tars_mcp_oidc_issuer_help')}
               portalElement={dialogElement}
+              required
             />
             <Input
               id="tars-mcp-oidc-issuer"
               className="mt-1"
+              aria-invalid={showValidationErrors && missing.oidcIssuer}
               value={form.auth.oidcIssuer}
               onChange={(e) => setAuth('oidcIssuer', e.target.value)}
               placeholder="https://idp.example.com/realms/main"
             />
+            <RequiredError show={showValidationErrors && missing.oidcIssuer} />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <Label htmlFor="tars-mcp-oidc-client-id">
                 {localize('com_ui_tars_mcp_oidc_client_id')}
+                <RequiredMark />
               </Label>
               <Input
                 id="tars-mcp-oidc-client-id"
                 className="mt-1"
+                aria-invalid={showValidationErrors && missing.oidcClientId}
                 value={form.auth.oidcClientId}
                 onChange={(e) => setAuth('oidcClientId', e.target.value)}
               />
+              <RequiredError show={showValidationErrors && missing.oidcClientId} />
             </div>
             <div>
               <FieldLabel
@@ -741,31 +872,31 @@ export default function McpServerModal({
         <div>
           <Label htmlFor="tars-mcp-name">
             {localize('com_ui_name')}
-            <span className="text-status-error-strong"> *</span>
+            <RequiredMark />
           </Label>
           <Input
-            id="tars-mcp-openapi-url"
+            id="tars-mcp-name"
             className="placeholder:text-text-muted mt-1"
-            aria-invalid={showValidationErrors && !form.openapiUrl.trim()}
-            value={form.openapiUrl}
-            onChange={(e) => set('openapiUrl', e.target.value)}
-            placeholder="https://api.example.com/openapi.json"
+            aria-invalid={showValidationErrors && missing.name}
+            value={form.name}
+            onChange={(e) => set('name', e.target.value)}
           />
-          {showValidationErrors && !form.name.trim() && (
-            <p className="text-status-error-strong mt-1 text-xs">
-              {localize('com_ui_tars_models_required')}
-            </p>
-          )}
+          <RequiredError show={showValidationErrors && missing.name} />
         </div>
         <div>
-          <Label htmlFor="tars-mcp-code">{localize('com_ui_tars_mcp_code')}</Label>
+          <Label htmlFor="tars-mcp-code">
+            {localize('com_ui_tars_mcp_code')}
+            <RequiredMark />
+          </Label>
           <Input
             id="tars-mcp-code"
             className="placeholder:text-text-muted mt-1"
+            aria-invalid={showValidationErrors && missing.code}
             value={form.code}
             onChange={(e) => set('code', e.target.value)}
             placeholder="issues"
           />
+          <RequiredError show={showValidationErrors && missing.code} />
           <p className="text-text-secondary mt-1 text-xs">
             {localize('com_ui_tars_mcp_code_hint')}
           </p>
@@ -787,6 +918,8 @@ export default function McpServerModal({
             id="tars-mcp-priority"
             className="mt-1"
             type="number"
+            step={1}
+            aria-invalid={showValidationErrors && parsePriority(form.priority) == null}
             value={form.priority}
             onChange={(e) => set('priority', e.target.value)}
             placeholder="0"
@@ -835,6 +968,22 @@ export default function McpServerModal({
     </div>
   );
 
+  const openapiNeedsBaseUrl = form.type === 'openapi' && form.auth.type === 'oidc';
+  const timeoutField = (
+    <div>
+      <Label htmlFor="tars-mcp-timeout">{localize('com_ui_tars_mcp_timeout')}</Label>
+      <Input
+        id="tars-mcp-timeout"
+        className="mt-1"
+        inputMode="numeric"
+        aria-invalid={showValidationErrors && parseTimeout(form.timeout) == null}
+        value={form.timeout}
+        onChange={(e) => set('timeout', e.target.value)}
+        placeholder={String(DEFAULT_TIMEOUT)}
+      />
+    </div>
+  );
+
   const connectionTab = (
     <div className="space-y-4">
       {form.type === 'openapi' && (
@@ -842,23 +991,19 @@ export default function McpServerModal({
           <div>
             <Label htmlFor="tars-mcp-openapi-url">
               {localize('com_ui_tars_mcp_openapi_url')}
-              <span className="text-status-error-strong"> *</span>
+              <RequiredMark />
             </Label>
             <div className="mt-1 flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <Input
                   id="tars-mcp-openapi-url"
                   className="placeholder:text-text-muted mt-1"
-                  aria-invalid={showValidationErrors && !form.openapiUrl.trim()}
+                  aria-invalid={showValidationErrors && missing.openapiUrl}
                   value={form.openapiUrl}
                   onChange={(e) => set('openapiUrl', e.target.value)}
                   placeholder="https://api.example.com/openapi.json"
                 />
-                {showValidationErrors && !form.openapiUrl.trim() && (
-                  <p className="text-status-error-strong mt-1 text-xs">
-                    {localize('com_ui_tars_models_required')}
-                  </p>
-                )}
+                <RequiredError show={showValidationErrors && missing.openapiUrl} />
               </div>
               <Button variant="outline" onClick={handleParse} disabled={parseMutation.isLoading}>
                 {parseMutation.isLoading ? <Spinner /> : localize('com_ui_tars_mcp_parse')}
@@ -867,39 +1012,48 @@ export default function McpServerModal({
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <Label htmlFor="tars-mcp-base-url">{localize('com_ui_tars_mcp_base_url')}</Label>
+              <Label htmlFor="tars-mcp-base-url">
+                {localize('com_ui_tars_mcp_base_url')}
+                {openapiNeedsBaseUrl && <RequiredMark />}
+              </Label>
               <Input
                 id="tars-mcp-base-url"
                 className="placeholder:text-text-muted mt-1"
+                aria-invalid={showValidationErrors && missing.baseUrl}
                 value={form.baseUrl}
                 onChange={(e) => set('baseUrl', e.target.value)}
-                placeholder={localize('com_ui_tars_mcp_base_url_optional')}
+                placeholder={
+                  openapiNeedsBaseUrl
+                    ? 'https://api.example.com'
+                    : localize('com_ui_tars_mcp_base_url_optional')
+                }
               />
+              <RequiredError show={showValidationErrors && missing.baseUrl} />
             </div>
-            <div>
-              <Label htmlFor="tars-mcp-timeout">{localize('com_ui_tars_mcp_timeout')}</Label>
-              <Input
-                id="tars-mcp-timeout"
-                className="mt-1"
-                value={form.timeout}
-                onChange={(e) => set('timeout', e.target.value)}
-              />
-            </div>
+            {timeoutField}
           </div>
           {parsed != null && <McpParsedTools spec={parsed} />}
         </div>
       )}
 
       {form.type === 'custom_api' && (
-        <div className="border-border-light rounded-lg border p-3">
-          <Label htmlFor="tars-mcp-custom-base">{localize('com_ui_tars_mcp_base_url')}</Label>
-          <Input
-            id="tars-mcp-custom-base"
-            className="mt-1"
-            value={form.baseUrl}
-            onChange={(e) => set('baseUrl', e.target.value)}
-            placeholder="https://api.example.com"
-          />
+        <div className="border-border-light grid grid-cols-2 gap-3 rounded-lg border p-3">
+          <div>
+            <Label htmlFor="tars-mcp-custom-base">
+              {localize('com_ui_tars_mcp_base_url')}
+              <RequiredMark />
+            </Label>
+            <Input
+              id="tars-mcp-custom-base"
+              className="mt-1"
+              aria-invalid={showValidationErrors && missing.baseUrl}
+              value={form.baseUrl}
+              onChange={(e) => set('baseUrl', e.target.value)}
+              placeholder="https://api.example.com"
+            />
+            <RequiredError show={showValidationErrors && missing.baseUrl} />
+          </div>
+          {timeoutField}
         </div>
       )}
 
@@ -921,14 +1075,19 @@ export default function McpServerModal({
           {form.transport === 'streamable_http' && (
             <>
               <div>
-                <Label htmlFor="tars-mcp-external-url">{localize('com_ui_tars_mcp_url')}</Label>
+                <Label htmlFor="tars-mcp-external-url">
+                  {localize('com_ui_tars_mcp_url')}
+                  <RequiredMark />
+                </Label>
                 <Input
                   id="tars-mcp-external-url"
                   className="mt-1"
+                  aria-invalid={showValidationErrors && missing.externalUrl}
                   value={form.externalUrl}
                   onChange={(e) => set('externalUrl', e.target.value)}
                   placeholder="https://mcp.example.com/mcp"
                 />
+                <RequiredError show={showValidationErrors && missing.externalUrl} />
               </div>
               {form.auth.type !== 'oidc' && (
                 <div>
@@ -953,14 +1112,19 @@ export default function McpServerModal({
                 {localize('com_ui_tars_mcp_stdio_warning')}
               </p>
               <div>
-                <Label htmlFor="tars-mcp-command">{localize('com_ui_tars_mcp_command')}</Label>
+                <Label htmlFor="tars-mcp-command">
+                  {localize('com_ui_tars_mcp_command')}
+                  <RequiredMark />
+                </Label>
                 <Input
                   id="tars-mcp-command"
                   className="mt-1"
+                  aria-invalid={showValidationErrors && missing.command}
                   value={form.command}
                   onChange={(e) => set('command', e.target.value)}
                   placeholder="uvx"
                 />
+                <RequiredError show={showValidationErrors && missing.command} />
               </div>
               <div>
                 <Label htmlFor="tars-mcp-args">{localize('com_ui_tars_mcp_args')}</Label>
@@ -985,7 +1149,7 @@ export default function McpServerModal({
         <McpStaticHeaders value={form.headerRows} onChange={(rows) => set('headerRows', rows)} />
       )}
 
-      {!(form.type === 'external' && form.transport === 'stdio') && authFields}
+      {usesAuth(form) && authFields}
     </div>
   );
 
