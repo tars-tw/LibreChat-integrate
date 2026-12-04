@@ -90,6 +90,32 @@ export async function fetchTarsSchedules(
   return data?.schedule_list ?? [];
 }
 
+export interface TarsScheduleLimit {
+  file_count: number;
+  min_minutes: number;
+}
+
+/** The shortest interval for one source (`GET /api/schedule/schedule_limit`). */
+export async function fetchTarsScheduleLimit(
+  source: {
+    knowledgeBaseId: string;
+    datasetType: string;
+    datasetId: string;
+    associationId?: string;
+  },
+  baseUrl?: string,
+): Promise<TarsScheduleLimit> {
+  return tarsFetch<TarsScheduleLimit>('/api/schedule/schedule_limit', {
+    query: {
+      knowledge_base_id: source.knowledgeBaseId,
+      dataset_type: source.datasetType,
+      dataset_id: source.datasetId,
+      ...(source.associationId ? { association_id: source.associationId } : {}),
+    },
+    baseUrl,
+  });
+}
+
 /**
  * Schedules a dataset (`POST /api/schedule/create_schedule`).
  *

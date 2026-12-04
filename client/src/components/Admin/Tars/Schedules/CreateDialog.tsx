@@ -14,6 +14,7 @@ import {
 import type { ScheduleSettingsValue } from './Settings';
 import {
   useTarsSchedulesQuery,
+  useTarsScheduleLimitQuery,
   useTarsKnowledgeBasesQuery,
   useCreateTarsScheduleMutation,
   useTarsKnowledgeBaseDatasetsQuery,
@@ -109,6 +110,14 @@ export default function ScheduleCreateDialog({
     sources.find((source) => source.key === picked && source.schedule == null) ??
     sources.find((source) => source.schedule == null);
 
+  const limitQuery = useTarsScheduleLimitQuery({
+    knowledgeBaseId,
+    datasetType: chosen?.type,
+    datasetId: chosen?.datasetId,
+    associationId: chosen?.associationId,
+  });
+  const minMinutes = limitQuery.data?.min_minutes;
+
   const knowledgeBaseName =
     (knowledgeBasesQuery.data ?? []).find((kb) => kb.id === knowledgeBaseId)?.name ??
     datasetsQuery.data?.knowledge_base?.name ??
@@ -119,11 +128,21 @@ export default function ScheduleCreateDialog({
       showToast({ message: localize('com_ui_tars_sched_created'), status: 'success' });
       onClose();
     },
-    onError: () =>
-      showToast({ message: localize('com_ui_tars_sched_create_failed'), status: 'error' }),
+    onError: (error: unknown) => {
+      const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      showToast({
+        message: reason ?? localize('com_ui_tars_sched_create_failed'),
+        status: 'error',
+      });
+    },
   });
 
-  const canCreate = chosen != null && !settingsInvalid(value) && !createMutation.isLoading;
+  /** Not offered until the limit is known, so a too-short interval cannot slip through. */
+  const canCreate =
+    chosen != null &&
+    minMinutes != null &&
+    !settingsInvalid(value, minMinutes) &&
+    !createMutation.isLoading;
 
   const create = () => {
     if (chosen == null) {
@@ -269,7 +288,17 @@ export default function ScheduleCreateDialog({
                 label={localize('com_ui_tars_sched_settings')}
                 required={false}
               />
-              <ScheduleSettings value={value} onChange={setValue} />
+              {limitQuery.isError && (
+                <Alert variant="error" role="alert">
+                  {localize('com_ui_tars_sched_limit_failed')}
+                </Alert>
+              )}
+              <ScheduleSettings
+                value={value}
+                onChange={setValue}
+                minMinutes={minMinutes}
+                fileCount={limitQuery.data?.file_count}
+              />
             </section>
           </div>
         }

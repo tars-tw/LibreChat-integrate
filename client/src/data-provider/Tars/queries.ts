@@ -108,6 +108,7 @@ import type {
   TTarsReleaseNotesResponse,
   TTarsWorkflowAccount,
   TTarsWorkflowAccountsResponse,
+  TTarsScheduleLimit,
 } from 'librechat-data-provider';
 import type { UseQueryOptions, QueryObserverResult } from '@tanstack/react-query';
 import { useGetStartupConfig } from '../Endpoints';
@@ -340,6 +341,35 @@ export const useTarsSchedulesQuery = (
       refetchOnWindowFocus: false,
       refetchInterval: (data) =>
         (data ?? []).some((schedule) => schedule.last_status === 'running') ? 5000 : false,
+      ...config,
+    },
+  );
+};
+
+/** The shortest interval pwc_tars allows for one source, from its file count. */
+export const useTarsScheduleLimitQuery = (
+  params: {
+    knowledgeBaseId: string;
+    datasetType?: string;
+    datasetId?: string;
+    associationId?: string | null;
+  },
+  config?: UseQueryOptions<TTarsScheduleLimit>,
+): QueryObserverResult<TTarsScheduleLimit> => {
+  const { knowledgeBaseId, datasetType = '', datasetId = '', associationId } = params;
+  return useQuery<TTarsScheduleLimit>(
+    [QueryKeys.tarsScheduleLimit, knowledgeBaseId, datasetType, datasetId, associationId ?? ''],
+    () =>
+      dataService.getTarsScheduleLimit({
+        knowledgeBaseId,
+        datasetType,
+        datasetId,
+        associationId,
+      }),
+    {
+      enabled: knowledgeBaseId !== '' && datasetType !== '' && datasetId !== '',
+      refetchOnWindowFocus: false,
+      refetchOnMount: 'always',
       ...config,
     },
   );

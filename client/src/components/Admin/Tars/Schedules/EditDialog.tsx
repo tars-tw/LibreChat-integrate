@@ -1,8 +1,15 @@
 import { useState } from 'react';
-import { Button, OGDialog, OGDialogTemplate, Spinner, useToastContext } from '@librechat/client';
+import {
+  Alert,
+  Button,
+  OGDialog,
+  OGDialogTemplate,
+  Spinner,
+  useToastContext,
+} from '@librechat/client';
 import type { TTarsSchedule } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from './Settings';
-import { useUpdateTarsScheduleMutation } from '~/data-provider';
+import { useTarsScheduleLimitQuery, useUpdateTarsScheduleMutation } from '~/data-provider';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { toLocalInput } from './helpers';
 import { useLocalize } from '~/hooks';
@@ -32,16 +39,28 @@ export default function ScheduleEditDialog({
     endTime: toLocalInput(schedule.end_time),
   });
 
+  const limitQuery = useTarsScheduleLimitQuery({
+    knowledgeBaseId: schedule.knowledge_base_id,
+    datasetType: schedule.dataset_type,
+    datasetId: schedule.dataset_id,
+    associationId: schedule.association_id,
+  });
+  const minMinutes = limitQuery.data?.min_minutes;
+
   const updateMutation = useUpdateTarsScheduleMutation({
     onSuccess: () => {
       showToast({ message: localize('com_ui_tars_sched_updated'), status: 'success' });
       onClose();
       onSaved?.();
     },
-    onError: () => showToast({ message: localize('com_ui_tars_admin_error'), status: 'error' }),
+    onError: (error: unknown) => {
+      const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
+      showToast({ message: reason ?? localize('com_ui_tars_admin_error'), status: 'error' });
+    },
   });
 
-  const invalid = settingsInvalid(value);
+  /** Not saveable until the limit is known, so a too-short interval cannot slip through. */
+  const invalid = minMinutes == null || settingsInvalid(value, minMinutes);
 
   return (
     <OGDialog open={true} onOpenChange={(open) => !open && !updateMutation.isLoading && onClose()}>
@@ -53,7 +72,21 @@ export default function ScheduleEditDialog({
         className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:840px)]:overflow-y-auto"
         showCloseButton={true}
         mainClassName="min-w-0"
-        main={<ScheduleSettings value={value} onChange={setValue} />}
+        main={
+          <div className="min-w-0 space-y-4">
+            {limitQuery.isError && (
+              <Alert variant="error" role="alert">
+                {localize('com_ui_tars_sched_limit_failed')}
+              </Alert>
+            )}
+            <ScheduleSettings
+              value={value}
+              onChange={setValue}
+              minMinutes={minMinutes}
+              fileCount={limitQuery.data?.file_count}
+            />
+          </div>
+        }
         buttons={
           <Button
             variant="submit"
