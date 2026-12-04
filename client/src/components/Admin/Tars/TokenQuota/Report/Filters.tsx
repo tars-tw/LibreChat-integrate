@@ -271,6 +271,7 @@ export default function Filters({
                     selected={filters.groupIds}
                     onChange={(groupIds) => onChange({ ...filters, groupIds })}
                     placeholder={localize('com_ui_tars_report_pick_groups')}
+                    chips
                   />
                 </div>
               )}
