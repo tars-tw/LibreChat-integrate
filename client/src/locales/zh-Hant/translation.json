@@ -6118,5 +6118,11 @@
   "com_ui_tars_report_member_search_placeholder": "搜尋使用者名稱或 Email",
   "com_ui_tars_report_member_search_empty": "找不到符合的使用者",
   "com_ui_tars_models_endpoint_copy_from": "從現有模型帶入 Endpoint 設定（選填）",
-  "com_ui_tars_models_endpoint_copy_none": "不帶入"
+  "com_ui_tars_models_endpoint_copy_none": "不帶入",
+  "com_ui_tars_sched_unit_minute": "分鐘",
+  "com_ui_tars_sched_unit_hour": "小時",
+  "com_ui_tars_sched_min_interval": "間隔至少需 {{0}} 分鐘",
+  "com_ui_tars_sched_hourly": "每小時",
+  "com_ui_tars_sched_limit_failed": "無法取得排程限制，請稍後再試",
+  "com_ui_tars_sched_min_interval_files": "此項目有 {{0}} 個檔案（每個預估 {{2}} 分鐘），間隔至少需 {{1}} 分鐘"
 }

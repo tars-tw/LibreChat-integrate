@@ -13,10 +13,28 @@ export interface ScheduleSettingsValue {
   endTime: string;
 }
 
+/** The one-click choices; minutes are reached through 自訂. */
+const PRESET_UNITS: string[] = FREQUENCY_UNITS.filter((unit) => unit !== 'minute');
+
+/** Must match UNIT_MINUTES in pwc_tars's schedule_limit.py. */
+const UNIT_MINUTES: Record<string, number> = {
+  minute: 1,
+  hour: 60,
+  day: 1440,
+  week: 10080,
+  month: 43200,
+};
+
+const belowMinimum = (frequency: number, unit: string, minMinutes: number): boolean =>
+  frequency * (UNIT_MINUTES[unit] ?? 0) < minMinutes;
+
 /** Whether the cadence is one pwc_tars will accept. */
-export const settingsInvalid = (value: ScheduleSettingsValue): boolean => {
+export const settingsInvalid = (value: ScheduleSettingsValue, minMinutes: number = 1): boolean => {
   const frequency = Number(value.frequency);
   if (!Number.isInteger(frequency) || frequency < 1) {
+    return true;
+  }
+  if (belowMinimum(frequency, value.frequencyUnit, minMinutes)) {
     return true;
   }
   if (value.startTime === '') {
@@ -28,24 +46,30 @@ export const settingsInvalid = (value: ScheduleSettingsValue): boolean => {
 
 const CUSTOM = 'custom';
 
-/** Once a unit is the common case; anything else is typed in. */
+/** Once an hour, day, week or month is the common case; anything else is typed in. */
 const isPreset = (value: ScheduleSettingsValue): boolean =>
-  value.frequency === '1' && (FREQUENCY_UNITS as readonly string[]).includes(value.frequencyUnit);
+  value.frequency === '1' && PRESET_UNITS.includes(value.frequencyUnit);
 
 /**
  * The cadence fields, shared by the create and edit dialogs and the document
  * group's own schedule section.
  *
- * Daily, weekly and monthly are one click; 自訂 opens 每 N 天/週/月 for the
- * rest. The end time is opt-in, and the sentence underneath reads the whole
- * setting back so it can be checked before saving.
+ * Hourly, daily, weekly and monthly are one click; 自訂 opens 每 N
+ * 分鐘/小時/天/週/月 for the rest. The end time is opt-in, and the sentence underneath reads the
+ * whole setting back so it can be checked before saving.
  */
 export default function ScheduleSettings({
   value,
   onChange,
+  minMinutes = 1,
+  fileCount,
 }: {
   value: ScheduleSettingsValue;
   onChange: (next: ScheduleSettingsValue) => void;
+  /** The shortest interval pwc_tars allows for the chosen source. */
+  minMinutes?: number;
+  /** The file count behind the limit; 0 when the fixed minimum applies instead. */
+  fileCount?: number;
 }) {
   const localize = useLocalize();
   const { i18n } = useTranslation();
@@ -59,6 +83,7 @@ export default function ScheduleSettings({
 
   const frequency = Number(value.frequency);
   const frequencyInvalid = !Number.isInteger(frequency) || frequency < 1;
+  const tooShort = !frequencyInvalid && belowMinimum(frequency, value.frequencyUnit, minMinutes);
   const rangeInvalid = value.endTime !== '' && value.endTime <= value.startTime;
 
   const unitLabel = (unit: string) => {
@@ -81,7 +106,7 @@ export default function ScheduleSettings({
   };
 
   const preview = () => {
-    if (frequencyInvalid || value.startTime === '' || rangeInvalid) {
+    if (frequencyInvalid || tooShort || value.startTime === '' || rangeInvalid) {
       return null;
     }
     const start = formatLocalDisplay(value.startTime, i18n.language);
@@ -106,7 +131,7 @@ export default function ScheduleSettings({
         </Label>
         <Radio
           options={[
-            ...FREQUENCY_UNITS.map((unit) => ({
+            ...PRESET_UNITS.map((unit) => ({
               value: unit,
               label: cadenceText(localize, 1, unit),
             })),
@@ -125,10 +150,10 @@ export default function ScheduleSettings({
               </span>
               <Input
                 type="number"
-                min={1}
+                min={value.frequencyUnit === 'minute' ? minMinutes : 1}
                 value={value.frequency}
                 onChange={(event) => set('frequency', event.target.value)}
-                aria-invalid={frequencyInvalid}
+                aria-invalid={frequencyInvalid || tooShort}
                 aria-label={localize('com_ui_tars_sched_frequency')}
                 className="w-24"
               />
@@ -148,6 +173,19 @@ export default function ScheduleSettings({
               </p>
             )}
           </div>
+        )}
+        {/* Outside the custom fields, so a preset such as 每小時 shows it too. */}
+        {tooShort && (
+          <p className="text-text-destructive text-xs" role="alert">
+            {fileCount != null && fileCount > 0
+              ? localize('com_ui_tars_sched_min_interval_files', {
+                  0: String(fileCount),
+                  1: String(minMinutes),
+                  /* A file-based limit is files × minutes each, so this is exact. */
+                  2: String(minMinutes / fileCount),
+                })
+              : localize('com_ui_tars_sched_min_interval', { 0: String(minMinutes) })}
+          </p>
         )}
       </div>
 

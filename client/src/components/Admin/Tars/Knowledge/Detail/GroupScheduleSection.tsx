@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Button, Spinner, Switch, useToastContext } from '@librechat/client';
+import { Alert, Button, Spinner, Switch, useToastContext } from '@librechat/client';
 import type { TTarsDatasetFileSystemLink } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from '../../Schedules/Settings';
 import {
   useCreateTarsScheduleMutation,
   useTarsScheduleActionMutation,
+  useTarsScheduleLimitQuery,
   useTarsSchedulesQuery,
   useUpdateTarsScheduleMutation,
 } from '~/data-provider';
@@ -79,8 +80,18 @@ export default function GroupScheduleSection({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [schedule?.id]);
 
-  const onError = () =>
-    showToast({ message: localize('com_ui_tars_admin_error'), status: 'error' });
+  const limitQuery = useTarsScheduleLimitQuery({
+    knowledgeBaseId,
+    datasetType: 'file_system',
+    datasetId: link.dataset_file_system_id,
+    associationId: link.id,
+  });
+  const minMinutes = limitQuery.data?.min_minutes;
+
+  const onError = (error: unknown) => {
+    const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
+    showToast({ message: reason ?? localize('com_ui_tars_admin_error'), status: 'error' });
+  };
 
   const createMutation = useCreateTarsScheduleMutation({ onError });
   const updateMutation = useUpdateTarsScheduleMutation({ onError });
@@ -93,7 +104,8 @@ export default function GroupScheduleSection({
     stopMutation.isLoading ||
     restartMutation.isLoading;
 
-  const invalid = enabled && settingsInvalid(value);
+  /** Not saveable until the limit is known, so a too-short interval cannot slip through. */
+  const invalid = enabled && (minMinutes == null || settingsInvalid(value, minMinutes));
   const canSave = !invalid && !isBusy && (schedule != null || enabled);
 
   const scheduleInput = () => ({
@@ -161,7 +173,17 @@ export default function GroupScheduleSection({
 
       {enabled && (
         <>
-          <ScheduleSettings value={value} onChange={setValue} />
+          {limitQuery.isError && (
+            <Alert variant="error" role="alert">
+              {localize('com_ui_tars_sched_limit_failed')}
+            </Alert>
+          )}
+          <ScheduleSettings
+            value={value}
+            onChange={setValue}
+            minMinutes={minMinutes}
+            fileCount={limitQuery.data?.file_count}
+          />
           <div className="flex justify-end">
             <Button variant="submit" disabled={!canSave} onClick={save} className="gap-1.5">
               {isBusy ? <Spinner className="size-4" /> : localize('com_ui_save')}
