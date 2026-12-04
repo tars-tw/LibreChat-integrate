@@ -272,10 +272,12 @@ const DATASET_TYPE_ICONS: Record<string, LucideIcon> = {
 
 export const datasetTypeIcon = (type: string): LucideIcon => DATASET_TYPE_ICONS[type] ?? CircleHelp;
 
-export const FREQUENCY_UNITS = ['day', 'week', 'month'] as const;
+export const FREQUENCY_UNITS = ['minute', 'hour', 'day', 'week', 'month'] as const;
 export type FrequencyUnit = (typeof FREQUENCY_UNITS)[number];
 
 const UNIT_KEYS: Record<string, TranslationKeys> = {
+  minute: 'com_ui_tars_sched_unit_minute',
+  hour: 'com_ui_tars_sched_unit_hour',
   day: 'com_ui_tars_sched_unit_day',
   week: 'com_ui_tars_sched_unit_week',
   month: 'com_ui_tars_sched_unit_month',
@@ -285,6 +287,7 @@ export const unitKey = (unit: string): TranslationKeys | null => UNIT_KEYS[unit]
 
 /** A cadence of one unit reads as a word of its own: 每天, not 每 1 天. */
 const SINGLE_UNIT_KEYS: Record<string, TranslationKeys> = {
+  hour: 'com_ui_tars_sched_hourly',
   day: 'com_ui_tars_sched_daily',
   week: 'com_ui_tars_sched_weekly',
   month: 'com_ui_tars_sched_monthly',
