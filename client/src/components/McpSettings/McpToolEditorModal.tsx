@@ -28,6 +28,8 @@ export interface ParamDraft {
   required: boolean;
   description: string;
   value: string;
+  /** The stored entry this row was read from, so keys the editor does not show survive a save. */
+  source?: Record<string, unknown>;
 }
 
 export interface BodyPropertyDraft {
@@ -36,6 +38,7 @@ export interface BodyPropertyDraft {
   required: boolean;
   description: string;
   value: string;
+  source?: Record<string, unknown>;
 }
 
 export interface ToolDraft {
@@ -47,6 +50,7 @@ export interface ToolDraft {
   bodyContentType: string;
   bodyWrap: string;
   bodyProperties: BodyPropertyDraft[];
+  source?: Record<string, unknown>;
 }
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
@@ -58,6 +62,8 @@ const BODY_CONTENT_TYPES = [
 ];
 const PARAM_LOCATIONS: ParamLocation[] = ['path', 'query', 'header', 'cookie'];
 const TOOL_NAME_RE = /^[A-Za-z0-9_-]+$/;
+/** Mirrors pwc_tars `custom_api._PATH_PARAM_RE`. */
+const PATH_PLACEHOLDER_RE = /\{([^{}]+)\}/g;
 
 const isParamLocation = (value: unknown): value is ParamLocation =>
   PARAM_LOCATIONS.includes(value as ParamLocation);
@@ -67,6 +73,35 @@ const asRecord = (value: unknown): Record<string, unknown> =>
 
 const fixedValueOf = (value: string): { value?: string } =>
   value.trim() ? { value: value.trim() } : {};
+
+const descriptionOf = (description: string): { description?: string } =>
+  description.trim() ? { description: description.trim() } : {};
+
+/** `source` without the keys the editor owns, which the row's own values replace. */
+function untouchedKeys(
+  source: Record<string, unknown> | undefined,
+  owned: string[],
+): Record<string, unknown> {
+  const rest = { ...source };
+  for (const key of owned) {
+    delete rest[key];
+  }
+  return rest;
+}
+
+/**
+ * The parameter schema to store. Keys the editor does not show (`enum`, `items`, `format`,
+ * `default`) are kept while the type is unchanged; a new type drops them, since they described
+ * the old one.
+ */
+function paramSchemaOf(param: ParamDraft): Record<string, unknown> {
+  const schema = asRecord(param.source?.schema);
+  if (String(schema.type ?? 'string') !== param.type) {
+    return { type: param.type };
+  }
+  const { description: _description, ...rest } = schema;
+  return { ...rest, type: param.type };
+}
 
 export const emptyToolDraft = (): ToolDraft => ({
   name: '',
@@ -84,7 +119,7 @@ export function toToolDraft(raw: unknown): ToolDraft {
   const tool = asRecord(raw);
   const requestBody = tool.request_body != null ? asRecord(tool.request_body) : null;
   const parameters = Array.isArray(tool.parameters)
-    ? tool.parameters.map((param) => {
+    ? tool.parameters.map((param): ParamDraft => {
         const p = asRecord(param);
         const schema = asRecord(p.schema);
         return {
@@ -94,11 +129,12 @@ export function toToolDraft(raw: unknown): ToolDraft {
           required: Boolean(p.required),
           description: String(p.description ?? schema.description ?? ''),
           value: p.value == null ? '' : String(p.value),
+          source: p,
         };
       })
     : [];
   const bodyProperties = Array.isArray(requestBody?.properties)
-    ? (requestBody.properties as unknown[]).map((prop) => {
+    ? (requestBody.properties as unknown[]).map((prop): BodyPropertyDraft => {
         const p = asRecord(prop);
         return {
           name: String(p.name ?? ''),
@@ -106,6 +142,7 @@ export function toToolDraft(raw: unknown): ToolDraft {
           required: Boolean(p.required),
           description: String(p.description ?? ''),
           value: p.value == null ? '' : String(p.value),
+          source: p,
         };
       })
     : [];
@@ -118,36 +155,47 @@ export function toToolDraft(raw: unknown): ToolDraft {
     bodyContentType: String(requestBody?.content_type ?? 'application/json'),
     bodyWrap: String(requestBody?.wrap ?? ''),
     bodyProperties,
+    source: tool,
   };
 }
 
-/** Converts form state back into the raw shape pwc_tars's custom_api executor expects. */
+const PARAM_KEYS = ['name', 'in', 'required', 'description', 'schema', 'value'];
+const BODY_PROPERTY_KEYS = ['name', 'type', 'required', 'description', 'value'];
+const TOOL_KEYS = ['name', 'description', 'method', 'path', 'parameters', 'request_body'];
+const BODY_KEYS = ['content_type', 'wrap', 'properties'];
+
+/**
+ * Converts form state back into the raw shape pwc_tars's custom_api executor expects. A path
+ * parameter is always required: the URL cannot be built without it.
+ */
 export function toolDraftToStored(draft: ToolDraft): Record<string, unknown> {
   const stored: Record<string, unknown> = {
+    ...untouchedKeys(draft.source, TOOL_KEYS),
     name: draft.name.trim(),
     method: draft.method,
     path: draft.path.trim(),
     parameters: draft.parameters.map((param) => ({
+      ...untouchedKeys(param.source, PARAM_KEYS),
       name: param.name.trim(),
       in: param.in,
-      required: param.required,
-      ...(param.description.trim() ? { description: param.description.trim() } : {}),
-      schema: { type: param.type },
+      required: param.in === 'path' ? true : param.required,
+      ...descriptionOf(param.description),
+      schema: paramSchemaOf(param),
       ...fixedValueOf(param.value),
     })),
+    ...descriptionOf(draft.description),
   };
-  if (draft.description.trim()) {
-    stored.description = draft.description.trim();
-  }
   if (draft.method !== 'GET' && draft.bodyProperties.length > 0) {
     stored.request_body = {
+      ...untouchedKeys(asRecord(draft.source?.request_body), BODY_KEYS),
       content_type: draft.bodyContentType,
       ...(draft.bodyWrap.trim() ? { wrap: draft.bodyWrap.trim() } : {}),
       properties: draft.bodyProperties.map((prop) => ({
+        ...untouchedKeys(prop.source, BODY_PROPERTY_KEYS),
         name: prop.name.trim(),
         type: prop.type,
         required: prop.required,
-        ...(prop.description.trim() ? { description: prop.description.trim() } : {}),
+        ...descriptionOf(prop.description),
         ...fixedValueOf(prop.value),
       })),
     };
@@ -155,28 +203,87 @@ export function toolDraftToStored(draft: ToolDraft): Record<string, unknown> {
   return stored;
 }
 
-type ToolValidationError =
+export type ToolValidationKey =
   | 'com_ui_tars_mcp_tool_name_required'
   | 'com_ui_tars_mcp_tool_name_invalid'
   | 'com_ui_tars_mcp_tool_name_duplicate'
-  | 'com_ui_tars_mcp_tool_path_required';
+  | 'com_ui_tars_mcp_tool_path_required'
+  | 'com_ui_tars_mcp_tool_path_param_missing'
+  | 'com_ui_tars_mcp_param_name_required'
+  | 'com_ui_tars_mcp_param_name_duplicate'
+  | 'com_ui_tars_mcp_body_property_name_required'
+  | 'com_ui_tars_mcp_body_property_name_duplicate';
 
+/** A refused draft: the message key, and the field or placeholder it names when there is one. */
+export interface ToolValidationError {
+  key: ToolValidationKey;
+  name?: string;
+}
+
+/** The first name that repeats, compared trimmed; `keyOf` decides what counts as the same. */
+function firstDuplicate<T>(items: T[], keyOf: (item: T) => string): T | undefined {
+  const seen = new Set<string>();
+  return items.find((item) => {
+    const key = keyOf(item);
+    if (seen.has(key)) {
+      return true;
+    }
+    seen.add(key);
+    return false;
+  });
+}
+
+/**
+ * pwc_tars `validate_custom_api_config`'s per-tool checks (name, path, path placeholders), plus
+ * blank or repeated parameter and body field names, which pwc_tars accepts but cannot send as meant.
+ * Unknown system variables stay pwc_tars's to report.
+ */
 export function validateToolDraft(
   draft: ToolDraft,
   otherNames: Set<string>,
 ): ToolValidationError | null {
   const name = draft.name.trim();
   if (!name) {
-    return 'com_ui_tars_mcp_tool_name_required';
+    return { key: 'com_ui_tars_mcp_tool_name_required' };
   }
   if (!TOOL_NAME_RE.test(name)) {
-    return 'com_ui_tars_mcp_tool_name_invalid';
+    return { key: 'com_ui_tars_mcp_tool_name_invalid' };
   }
   if (otherNames.has(name)) {
-    return 'com_ui_tars_mcp_tool_name_duplicate';
+    return { key: 'com_ui_tars_mcp_tool_name_duplicate' };
   }
-  if (!draft.path.trim().startsWith('/')) {
-    return 'com_ui_tars_mcp_tool_path_required';
+  const path = draft.path.trim();
+  if (!path.startsWith('/')) {
+    return { key: 'com_ui_tars_mcp_tool_path_required' };
+  }
+  if (draft.parameters.some((param) => !param.name.trim())) {
+    return { key: 'com_ui_tars_mcp_param_name_required' };
+  }
+  const repeatedParam = firstDuplicate(
+    draft.parameters,
+    (param) => `${param.in}:${param.name.trim()}`,
+  );
+  if (repeatedParam) {
+    return { key: 'com_ui_tars_mcp_param_name_duplicate', name: repeatedParam.name.trim() };
+  }
+  const pathParams = new Set(
+    draft.parameters.filter((param) => param.in === 'path').map((param) => param.name.trim()),
+  );
+  const undeclared = [...path.matchAll(PATH_PLACEHOLDER_RE)].find(
+    ([, placeholder]) => !pathParams.has(placeholder),
+  );
+  if (undeclared) {
+    return { key: 'com_ui_tars_mcp_tool_path_param_missing', name: undeclared[1] };
+  }
+  if (draft.method === 'GET') {
+    return null;
+  }
+  if (draft.bodyProperties.some((prop) => !prop.name.trim())) {
+    return { key: 'com_ui_tars_mcp_body_property_name_required' };
+  }
+  const repeatedProp = firstDuplicate(draft.bodyProperties, (prop) => prop.name.trim());
+  if (repeatedProp) {
+    return { key: 'com_ui_tars_mcp_body_property_name_duplicate', name: repeatedProp.name.trim() };
   }
   return null;
 }
@@ -243,6 +350,18 @@ export default function McpToolEditorModal({
       bodyProperties: prev.bodyProperties.filter((_, i) => i !== index),
     }));
 
+  const shown = showValidationErrors ? error : null;
+  /** The refusal's message, when it belongs to one of the named groups of fields. */
+  const errorFor = (...prefixes: string[]): string | null =>
+    shown != null && prefixes.some((prefix) => shown.key.startsWith(prefix))
+      ? localize(shown.key, { name: shown.name ?? '' })
+      : null;
+  const nameError = errorFor('com_ui_tars_mcp_tool_name');
+  const pathError = errorFor('com_ui_tars_mcp_tool_path');
+  const paramError = errorFor('com_ui_tars_mcp_param_name');
+  const bodyError = errorFor('com_ui_tars_mcp_body_property');
+  const flagBlankName = (name: string) => showValidationErrors && !name.trim();
+
   const handleSave = () => {
     setShowValidationErrors(true);
 
@@ -275,18 +394,13 @@ export default function McpToolEditorModal({
                 <Input
                   id="tars-mcp-tool-name"
                   className="mt-1"
-                  aria-invalid={
-                    showValidationErrors &&
-                    (error === 'com_ui_tars_mcp_tool_name_required' ||
-                      error === 'com_ui_tars_mcp_tool_name_invalid' ||
-                      error === 'com_ui_tars_mcp_tool_name_duplicate')
-                  }
+                  aria-invalid={nameError != null}
                   value={draft.name}
                   onChange={(e) => set('name', e.target.value)}
                   placeholder="create_issue"
                 />
-                {showValidationErrors && error?.startsWith('com_ui_tars_mcp_tool_name') && (
-                  <p className="text-status-error-strong mt-1 text-xs">{localize(error)}</p>
+                {nameError != null && (
+                  <p className="text-status-error-strong mt-1 text-xs">{nameError}</p>
                 )}
               </div>
               <div>
@@ -311,15 +425,13 @@ export default function McpToolEditorModal({
               <Input
                 id="tars-mcp-tool-path"
                 className="mt-1"
-                aria-invalid={
-                  showValidationErrors && error === 'com_ui_tars_mcp_tool_path_required'
-                }
+                aria-invalid={pathError != null}
                 value={draft.path}
                 onChange={(e) => set('path', e.target.value)}
                 placeholder="/issues/{id}"
               />
-              {showValidationErrors && error === 'com_ui_tars_mcp_tool_path_required' && (
-                <p className="text-status-error-strong mt-1 text-xs">{localize(error)}</p>
+              {pathError != null && (
+                <p className="text-status-error-strong mt-1 text-xs">{pathError}</p>
               )}
               <p className="text-text-secondary mt-1 text-xs">
                 {localize('com_ui_tars_mcp_tool_path_hint')}
@@ -363,6 +475,7 @@ export default function McpToolEditorModal({
                         value={param.name}
                         onChange={(e) => updateParam(index, { name: e.target.value })}
                         aria-label={localize('com_ui_name')}
+                        aria-invalid={flagBlankName(param.name)}
                       />
                       <Dropdown
                         {...dropdownSearch}
@@ -389,7 +502,8 @@ export default function McpToolEditorModal({
                       />
                       <Switch
                         aria-label={localize('com_ui_tars_mcp_param_required')}
-                        checked={param.required}
+                        checked={param.in === 'path' || param.required}
+                        disabled={param.in === 'path'}
                         onCheckedChange={(checked) => updateParam(index, { required: checked })}
                       />
                       <Input
@@ -415,6 +529,9 @@ export default function McpToolEditorModal({
                     </div>
                   ))}
                 </div>
+              )}
+              {paramError != null && (
+                <p className="text-status-error-strong text-xs">{paramError}</p>
               )}
             </div>
 
@@ -471,6 +588,7 @@ export default function McpToolEditorModal({
                           value={prop.name}
                           onChange={(e) => updateBodyProp(index, { name: e.target.value })}
                           aria-label={localize('com_ui_name')}
+                          aria-invalid={flagBlankName(prop.name)}
                         />
                         <Dropdown
                           {...dropdownSearch}
@@ -511,6 +629,9 @@ export default function McpToolEditorModal({
                       </div>
                     ))}
                   </div>
+                )}
+                {bodyError != null && (
+                  <p className="text-status-error-strong text-xs">{bodyError}</p>
                 )}
               </div>
             )}
