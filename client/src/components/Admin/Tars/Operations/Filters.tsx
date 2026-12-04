@@ -52,6 +52,11 @@ interface ActiveFilter {
   clear?: (filters: OpsFilterState) => OpsFilterState;
 }
 
+const EXTRA_MODULES: PickerOption[] = [
+  { value: 'AUTH', label: 'AUTH' },
+  { value: 'Agent', label: 'Agent' },
+];
+
 /**
  * The operation-audit filter bar, laid out and behaving as the other audit
  * pages' do: a quick range beside the exact times, the pickers, then reset and
@@ -92,10 +97,15 @@ export default function Filters({
       })),
     [options],
   );
-  const moduleOptions: PickerOption[] = useMemo(
-    () => (options?.modules ?? []).map((module) => ({ value: module.value, label: module.title })),
-    [options],
-  );
+
+  const moduleOptions: PickerOption[] = useMemo(() => {
+    const extraValues = new Set(EXTRA_MODULES.map((option) => option.value));
+    const fromApi: PickerOption[] = (options?.modules ?? [])
+      .filter((module) => !extraValues.has(module.value))
+      .map((module) => ({ value: module.value, label: module.title }));
+    return [...EXTRA_MODULES, ...fromApi];
+  }, [options]);
+
   /**
    * The full verb list, not only the verbs already present in the trail —
    * "nothing was deleted this month" is itself a finding worth being able to ask
@@ -307,23 +317,6 @@ export default function Filters({
             />
           </div>
 
-          <Picker
-            id="tars-ops-users"
-            label={localize('com_ui_tars_audit_col_user')}
-            options={userOptions}
-            selected={filters.userIds}
-            onChange={(values) => set('userIds', values)}
-            placeholder={localize('com_ui_tars_audit_all_users')}
-            disabled={optionsLoading}
-          />
-          <Picker
-            id="tars-ops-actions"
-            label={localize('com_ui_tars_ops_col_action')}
-            options={actionOptions}
-            selected={filters.actionTypes}
-            onChange={(values) => set('actionTypes', values)}
-            placeholder={localize('com_ui_tars_ops_all_actions')}
-          />
           <div className="md:col-span-2">
             <Picker
               id="tars-ops-modules"
@@ -333,8 +326,29 @@ export default function Filters({
               onChange={(values) => set('modules', values)}
               placeholder={localize('com_ui_tars_ops_all_modules')}
               disabled={optionsLoading}
+              chips
             />
           </div>
+
+          <Picker
+            id="tars-ops-users"
+            label={localize('com_ui_tars_audit_col_user')}
+            options={userOptions}
+            selected={filters.userIds}
+            onChange={(values) => set('userIds', values)}
+            placeholder={localize('com_ui_tars_audit_all_users')}
+            disabled={optionsLoading}
+            chips
+          />
+          <Picker
+            id="tars-ops-actions"
+            label={localize('com_ui_tars_ops_col_action')}
+            options={actionOptions}
+            selected={filters.actionTypes}
+            onChange={(values) => set('actionTypes', values)}
+            placeholder={localize('com_ui_tars_ops_all_actions')}
+            chips
+          />
         </div>
 
         <div className="border-border-light flex flex-wrap items-center justify-end gap-2 border-t px-4 py-3">

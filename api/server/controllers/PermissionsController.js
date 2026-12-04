@@ -16,6 +16,7 @@ const {
   validateInsightsPermissionUpdates,
   isTarsConfigured,
   searchTarsPrincipals,
+  recordTarsAgentAudit,
 } = require('@librechat/api');
 const {
   bulkUpdateResourcePermissions,
@@ -37,6 +38,49 @@ const matchesCurrentTenant = (principal, tenantId) => {
     return true;
   }
   return principal?.tenantId === tenantId;
+};
+
+const getPrincipalNames = async (principals) => {
+  const userIds = principals.filter((p) => p.type === PrincipalType.USER && p.id).map((p) => p.id);
+
+  const groupIds = principals
+    .filter((p) => p.type === PrincipalType.GROUP && p.id)
+    .map((p) => p.id);
+
+  const [users, groups] = await Promise.all([
+    userIds.length > 0
+      ? db.findUsers({ _id: { $in: userIds } }, '_id username name email')
+      : Promise.resolve([]),
+
+    groupIds.length > 0
+      ? Promise.all(groupIds.map((id) => db.findGroupById(id, { _id: 1, name: 1 })))
+      : Promise.resolve([]),
+  ]);
+
+  const userMap = new Map(
+    users.map((user) => [user._id.toString(), user.username || user.name || user.email]),
+  );
+
+  const groupMap = new Map(
+    groups.filter(Boolean).map((group) => [group._id.toString(), group.name]),
+  );
+
+  return principals.map((p) => {
+    let name = p.id;
+
+    if (p.type === PrincipalType.USER) {
+      name = userMap.get(String(p.id)) || String(p.id);
+    } else if (p.type === PrincipalType.GROUP) {
+      name = groupMap.get(String(p.id)) || String(p.id);
+    }
+
+    return {
+      type: p.type,
+      id: p.id,
+      name,
+      accessRoleId: p.accessRoleId,
+    };
+  });
 };
 
 /**
@@ -162,6 +206,89 @@ const updateResourcePermissions = async (req, res) => {
           afterWrite,
         }),
     });
+
+    // Agent 分享／取消分享紀錄
+    if (resourceType === ResourceType.AGENT) {
+      const granted = results.granted ?? [];
+      const revoked = results.revoked ?? [];
+
+      if (granted.length > 0 || revoked.length > 0) {
+        try {
+          const agent = await db.getAgent({ _id: resourceId });
+          const agentId = agent?.id || resourceId;
+          const agentName = agent?.name || resourceId;
+          const operatorName = req.user?.username || req.user?.email || req.user?.id;
+
+          const [grantedDetails, revokedDetails] = await Promise.all([
+            getPrincipalNames(granted),
+            getPrincipalNames(revoked),
+          ]);
+
+          const getNames = (principals, type) =>
+            principals.filter((p) => p.type === type).map((p) => p.name);
+
+          const grantedUsers = getNames(grantedDetails, PrincipalType.USER);
+          const grantedGroups = getNames(grantedDetails, PrincipalType.GROUP);
+          const revokedUsers = getNames(revokedDetails, PrincipalType.USER);
+          const revokedGroups = getNames(revokedDetails, PrincipalType.GROUP);
+
+          const formatTargets = (users, groups) => {
+            const parts = [];
+
+            if (users.length > 0) {
+              parts.push(`使用者：${users.join('、')}`);
+            }
+
+            if (groups.length > 0) {
+              parts.push(`群組：${groups.join('、')}`);
+            }
+
+            return parts.join('；');
+          };
+
+          let description;
+
+          if (granted.length > 0 && revoked.length === 0) {
+            description =
+              `使用者 ${operatorName} 分享 Agent「${agentName}」給` +
+              formatTargets(grantedUsers, grantedGroups);
+          } else if (revoked.length > 0 && granted.length === 0) {
+            description =
+              `使用者 ${operatorName} 取消分享 Agent「${agentName}」給` +
+              formatTargets(revokedUsers, revokedGroups);
+          } else {
+            const changes = [];
+
+            if (granted.length > 0) {
+              changes.push(`分享給${formatTargets(grantedUsers, grantedGroups)}`);
+            }
+
+            if (revoked.length > 0) {
+              changes.push(`取消分享給${formatTargets(revokedUsers, revokedGroups)}`);
+            }
+
+            description =
+              `使用者 ${operatorName} 更新 Agent「${agentName}」的分享設定：` + changes.join('；');
+          }
+
+          await recordTarsAgentAudit({
+            actionType: 'UPDATE',
+            tarsUserId: req.user?.tarsId,
+            agentId,
+            agentName,
+            description,
+            beforeData: {
+              revoked: revokedDetails,
+            },
+            afterData: {
+              granted: grantedDetails,
+            },
+          });
+        } catch (error) {
+          logger.error('[Agent Audit] Failed to prepare sharing audit log', error);
+        }
+      }
+    }
 
     if (resourceType === ResourceType.CODE_ENVIRONMENT) {
       await invalidateCodeEnvironmentConfigCache(req.user.tenantId).catch((error) => {
