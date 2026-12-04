@@ -1934,6 +1934,12 @@ export const getTarsSchedules = (
   return request.get(endpoints.tarsSchedules(knowledgeBaseId));
 };
 
+export const getTarsScheduleLimit = (
+  params: t.TTarsScheduleLimitParams,
+): Promise<t.TTarsScheduleLimit> => {
+  return request.get(endpoints.tarsScheduleLimit(params));
+};
+
 export const createTarsSchedule = (
   data: t.TTarsScheduleInput,
 ): Promise<{ schedule: t.TTarsSchedule | null }> => {
