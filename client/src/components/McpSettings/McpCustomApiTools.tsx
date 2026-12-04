@@ -68,12 +68,12 @@ export default function McpCustomApiTools({
     }
     const seenNames = otherNames(null);
     const imported: Record<string, unknown>[] = [];
-    for (const item of items) {
+    for (const [index, item] of items.entries()) {
       const draft = toToolDraft(item);
       const validationError = validateToolDraft(draft, seenNames);
       if (validationError) {
         showToast({
-          message: `${localize('com_ui_tars_mcp_tool_import_failed')}: ${localize(validationError)}`,
+          message: `${localize('com_ui_tars_mcp_tool_import_failed')} (${draft.name.trim() || `#${index + 1}`}): ${localize(validationError.key, { name: validationError.name ?? '' })}`,
           status: 'error',
         });
         return;
