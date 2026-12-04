@@ -918,6 +918,15 @@ export type TTarsSchedule = {
   updated_at: string | null;
 };
 
+export type TTarsScheduleLimitParams = {
+  knowledgeBaseId: string;
+  datasetType: string;
+  datasetId: string;
+  associationId?: string | null;
+};
+
+export type TTarsScheduleLimit = { file_count: number; min_minutes: number };
+
 export type TTarsScheduleInput = {
   datasetId: string;
   datasetType: TTarsScheduleDatasetType;

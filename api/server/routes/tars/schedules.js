@@ -11,6 +11,7 @@ const {
   updateTarsScheduleSyncAll,
   TARS_SCHEDULE_DATASET_TYPES,
   requireTarsScheduleAccess,
+  fetchTarsScheduleLimit,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -173,5 +174,39 @@ router.put('/schedules/:id/sync-all', async (req, res) => {
     return relayTarsError(res, error, 'Failed to update pwc_tars sync setting');
   }
 });
+
+/**
+ * @route GET /api/tars/schedule-limit
+ * @desc The shortest interval for one source. Outside `/schedules` so that
+ *       `/schedules/:id` cannot capture it.
+ * @access 知識庫清單 (kb.list) or pwc_tars admin
+ */
+router.get(
+  '/schedule-limit',
+  requireJwtAuth,
+  requireTarsMenuAccess('kb.list'),
+  requireTarsScheduleAccess,
+  async (req, res) => {
+    const { knowledgeBaseId, datasetType, datasetId, associationId } = req.query;
+    if (!knowledgeBaseId || !datasetId || !TARS_SCHEDULE_DATASET_TYPES.includes(datasetType)) {
+      return res
+        .status(400)
+        .json({ error: 'knowledgeBaseId, datasetType and datasetId are required' });
+    }
+
+    try {
+      const limit = await fetchTarsScheduleLimit({
+        knowledgeBaseId,
+        datasetType,
+        datasetId,
+        associationId: typeof associationId === 'string' ? associationId : undefined,
+      });
+      return res.json(limit);
+    } catch (error) {
+      logger.error('[GET /api/tars/schedule-limit] Failed', error);
+      return relayTarsError(res, error, 'Failed to fetch pwc_tars schedule limit');
+    }
+  },
+);
 
 module.exports = router;
