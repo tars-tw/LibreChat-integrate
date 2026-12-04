@@ -4,7 +4,7 @@ import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
 import { useIsSubmitting } from '@librechat/chat/react';
 import type { TTarsMyTokenQuota } from 'librechat-data-provider';
-import { useTarsMyTokenQuotasQuery } from '~/data-provider';
+import { useTarsMyTokenQuotasQuery, useGetAgentByIdQuery } from '~/data-provider';
 import { useChatContext } from '~/Providers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -64,7 +64,12 @@ function TokenQuotaBar() {
     wasSubmitting.current = isSubmitting === true;
   }, [isSubmitting, queryClient]);
 
-  const provider = resolveProvider(conversation?.model);
+  const agentId = conversation?.agent_id;
+  const { data: agent } = useGetAgentByIdQuery(agentId, {
+    enabled: !!agentId && agentId.startsWith('agent_'),
+  });
+
+  const provider = resolveProvider(agent?.model ?? conversation?.model);
   const quota = provider == null ? undefined : quotas.find((item) => item.provider === provider);
 
   if (provider == null || quota == null) {
