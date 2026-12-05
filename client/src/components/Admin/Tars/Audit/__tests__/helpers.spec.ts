@@ -282,7 +282,6 @@ describe('CSV cells too long for Excel', () => {
       'agent_name',
       'conversation_name',
       'created_at',
-      'agent_name',
     ]);
     expect(csvContinuation(report, localize).label!(2, 3)).toBe(
       'com_ui_tars_audit_csv_continued:2,3',
