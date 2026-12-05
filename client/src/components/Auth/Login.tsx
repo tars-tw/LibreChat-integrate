@@ -1,7 +1,12 @@
 import { useEffect, useState } from 'react';
 import { OpenIDIcon, useToastContext } from '@librechat/client';
 import { useOutletContext, useSearchParams, useLocation } from 'react-router-dom';
-import { ErrorTypes, registerPage, TARS_LOGIN_INVALID_PASSWORD } from 'librechat-data-provider';
+import {
+  ErrorTypes,
+  registerPage,
+  TARS_LOGIN_INVALID_PASSWORD,
+  TARS_LOGIN_NO_DEFAULT_PERMISSION,
+} from 'librechat-data-provider';
 import type { TTarsLoginAttempt } from 'librechat-data-provider';
 import type { TLoginLayoutContext } from '~/common';
 import type { TranslationKeys } from '~/hooks';
@@ -24,11 +29,14 @@ const oauthErrorKeys: Record<string, TranslationKeys> = {
   [ErrorTypes.AUTH_BANNED]: 'com_auth_error_login_ban',
 };
 
-/** pwc_tars's lockout state on a refused local sign-in, shown in place of the generic message. */
+/** Why pwc_tars refused the sign-in, shown in place of the generic message. */
 const tarsLoginAttemptText = (
   attempt: TTarsLoginAttempt,
   localize: ReturnType<typeof useLocalize>,
 ): string => {
+  if (attempt.code === TARS_LOGIN_NO_DEFAULT_PERMISSION) {
+    return localize('com_auth_tars_no_default_permission');
+  }
   if (attempt.code === TARS_LOGIN_INVALID_PASSWORD) {
     return localize('com_auth_tars_password_remaining', { count: attempt.remainingAttempts ?? 0 });
   }
