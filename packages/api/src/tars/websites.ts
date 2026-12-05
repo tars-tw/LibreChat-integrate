@@ -80,6 +80,22 @@ export async function fetchTarsWebsites(baseUrl?: string): Promise<TarsWebsiteLi
 }
 
 /**
+ * One website with its bound knowledge bases, authors unnamed; `null` when pwc_tars
+ * has no such row. pwc_tars' list cannot be narrowed by `id` (its filter returns a
+ * single model for that key while the route iterates the result), so the row is
+ * picked out of the full list.
+ */
+export async function fetchTarsWebsite(
+  websiteId: string,
+  baseUrl?: string,
+): Promise<TarsWebsiteSource | null> {
+  const data = await tarsFetch<WebsiteListResponse>('/api/dataset_website/get_dataset_websites', {
+    baseUrl,
+  });
+  return (data?.dataset_websites ?? []).find((website) => website.id === websiteId) ?? null;
+}
+
+/**
  * Deletes a website dataset.
  *
  * A bound row has crawled chunks and vectors behind it, which only the

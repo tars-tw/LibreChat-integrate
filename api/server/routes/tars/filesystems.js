@@ -2,19 +2,23 @@ const express = require('express');
 const { logger } = require('@librechat/data-schemas');
 const { isTarsFileProtocol } = require('librechat-data-provider');
 const {
-  fetchTarsFileSystems,
-  createTarsFileSystem,
-  updateTarsFileSystem,
-  deleteTarsFileSystem,
   fileSystemErrorResponse,
-  testTarsFileSystemConnection,
+  listScopedTarsFileSystems,
+  createScopedTarsFileSystem,
+  updateScopedTarsFileSystem,
+  deleteScopedTarsFileSystem,
+  testScopedTarsFileSystemConnection,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
 
 const router = express.Router();
 
-router.use('/data-sources/file-systems', requireJwtAuth, requireTarsAdmin);
+router.use(
+  '/data-sources/file-systems',
+  requireJwtAuth,
+  requireTarsMenuAccess('datasource.documents'),
+);
 
 const toIdList = (value) => {
   if (Array.isArray(value)) {
@@ -53,12 +57,11 @@ const fileSystemInput = (body) => ({
 /**
  * @route GET /api/tars/data-sources/file-systems
  * @desc Every document group, credentials stripped.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.get('/data-sources/file-systems', async (req, res) => {
   try {
-    const fileSystems = await fetchTarsFileSystems();
-    return res.json({ fileSystems });
+    return res.json(await listScopedTarsFileSystems(req.user));
   } catch (error) {
     logger.error('[GET /api/tars/data-sources/file-systems] Failed', error);
     return relayTarsError(res, error, 'Failed to fetch pwc_tars document groups');
@@ -68,7 +71,7 @@ router.get('/data-sources/file-systems', async (req, res) => {
 /**
  * @route POST /api/tars/data-sources/file-systems
  * @desc Create a document group.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.post('/data-sources/file-systems', async (req, res) => {
   const input = fileSystemInput(req.body ?? {});
@@ -77,7 +80,7 @@ router.post('/data-sources/file-systems', async (req, res) => {
   }
 
   try {
-    const fileSystem = await createTarsFileSystem(req.user.tarsId, input);
+    const fileSystem = await createScopedTarsFileSystem(req.user, input);
     return res.status(201).json({ fileSystem });
   } catch (error) {
     logger.error('[POST /api/tars/data-sources/file-systems] Failed', error);
@@ -88,7 +91,7 @@ router.post('/data-sources/file-systems', async (req, res) => {
 /**
  * @route POST /api/tars/data-sources/file-systems/test
  * @desc Open the connection and list the files the share holds.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.post('/data-sources/file-systems/test', async (req, res) => {
   const input = fileSystemInput(req.body ?? {});
@@ -97,7 +100,7 @@ router.post('/data-sources/file-systems/test', async (req, res) => {
   }
 
   try {
-    const result = await testTarsFileSystemConnection({
+    const result = await testScopedTarsFileSystemConnection(req.user, {
       ...input,
       fileSystemId: req.body?.fileSystemId,
       listExports: req.body?.listExports === true,
@@ -117,7 +120,7 @@ router.post('/data-sources/file-systems/test', async (req, res) => {
 /**
  * @route PUT /api/tars/data-sources/file-systems/:fileSystemId
  * @desc Edit a document group. Blank credentials keep the stored ones.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.put('/data-sources/file-systems/:fileSystemId', async (req, res) => {
   const input = fileSystemInput(req.body ?? {});
@@ -126,7 +129,7 @@ router.put('/data-sources/file-systems/:fileSystemId', async (req, res) => {
   }
 
   try {
-    const fileSystem = await updateTarsFileSystem(req.user.tarsId, req.params.fileSystemId, input);
+    const fileSystem = await updateScopedTarsFileSystem(req.user, req.params.fileSystemId, input);
     return res.json({ fileSystem });
   } catch (error) {
     logger.error('[PUT /api/tars/data-sources/file-systems/:fileSystemId] Failed', error);
@@ -136,11 +139,11 @@ router.put('/data-sources/file-systems/:fileSystemId', async (req, res) => {
 
 /**
  * @route DELETE /api/tars/data-sources/file-systems/:fileSystemId
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.delete('/data-sources/file-systems/:fileSystemId', async (req, res) => {
   try {
-    await deleteTarsFileSystem(req.user.tarsId, req.params.fileSystemId);
+    await deleteScopedTarsFileSystem(req.user, req.params.fileSystemId);
     return res.json({ success: true });
   } catch (error) {
     logger.error('[DELETE /api/tars/data-sources/file-systems/:fileSystemId] Failed', error);

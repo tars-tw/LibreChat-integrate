@@ -2,20 +2,24 @@ const express = require('express');
 const { logger } = require('@librechat/data-schemas');
 const { isTarsDatabaseType } = require('librechat-data-provider');
 const {
-  fetchTarsDatabases,
-  createTarsDatabase,
-  updateTarsDatabase,
-  deleteTarsDatabase,
-  testTarsDatabaseConnection,
-  uploadTarsSqliteDatabase,
+  listScopedTarsDatabases,
+  createScopedTarsDatabase,
+  updateScopedTarsDatabase,
+  deleteScopedTarsDatabase,
+  uploadScopedTarsSqliteDatabase,
+  testScopedTarsDatabaseConnection,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
 const { createTarsUpload } = require('./upload');
 
 const router = express.Router();
 
-router.use('/data-sources/databases', requireJwtAuth, requireTarsAdmin);
+router.use(
+  '/data-sources/databases',
+  requireJwtAuth,
+  requireTarsMenuAccess('datasource.databases'),
+);
 
 /** SQLite files are the only upload here, and pwc_tars caps them the same way. */
 const MAX_SQLITE_MB = 100;
@@ -58,12 +62,11 @@ const databaseInput = (body) => ({
 /**
  * @route GET /api/tars/data-sources/databases
  * @desc Every application-database connection, credentials stripped.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.get('/data-sources/databases', async (req, res) => {
   try {
-    const databases = await fetchTarsDatabases();
-    return res.json({ databases });
+    return res.json(await listScopedTarsDatabases(req.user));
   } catch (error) {
     logger.error('[GET /api/tars/data-sources/databases] Failed', error);
     return relayTarsError(res, error, 'Failed to fetch pwc_tars database connections');
@@ -73,7 +76,7 @@ router.get('/data-sources/databases', async (req, res) => {
 /**
  * @route POST /api/tars/data-sources/databases
  * @desc Create a connection.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.post('/data-sources/databases', async (req, res) => {
   const input = databaseInput(req.body ?? {});
@@ -82,7 +85,7 @@ router.post('/data-sources/databases', async (req, res) => {
   }
 
   try {
-    const database = await createTarsDatabase(req.user.tarsId, input);
+    const database = await createScopedTarsDatabase(req.user, input);
     return res.status(201).json({ database });
   } catch (error) {
     logger.error('[POST /api/tars/data-sources/databases] Failed', error);
@@ -93,7 +96,7 @@ router.post('/data-sources/databases', async (req, res) => {
 /**
  * @route POST /api/tars/data-sources/databases/sqlite
  * @desc Create a connection from an uploaded SQLite file.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.post('/data-sources/databases/sqlite', upload.single('file'), async (req, res) => {
   const name = (req.body?.name ?? '').trim();
@@ -102,8 +105,8 @@ router.post('/data-sources/databases/sqlite', upload.single('file'), async (req,
   }
 
   try {
-    const database = await uploadTarsSqliteDatabase(
-      req.user.tarsId,
+    const database = await uploadScopedTarsSqliteDatabase(
+      req.user,
       {
         name,
         description: req.body?.description ?? '',
@@ -125,7 +128,7 @@ router.post('/data-sources/databases/sqlite', upload.single('file'), async (req,
 /**
  * @route POST /api/tars/data-sources/databases/test
  * @desc Open the connection and list its tables and views.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.post('/data-sources/databases/test', async (req, res) => {
   const input = databaseInput(req.body ?? {});
@@ -134,7 +137,7 @@ router.post('/data-sources/databases/test', async (req, res) => {
   }
 
   try {
-    const result = await testTarsDatabaseConnection({
+    const result = await testScopedTarsDatabaseConnection(req.user, {
       ...input,
       databaseId: req.body?.databaseId,
     });
@@ -148,7 +151,7 @@ router.post('/data-sources/databases/test', async (req, res) => {
 /**
  * @route PUT /api/tars/data-sources/databases/:databaseId
  * @desc Edit a connection. A blank password keeps the stored one.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.put('/data-sources/databases/:databaseId', async (req, res) => {
   const input = databaseInput(req.body ?? {});
@@ -157,7 +160,7 @@ router.put('/data-sources/databases/:databaseId', async (req, res) => {
   }
 
   try {
-    const database = await updateTarsDatabase(req.user.tarsId, req.params.databaseId, input);
+    const database = await updateScopedTarsDatabase(req.user, req.params.databaseId, input);
     return res.json({ database });
   } catch (error) {
     logger.error('[PUT /api/tars/data-sources/databases/:databaseId] Failed', error);
@@ -167,11 +170,11 @@ router.put('/data-sources/databases/:databaseId', async (req, res) => {
 
 /**
  * @route DELETE /api/tars/data-sources/databases/:databaseId
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.delete('/data-sources/databases/:databaseId', async (req, res) => {
   try {
-    await deleteTarsDatabase(req.user.tarsId, req.params.databaseId);
+    await deleteScopedTarsDatabase(req.user, req.params.databaseId);
     return res.json({ success: true });
   } catch (error) {
     logger.error('[DELETE /api/tars/data-sources/databases/:databaseId] Failed', error);

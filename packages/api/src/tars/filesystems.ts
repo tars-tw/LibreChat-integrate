@@ -81,6 +81,15 @@ async function fetchRawFileSystem(
   return (data?.dataset_file_systems ?? []).find((row) => row.id === fileSystemId) ?? null;
 }
 
+/** One document group, credentials stripped; `null` when pwc_tars has no such row. */
+export async function fetchTarsFileSystem(
+  fileSystemId: string,
+  baseUrl?: string,
+): Promise<TarsFileSystemSource | null> {
+  const row = await fetchRawFileSystem(fileSystemId, baseUrl);
+  return row != null ? toSafeFileSystem(row) : null;
+}
+
 const port = (input: TarsFileSystemInput): number =>
   input.port ?? TARS_PROTOCOL_DEFAULT_PORTS[input.protocol];
 

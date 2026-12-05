@@ -27,6 +27,8 @@ import {
   urlInvalid,
 } from './helpers';
 import { useSaveTarsWebsiteBindingsMutation } from '~/data-provider';
+import HiddenGrantsNote from '../Sources/HiddenGrants';
+import { hiddenGrantCount } from '../Sources/helpers';
 import { ChunkFields, StoredChunk } from './Chunk';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
@@ -148,6 +150,7 @@ export default function WebsiteModal({
                 placeholder={localize('com_ui_tars_web_select_knowledge_base')}
                 chips
               />
+              <HiddenGrantsNote count={website != null ? hiddenGrantCount(website) : 0} />
               <p className="text-text-secondary text-xs">
                 {localize('com_ui_tars_web_knowledge_base_hint')}
               </p>

@@ -12,14 +12,17 @@ import { useLocalize } from '~/hooks';
 export default function KnowledgeBaseChips({
   names,
   emptyLabel,
+  hiddenCount = 0,
 }: {
   names: string[];
   /** What an empty cell means for this source; defaults to "not granted". */
   emptyLabel?: string;
+  /** Grants to knowledge bases the viewer does not manage, which the list withholds. */
+  hiddenCount?: number;
 }) {
   const localize = useLocalize();
 
-  if (names.length === 0) {
+  if (names.length === 0 && hiddenCount === 0) {
     const label = emptyLabel ?? localize('com_ui_tars_db_allowed_kbs_none');
     return (
       <span role="img" aria-label={label} title={label} className="inline-flex">
@@ -39,6 +42,14 @@ export default function KnowledgeBaseChips({
           {name}
         </span>
       ))}
+      {hiddenCount > 0 && (
+        <span
+          className="border-border-medium text-text-tertiary rounded-full border border-dashed px-2 py-0.5 text-xs"
+          title={localize('com_ui_tars_db_allowed_kbs_hidden_hint', { 0: String(hiddenCount) })}
+        >
+          {localize('com_ui_tars_db_allowed_kbs_hidden', { 0: String(hiddenCount) })}
+        </span>
+      )}
     </span>
   );
 }

@@ -1,8 +1,10 @@
 import { PrincipalType } from 'librechat-data-provider';
 import type { TPrincipalSearchResult } from 'librechat-data-provider';
+import type { TarsUserGroup } from './groups';
 import type { TarsRole } from './domains';
+import { fetchTarsAllUserGroups, isTarsGroupEnabled, parseTarsGroupIds } from './groups';
 import { tarsFetch, getTarsBaseUrl, TarsGuardError, isTarsConfigured } from './client';
-import { isTarsAdminRole } from '~/auth/tars';
+import { hasTarsAdminRole, isTarsAdminRole } from '~/auth/tars';
 
 /**
  * A pwc_tars account row. Mirrors `SysUser.to_dict()` plus the two fields
@@ -38,17 +40,6 @@ export interface TarsAccount {
   login_fail_count?: number;
   is_login_locked?: boolean;
   login_lock_seconds?: number;
-}
-
-/** A pwc_tars user group (`SysUserGroup.to_dict()`). */
-export interface TarsUserGroup {
-  id: string;
-  name: string;
-  description?: string | null;
-  role_id?: string | null;
-  status?: number | boolean | null;
-  is_syncbyad?: boolean;
-  sso_config_id?: string | null;
 }
 
 /** Create payload for a pwc_tars account. `email`/`password` are omitted for AD users. */
@@ -135,23 +126,65 @@ const toRoleId = (value: string | number | null | undefined): number | null => {
   return Number.isInteger(id) ? id : null;
 };
 
+/** A comma-separated role id list (`sys_user_group.role_id`) as numbers. */
+const toRoleIds = (value: string | null | undefined): number[] =>
+  parseTarsGroupIds(value)
+    .map(toRoleId)
+    .filter((id): id is number => id != null);
+
+type SelfAccessChanges = Pick<TarsUserUpdate, 'role_id' | 'user_group_id' | 'status'>;
+
 /**
- * An admin may change another admin's role, but not disable themselves or
- * move their own account off an admin role — either would cut off the very
- * session making the change.
+ * Whether the account still holds an admin role once `changes` land: its own role, or
+ * one an enabled group it belongs to carries. Fields `changes` leaves out keep their
+ * current pwc_tars value.
  */
-function assertNoSelfLockout(
+async function keepsTarsAdminRole(
+  tarsId: string,
+  changes: SelfAccessChanges,
+  baseUrl?: string,
+): Promise<boolean> {
+  const [accounts, groups] = await Promise.all([
+    fetchTarsUsers(baseUrl),
+    fetchTarsAllUserGroups(baseUrl),
+  ]);
+  const current = accounts.find((user) => String(user.id) === tarsId);
+  const roleId = 'role_id' in changes ? toRoleId(changes.role_id) : (current?.role_id ?? null);
+  const groupIds = parseTarsGroupIds(
+    'user_group_id' in changes ? changes.user_group_id : current?.user_group_id,
+  );
+  const enabled = new Map(
+    groups.filter(isTarsGroupEnabled).map((group) => [String(group.id), group.role_id]),
+  );
+  const roleIds = groupIds.flatMap((groupId) => toRoleIds(enabled.get(groupId)));
+  return hasTarsAdminRole(roleId != null ? [roleId, ...roleIds] : roleIds);
+}
+
+/**
+ * An admin may change another admin's role, but not disable themselves or leave
+ * their own account without an admin role — their own, or one an enabled group
+ * carries — either would cut off the very session making the change.
+ */
+async function assertNoSelfLockout(
   tarsId: string,
   userIds: string[],
-  changes: Pick<TarsUserUpdate, 'role_id' | 'status'>,
-): void {
+  changes: SelfAccessChanges,
+  baseUrl?: string,
+): Promise<void> {
   if (!userIds.includes(tarsId)) {
     return;
   }
   if (changes.status != null && changes.status !== 'active') {
     throw new TarsGuardError(SELF_DISABLE_REASON);
   }
-  if ('role_id' in changes && !isTarsAdminRole(toRoleId(changes.role_id))) {
+  const changesRole = 'role_id' in changes;
+  if (!changesRole && !('user_group_id' in changes)) {
+    return;
+  }
+  if (changesRole && isTarsAdminRole(toRoleId(changes.role_id))) {
+    return;
+  }
+  if (!(await keepsTarsAdminRole(tarsId, changes, baseUrl))) {
     throw new TarsGuardError(SELF_DEMOTE_REASON);
   }
 }
@@ -284,7 +317,7 @@ export async function updateTarsUser(
   input: TarsUserUpdate,
   baseUrl?: string,
 ): Promise<TarsAccount> {
-  assertNoSelfLockout(tarsId, [userId], input);
+  await assertNoSelfLockout(tarsId, [userId], input, baseUrl);
   const data = await tarsFetch<{ user: TarsAccount }>(
     `/api/user_settings/update_user/${encodeURIComponent(userId)}`,
     {
@@ -316,7 +349,7 @@ export async function bulkUpdateTarsUsers(
   updates: TarsBulkUserUpdate,
   baseUrl?: string,
 ): Promise<TarsAccount[]> {
-  assertNoSelfLockout(tarsId, ids, updates);
+  await assertNoSelfLockout(tarsId, ids, updates, baseUrl);
   const data = await tarsFetch<UsersResponse>('/api/user_settings/bulk_update_users', {
     method: 'PUT',
     body: { ids, updates, updated_by: tarsId },

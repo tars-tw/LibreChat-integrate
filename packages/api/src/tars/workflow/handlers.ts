@@ -14,7 +14,7 @@ import {
 } from './access';
 import { resolveWorkflowTicketSecret, signWorkflowTicket } from './ticket';
 import { fetchWorkflowAccounts, resolveLangflowOrigin } from './service';
-import { canUseTarsAdminPage, isTarsAdminRole } from '~/auth/tars';
+import { canUseTarsAdminPage, isTarsAdminUser } from '~/auth/tars';
 import { recordTarsActionLog } from '~/tars/syslogs';
 
 const SYSTEM_ACCOUNT_LABEL = '系統共用帳號';
@@ -115,7 +115,7 @@ export function createWorkflowTicketHandler(
       res.status(403).json({ error: 'pwc_tars menu access required' });
       return;
     }
-    const isAdmin = live ? live.isAdmin : isTarsAdminRole(user.tarsRoleId ?? null);
+    const isAdmin = live ? live.isAdmin : isTarsAdminUser(user);
 
     const parsed = parseActAs((req.body as { actAs?: unknown } | undefined)?.actAs);
     if (parsed === 'invalid') {

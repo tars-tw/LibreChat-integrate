@@ -5,7 +5,7 @@ import type {
   TTarsRoleDetail,
   TTarsUserGroupWithMembers,
 } from 'librechat-data-provider';
-import { ADMIN_MENU_KEYS } from '~/components/Nav/Tars/AdminMenu';
+import { GRANTABLE_MENU_KEYS } from '~/components/Nav/Tars/AdminMenu';
 import { csvToIds } from '../Users/helpers';
 
 /** pwc_tars stores a role's status as numeric 1/0, like the group table. */
@@ -28,10 +28,11 @@ export const newRoleDomainIds = (domains: TTarsDomain[]): string | undefined =>
 /**
  * The LibreChat menu keys a role grants. pwc_tars's login grants nothing for a
  * `null` column, so an unconfigured role reads as an empty selection here too.
- * Keys of removed pages are dropped, so counts match the tree and a save clears them.
+ * Keys of removed pages and of admin-only pages grant nothing, so they are dropped:
+ * counts match the tree and a save clears them.
  */
 export const roleMenuKeys = (role: TTarsRoleDetail): string[] =>
-  csvToIds(role.librechat_menu_keys).filter((key) => ADMIN_MENU_KEYS.has(key));
+  csvToIds(role.librechat_menu_keys).filter((key) => GRANTABLE_MENU_KEYS.has(key));
 
 export type RoleUsage = { users: number; groups: number };
 

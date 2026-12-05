@@ -137,7 +137,16 @@ export async function fetchTarsTickets(tarsId: string, baseUrl?: string): Promis
   return unwrap(response, []);
 }
 
+/** pwc_tars's own rule for edits and comments: a ticket with no filer belongs to no one in particular. */
+const isOwnTarsTicket = (ticket: TarsTicket, tarsId: string): boolean =>
+  ticket.user_id == null || ticket.user_id === '' || String(ticket.user_id) === tarsId;
+
+/**
+ * One of the caller's tickets. pwc_tars serves any id here while its list holds only the
+ * caller's, so someone else's ticket reads as missing (`null`).
+ */
 export async function fetchTarsTicketDetail(
+  tarsId: string,
   ticketId: string,
   baseUrl?: string,
 ): Promise<TarsTicketDetail | null> {
@@ -145,7 +154,8 @@ export async function fetchTarsTicketDetail(
     `/api/settings/support_tickets/${encodeURIComponent(ticketId)}`,
     { baseUrl, timeoutMs: REMOTE_TIMEOUT_MS },
   );
-  return response?.data ?? null;
+  const ticket = response?.data ?? null;
+  return ticket != null && isOwnTarsTicket(ticket, tarsId) ? ticket : null;
 }
 
 /**

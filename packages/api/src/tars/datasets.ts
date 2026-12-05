@@ -73,6 +73,7 @@ export interface TarsDatasetDatabase {
   allowed_km_ids: string[];
   /** Both injected by `prepare_data` from the knowledge-base relation. */
   llm_model?: string | null;
+  created_by: string | null;
   created_at: string | null;
   updated_at: string | null;
 }
@@ -202,6 +203,7 @@ export const toSafeDatabase = (row: TarsRawDatabase): TarsDatasetDatabase => ({
   status: row.status ?? null,
   allowed_km_ids: row.allowed_km_ids ?? [],
   llm_model: row.llm_model ?? null,
+  created_by: row.created_by ?? null,
   created_at: row.created_at ?? null,
   updated_at: row.updated_at ?? null,
 });

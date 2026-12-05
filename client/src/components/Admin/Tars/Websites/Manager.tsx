@@ -11,10 +11,17 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TTarsWebsiteSource } from 'librechat-data-provider';
-import { boundIds, boundNames, filterWebsites, knowledgeBasePickerOptions } from './helpers';
+import {
+  boundIds,
+  boundNames,
+  errorMessage,
+  filterWebsites,
+  knowledgeBasePickerOptions,
+} from './helpers';
 import { useTarsWebsitesQuery, useDeleteTarsWebsiteSourceMutation } from '~/data-provider';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import ChunkList from '../Knowledge/Detail/ChunkList';
+import SourceLoadFailed from '../Sources/LoadFailed';
 import WebsiteDetails from './Details';
 import { useLocalize } from '~/hooks';
 import UnbindWarning from './Unbind';
@@ -69,8 +76,11 @@ export default function WebsiteManager() {
     },
     /** Closed on failure too: a multi-base delete may have unbound some bases
      *  already, so a retry must start from the refetched row. */
-    onError: () => {
-      showToast({ message: localize('com_ui_tars_web_delete_failed'), status: 'error' });
+    onError: (error) => {
+      showToast({
+        message: errorMessage(error) ?? localize('com_ui_tars_web_delete_failed'),
+        status: 'error',
+      });
       setDeleting(null);
     },
   });
@@ -120,7 +130,14 @@ export default function WebsiteManager() {
         </div>
       )}
 
-      {!websitesQuery.isLoading && filtered.length === 0 && (
+      {!websitesQuery.isLoading && websitesQuery.isError && (
+        <SourceLoadFailed
+          error={websitesQuery.error}
+          onRetry={() => void websitesQuery.refetch()}
+        />
+      )}
+
+      {!websitesQuery.isLoading && !websitesQuery.isError && filtered.length === 0 && (
         <div className="text-text-secondary flex flex-col items-center gap-3 py-16 text-sm">
           <Globe className="text-text-tertiary size-10" aria-hidden />
           {localize(
@@ -129,7 +146,7 @@ export default function WebsiteManager() {
         </div>
       )}
 
-      {!websitesQuery.isLoading && filtered.length > 0 && (
+      {!websitesQuery.isLoading && !websitesQuery.isError && filtered.length > 0 && (
         <WebsiteTable
           websites={filtered}
           onEdit={setEditing}
