@@ -21,20 +21,34 @@ export const TARS_MCP_SHARE_CHECK_UNAVAILABLE = 'TARS_MCP_SHARE_CHECK_UNAVAILABL
 export const TARS_LOGIN_INVALID_PASSWORD = 'TARS_LOGIN_INVALID_PASSWORD';
 /** pwc_tars locked the account after too many wrong passwords in a row. */
 export const TARS_LOGIN_ACCOUNT_LOCKED = 'TARS_LOGIN_ACCOUNT_LOCKED';
+/** AD accepted the password, but pwc_tars has no default role and the user is in no imported group, so no account can be created. */
+export const TARS_LOGIN_NO_DEFAULT_PERMISSION = 'TARS_LOGIN_NO_DEFAULT_PERMISSION';
 
-/** What a refused sign-in tells the login page about pwc_tars's lockout, sent as the failure body. */
+/** Why pwc_tars refused a sign-in, when the login page can say more than the generic message; sent as the failure body. */
 export type TTarsLoginAttempt = {
-  code: typeof TARS_LOGIN_INVALID_PASSWORD | typeof TARS_LOGIN_ACCOUNT_LOCKED;
+  code:
+    | typeof TARS_LOGIN_INVALID_PASSWORD
+    | typeof TARS_LOGIN_ACCOUNT_LOCKED
+    | typeof TARS_LOGIN_NO_DEFAULT_PERMISSION;
   remainingAttempts?: number;
   retryAfterSeconds?: number;
 };
 
-/** Reads the lockout state off a failed login's body; `undefined` for every other refusal. */
+const TARS_LOGIN_ATTEMPT_CODES = new Set<string>([
+  TARS_LOGIN_INVALID_PASSWORD,
+  TARS_LOGIN_ACCOUNT_LOCKED,
+  TARS_LOGIN_NO_DEFAULT_PERMISSION,
+]);
+
+const isTarsLoginAttemptCode = (code?: string): code is TTarsLoginAttempt['code'] =>
+  code != null && TARS_LOGIN_ATTEMPT_CODES.has(code);
+
+/** Reads the refusal reason off a failed login's body; `undefined` for every other refusal. */
 export const toTarsLoginAttempt = (
   data?: { code?: string; remainingAttempts?: number; retryAfterSeconds?: number } | null,
 ): TTarsLoginAttempt | undefined => {
   const code = data?.code;
-  if (code !== TARS_LOGIN_INVALID_PASSWORD && code !== TARS_LOGIN_ACCOUNT_LOCKED) {
+  if (!isTarsLoginAttemptCode(code)) {
     return undefined;
   }
   return {

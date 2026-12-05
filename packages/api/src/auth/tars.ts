@@ -1,5 +1,9 @@
 import { logger } from '@librechat/data-schemas';
-import { TARS_LOGIN_ACCOUNT_LOCKED, TARS_LOGIN_INVALID_PASSWORD } from 'librechat-data-provider';
+import {
+  TARS_LOGIN_ACCOUNT_LOCKED,
+  TARS_LOGIN_INVALID_PASSWORD,
+  TARS_LOGIN_NO_DEFAULT_PERMISSION,
+} from 'librechat-data-provider';
 import type { TTarsLoginAttempt } from 'librechat-data-provider';
 
 /**
@@ -215,13 +219,17 @@ const toCount = (value: unknown): number | undefined =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 ? Math.floor(value) : undefined;
 
 /**
- * The lockout state pwc_tars put on a refused local sign-in: the tries left after a wrong
- * password, or how long the account stays locked. `undefined` for every other refusal
- * (unknown user, LDAP, a pwc_tars without the lockout), which keeps the generic message.
+ * Why pwc_tars refused a sign-in, when the login page can say more: the tries left after a
+ * wrong local password, how long the account stays locked, or that AD accepted the password
+ * but no account could be created for lack of a default role. `undefined` for every other
+ * refusal (unknown user, a pwc_tars without the lockout), which keeps the generic message.
  */
 export function readTarsLoginAttempt(
   body: TarsLoginErrorResponse | null,
 ): TTarsLoginAttempt | undefined {
+  if (body?.error_code === 'NO_DEFAULT_PERMISSION') {
+    return { code: TARS_LOGIN_NO_DEFAULT_PERMISSION };
+  }
   if (body?.error_code === 'ACCOUNT_LOCKED') {
     return {
       code: TARS_LOGIN_ACCOUNT_LOCKED,

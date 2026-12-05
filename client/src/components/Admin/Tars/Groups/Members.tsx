@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Plus, Search, Trash2, UserX } from 'lucide-react';
 import {
+  Alert,
   Input,
   Button,
   Spinner,
@@ -143,6 +144,11 @@ export default function GroupMembersModal({
         className="w-11/12 md:max-w-2xl"
         main={
           <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
+            {group.is_syncbyad === true && (
+              <Alert variant="info" role="note">
+                {localize('com_ui_tars_groups_members_ad_note')}
+              </Alert>
+            )}
             {!adding && (
               <>
                 <Button variant="outline" onClick={() => setAdding(true)}>
