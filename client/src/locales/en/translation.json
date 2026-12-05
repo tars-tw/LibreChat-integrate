@@ -6353,5 +6353,11 @@
   "com_ui_slack_apps_redirect": "OAuth redirect URL",
   "com_ui_slack_apps_events": "Events URL",
   "com_ui_slack_apps_interactions": "Interactivity URL",
-  "com_ui_slack_apps_empty": "No Slack apps yet. Create an app in Slack, then add its credentials here to connect agents to your workspace."
+  "com_ui_slack_apps_empty": "No Slack apps yet. Create an app in Slack, then add its credentials here to connect agents to your workspace.",
+  "com_ui_tars_sched_unit_minute": "minutes",
+  "com_ui_tars_sched_unit_hour": "hours",
+  "com_ui_tars_sched_min_interval": "The interval must be at least {{0}} minutes",
+  "com_ui_tars_sched_hourly": "Hourly",
+  "com_ui_tars_sched_limit_failed": "Couldn't load the schedule limit. Try again later.",
+  "com_ui_tars_sched_min_interval_files": "This source has {{0}} files (about {{2}} min each), so the interval must be at least {{1}} minutes"
 }

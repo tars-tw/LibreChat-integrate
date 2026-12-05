@@ -500,6 +500,8 @@ export const tarsSchedules = (knowledgeBaseId?: string) =>
   knowledgeBaseId != null && knowledgeBaseId !== ''
     ? `${BASE_URL}/api/tars/schedules?knowledgeBaseId=${encodeURIComponent(knowledgeBaseId)}`
     : `${BASE_URL}/api/tars/schedules`;
+export const tarsScheduleLimit = (params: t.TTarsScheduleLimitParams) =>
+  `${BASE_URL}/api/tars/schedule-limit${buildQuery(params)}`;
 export const tarsSchedule = (id: string) =>
   `${BASE_URL}/api/tars/schedules/${encodeURIComponent(id)}`;
 export const tarsScheduleAction = (id: string, action: 'run' | 'stop' | 'restart') =>
