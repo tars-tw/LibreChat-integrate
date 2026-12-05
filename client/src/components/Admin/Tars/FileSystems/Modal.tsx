@@ -41,6 +41,8 @@ import {
   useUpdateTarsFileSystemMutation,
   useTestTarsFileSystemConnectionMutation,
 } from '~/data-provider';
+import HiddenGrantsNote from '../Sources/HiddenGrants';
+import { hiddenGrantCount } from '../Sources/helpers';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
 import Explorer from './Explorer';
@@ -603,6 +605,7 @@ export default function FileSystemModal({
                 placeholder={localize('com_ui_tars_db_allowed_kbs_none')}
                 chips
               />
+              <HiddenGrantsNote count={fileSystem != null ? hiddenGrantCount(fileSystem) : 0} />
             </section>
           </div>
         }

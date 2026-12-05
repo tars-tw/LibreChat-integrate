@@ -488,10 +488,21 @@ export type TTarsDatasetWebsite = {
 };
 
 /**
+ * A data-source list (應用資料庫, 文檔群組, 外部網站) as a viewer who is not an admin
+ * receives it: the rows granted to a knowledge base they manage or created by them,
+ * each row's grants narrowed to the knowledge bases they manage. `hidden_km_count`
+ * counts the grants withheld; such a row cannot be deleted by them, and an edit keeps
+ * those grants. Absent for an admin.
+ */
+export type TTarsScopedSource = {
+  hidden_km_count?: number;
+};
+
+/**
  * A database connection. Every credential is stripped server-side — pwc_tars
  * serialises the whole row, password included, and none of it reaches here.
  */
-export type TTarsDatasetDatabase = {
+export type TTarsDatasetDatabase = TTarsScopedSource & {
   id: string;
   name: string;
   description: string | null;
@@ -505,6 +516,7 @@ export type TTarsDatasetDatabase = {
   status: number | null;
   allowed_km_ids: string[];
   llm_model?: string | null;
+  created_by?: string | null;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -536,6 +548,8 @@ export type TTarsDatabaseInput = {
 
 export type TTarsDatabasesResponse = {
   databases: TTarsDatasetDatabase[];
+  /** The knowledge bases the viewer may grant; absent for an admin, who may grant any. */
+  knowledgeBaseScope?: string[];
 };
 
 /** What a connection test found on the far side. */
@@ -571,7 +585,7 @@ export type TTarsDatasetFileSystemLink = {
 };
 
 /** A file server a document group can be imported from, without its password. */
-export type TTarsFileSystemSource = {
+export type TTarsFileSystemSource = TTarsScopedSource & {
   id: string;
   name: string;
   description: string | null;
@@ -612,18 +626,19 @@ export type TTarsFileSystemInput = {
 /** The account behind a website's `created_by` / `updated_by` id. */
 export type TTarsWebsiteAuthor = Pick<TTarsUser, 'username' | 'display_name'>;
 
-export type TTarsWebsiteSource = TTarsDatasetWebsite & {
-  knowledge_base_ids: string[];
-  knowledge_base_names: string[];
-  /** `null` when the id names no account (a system writer, a deleted account) or
-   *  pwc_tars' account list could not be read. */
-  created_by_user?: TTarsWebsiteAuthor | null;
-  updated_by_user?: TTarsWebsiteAuthor | null;
-};
+export type TTarsWebsiteSource = TTarsDatasetWebsite &
+  TTarsScopedSource & {
+    knowledge_base_ids: string[];
+    knowledge_base_names: string[];
+    /** `null` when the id names no account (a system writer, a deleted account) or
+     *  pwc_tars' account list could not be read. */
+    created_by_user?: TTarsWebsiteAuthor | null;
+    updated_by_user?: TTarsWebsiteAuthor | null;
+  };
 
 export type TTarsWebsitesResponse = {
   websites: TTarsWebsiteSource[];
-  /** The enabled knowledge bases a website may be imported into. */
+  /** The enabled knowledge bases a website may be imported into, narrowed to the ones a viewer who is not an admin manages. */
   knowledgeBases: { id: string; name: string }[];
 };
 
@@ -647,6 +662,8 @@ export type TTarsWebsiteSourceUpdate = {
 
 export type TTarsFileSystemsResponse = {
   fileSystems: TTarsFileSystemSource[];
+  /** The knowledge bases the viewer may grant; absent for an admin, who may grant any. */
+  knowledgeBaseScope?: string[];
 };
 
 export type TTarsFileSystemTestInput = TTarsFileSystemInput & {

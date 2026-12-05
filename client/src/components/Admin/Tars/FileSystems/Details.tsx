@@ -2,6 +2,7 @@ import { Button, OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { TTarsFileSystemSource } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { groupPathLabel, knowledgeBaseNames, usesHostName } from './helpers';
+import { useGrantedNames } from '../Sources/HiddenGrants';
 import { useLocalize } from '~/hooks';
 
 /** Read-only view of a document group, including what the table has no room for. */
@@ -15,7 +16,10 @@ export default function FileSystemDetails({
   onClose: () => void;
 }) {
   const localize = useLocalize();
-  const names = knowledgeBaseNames(fileSystem.allowed_km_ids ?? [], knowledgeBaseNamesById);
+  const names = useGrantedNames(
+    knowledgeBaseNames(fileSystem.allowed_km_ids ?? [], knowledgeBaseNamesById),
+    fileSystem,
+  );
 
   const row = (labelKey: TranslationKeys, value: string) => (
     <div className="grid grid-cols-3 gap-3 py-1.5">

@@ -1,4 +1,5 @@
-import type { TarsAccount, TarsUserGroup } from '~/tars/users';
+import type { TarsUserGroup } from '~/tars/groups';
+import type { TarsAccount } from '~/tars/users';
 import {
   isWorkflowAdmin,
   workflowStanding,
@@ -31,17 +32,25 @@ const roles = [
   { id: 300, librechat_menu_keys: null },
 ];
 
-describe('Workflow standing (mirrors pwc_tars login)', () => {
+describe('Workflow standing (mirrors pwc_tars login: own role + enabled groups)', () => {
   const directory = buildWorkflowAccessDirectory(
     [
       account('root', { role_id: 1 }),
       account('by-role', { role_id: 200 }),
       account('by-group', { user_group_id: 'g-plain, g-workflow' }),
       account('by-disabled-group', { user_group_id: 'g-off' }),
+      account('by-admin-group', { role_id: null, user_group_id: 'g-admin' }),
+      account('by-disabled-admin-group', { role_id: 300, user_group_id: 'g-admin-off' }),
       account('without', { user_group_id: 'g-plain' }),
       account('disabled', { role_id: 200, status: 'inactive' }),
     ],
-    [group('g-plain', '300'), group('g-workflow', '109,200'), group('g-off', '200', 0)],
+    [
+      group('g-plain', '300'),
+      group('g-workflow', '109,200'),
+      group('g-off', '200', 0),
+      group('g-admin', '1'),
+      group('g-admin-off', '1', 0),
+    ],
     roles,
   );
 
@@ -49,7 +58,9 @@ describe('Workflow standing (mirrors pwc_tars login)', () => {
     ['root', 'granted'],
     ['by-role', 'granted'],
     ['by-group', 'granted'],
-    ['by-disabled-group', 'granted'],
+    ['by-disabled-group', 'revoked'],
+    ['by-admin-group', 'granted'],
+    ['by-disabled-admin-group', 'revoked'],
     ['without', 'revoked'],
     ['disabled', 'disabled'],
     ['gone', 'deleted'],
@@ -61,6 +72,11 @@ describe('Workflow standing (mirrors pwc_tars login)', () => {
     expect(isWorkflowAdmin('root', directory)).toBe(true);
     expect(isWorkflowAdmin('by-role', directory)).toBe(false);
     expect(isWorkflowAdmin('gone', directory)).toBe(false);
+  });
+
+  it('counts an admin role an enabled group carries, never a disabled group', () => {
+    expect(isWorkflowAdmin('by-admin-group', directory)).toBe(true);
+    expect(isWorkflowAdmin('by-disabled-admin-group', directory)).toBe(false);
   });
 });
 

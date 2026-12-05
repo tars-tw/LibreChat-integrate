@@ -4,6 +4,7 @@ import type { TTarsWebsiteSource } from 'librechat-data-provider';
 import Pagination, { usePagination } from '../Knowledge/Pagination';
 import KnowledgeBaseChips from '../Sources/KnowledgeBaseChips';
 import { formatCount } from '../Knowledge/Detail/helpers';
+import { hiddenGrantCount } from '../Sources/helpers';
 import { boundIds, boundNames } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -52,6 +53,10 @@ export default function WebsiteTable({
           </thead>
           <tbody>
             {paged.rows.map((website) => {
+              const deleteBlocked = hiddenGrantCount(website) > 0;
+              const deleteLabel = localize(
+                deleteBlocked ? 'com_ui_tars_db_delete_blocked' : 'com_ui_delete',
+              );
               const bound = boundIds(website).length > 0;
 
               return (
@@ -85,6 +90,7 @@ export default function WebsiteTable({
                     <KnowledgeBaseChips
                       names={boundNames(website)}
                       emptyLabel={localize('com_ui_tars_web_unbound')}
+                      hiddenCount={hiddenGrantCount(website)}
                     />
                   </td>
                   <td className="text-text-secondary px-3 py-1.5 text-right tabular-nums">
@@ -134,9 +140,10 @@ export default function WebsiteTable({
                       <Button
                         variant="ghost"
                         size="icon-xs"
+                        disabled={deleteBlocked}
                         onClick={() => onDelete(website)}
-                        aria-label={localize('com_ui_delete')}
-                        title={localize('com_ui_delete')}
+                        aria-label={deleteLabel}
+                        title={deleteLabel}
                         className="text-pwc-danger hover:text-pwc-danger"
                       >
                         <Trash2 className="size-4" aria-hidden />

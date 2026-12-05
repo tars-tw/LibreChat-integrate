@@ -4,16 +4,15 @@ jest.mock('@librechat/data-schemas', () => ({
 
 import { PrincipalType } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
-import type { TarsAccount, TarsUserGroup } from './users';
+import type { TarsUserGroup } from './groups';
+import type { TarsAccount } from './users';
 import {
-  parseTarsGroupIds,
-  isTarsGroupEnabled,
   buildTarsDirectory,
   toPrincipalDirectory,
-  fetchTarsAllUserGroups,
   createTarsDirectoryCache,
   createPrincipalDirectoryHandler,
 } from './directory';
+import { parseTarsGroupIds, isTarsGroupEnabled, fetchTarsAllUserGroups } from './groups';
 import { TarsRequestError } from './client';
 
 const account = (id: string, overrides: Partial<TarsAccount> = {}): TarsAccount => ({

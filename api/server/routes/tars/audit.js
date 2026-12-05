@@ -7,10 +7,13 @@ const {
   fetchTarsAuditFilterOptions,
   createTarsAuditDocumentHandler,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin, configMiddleware } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess, configMiddleware } = require('~/server/middleware');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const db = require('~/models');
 const { relayTarsError } = require('./relay');
+
+/** Admins, and anyone whose role (own or an enabled group's) was given this page. */
+const requireMessageAudit = requireTarsMenuAccess('audit.messages');
 
 const router = express.Router();
 
@@ -33,9 +36,9 @@ router.use('/audit/memory-documents', requireJwtAuth);
 /**
  * @route GET /api/tars/audit/messages/options
  * @desc Users, agents and knowledge bases for the audit filter bar.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.messages)
  */
-router.get('/audit/messages/options', requireTarsAdmin, async (req, res) => {
+router.get('/audit/messages/options', requireMessageAudit, async (req, res) => {
   try {
     const options = await fetchTarsAuditFilterOptions(req.user.tarsId, agentDirectory);
     return res.json(options);
@@ -50,9 +53,9 @@ router.get('/audit/messages/options', requireTarsAdmin, async (req, res) => {
  * @desc Message audit report for a date range. POST because the filter set —
  *       multi-select user, agent and knowledge-base ids plus a free-text keyword — does
  *       not fit a query string, matching the pwc_tars endpoint it fronts.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.messages)
  */
-router.post('/audit/messages', requireTarsAdmin, async (req, res) => {
+router.post('/audit/messages', requireMessageAudit, async (req, res) => {
   const { start_date: startDate, end_date: endDate } = req.body ?? {};
 
   /** Checked here so an obvious typo never costs a full table scan upstream. */
@@ -86,9 +89,9 @@ router.post('/audit/messages', requireTarsAdmin, async (req, res) => {
 /**
  * @route GET /api/tars/audit/messages/:messageId/trace
  * @desc One message's execution trace for the audit timeline.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.messages)
  */
-router.get('/audit/messages/:messageId/trace', requireTarsAdmin, async (req, res) => {
+router.get('/audit/messages/:messageId/trace', requireMessageAudit, async (req, res) => {
   try {
     const trace = await fetchTarsMessageTrace(req.user.tarsId, req.params.messageId);
     return res.json(trace);
@@ -108,11 +111,11 @@ const sendAuditDocument = createTarsAuditDocumentHandler({
  * @route GET /api/tars/audit/memory-documents/:documentId
  * @desc A file an audited trace names: a LibreChat attachment by its `file_id`,
  *       else a pwc_tars long-term-memory document. Storage reads the app config.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.messages)
  */
 router.get(
   '/audit/memory-documents/:documentId',
-  requireTarsAdmin,
+  requireMessageAudit,
   configMiddleware,
   sendAuditDocument,
 );
