@@ -7,7 +7,11 @@ jest.mock('@librechat/data-schemas', () => ({
   },
 }));
 
-import { TARS_LOGIN_ACCOUNT_LOCKED, TARS_LOGIN_INVALID_PASSWORD } from 'librechat-data-provider';
+import {
+  TARS_LOGIN_ACCOUNT_LOCKED,
+  TARS_LOGIN_INVALID_PASSWORD,
+  TARS_LOGIN_NO_DEFAULT_PERMISSION,
+} from 'librechat-data-provider';
 import {
   authenticateTars,
   isTarsAdminRole,
@@ -226,6 +230,19 @@ describe('authenticateTars', () => {
     });
   });
 
+  it('throws TarsLoginAttemptError when AD accepted the password but no account can be created', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      buildResponse(403, {
+        error_code: 'NO_DEFAULT_PERMISSION',
+        message: '尚未設定預設權限',
+      }),
+    );
+
+    const error = await authenticateTars('lab.jack', 'pw', true, BASE_URL).catch((e) => e);
+    expect(error).toBeInstanceOf(TarsLoginAttemptError);
+    expect(tarsLoginAttemptOf(error)).toEqual({ code: TARS_LOGIN_NO_DEFAULT_PERMISSION });
+  });
+
   it('returns null for a wrong password when pwc_tars reports no tries left (lockout off)', async () => {
     jest
       .spyOn(global, 'fetch')
@@ -283,6 +300,12 @@ describe('readTarsLoginAttempt', () => {
         remaining_attempts: '2' as unknown as number,
       }),
     ).toBeUndefined();
+  });
+
+  it('reads a missing default role as its own reason, whatever else the body carries', () => {
+    expect(
+      readTarsLoginAttempt({ error_code: 'NO_DEFAULT_PERMISSION', remaining_attempts: 2 }),
+    ).toEqual({ code: TARS_LOGIN_NO_DEFAULT_PERMISSION });
   });
 
   it('keeps a lock without a known end, so the page can still say it is locked', () => {

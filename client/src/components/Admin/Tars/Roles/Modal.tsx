@@ -55,6 +55,8 @@ export default function RoleModal({
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const isEdit = role != null;
+  /** pwc_tars keeps exactly one default role: the current one changes only by marking another. */
+  const isCurrentDefault = role?.is_default_role === true;
   const [form, setForm] = useState<FormState>(() => toFormState(role));
   const [showValidationErrors, setShowValidationErrors] = useState(false);
 
@@ -176,6 +178,8 @@ export default function RoleModal({
                     id="tars-role-default"
                     aria-label={localize('com_ui_tars_roles_is_default')}
                     checked={form.isDefault}
+                    disabled={isCurrentDefault}
+                    aria-describedby={form.isDefault ? 'tars-role-default-hint' : undefined}
                     onCheckedChange={(checked) =>
                       setForm((prev) => ({ ...prev, isDefault: checked }))
                     }
@@ -183,8 +187,12 @@ export default function RoleModal({
                 </div>
               </div>
               {form.isDefault && (
-                <p className="text-text-secondary text-xs">
-                  {localize('com_ui_tars_roles_default_hint')}
+                <p id="tars-role-default-hint" className="text-text-secondary text-xs">
+                  {localize(
+                    isCurrentDefault
+                      ? 'com_ui_tars_roles_default_locked_hint'
+                      : 'com_ui_tars_roles_default_hint',
+                  )}
                 </p>
               )}
             </div>
