@@ -47,10 +47,10 @@ describe('Filters', () => {
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining(presetRange('month30')));
   });
 
-  it('turns the feedback-only filter on with its switch', async () => {
+  it('turns the feedback-only filter on with its checkbox', async () => {
     const user = userEvent.setup();
     const { onChange } = renderFilters(initialFilters());
-    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_audit_feedback_only' }));
+    await user.click(screen.getByRole('checkbox', { name: 'com_ui_tars_audit_feedback_only' }));
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ feedbackOnly: true }));
   });
 
