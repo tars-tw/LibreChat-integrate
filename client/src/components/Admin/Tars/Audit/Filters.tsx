@@ -373,7 +373,7 @@ export default function Filters({
               <Checkbox
                 aria-label={localize('com_ui_tars_audit_feedback_only')}
                 checked={filters.feedbackOnly}
-                onCheckedChange={(checked) => set('feedbackOnly', checked)}
+                onCheckedChange={(checked) => set('feedbackOnly', checked === true)}
               />
               {localize('com_ui_tars_audit_feedback_only')}
             </label>
