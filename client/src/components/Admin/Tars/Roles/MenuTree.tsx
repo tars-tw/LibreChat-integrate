@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
+import { disabledFillClasses } from '@librechat/client';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { AdminMenuNode } from '~/components/Nav/Tars/AdminMenu';
 import {
   ADMIN_MENU_TREE,
   adminMenuLeafKeys,
   adminMenuNodeKeys,
+  GRANTABLE_MENU_KEYS,
 } from '~/components/Nav/Tars/AdminMenu';
 import { useLocalize } from '~/hooks';
 
@@ -41,12 +43,17 @@ function MenuNode({
   const localize = useLocalize();
   const label = localize(node.labelKey);
   const Icon = node.icon;
-  const keys = useMemo(() => adminMenuNodeKeys(node), [node]);
+  const keys = useMemo(
+    () => adminMenuNodeKeys(node).filter((key) => GRANTABLE_MENU_KEYS.has(key)),
+    [node],
+  );
   const checkedCount = keys.filter((key) => selected.has(key)).length;
   const allChecked = keys.length > 0 && checkedCount === keys.length;
   const partial = checkedCount > 0 && !allChecked;
   const hasChildren = (node.children?.length ?? 0) > 0;
   const isOpen = expanded.has(node.labelKey);
+  /** Nothing beneath it can be granted: every page here is admin-only. */
+  const adminOnly = keys.length === 0;
 
   return (
     <div>
@@ -73,11 +80,17 @@ function MenuNode({
           <span className="h-6 w-5 shrink-0" aria-hidden="true" />
         )}
 
-        <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2 py-1 text-sm">
+        <label
+          className={`flex min-w-0 flex-1 items-center gap-2 py-1 text-sm ${
+            adminOnly ? 'cursor-not-allowed' : 'cursor-pointer'
+          }`}
+          title={adminOnly ? localize('com_ui_tars_roles_menus_admin_only_hint') : undefined}
+        >
           <input
             type="checkbox"
-            className="border-border-xheavy text-brand-primary focus-visible:ring-text-primary h-4 w-4 shrink-0 rounded-sm focus-visible:ring-2 focus-visible:outline-none"
+            className={`border-border-xheavy text-brand-primary focus-visible:ring-text-primary h-4 w-4 shrink-0 rounded-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 ${disabledFillClasses}`}
             checked={allChecked}
+            disabled={adminOnly}
             ref={(input) => {
               if (input) {
                 input.indeterminate = partial;
@@ -86,10 +99,19 @@ function MenuNode({
             onChange={() => onToggleSelect(keys, !allChecked)}
           />
           {Icon && <Icon className="icon-sm text-text-secondary shrink-0" aria-hidden="true" />}
-          <span className={`text-text-primary truncate ${depth === 0 ? 'font-medium' : ''}`}>
+          <span
+            className={`truncate ${adminOnly ? 'text-text-secondary' : 'text-text-primary'} ${
+              depth === 0 ? 'font-medium' : ''
+            }`}
+          >
             {label}
           </span>
-          {hasChildren && (
+          {adminOnly && (
+            <span className="bg-surface-tertiary text-text-secondary ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs">
+              {localize('com_ui_tars_roles_menus_admin_only')}
+            </span>
+          )}
+          {hasChildren && !adminOnly && (
             <span
               className={`ml-auto shrink-0 rounded px-1.5 py-0.5 text-xs tabular-nums ${
                 allChecked ? 'bg-brand-primary-subtle text-brand-primary' : 'text-text-secondary'
@@ -121,7 +143,8 @@ function MenuNode({
 }
 
 /**
- * Checkbox tree over the LibreChat admin menu. Only leaves are stored; a branch
+ * Checkbox tree over the LibreChat admin menu. Only leaves are stored, and an
+ * admin-only leaf cannot be granted, so it shows disabled and tagged; a branch
  * is a convenience toggle for everything beneath it and renders indeterminate
  * when its descendants are partly selected. Branches collapse independently so
  * a large menu stays scannable, and each branch's own row keeps showing its
@@ -136,7 +159,10 @@ export default function MenuTree({
   onChange: (next: Set<string>) => void;
 }) {
   const localize = useLocalize();
-  const allKeys = useMemo(() => adminMenuLeafKeys(), []);
+  const allKeys = useMemo(
+    () => adminMenuLeafKeys().filter((key) => GRANTABLE_MENU_KEYS.has(key)),
+    [],
+  );
   const allBranchKeys = useMemo(() => branchLabelKeys(ADMIN_MENU_TREE), []);
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set(allBranchKeys));
 
@@ -214,7 +240,10 @@ export default function MenuTree({
           />
         ))}
       </div>
-      <p className="text-text-secondary text-xs">{localize('com_ui_tars_roles_menus_hint')}</p>
+      <div className="text-text-secondary space-y-0.5 text-xs">
+        <p>{localize('com_ui_tars_roles_menus_hint')}</p>
+        <p>{localize('com_ui_tars_roles_menus_admin_only_hint')}</p>
+      </div>
     </div>
   );
 }

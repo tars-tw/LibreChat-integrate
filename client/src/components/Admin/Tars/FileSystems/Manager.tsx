@@ -17,7 +17,9 @@ import {
   useDeleteTarsFileSystemMutation,
   useTarsKnowledgeBaseOverviewQuery,
 } from '~/data-provider';
+import { errorMessage, grantableKnowledgeBases } from '../Sources/helpers';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import SourceLoadFailed from '../Sources/LoadFailed';
 import { filterFileSystems } from './helpers';
 import FileSystemDetails from './Details';
 import FileSystemTable from './Table';
@@ -42,7 +44,10 @@ export default function FileSystemManager() {
   const fileSystemsQuery = useTarsFileSystemsQuery();
   const overviewQuery = useTarsKnowledgeBaseOverviewQuery();
 
-  const fileSystems = useMemo(() => fileSystemsQuery.data ?? [], [fileSystemsQuery.data]);
+  const fileSystems = useMemo(
+    () => fileSystemsQuery.data?.fileSystems ?? [],
+    [fileSystemsQuery.data],
+  );
   const knowledgeBases = useMemo(
     () => overviewQuery.data?.knowledgeBases ?? [],
     [overviewQuery.data],
@@ -50,6 +55,10 @@ export default function FileSystemManager() {
   const knowledgeBaseNamesById = useMemo(
     () => new Map(knowledgeBases.map((kb) => [kb.id, kb.name])),
     [knowledgeBases],
+  );
+  const grantable = useMemo(
+    () => grantableKnowledgeBases(knowledgeBases, fileSystemsQuery.data?.knowledgeBaseScope),
+    [knowledgeBases, fileSystemsQuery.data],
   );
 
   const [search, setSearch] = useState('');
@@ -69,8 +78,11 @@ export default function FileSystemManager() {
       showToast({ message: localize('com_ui_tars_fs_deleted'), status: 'success' });
       setDeleting(null);
     },
-    onError: () =>
-      showToast({ message: localize('com_ui_tars_fs_delete_failed'), status: 'error' }),
+    onError: (error) =>
+      showToast({
+        message: errorMessage(error) ?? localize('com_ui_tars_fs_delete_failed'),
+        status: 'error',
+      }),
   });
 
   const protocolOptions = [
@@ -116,7 +128,14 @@ export default function FileSystemManager() {
         </div>
       )}
 
-      {!fileSystemsQuery.isLoading && filtered.length === 0 && (
+      {!fileSystemsQuery.isLoading && fileSystemsQuery.isError && (
+        <SourceLoadFailed
+          error={fileSystemsQuery.error}
+          onRetry={() => void fileSystemsQuery.refetch()}
+        />
+      )}
+
+      {!fileSystemsQuery.isLoading && !fileSystemsQuery.isError && filtered.length === 0 && (
         <div className="text-text-secondary flex flex-col items-center gap-3 py-16 text-sm">
           <FolderTree className="text-text-tertiary size-10" aria-hidden />
           {localize(
@@ -125,7 +144,7 @@ export default function FileSystemManager() {
         </div>
       )}
 
-      {!fileSystemsQuery.isLoading && filtered.length > 0 && (
+      {!fileSystemsQuery.isLoading && !fileSystemsQuery.isError && filtered.length > 0 && (
         <FileSystemTable
           fileSystems={filtered}
           knowledgeBaseNamesById={knowledgeBaseNamesById}
@@ -138,7 +157,7 @@ export default function FileSystemManager() {
       {editing !== undefined && (
         <FileSystemModal
           fileSystem={editing}
-          knowledgeBases={knowledgeBases}
+          knowledgeBases={grantable}
           onClose={() => setEditing(undefined)}
         />
       )}

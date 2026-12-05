@@ -30,6 +30,8 @@ export interface TarsUser {
   status: string;
   licenseStatus: string;
   roleId: number | null;
+  /** The user's own role plus those of their enabled groups; what decides whether they are an admin. */
+  roleIds: number[];
   groupIds: string | null;
   menuItems: TarsMenuItem[];
   librechatMenuKeys: string[];
@@ -51,17 +53,31 @@ interface TarsLoginResponse {
   user?: TarsLoginResponseUser;
   menu_items?: TarsMenuItem[];
   librechat_menu_keys?: string[];
+  /** The user's own role plus those of their enabled groups; absent from an older pwc_tars. */
+  role_ids?: number[] | null;
   license_status?: string | null;
 }
 
 const DEFAULT_TIMEOUT_MS = 15000;
 const LOGOUT_TIMEOUT_MS = 5000;
 
+/**
+ * The roles a login grants: pwc_tars's union of the user's own role and their enabled
+ * groups' roles, or just the user's own role when an older pwc_tars sends no union.
+ */
+const toRoleIds = (roleIds: TarsLoginResponse['role_ids'], roleId: number | null): number[] => {
+  if (Array.isArray(roleIds)) {
+    return roleIds.map(Number).filter(Number.isInteger);
+  }
+  return roleId != null ? [roleId] : [];
+};
+
 const normalizeTarsUser = (
   user: TarsLoginResponseUser,
   menuItems: TarsMenuItem[],
   licenseStatus: string,
   librechatMenuKeys: string[],
+  roleIds: TarsLoginResponse['role_ids'],
 ): TarsUser => ({
   id: user.id,
   username: user.username,
@@ -72,6 +88,7 @@ const normalizeTarsUser = (
   status: user.status ?? 'active',
   licenseStatus,
   roleId: user.role_id ?? null,
+  roleIds: toRoleIds(roleIds, user.role_id ?? null),
   groupIds: user.user_group_id ?? null,
   menuItems,
   librechatMenuKeys,
@@ -122,6 +139,14 @@ export function isTarsAdminRole(
   return roleId != null && adminRoleIds.includes(roleId);
 }
 
+/** Whether any of a user's pwc_tars roles maps to a LibreChat ADMIN. */
+export function hasTarsAdminRole(
+  roleIds: number[] | null | undefined,
+  adminRoleIds: number[] = parseTarsAdminRoleIds(),
+): boolean {
+  return (roleIds ?? []).some((roleId) => isTarsAdminRole(roleId, adminRoleIds));
+}
+
 /** Whether a stored set of pwc_tars menu keys grants access to a given menu key (dom_id or url). */
 export function hasTarsMenuAccess(menuKeys: string[] | undefined, key: string): boolean {
   return !!menuKeys && menuKeys.includes(key);
@@ -131,12 +156,32 @@ export function hasTarsMenuAccess(menuKeys: string[] | undefined, key: string): 
 export interface TarsAccessUser {
   tarsId?: string | null;
   tarsRoleId?: number | null;
+  /** The user's own role plus their enabled groups' roles, as of their last login. */
+  tarsRoleIds?: number[] | null;
   tarsAdminMenuKeys?: string[] | null;
 }
 
 /**
+ * Whether a linked user is a pwc_tars admin: their own role or a role one of their
+ * enabled groups carries is an admin role (`tarsRoleIds`, resolved at login). An account
+ * from before `tarsRoleIds` was stored falls back to its own role until it logs in again.
+ */
+export function isTarsAdminUser(
+  user: Pick<TarsAccessUser, 'tarsRoleId' | 'tarsRoleIds'> | null | undefined,
+  adminRoleIds: number[] = parseTarsAdminRoleIds(),
+): boolean {
+  if (!user) {
+    return false;
+  }
+  return (
+    isTarsAdminRole(user.tarsRoleId ?? null, adminRoleIds) ||
+    hasTarsAdminRole(user.tarsRoleIds, adminRoleIds)
+  );
+}
+
+/**
  * Whether a user may use a pwc_tars admin page whose LibreChat menu key is one
- * of `keys`. A tars admin always may; anyone else needs one of those keys in
+ * of `keys`. A tars admin ({@link isTarsAdminUser}) always may; anyone else needs one of those keys in
  * `tarsAdminMenuKeys` — the grants resolved from their role(s) at login, the
  * same set that decides whether the client shows the page at all.
  */
@@ -148,7 +193,7 @@ export function canUseTarsAdminPage(
   if (!user?.tarsId) {
     return false;
   }
-  if (isTarsAdminRole(user.tarsRoleId ?? null, adminRoleIds)) {
+  if (isTarsAdminUser(user, adminRoleIds)) {
     return true;
   }
   const granted = user.tarsAdminMenuKeys ?? [];
@@ -298,6 +343,7 @@ export async function authenticateTars(
       data.menu_items ?? [],
       data.license_status ?? 'activate',
       data.librechat_menu_keys ?? [],
+      data.role_ids,
     );
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {

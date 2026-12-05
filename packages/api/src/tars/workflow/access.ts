@@ -1,7 +1,8 @@
-import type { TarsAccount, TarsUserGroup } from '~/tars/users';
+import type { TarsUserGroup } from '~/tars/groups';
 import type { TarsRoleDetail } from '~/tars/roles';
-import { fetchTarsAllUserGroups, parseTarsGroupIds } from '~/tars/directory';
-import { isTarsAdminRole, parseTarsAdminRoleIds } from '~/auth/tars';
+import type { TarsAccount } from '~/tars/users';
+import { fetchTarsAllUserGroups, isTarsGroupEnabled, parseTarsGroupIds } from '~/tars/groups';
+import { hasTarsAdminRole, parseTarsAdminRoleIds } from '~/auth/tars';
 import { fetchTarsRolePrepareData } from '~/tars/roles';
 import { fetchTarsUsers } from '~/tars/users';
 
@@ -14,6 +15,7 @@ const ACCESS_TTL_MS = 30 * 1000;
 /** pwc_tars's users, groups and roles, as much as deciding Workflow access needs. */
 export interface WorkflowAccessDirectory {
   users: Map<string, TarsAccount>;
+  /** The roles of each enabled group; a disabled group is absent, as it grants nothing. */
   groupRoleIds: Map<string, string[]>;
   roleMenuKeys: Map<string, Set<string>>;
 }
@@ -37,7 +39,9 @@ export function buildWorkflowAccessDirectory(
 ): WorkflowAccessDirectory {
   return {
     users: new Map(users.map((user) => [String(user.id), user])),
-    groupRoleIds: new Map(groups.map((group) => [String(group.id), csv(group.role_id)])),
+    groupRoleIds: new Map(
+      groups.filter(isTarsGroupEnabled).map((group) => [String(group.id), csv(group.role_id)]),
+    ),
     roleMenuKeys: new Map(
       roles.map((role) => [String(role.id), new Set(csv(role.librechat_menu_keys))]),
     ),
@@ -45,10 +49,26 @@ export function buildWorkflowAccessDirectory(
 }
 
 /**
- * Mirrors pwc_tars's login (`authentication/routes.py`): the user's own role plus the roles of
- * every group they belong to — disabled groups included, as login does not filter them — and the
- * union of those roles' `librechat_menu_keys`. An admin role (`TARS_ADMIN_ROLE_IDS`) always has
- * Workflow, as `canUseTarsAdminPage` grants it.
+ * Mirrors pwc_tars's login (`authentication/routes.py`, `principals.get_user_role_ids`): the
+ * user's own role plus the roles of the enabled groups they belong to.
+ */
+function effectiveRoleIds(user: TarsAccount, directory: WorkflowAccessDirectory): string[] {
+  const roleIds = new Set<string>(user.role_id != null ? [String(user.role_id)] : []);
+  for (const groupId of parseTarsGroupIds(user.user_group_id)) {
+    for (const roleId of directory.groupRoleIds.get(groupId) ?? []) {
+      roleIds.add(roleId);
+    }
+  }
+  return [...roleIds];
+}
+
+const isAdminAmong = (roleIds: string[], adminRoleIds: number[]): boolean =>
+  hasTarsAdminRole(roleIds.map(Number), adminRoleIds);
+
+/**
+ * The union of the user's effective roles' `librechat_menu_keys` (see {@link effectiveRoleIds}).
+ * An admin role (`TARS_ADMIN_ROLE_IDS`), their own or an enabled group's, always has Workflow,
+ * as `canUseTarsAdminPage` grants it.
  */
 export function workflowStanding(
   tarsId: string,
@@ -62,29 +82,31 @@ export function workflowStanding(
   if (user.status !== 'active') {
     return 'disabled';
   }
-  if (isTarsAdminRole(user.role_id ?? null, adminRoleIds)) {
+  const roleIds = effectiveRoleIds(user, directory);
+  if (isAdminAmong(roleIds, adminRoleIds)) {
     return 'granted';
   }
-  const roleIds = new Set<string>(user.role_id != null ? [String(user.role_id)] : []);
-  for (const groupId of parseTarsGroupIds(user.user_group_id)) {
-    for (const roleId of directory.groupRoleIds.get(groupId) ?? []) {
-      roleIds.add(roleId);
-    }
-  }
-  const granted = [...roleIds].some((roleId) =>
+  const granted = roleIds.some((roleId) =>
     directory.roleMenuKeys.get(roleId)?.has(WORKFLOW_MENU_KEY),
   );
   return granted ? 'granted' : 'revoked';
 }
 
-/** Whether the user's current pwc_tars role is an admin role (may switch Workflow identity). */
+/**
+ * Whether the user is a pwc_tars admin right now (may switch Workflow identity): their own
+ * role or an enabled group's role is an admin role.
+ */
 export function isWorkflowAdmin(
   tarsId: string,
   directory: WorkflowAccessDirectory,
   adminRoleIds: number[] = parseTarsAdminRoleIds(),
 ): boolean {
   const user = directory.users.get(String(tarsId));
-  return !!user && user.status === 'active' && isTarsAdminRole(user.role_id ?? null, adminRoleIds);
+  return (
+    !!user &&
+    user.status === 'active' &&
+    isAdminAmong(effectiveRoleIds(user, directory), adminRoleIds)
+  );
 }
 
 /** Reads pwc_tars's complete user list (every status), all groups and all roles. */

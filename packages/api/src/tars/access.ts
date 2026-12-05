@@ -17,7 +17,7 @@ import {
   fetchTarsKnowledgeBasePrompts,
 } from './prompts';
 import { invalidateTarsScopedKnowledgeBasesCache, fetchTarsChatKnowledgeBases } from './scope';
-import { canUseTarsAdminPage, isTarsAdminRole } from '~/auth/tars';
+import { canUseTarsAdminPage, isTarsAdminUser } from '~/auth/tars';
 import { fetchTarsManagedKnowledgeBases } from './managed';
 import { tarsFetch } from './client';
 
@@ -243,7 +243,7 @@ export async function resolveTarsAdminMenuKeys(
   user: TarsAccessUser | null | undefined,
 ): Promise<string[] | undefined> {
   const granted = user?.tarsAdminMenuKeys ?? undefined;
-  if (!user?.tarsId || isTarsAdminRole(user.tarsRoleId ?? null)) {
+  if (!user?.tarsId || isTarsAdminUser(user)) {
     return granted;
   }
   if (granted?.includes(TARS_KNOWLEDGE_MENU_KEY)) {
@@ -379,7 +379,7 @@ export async function checkTarsKnowledgeAccess(
   if (!user?.tarsId) {
     return 'forbidden';
   }
-  if (isTarsAdminRole(user.tarsRoleId ?? null)) {
+  if (isTarsAdminUser(user)) {
     return 'allowed';
   }
   const managed = await fetchTarsManagedKnowledgeBases(user.tarsId);

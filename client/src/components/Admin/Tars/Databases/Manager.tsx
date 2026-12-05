@@ -17,7 +17,9 @@ import {
   useDeleteTarsDatabaseMutation,
   useTarsKnowledgeBaseOverviewQuery,
 } from '~/data-provider';
+import { errorMessage, grantableKnowledgeBases } from '../Sources/helpers';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import SourceLoadFailed from '../Sources/LoadFailed';
 import { filterDatabases } from './helpers';
 import DatabaseDetails from './Details';
 import { useLocalize } from '~/hooks';
@@ -42,7 +44,7 @@ export default function DatabaseManager() {
   const databasesQuery = useTarsDatabasesQuery();
   const overviewQuery = useTarsKnowledgeBaseOverviewQuery();
 
-  const databases = useMemo(() => databasesQuery.data ?? [], [databasesQuery.data]);
+  const databases = useMemo(() => databasesQuery.data?.databases ?? [], [databasesQuery.data]);
   const knowledgeBases = useMemo(
     () => overviewQuery.data?.knowledgeBases ?? [],
     [overviewQuery.data],
@@ -50,6 +52,10 @@ export default function DatabaseManager() {
   const knowledgeBaseNamesById = useMemo(
     () => new Map(knowledgeBases.map((kb) => [kb.id, kb.name])),
     [knowledgeBases],
+  );
+  const grantable = useMemo(
+    () => grantableKnowledgeBases(knowledgeBases, databasesQuery.data?.knowledgeBaseScope),
+    [knowledgeBases, databasesQuery.data],
   );
 
   const [search, setSearch] = useState('');
@@ -69,8 +75,11 @@ export default function DatabaseManager() {
       showToast({ message: localize('com_ui_tars_db_deleted'), status: 'success' });
       setDeleting(null);
     },
-    onError: () =>
-      showToast({ message: localize('com_ui_tars_db_delete_failed'), status: 'error' }),
+    onError: (error) =>
+      showToast({
+        message: errorMessage(error) ?? localize('com_ui_tars_db_delete_failed'),
+        status: 'error',
+      }),
   });
 
   const typeOptions = [
@@ -116,7 +125,14 @@ export default function DatabaseManager() {
         </div>
       )}
 
-      {!databasesQuery.isLoading && filtered.length === 0 && (
+      {!databasesQuery.isLoading && databasesQuery.isError && (
+        <SourceLoadFailed
+          error={databasesQuery.error}
+          onRetry={() => void databasesQuery.refetch()}
+        />
+      )}
+
+      {!databasesQuery.isLoading && !databasesQuery.isError && filtered.length === 0 && (
         <div className="text-text-secondary flex flex-col items-center gap-3 py-16 text-sm">
           <Database className="text-text-tertiary size-10" aria-hidden />
           {localize(
@@ -125,7 +141,7 @@ export default function DatabaseManager() {
         </div>
       )}
 
-      {!databasesQuery.isLoading && filtered.length > 0 && (
+      {!databasesQuery.isLoading && !databasesQuery.isError && filtered.length > 0 && (
         <DatabaseTable
           databases={filtered}
           knowledgeBaseNamesById={knowledgeBaseNamesById}
@@ -138,7 +154,7 @@ export default function DatabaseManager() {
       {editing !== undefined && (
         <DatabaseModal
           database={editing}
-          knowledgeBases={knowledgeBases}
+          knowledgeBases={grantable}
           onClose={() => setEditing(undefined)}
         />
       )}

@@ -1,26 +1,26 @@
 const express = require('express');
 const { logger } = require('@librechat/data-schemas');
 const {
-  fetchTarsWebsites,
-  createTarsWebsite,
-  deleteTarsWebsite,
-  updateTarsWebsite,
+  listScopedTarsWebsites,
+  createScopedTarsWebsite,
+  deleteScopedTarsWebsite,
+  updateScopedTarsWebsite,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
 
 const router = express.Router();
 
-router.use('/data-sources/websites', requireJwtAuth, requireTarsAdmin);
+router.use('/data-sources/websites', requireJwtAuth, requireTarsMenuAccess('datasource.websites'));
 
 /**
  * @route GET /api/tars/data-sources/websites
  * @desc Every website dataset, plus the knowledge bases one may be imported into.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.get('/data-sources/websites', async (req, res) => {
   try {
-    const { websites, knowledgeBases } = await fetchTarsWebsites();
+    const { websites, knowledgeBases } = await listScopedTarsWebsites(req.user);
     return res.json({ websites, knowledgeBases });
   } catch (error) {
     logger.error('[GET /api/tars/data-sources/websites] Failed', error);
@@ -33,7 +33,7 @@ router.get('/data-sources/websites', async (req, res) => {
  * @desc Crawl a site and import it into a knowledge base, or store it unbound
  *       when no knowledge base is named. Importing is slow by nature: pwc_tars
  *       fetches, chunks and embeds inside this request.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.post('/data-sources/websites', async (req, res) => {
   const body = req.body ?? {};
@@ -45,7 +45,7 @@ router.post('/data-sources/websites', async (req, res) => {
   }
 
   try {
-    const website = await createTarsWebsite(req.user.tarsId, {
+    const website = await createScopedTarsWebsite(req.user, {
       knowledgeBaseId: (body.knowledgeBaseId ?? '').trim(),
       name,
       url,
@@ -71,7 +71,7 @@ router.post('/data-sources/websites', async (req, res) => {
  *       the removed ones; the added ones come back as `kbIdsToImport` for the
  *       caller to import. The URL is fixed at import: pwc_tars does not re-crawl
  *       on an edit, so a changed address would not match its chunks.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.put('/data-sources/websites/:websiteId', async (req, res) => {
   const name = (req.body?.name ?? '').trim();
@@ -85,8 +85,8 @@ router.put('/data-sources/websites/:websiteId', async (req, res) => {
   }
 
   try {
-    const { website, kbIdsToImport } = await updateTarsWebsite(
-      req.user.tarsId,
+    const { website, kbIdsToImport } = await updateScopedTarsWebsite(
+      req.user,
       req.params.websiteId,
       {
         name,
@@ -104,14 +104,14 @@ router.put('/data-sources/websites/:websiteId', async (req, res) => {
 /**
  * @route DELETE /api/tars/data-sources/websites/:websiteId
  * @desc Delete a website dataset along with its chunks and vectors.
- * @access Admin (pwc_tars)
+ * @access Menu grant; a non-admin sees and grants only the knowledge bases they manage
  */
 router.delete('/data-sources/websites/:websiteId', async (req, res) => {
   const knowledgeBaseId = req.query?.knowledgeBaseId ?? null;
 
   try {
-    await deleteTarsWebsite(
-      req.user.tarsId,
+    await deleteScopedTarsWebsite(
+      req.user,
       req.params.websiteId,
       typeof knowledgeBaseId === 'string' && knowledgeBaseId !== '' ? knowledgeBaseId : null,
     );
