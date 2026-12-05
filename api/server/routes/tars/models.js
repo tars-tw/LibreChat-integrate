@@ -11,8 +11,11 @@ const {
   fetchTarsModelAssignees,
   fetchTarsModelPermissions,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
+
+/** Admins, and anyone whose role (own or an enabled group's) was given this page. */
+const requireModelMenu = requireTarsMenuAccess('admin.model_management');
 
 const router = express.Router();
 
@@ -42,9 +45,9 @@ router.get('/models', async (req, res) => {
 /**
  * @route GET /api/tars/model-profiles
  * @desc Every pwc_tars model profile, disabled ones included (模型管理).
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.get('/model-profiles', requireTarsAdmin, async (req, res) => {
+router.get('/model-profiles', requireModelMenu, async (req, res) => {
   try {
     const profiles = await fetchTarsModelProfiles(req.user.tarsId);
     return res.json({ profiles });
@@ -59,9 +62,9 @@ router.get('/model-profiles', requireTarsAdmin, async (req, res) => {
  * @desc Which pwc_tars sys_config API key each cloud model type needs, and whether
  *       each key is configured (never its value). Backs the Add Model dialog's
  *       API key picker. Declared before any `/model-profiles/:id` route.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.get('/model-profiles/cloud-type-rules', requireTarsAdmin, async (req, res) => {
+router.get('/model-profiles/cloud-type-rules', requireModelMenu, async (req, res) => {
   try {
     const rules = await fetchTarsCloudTypeRules(req.user.tarsId);
     return res.json(rules ?? null);
@@ -74,9 +77,9 @@ router.get('/model-profiles/cloud-type-rules', requireTarsAdmin, async (req, res
 /**
  * @route POST /api/tars/model-profiles
  * @desc Create a model profile.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.post('/model-profiles', requireTarsAdmin, async (req, res) => {
+router.post('/model-profiles', requireModelMenu, async (req, res) => {
   try {
     const profile = await createTarsModelProfile(req.user.tarsId, req.body ?? {});
     return res.status(201).json({ profile, sync: null });
@@ -90,9 +93,9 @@ router.post('/model-profiles', requireTarsAdmin, async (req, res) => {
  * @route PUT /api/tars/model-profiles/:id
  * @desc Update a model profile's fields or enabled flag; reports what a
  *       disable/rename moved onto another model.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.put('/model-profiles/:id', requireTarsAdmin, async (req, res) => {
+router.put('/model-profiles/:id', requireModelMenu, async (req, res) => {
   try {
     const result = await updateTarsModelProfile(req.user.tarsId, req.params.id, req.body ?? {});
     return res.json(result);
@@ -105,9 +108,9 @@ router.put('/model-profiles/:id', requireTarsAdmin, async (req, res) => {
 /**
  * @route DELETE /api/tars/model-profiles/:id
  * @desc Soft-delete a model profile; reports what moved onto another model.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.delete('/model-profiles/:id', requireTarsAdmin, async (req, res) => {
+router.delete('/model-profiles/:id', requireModelMenu, async (req, res) => {
   try {
     const result = await deleteTarsModelProfile(req.user.tarsId, req.params.id);
     return res.json({ success: true, ...result });
@@ -121,9 +124,9 @@ router.delete('/model-profiles/:id', requireTarsAdmin, async (req, res) => {
  * @route GET /api/tars/model-permissions
  * @desc Every model's direct assignees (sys_model_permission); a model left out
  *       has none and is open to everyone.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.get('/model-permissions', requireTarsAdmin, async (req, res) => {
+router.get('/model-permissions', requireModelMenu, async (req, res) => {
   try {
     const permissions = await fetchTarsModelPermissions(req.user.tarsId);
     return res.json({ permissions });
@@ -136,9 +139,9 @@ router.get('/model-permissions', requireTarsAdmin, async (req, res) => {
 /**
  * @route GET /api/tars/model-permissions/:id
  * @desc One model's assignees, disabled users/groups included.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.get('/model-permissions/:id', requireTarsAdmin, async (req, res) => {
+router.get('/model-permissions/:id', requireModelMenu, async (req, res) => {
   try {
     const principals = await fetchTarsModelAssignees(req.user.tarsId, req.params.id);
     return res.json({ principals });
@@ -151,9 +154,9 @@ router.get('/model-permissions/:id', requireTarsAdmin, async (req, res) => {
 /**
  * @route PUT /api/tars/model-permissions/:id
  * @desc Overwrite one model's assignees; an empty list opens it to everyone.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.model_management)
  */
-router.put('/model-permissions/:id', requireTarsAdmin, async (req, res) => {
+router.put('/model-permissions/:id', requireModelMenu, async (req, res) => {
   try {
     const result = await saveTarsModelAssignees(req.user.tarsId, req.params.id, req.body ?? {});
     return res.json({ result });

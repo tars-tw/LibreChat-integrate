@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useLocation } from 'react-router-dom';
 import { SystemRoles } from 'librechat-data-provider';
 import type { AdminMenuNode } from '~/components/Nav/Tars/AdminMenu';
-import { ADMIN_MENU_KEYS, ADMIN_MENU_TREE } from '~/components/Nav/Tars/AdminMenu';
+import { ADMIN_MENU_TREE, GRANTABLE_MENU_KEYS } from '~/components/Nav/Tars/AdminMenu';
 import { useAuthContext } from '~/hooks/AuthContext';
 
 type MenuPathEntry = { key: string; path: string };
@@ -28,18 +28,18 @@ function collectMenuPaths(nodes: AdminMenuNode[]): MenuPathEntry[] {
 const MENU_PATH_ENTRIES = collectMenuPaths(ADMIN_MENU_TREE);
 
 /**
- * The current user's pwc_tars admin-menu access. A tars admin (`role_id` in
- * `TARS_ADMIN_ROLE_IDS`) always has full access; every other tars user is
- * limited to the LibreChat menu keys their role(s) were granted
+ * The current user's pwc_tars admin-menu access. A tars admin (their own role or an
+ * enabled group's role in `TARS_ADMIN_ROLE_IDS`) always has full access; every other
+ * tars user is limited to the LibreChat menu keys their role(s) were granted
  * (`user.tarsAdminMenuKeys`, a union resolved at login) — unset or empty means
  * no admin-menu access at all, matching today's default before any role is
- * explicitly configured.
+ * explicitly configured. Admin-only pages never come from a grant.
  */
 export function useTarsAdminAccess() {
   const { user } = useAuthContext();
   const isTarsAdmin = user?.role === SystemRoles.ADMIN && user?.provider === 'tars';
   const grantedKeys = useMemo(
-    () => new Set((user?.tarsAdminMenuKeys ?? []).filter((key) => ADMIN_MENU_KEYS.has(key))),
+    () => new Set((user?.tarsAdminMenuKeys ?? []).filter((key) => GRANTABLE_MENU_KEYS.has(key))),
     [user?.tarsAdminMenuKeys],
   );
 

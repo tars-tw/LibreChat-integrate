@@ -1,7 +1,17 @@
-import type { TarsUserGroup } from './users';
 import type { TarsRole } from './domains';
 import { recordTarsCsvExport } from './syslogs';
 import { tarsFetch } from './client';
+
+/** A pwc_tars user group (`SysUserGroup.to_dict()`). */
+export interface TarsUserGroup {
+  id: string;
+  name: string;
+  description?: string | null;
+  role_id?: string | null;
+  status?: number | boolean | null;
+  is_syncbyad?: boolean;
+  sso_config_id?: string | null;
+}
 
 /** A member row of the `user_list` pwc_tars attaches to each group. */
 export interface TarsGroupMember {
@@ -171,4 +181,30 @@ export async function removeTarsUserFromGroup(
     body: { user_id: userId, group_id: groupId, operator_id: tarsId },
     baseUrl,
   });
+}
+
+/** Every pwc_tars user group regardless of status (`filter: {}`), for membership sync. */
+export async function fetchTarsAllUserGroups(baseUrl?: string): Promise<TarsUserGroup[]> {
+  const data = await tarsFetch<{ data?: TarsUserGroup[] }>(
+    '/api/user_settings/get_user_group_by_filter',
+    { method: 'POST', body: { filter: {} }, baseUrl },
+  );
+  return data?.data ?? [];
+}
+
+/** pwc_tars stores group status as `1`/`0`; a missing value is the column default, enabled. */
+export function isTarsGroupEnabled(group: Pick<TarsUserGroup, 'status'>): boolean {
+  const { status } = group;
+  return status == null || status === true || Number(status) === 1;
+}
+
+/** `sys_user.user_group_id` holds the account's group ids comma separated. */
+export function parseTarsGroupIds(value: string | null | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+  return value
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
 }

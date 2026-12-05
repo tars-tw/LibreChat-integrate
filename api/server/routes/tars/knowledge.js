@@ -19,7 +19,7 @@ const {
   updateTarsChunk,
   setTarsChunkEnabled,
   deleteTarsChunk,
-  isTarsAdminRole,
+  isTarsAdminUser,
   forbiddenTarsKnowledgeBaseFields,
   fetchTarsKnowledgeBaseChatAssignees,
   saveTarsKnowledgeBaseChatAssignees,
@@ -483,7 +483,7 @@ router.delete('/documents/:docId/chunks/:chunkId', async (req, res) => {
  */
 router.put('/knowledge-bases/:id', async (req, res) => {
   const update = req.body ?? {};
-  const forbidden = forbiddenTarsKnowledgeBaseFields(isTarsAdminRole(req.user.tarsRoleId), update);
+  const forbidden = forbiddenTarsKnowledgeBaseFields(isTarsAdminUser(req.user), update);
   if (forbidden.length > 0) {
     return res
       .status(403)

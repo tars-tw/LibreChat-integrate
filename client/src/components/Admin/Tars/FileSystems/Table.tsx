@@ -4,6 +4,7 @@ import type { TTarsFileSystemSource } from 'librechat-data-provider';
 import { groupPathLabel, knowledgeBaseNames, protocolIcon } from './helpers';
 import Pagination, { usePagination } from '../Knowledge/Pagination';
 import KnowledgeBaseChips from '../Sources/KnowledgeBaseChips';
+import { hiddenGrantCount } from '../Sources/helpers';
 import { StatusBadge } from '../Users/Fields';
 import { useLocalize } from '~/hooks';
 
@@ -44,6 +45,10 @@ export default function FileSystemTable({
           </thead>
           <tbody>
             {paged.rows.map((fileSystem) => {
+              const deleteBlocked = hiddenGrantCount(fileSystem) > 0;
+              const deleteLabel = localize(
+                deleteBlocked ? 'com_ui_tars_db_delete_blocked' : 'com_ui_delete',
+              );
               const Icon = protocolIcon(fileSystem.mount_type);
               const path = groupPathLabel(fileSystem.path);
               const names = knowledgeBaseNames(
@@ -86,7 +91,7 @@ export default function FileSystemTable({
                     </span>
                   </td>
                   <td className="px-3 py-1.5">
-                    <KnowledgeBaseChips names={names} />
+                    <KnowledgeBaseChips names={names} hiddenCount={hiddenGrantCount(fileSystem)} />
                   </td>
                   <td className="px-3 py-1.5">
                     <StatusBadge active={fileSystem.status !== 0} />
@@ -116,9 +121,10 @@ export default function FileSystemTable({
                       <Button
                         variant="ghost"
                         size="icon-xs"
+                        disabled={deleteBlocked}
                         onClick={() => onDelete(fileSystem)}
-                        aria-label={localize('com_ui_delete')}
-                        title={localize('com_ui_delete')}
+                        aria-label={deleteLabel}
+                        title={deleteLabel}
                         className="text-pwc-danger hover:text-pwc-danger"
                       >
                         <Trash2 className="size-4" aria-hidden />

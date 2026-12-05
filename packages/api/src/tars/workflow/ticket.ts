@@ -1,6 +1,6 @@
 import jwt from 'jsonwebtoken';
 import { randomUUID } from 'crypto';
-import { isTarsAdminRole } from '~/auth/tars';
+import { isTarsAdminUser } from '~/auth/tars';
 
 /** Shared with Langflow, which verifies tickets and service tokens with the same value. */
 export const WORKFLOW_TICKET_SECRET_ENV = 'TARS_LANGFLOW_SSO_SECRET';
@@ -22,6 +22,7 @@ export interface WorkflowTicketUser {
   name?: string | null;
   email?: string | null;
   tarsRoleId?: number | null;
+  tarsRoleIds?: number[] | null;
 }
 
 /** Whose workspace a pwc_tars admin enters instead of their own. */
@@ -68,7 +69,7 @@ export function signWorkflowTicket(
   user: WorkflowTicketUser,
   secret: string,
   actAs?: WorkflowActAs,
-  isAdmin: boolean = isTarsAdminRole(user.tarsRoleId ?? null),
+  isAdmin: boolean = isTarsAdminUser(user),
 ): string {
   if (!user.tarsId) {
     throw new Error('A Workflow ticket needs a pwc_tars-linked user');

@@ -47,6 +47,13 @@ export type AdminMenuNode = {
   icon: LucideIcon;
   key?: string;
   path?: string;
+  /**
+   * A page only a pwc_tars admin may use: its API answers admins alone, since it decides
+   * who holds what (使用者 / 群組 / 權限, which would let a holder grant themselves more)
+   * or holds system-wide settings and keys. A role cannot grant it, and a stored grant is
+   * ignored.
+   */
+  adminOnly?: boolean;
   children?: AdminMenuNode[];
 };
 
@@ -155,18 +162,21 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         labelKey: 'com_ui_tars_nav_users',
         icon: User,
         key: 'admin.users',
+        adminOnly: true,
         path: '/admin/users',
       },
       {
         labelKey: 'com_ui_tars_nav_groups',
         icon: UsersRound,
         key: 'admin.groups',
+        adminOnly: true,
         path: '/admin/groups',
       },
       {
         labelKey: 'com_ui_tars_nav_permissions',
         icon: KeyRound,
         key: 'admin.permissions',
+        adminOnly: true,
         path: '/admin/permissions',
       },
     ],
@@ -179,18 +189,21 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         labelKey: 'com_ui_tars_nav_system_settings',
         icon: Settings,
         key: 'admin.system_settings',
+        adminOnly: true,
         path: '/admin/system-settings',
       },
       {
         labelKey: 'com_ui_tars_sys_config',
         icon: SlidersHorizontal,
         key: 'admin.system_config',
+        adminOnly: true,
         path: '/system-config',
       },
       {
         labelKey: 'com_ui_tars_nav_model_keys',
         icon: KeySquare,
         key: 'admin.model_keys',
+        adminOnly: true,
         path: '/admin/model-keys',
       },
       {
@@ -212,8 +225,11 @@ export const ADMIN_MENU: AdminMenuNode[] = [
 /** Every permission-controlled admin entry, as one tree for the permission editor. */
 export const ADMIN_MENU_TREE: AdminMenuNode[] = ADMIN_MENU;
 
-/** Depth-first leaf keys of a menu tree — the values a role actually stores. */
-export function adminMenuLeafKeys(nodes: AdminMenuNode[] = ADMIN_MENU_TREE): string[] {
+/** Depth-first leaf keys of a menu tree — the values a role actually stores — optionally only the leaves `include` accepts. */
+export function adminMenuLeafKeys(
+  nodes: AdminMenuNode[] = ADMIN_MENU_TREE,
+  include: (leaf: AdminMenuNode) => boolean = () => true,
+): string[] {
   const keys: string[] = [];
   const walk = (items: AdminMenuNode[]) => {
     for (const item of items) {
@@ -221,7 +237,7 @@ export function adminMenuLeafKeys(nodes: AdminMenuNode[] = ADMIN_MENU_TREE): str
         walk(item.children);
         continue;
       }
-      if (item.key != null) {
+      if (item.key != null && include(item)) {
         keys.push(item.key);
       }
     }
@@ -235,6 +251,16 @@ export function adminMenuLeafKeys(nodes: AdminMenuNode[] = ADMIN_MENU_TREE): str
  * keys of pages since removed (e.g. `admin.domains`), so readers filter through this.
  */
 export const ADMIN_MENU_KEYS: ReadonlySet<string> = new Set(adminMenuLeafKeys());
+
+/** Leaf keys of the pages only an admin may use ({@link AdminMenuNode.adminOnly}). */
+export const ADMIN_ONLY_MENU_KEYS: ReadonlySet<string> = new Set(
+  adminMenuLeafKeys(ADMIN_MENU_TREE, (leaf) => leaf.adminOnly === true),
+);
+
+/** The keys a role can actually grant: every offered key except the admin-only ones. */
+export const GRANTABLE_MENU_KEYS: ReadonlySet<string> = new Set(
+  [...ADMIN_MENU_KEYS].filter((key) => !ADMIN_ONLY_MENU_KEYS.has(key)),
+);
 
 /** The leaf keys one node covers — a leaf covers only itself. */
 export function adminMenuNodeKeys(node: AdminMenuNode): string[] {

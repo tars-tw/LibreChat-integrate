@@ -90,6 +90,15 @@ async function fetchRawDatabase(
   return data?.dataset_sqls?.[0] ?? null;
 }
 
+/** One connection, credentials stripped; `null` when pwc_tars has no such row. */
+export async function fetchTarsDatabase(
+  databaseId: string,
+  baseUrl?: string,
+): Promise<TarsDatasetDatabase | null> {
+  const row = await fetchRawDatabase(databaseId, baseUrl);
+  return row != null ? toSafeDatabase(row) : null;
+}
+
 /**
  * Oracle names its database by Service Name or SID, and pwc_tars connects by
  * whichever of `service_name` / `sid` the row carries. Exactly one is sent, as
