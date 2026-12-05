@@ -58,6 +58,7 @@ const {
   getSdkAgentWriteErrorStatus,
   isPersistableTarsTool,
   forgetTarsAgentPrompts,
+  recordTarsAgentAudit,
 } = require('@librechat/api');
 const {
   Time,
@@ -951,6 +952,16 @@ const createAgentHandler = async (req, res) => {
       );
     }
 
+    await recordTarsAgentAudit({
+      actionType: 'CREATE',
+      tarsUserId: req.user?.tarsId,
+      agentId: agent.id,
+      agentName: agent.name,
+      description: `使用者 ${req.user?.username || req.user?.email || req.user.id} 新增 Agent「${agent.name}」`,
+      beforeData: null,
+      afterData: agent,
+    });
+
     res.status(201).json(agent);
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -1462,6 +1473,19 @@ const updateAgentHandler = async (req, res) => {
             },
           })
         : existingAgent;
+
+    if (Object.keys(updateData).length > 0) {
+      await recordTarsAgentAudit({
+        actionType: 'UPDATE',
+        tarsUserId: req.user?.tarsId,
+        agentId: id,
+        agentName: updatedAgent.name,
+        description: `使用者 ${req.user?.username || req.user?.email || req.user.id} 編輯 Agent「${updatedAgent.name}」`,
+        beforeData: existingAgent,
+        afterData: updatedAgent,
+      });
+    }
+
     tarsAgentShare.enableNewBindings(existingAgent, updateData.tools);
 
     // Add version count to the response
@@ -1790,6 +1814,18 @@ const duplicateAgentHandler = async (req, res) => {
       agent: newAgent,
     });
 
+    await recordTarsAgentAudit({
+      actionType: 'CREATE',
+      tarsUserId: req.user?.tarsId,
+      agentId: newAgent.id,
+      agentName: newAgent.name,
+      description:
+        `使用者 ${req.user?.username || req.user?.email || req.user.id} ` +
+        `複製 Agent「${agent.name}」，建立 Agent「${newAgent.name}」`,
+      beforeData: agent,
+      afterData: newAgent,
+    });
+
     return res.status(201).json({
       agent: presentedAgent,
       actions: newActionsList,
@@ -1819,6 +1855,17 @@ const deleteAgentHandler = async (req, res) => {
       return res.status(404).json({ error: 'Agent not found' });
     }
     await db.deleteAgent({ id });
+
+    await recordTarsAgentAudit({
+      actionType: 'DELETE',
+      tarsUserId: req.user?.tarsId,
+      agentId: id,
+      agentName: agent.name,
+      description: `使用者 ${req.user?.username || req.user?.email || req.user.id} 刪除 Agent「${agent.name}」`,
+      beforeData: agent,
+      afterData: null,
+    });
+
     forgetTarsAgentPrompts(id);
     return res.json({ message: 'Agent deleted' });
   } catch (error) {

@@ -100,6 +100,11 @@ const userSchema: Schema<IUser> = new Schema<IUser>(
     tarsRoleId: {
       type: Number,
     },
+    /** pwc_tars's own role plus the enabled groups' roles, as of the last login. */
+    tarsRoleIds: {
+      type: [Number],
+      default: undefined,
+    },
     tarsGroupIds: {
       type: String,
     },

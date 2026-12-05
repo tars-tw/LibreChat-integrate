@@ -11,8 +11,11 @@ const {
   TARS_TICKET_MAX_FILES,
   TARS_TICKET_MAX_FILE_MB,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
+
+/** Admins, and anyone whose role (own or an enabled group's) was given this page. */
+const requireIssuesMenu = requireTarsMenuAccess('admin.issues');
 const { createTarsUpload } = require('./upload');
 
 const router = express.Router();
@@ -42,9 +45,9 @@ router.use('/tickets', requireJwtAuth);
 /**
  * @route GET /api/tars/tickets
  * @desc Ticket history for the signed-in operator, with live Issue Tracker status.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.issues); the caller's own tickets only
  */
-router.get('/tickets', requireTarsAdmin, async (req, res) => {
+router.get('/tickets', requireIssuesMenu, async (req, res) => {
   try {
     const tickets = await fetchTarsTickets(req.user.tarsId);
     return res.json({ tickets });
@@ -59,9 +62,9 @@ router.get('/tickets', requireTarsAdmin, async (req, res) => {
  * @desc Type / priority / severity domains plus the Issue Tracker components.
  *       Components degrade to an empty list: pwc_tars 400s when the Issue
  *       Tracker is unconfigured, which must not blank out the whole form.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.issues)
  */
-router.get('/tickets/options', requireTarsAdmin, async (req, res) => {
+router.get('/tickets/options', requireIssuesMenu, async (req, res) => {
   try {
     const [fields, components] = await Promise.all([
       fetchTarsTicketFieldOptions(),
@@ -80,11 +83,11 @@ router.get('/tickets/options', requireTarsAdmin, async (req, res) => {
 /**
  * @route GET /api/tars/tickets/:id
  * @desc One ticket enriched with its Issue Tracker status, comments and attachments.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.issues); the caller's own tickets only
  */
-router.get('/tickets/:id', requireTarsAdmin, async (req, res) => {
+router.get('/tickets/:id', requireIssuesMenu, async (req, res) => {
   try {
-    const ticket = await fetchTarsTicketDetail(req.params.id);
+    const ticket = await fetchTarsTicketDetail(req.user.tarsId, req.params.id);
     if (!ticket) {
       return res.status(404).json({ error: 'Support ticket not found' });
     }
@@ -98,11 +101,11 @@ router.get('/tickets/:id', requireTarsAdmin, async (req, res) => {
 /**
  * @route POST /api/tars/tickets
  * @desc File a new ticket, with up to five attachments.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.issues); the caller's own tickets only
  */
 router.post(
   '/tickets',
-  requireTarsAdmin,
+  requireIssuesMenu,
   upload.array('attachments', TARS_TICKET_MAX_FILES),
   async (req, res) => {
     try {
@@ -126,11 +129,11 @@ router.post(
 /**
  * @route PUT /api/tars/tickets/:id
  * @desc Edit a ticket the Issue Tracker still reports as editable.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.issues); the caller's own tickets only
  */
 router.put(
   '/tickets/:id',
-  requireTarsAdmin,
+  requireIssuesMenu,
   upload.array('attachments', TARS_TICKET_MAX_FILES),
   async (req, res) => {
     try {
@@ -151,9 +154,9 @@ router.put(
 /**
  * @route POST /api/tars/tickets/:id/comments
  * @desc Post a customer reply onto the ticket.
- * @access Admin (pwc_tars)
+ * @access Menu grant (admin.issues); the caller's own tickets only
  */
-router.post('/tickets/:id/comments', requireTarsAdmin, async (req, res) => {
+router.post('/tickets/:id/comments', requireIssuesMenu, async (req, res) => {
   try {
     const body = (req.body?.body ?? '').trim();
     if (!body) {

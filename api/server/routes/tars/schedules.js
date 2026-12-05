@@ -17,11 +17,14 @@ const { relayTarsError } = require('./relay');
 
 const router = express.Router();
 
-/** The knowledge-base detail page schedules its own datasets, so 知識庫清單 opens these too. */
+/**
+ * 排程維護 opens these, and so does 知識庫清單: its detail page schedules its own
+ * datasets. Either way pwc_tars lists only the user's knowledge bases' schedules.
+ */
 router.use(
   '/schedules',
   requireJwtAuth,
-  requireTarsMenuAccess('kb.list'),
+  requireTarsMenuAccess('kb.list', 'kb.schedules'),
   requireTarsScheduleAccess,
 );
 /** A schedule serves only the managers of its knowledge base (or an admin). */

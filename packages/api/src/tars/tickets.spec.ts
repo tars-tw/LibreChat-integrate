@@ -77,20 +77,38 @@ describe('fetchTarsTicketDetail', () => {
     jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(buildResponse(200, { success: true, data: detail }));
-    await expect(fetchTarsTicketDetail('ticket-1', BASE_URL)).resolves.toEqual(detail);
+    await expect(fetchTarsTicketDetail('u-1', 'ticket-1', BASE_URL)).resolves.toEqual(detail);
   });
 
   it('encodes the ticket id into the path', async () => {
     const fetchMock = jest
       .spyOn(global, 'fetch')
       .mockResolvedValue(buildResponse(200, { success: true, data: null }));
-    await fetchTarsTicketDetail('a/b', BASE_URL);
+    await fetchTarsTicketDetail('u-1', 'a/b', BASE_URL);
     expect(String(fetchMock.mock.calls[0][0])).toContain('/support_tickets/a%2Fb');
   });
 
   it('returns null when pwc_tars sends no ticket', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { success: true }));
-    await expect(fetchTarsTicketDetail('ticket-1', BASE_URL)).resolves.toBeNull();
+    await expect(fetchTarsTicketDetail('u-1', 'ticket-1', BASE_URL)).resolves.toBeNull();
+  });
+
+  it('reads someone else’s ticket as missing and keeps the caller’s and unowned ones', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch');
+    const answer = (userId: string | null) =>
+      fetchMock.mockResolvedValueOnce(
+        buildResponse(200, { success: true, data: { ...ticket, user_id: userId } }),
+      );
+    answer('u-2');
+    await expect(fetchTarsTicketDetail('u-1', 'ticket-1', BASE_URL)).resolves.toBeNull();
+    answer('u-1');
+    await expect(fetchTarsTicketDetail('u-1', 'ticket-1', BASE_URL)).resolves.toMatchObject({
+      user_id: 'u-1',
+    });
+    answer(null);
+    await expect(fetchTarsTicketDetail('u-1', 'ticket-1', BASE_URL)).resolves.toMatchObject({
+      id: 'ticket-1',
+    });
   });
 });
 

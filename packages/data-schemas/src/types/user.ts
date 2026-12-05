@@ -34,6 +34,7 @@ export interface IUser extends Document {
   tarsId?: string;
   tarsStatus?: string;
   tarsRoleId?: number;
+  tarsRoleIds?: number[];
   tarsGroupIds?: string;
   tarsMenuKeys?: string[];
   tarsMenuItems?: TTarsMenuItem[];

@@ -1,6 +1,6 @@
 import { useId, useMemo } from 'react';
 import { TARS_AUDIT_NO_AGENT } from 'librechat-data-provider';
-import { Chip, Input, Label, Radio, Button, Switch, Spinner } from '@librechat/client';
+import { Chip, Input, Label, Radio, Button, Spinner, Checkbox } from '@librechat/client';
 import {
   Bot,
   Search,
@@ -98,7 +98,6 @@ export default function Filters({
 }) {
   const localize = useLocalize();
   const dateLabelId = useId();
-  const feedbackLabelId = useId();
 
   const set = <K extends keyof FilterState>(key: K, value: FilterState[K]) =>
     onChange({ ...filters, [key]: value });
@@ -346,7 +345,9 @@ export default function Filters({
             onChange={(values) => set('userIds', values)}
             placeholder={localize('com_ui_tars_audit_all_users')}
             disabled={optionsLoading}
+            chips
           />
+
           <Picker
             id="tars-audit-agents"
             label={localize('com_ui_tars_audit_col_agent')}
@@ -355,6 +356,7 @@ export default function Filters({
             onChange={(values) => set('agentIds', values)}
             placeholder={localize('com_ui_tars_audit_all_agents')}
             disabled={optionsLoading}
+            chips
           />
           <Picker
             id="tars-audit-kbs"
@@ -364,17 +366,17 @@ export default function Filters({
             onChange={(values) => set('knowledgeBaseIds', values)}
             placeholder={localize('com_ui_tars_audit_all_kbs')}
             disabled={optionsLoading}
+            chips
           />
-          <div className="flex items-center gap-3 self-end md:h-10">
-            <Switch
-              id="tars-audit-feedback-only"
-              aria-labelledby={feedbackLabelId}
-              checked={filters.feedbackOnly}
-              onCheckedChange={(checked) => set('feedbackOnly', checked)}
-            />
-            <Label id={feedbackLabelId} htmlFor="tars-audit-feedback-only">
+          <div className="h-theme-field flex items-center">
+            <label className="text-text-primary flex cursor-pointer items-center gap-2 text-sm">
+              <Checkbox
+                aria-label={localize('com_ui_tars_audit_feedback_only')}
+                checked={filters.feedbackOnly}
+                onCheckedChange={(checked) => set('feedbackOnly', checked === true)}
+              />
               {localize('com_ui_tars_audit_feedback_only')}
-            </Label>
+            </label>
           </div>
         </div>
 

@@ -25,8 +25,11 @@ const {
   parseTarsEmbeddingUsageRequest,
   createTarsEmbeddingUsageClient,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin, configMiddleware } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess, configMiddleware } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
+
+/** Admins, and anyone whose role (own or an enabled group's) was given this page. */
+const requireTokenAudit = requireTarsMenuAccess('audit.tokens');
 
 const router = express.Router();
 
@@ -102,13 +105,40 @@ const pick = (body, fields) =>
     return input;
   }, {});
 
-router.use('/token', requireJwtAuth, requireTarsAdmin);
+/**
+ * @route GET /api/tars/token/embedding/messages/:messageId
+ * @desc The embedding usage one chat message spent (its knowledge-base searches
+ *       and memory lookups).
+ * @access Menu grant (audit.tokens or audit.messages, whose message detail shows it; checked
+ *         here, pwc_tars only checks the service key). Registered ahead of the `/token` gate,
+ *         which would otherwise hold it to audit.tokens.
+ */
+router.get(
+  '/token/embedding/messages/:messageId',
+  requireJwtAuth,
+  requireTarsMenuAccess('audit.tokens', 'audit.messages'),
+  configMiddleware,
+  async (req, res) => {
+    try {
+      const client = createTarsEmbeddingUsageClient({
+        request: langflowServiceFetch,
+        config: getTarsEmbeddingUsageConfig(req.config),
+      });
+      return res.json(await client.fetchMessage(req.params.messageId));
+    } catch (err) {
+      logger.error('[GET /api/tars/token/embedding/messages/:messageId] Failed', err);
+      return relayTarsError(res, err, 'Failed to fetch the embedding usage of the message');
+    }
+  },
+);
+
+router.use('/token', requireJwtAuth, requireTokenAudit);
 
 /**
  * @route GET /api/tars/token/prepare-data
  * @desc User groups (with the brains their roles grant) and every brain, for the
  *       quota form's linked pickers.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.get('/token/prepare-data', async (req, res) => {
   try {
@@ -122,7 +152,7 @@ router.get('/token/prepare-data', async (req, res) => {
 /**
  * @route GET /api/tars/token/users
  * @desc Search pwc_tars users for the personal-quota picker (upstream caps at 20).
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.get('/token/users', async (req, res) => {
   try {
@@ -137,7 +167,7 @@ router.get('/token/users', async (req, res) => {
 /**
  * @route GET /api/tars/token/configs
  * @desc Group-level quota rules, optionally narrowed by brain, group or provider.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.get('/token/configs', async (req, res) => {
   try {
@@ -192,7 +222,7 @@ router.delete('/token/configs/:configId', async (req, res) => {
 /**
  * @route GET /api/tars/token/quotas
  * @desc Per-person quota overrides, with the consumption pwc_tars counts against them.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.get('/token/quotas', async (req, res) => {
   try {
@@ -234,7 +264,7 @@ const BATCH_QUOTA_FIELDS = [
 /**
  * @route PUT /api/tars/token/quotas/batch
  * @desc Set personal quotas for several users and/or groups at once.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.put('/token/quotas/batch', async (req, res) => {
   const { principals, providers } = req.body ?? {};
@@ -259,7 +289,7 @@ router.put('/token/quotas/batch', async (req, res) => {
 /**
  * @route POST /api/tars/token/quotas/batch-delete
  * @desc Delete several personal quotas by id; those people fall back to the default.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.post('/token/quotas/batch-delete', async (req, res) => {
   const ids = Array.isArray(req.body?.ids)
@@ -304,7 +334,7 @@ router.delete('/token/quotas/:quotaId', async (req, res) => {
 /**
  * @route GET /api/tars/token/system-defaults
  * @desc The per-provider fallback rules — config rows with neither brain nor group.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.get('/token/system-defaults', async (req, res) => {
   try {
@@ -337,7 +367,7 @@ router.put('/token/system-defaults', async (req, res) => {
  * @route POST /api/tars/token/report/overview
  * @desc Group totals for the period, plus the specialized-brain and model
  *       splits. POST because pwc_tars takes the range in the body.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.post('/token/report/overview', async (req, res) => {
   const { range, error } = rangeOf(req.body);
@@ -358,7 +388,7 @@ router.post('/token/report/overview', async (req, res) => {
 /**
  * @route POST /api/tars/token/report/members
  * @desc Member totals inside the given user groups.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.post('/token/report/members', async (req, res) => {
   const { range, error } = rangeOf(req.body);
@@ -383,7 +413,7 @@ router.post('/token/report/members', async (req, res) => {
 /**
  * @route POST /api/tars/token/report/user
  * @desc One person's period totals and their day-by-day series.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.post('/token/report/user', async (req, res) => {
   const { range, error } = rangeOf(req.body);
@@ -406,7 +436,7 @@ router.post('/token/report/user', async (req, res) => {
  * @route POST /api/tars/token/report/export
  * @desc The three datasets the CSV export is built from: group totals, every
  *       account's totals, and the raw usage log.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.tokens)
  */
 router.post('/token/report/export', async (req, res) => {
   const { range, error } = rangeOf(req.body);
@@ -428,7 +458,7 @@ router.post('/token/report/export', async (req, res) => {
  *       one of the others. `user_group_ids` (comma-separated) and `user_id`
  *       narrow it. Kept apart from the chat totals: it never counts against a
  *       quota.
- * @access Admin (requireTarsAdmin here; pwc_tars only checks the service key)
+ * @access Menu grant (audit.tokens, checked here; pwc_tars only checks the service key)
  */
 router.get('/token/embedding/summary', configMiddleware, async (req, res) => {
   const { range, error: rangeError } = rangeOf(req.query);
@@ -448,25 +478,6 @@ router.get('/token/embedding/summary', configMiddleware, async (req, res) => {
   } catch (err) {
     logger.error('[GET /api/tars/token/embedding/summary] Failed', err);
     return relayTarsError(res, err, 'Failed to fetch embedding token usage');
-  }
-});
-
-/**
- * @route GET /api/tars/token/embedding/messages/:messageId
- * @desc The embedding usage one chat message spent (its knowledge-base searches
- *       and memory lookups).
- * @access Admin (requireTarsAdmin here; pwc_tars only checks the service key)
- */
-router.get('/token/embedding/messages/:messageId', configMiddleware, async (req, res) => {
-  try {
-    const client = createTarsEmbeddingUsageClient({
-      request: langflowServiceFetch,
-      config: getTarsEmbeddingUsageConfig(req.config),
-    });
-    return res.json(await client.fetchMessage(req.params.messageId));
-  } catch (err) {
-    logger.error('[GET /api/tars/token/embedding/messages/:messageId] Failed', err);
-    return relayTarsError(res, err, 'Failed to fetch the embedding usage of the message');
   }
 });
 

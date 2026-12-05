@@ -32,7 +32,6 @@ export const MESSAGE_COLUMNS: AuditColumn[] = [
   { field: 'is_web_search', labelKey: 'com_ui_tars_audit_col_web_search', kind: 'boolean' },
   { field: 'is_sql_agent', labelKey: 'com_ui_tars_audit_col_sql_agent', kind: 'boolean' },
   { field: 'ip_address', labelKey: 'com_ui_tars_audit_col_ip' },
-  { field: 'agent_name', labelKey: 'com_ui_tars_audit_col_agent', kind: 'agent' },
 ];
 
 /**

@@ -7,7 +7,7 @@ const {
   authenticateTars,
   tarsLoginAttemptOf,
   getBalanceConfig,
-  isTarsAdminRole,
+  isTarsAdminUser,
   isEmailDomainAllowed,
   flattenTarsMenuKeys,
   resolveAppConfigForUser,
@@ -43,6 +43,7 @@ const tarsLogin = new PassportLocalStrategy(
         status,
         licenseStatus,
         roleId,
+        roleIds,
         groupIds,
         menuItems,
         librechatMenuKeys,
@@ -62,12 +63,15 @@ const tarsLogin = new PassportLocalStrategy(
       }
 
       const mail = email || `${tarsUser.username}@tars.local`;
-      const role = isTarsAdminRole(roleId) ? SystemRoles.ADMIN : SystemRoles.USER;
+      const role = isTarsAdminUser({ tarsRoleId: roleId, tarsRoleIds: roleIds })
+        ? SystemRoles.ADMIN
+        : SystemRoles.USER;
       const tarsContext = {
         /** The member key of groups mirrored from pwc_tars (see tarsSharing). */
         idOnTheSource: tarsId,
         tarsStatus: status,
         tarsRoleId: roleId,
+        tarsRoleIds: roleIds,
         tarsGroupIds: groupIds,
         tarsMenuItems: menuItems,
         tarsMenuKeys: flattenTarsMenuKeys(menuItems),

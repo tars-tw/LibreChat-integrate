@@ -2,9 +2,11 @@ import { logger } from '@librechat/data-schemas';
 import { PrincipalType } from 'librechat-data-provider';
 import type { PrincipalDirectoryResponse, TPrincipalSearchResult } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
-import type { TarsAccount, TarsUserGroup } from './users';
+import type { TarsUserGroup } from './groups';
+import type { TarsAccount } from './users';
+import { fetchTarsAllUserGroups, isTarsGroupEnabled, parseTarsGroupIds } from './groups';
 import { fetchTarsUsers, toTarsPrincipalSearchResult } from './users';
-import { tarsFetch, tarsErrorReply } from './client';
+import { tarsErrorReply } from './client';
 
 /** An enabled pwc_tars user group with the ids of its active members. */
 export interface TarsDirectoryGroup {
@@ -34,32 +36,6 @@ export interface TarsDirectoryCache {
   get: () => Promise<TarsDirectory>;
   /** Always refetches, so callers that must see a change made a moment ago can. */
   refresh: () => Promise<TarsDirectory>;
-}
-
-/** Every pwc_tars user group regardless of status (`filter: {}`), for membership sync. */
-export async function fetchTarsAllUserGroups(baseUrl?: string): Promise<TarsUserGroup[]> {
-  const data = await tarsFetch<{ data?: TarsUserGroup[] }>(
-    '/api/user_settings/get_user_group_by_filter',
-    { method: 'POST', body: { filter: {} }, baseUrl },
-  );
-  return data?.data ?? [];
-}
-
-/** pwc_tars stores group status as `1`/`0`; a missing value is the column default, enabled. */
-export function isTarsGroupEnabled(group: Pick<TarsUserGroup, 'status'>): boolean {
-  const { status } = group;
-  return status == null || status === true || Number(status) === 1;
-}
-
-/** `sys_user.user_group_id` holds the account's group ids comma separated. */
-export function parseTarsGroupIds(value: string | null | undefined): string[] {
-  if (!value) {
-    return [];
-  }
-  return value
-    .split(',')
-    .map((id) => id.trim())
-    .filter(Boolean);
 }
 
 /**
