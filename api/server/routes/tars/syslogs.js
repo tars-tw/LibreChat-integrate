@@ -7,8 +7,11 @@ const {
   fetchTarsActionLogFilterOptions,
   fetchTarsActionLogDetail,
 } = require('@librechat/api');
-const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
+
+/** Admins, and anyone whose role (own or an enabled group's) was given this page. */
+const requireOperationAudit = requireTarsMenuAccess('audit.operations');
 
 const router = express.Router();
 
@@ -47,9 +50,9 @@ router.use('/audit/operations', requireJwtAuth);
 /**
  * @route GET /api/tars/audit/operations/options
  * @desc Users, action types and modules for the operation-audit filter bar.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.operations)
  */
-router.get('/audit/operations/options', requireTarsAdmin, async (req, res) => {
+router.get('/audit/operations/options', requireOperationAudit, async (req, res) => {
   try {
     const options = await fetchTarsActionLogFilterOptions();
     return res.json(options);
@@ -63,9 +66,9 @@ router.get('/audit/operations/options', requireTarsAdmin, async (req, res) => {
  * @route GET /api/tars/audit/operations
  * @desc One page of the system operation audit trail. Paging is pwc_tars-side,
  *       so the page number is part of the request rather than a client slice.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.operations)
  */
-router.get('/audit/operations', requireTarsAdmin, async (req, res) => {
+router.get('/audit/operations', requireOperationAudit, async (req, res) => {
   const { start, end } = readWindow(req.query);
 
   if (start != null && end != null && start > end) {
@@ -95,9 +98,9 @@ router.get('/audit/operations', requireTarsAdmin, async (req, res) => {
  * @desc One audit row read back by id. Under `/log/` rather than directly on
  *       `/operations/:logId` so it can never shadow the `/user/:userId` and
  *       `/options` routes that share the prefix.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.operations)
  */
-router.get('/audit/operations/log/:logId', requireTarsAdmin, async (req, res) => {
+router.get('/audit/operations/log/:logId', requireOperationAudit, async (req, res) => {
   try {
     const log = await fetchTarsActionLogDetail(req.params.logId);
     if (log == null) {
@@ -113,9 +116,9 @@ router.get('/audit/operations/log/:logId', requireTarsAdmin, async (req, res) =>
 /**
  * @route GET /api/tars/audit/operations/user/:userId
  * @desc Every action one operator took in the window, for the timeline view.
- * @access Admin (pwc_tars)
+ * @access Menu grant (audit.operations)
  */
-router.get('/audit/operations/user/:userId', requireTarsAdmin, async (req, res) => {
+router.get('/audit/operations/user/:userId', requireOperationAudit, async (req, res) => {
   const { start, end } = readWindow(req.query);
 
   try {

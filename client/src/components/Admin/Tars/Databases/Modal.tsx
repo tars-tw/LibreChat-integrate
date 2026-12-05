@@ -37,7 +37,8 @@ import {
   useTestTarsDatabaseConnectionMutation,
 } from '~/data-provider';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
-import { errorMessage } from '../Sources/helpers';
+import { errorMessage, hiddenGrantCount } from '../Sources/helpers';
+import HiddenGrantsNote from '../Sources/HiddenGrants';
 import { useLocalize } from '~/hooks';
 import Picker from '../Audit/Picker';
 
@@ -504,6 +505,7 @@ export default function DatabaseModal({
                 placeholder={localize('com_ui_tars_db_allowed_kbs_none')}
                 chips
               />
+              <HiddenGrantsNote count={database != null ? hiddenGrantCount(database) : 0} />
             </section>
           </div>
         }

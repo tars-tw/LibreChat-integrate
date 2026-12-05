@@ -4,6 +4,7 @@ import type { TTarsDatasetDatabase } from 'librechat-data-provider';
 import Pagination, { usePagination } from '../Knowledge/Pagination';
 import KnowledgeBaseChips from '../Sources/KnowledgeBaseChips';
 import { databaseIcon, knowledgeBaseNames } from './helpers';
+import { hiddenGrantCount } from '../Sources/helpers';
 import { StatusBadge } from '../Users/Fields';
 import { useLocalize } from '~/hooks';
 
@@ -44,6 +45,10 @@ export default function DatabaseTable({
           </thead>
           <tbody>
             {paged.rows.map((database) => {
+              const deleteBlocked = hiddenGrantCount(database) > 0;
+              const deleteLabel = localize(
+                deleteBlocked ? 'com_ui_tars_db_delete_blocked' : 'com_ui_delete',
+              );
               const Icon = databaseIcon(database.db_type);
               const fileBacked = database.db_type === 'SQLite';
               const names = knowledgeBaseNames(
@@ -86,7 +91,7 @@ export default function DatabaseTable({
                     </span>
                   </td>
                   <td className="px-3 py-1.5">
-                    <KnowledgeBaseChips names={names} />
+                    <KnowledgeBaseChips names={names} hiddenCount={hiddenGrantCount(database)} />
                   </td>
                   <td className="px-3 py-1.5">
                     <StatusBadge active={database.status !== 0} />
@@ -116,9 +121,10 @@ export default function DatabaseTable({
                       <Button
                         variant="ghost"
                         size="icon-xs"
+                        disabled={deleteBlocked}
                         onClick={() => onDelete(database)}
-                        aria-label={localize('com_ui_delete')}
-                        title={localize('com_ui_delete')}
+                        aria-label={deleteLabel}
+                        title={deleteLabel}
                         className="text-pwc-danger hover:text-pwc-danger"
                       >
                         <Trash2 className="size-4" aria-hidden />

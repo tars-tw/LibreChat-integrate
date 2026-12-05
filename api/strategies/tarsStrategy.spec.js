@@ -23,8 +23,10 @@ jest.mock('@librechat/api', () => ({
   isEmailDomainAllowed: jest.fn(() => true),
   getBalanceConfig: jest.fn(() => ({ enabled: false })),
   resolveAppConfigForUser: jest.fn(async () => ({})),
-  isTarsAdminRole: jest.fn(
-    (roleId, adminRoleIds = [1]) => roleId != null && adminRoleIds.includes(roleId),
+  isTarsAdminUser: jest.fn((user, adminRoleIds = [1]) =>
+    [user?.tarsRoleId, ...(user?.tarsRoleIds ?? [])].some(
+      (roleId) => roleId != null && adminRoleIds.includes(roleId),
+    ),
   ),
   flattenTarsMenuKeys: jest.fn((items) => items.map((item) => item.dom_id).filter(Boolean)),
 }));
@@ -74,12 +76,13 @@ const adminTarsUser = {
   status: 'active',
   licenseStatus: 'activate',
   roleId: 1,
+  roleIds: [1],
   groupIds: 'g1,g2',
   menuItems: [{ id: 100, dom_id: 'chat-application', url: '/dashboard' }],
   librechatMenuKeys: ['admin.users', 'admin.groups'],
 };
 
-const guestTarsUser = { ...adminTarsUser, roleId: 99 };
+const guestTarsUser = { ...adminTarsUser, roleId: 99, roleIds: [99] };
 
 describe('tarsStrategy', () => {
   beforeEach(() => {
@@ -116,6 +119,7 @@ describe('tarsStrategy', () => {
         emailVerified: true,
         tarsStatus: 'active',
         tarsRoleId: 1,
+        tarsRoleIds: [1],
         tarsGroupIds: 'g1,g2',
         tarsMenuItems: adminTarsUser.menuItems,
         tarsMenuKeys: ['chat-application'],
@@ -133,6 +137,20 @@ describe('tarsStrategy', () => {
 
     expect(createUser).toHaveBeenCalledWith(
       expect.objectContaining({ role: 'USER', tarsRoleId: 99 }),
+      expect.anything(),
+    );
+  });
+
+  it.each([
+    ['their own role is not', 99],
+    ['they have no role of their own', null],
+  ])('maps an admin role from an enabled group to ADMIN when %s', async (_case, roleId) => {
+    authenticateTars.mockResolvedValue({ ...adminTarsUser, roleId, roleIds: [99, 1] });
+
+    await callVerify('jdoe', 'secret');
+
+    expect(createUser).toHaveBeenCalledWith(
+      expect.objectContaining({ role: 'ADMIN', tarsRoleId: roleId, tarsRoleIds: [99, 1] }),
       expect.anything(),
     );
   });

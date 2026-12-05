@@ -266,11 +266,29 @@ describe('fetchTarsUsersForAdmin', () => {
 
 describe('self-protection', () => {
   let fetchMock: jest.SpyInstance;
+  let accounts: TarsAccount[];
+  let groups: Array<{ id: string; name: string; role_id: string; status: number }>;
+
+  const writes = () =>
+    fetchMock.mock.calls.filter(([input]) => /update_user|bulk_update_users/.test(String(input)));
 
   beforeEach(() => {
-    fetchMock = jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(200, { user: account('u1', 'alice'), users: [] }));
+    accounts = [{ ...account('admin', 'admin'), role_id: 1, user_group_id: null }];
+    groups = [
+      { id: 'g-admin', name: 'Admins', role_id: '1', status: 1 },
+      { id: 'g-admin-off', name: 'Old admins', role_id: '1', status: 0 },
+      { id: 'g-staff', name: 'Staff', role_id: '2', status: 1 },
+    ];
+    fetchMock = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes('get_users')) {
+        return buildResponse(200, { users: accounts });
+      }
+      if (url.includes('get_user_group_by_filter')) {
+        return buildResponse(200, { data: groups });
+      }
+      return buildResponse(200, { user: account('u1', 'alice'), users: [] });
+    });
   });
 
   afterEach(() => {
@@ -285,17 +303,24 @@ describe('self-protection', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it('refuses disabling or demoting the own account', async () => {
+  it('refuses disabling the own account without calling pwc_tars', async () => {
     await expect(
       updateTarsUser('admin', 'admin', { status: 'inactive' }, BASE_URL),
     ).rejects.toThrow('不可停用當前登入的帳號');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses demoting the own account when no enabled group carries an admin role', async () => {
     await expect(updateTarsUser('admin', 'admin', { role_id: '2' }, BASE_URL)).rejects.toThrow(
       '不可移除當前登入帳號的管理員權限',
     );
     await expect(
       bulkUpdateTarsUsers('admin', ['u1', 'admin'], { role_id: '' }, BASE_URL),
     ).rejects.toThrow('不可移除當前登入帳號的管理員權限');
-    expect(fetchMock).not.toHaveBeenCalled();
+    await expect(
+      updateTarsUser('admin', 'admin', { role_id: '2', user_group_id: 'g-admin-off' }, BASE_URL),
+    ).rejects.toThrow('不可移除當前登入帳號的管理員權限');
+    expect(writes()).toHaveLength(0);
   });
 
   it('lets the admin edit their own account while keeping an admin role', async () => {
@@ -306,6 +331,31 @@ describe('self-protection', () => {
       BASE_URL,
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets an admin through an enabled group save their own account with a plain role', async () => {
+    accounts = [{ ...account('admin', 'admin'), role_id: 2, user_group_id: 'g-admin' }];
+
+    await updateTarsUser(
+      'admin',
+      'admin',
+      { display_name: 'Admin', role_id: '2', user_group_id: 'g-admin,g-staff', status: 'active' },
+      BASE_URL,
+    );
+    await updateTarsUser('admin', 'admin', { role_id: null }, BASE_URL);
+    expect(writes()).toHaveLength(2);
+  });
+
+  it('refuses leaving the last group that makes the own account an admin', async () => {
+    accounts = [{ ...account('admin', 'admin'), role_id: 2, user_group_id: 'g-admin' }];
+
+    await expect(
+      updateTarsUser('admin', 'admin', { user_group_id: 'g-staff' }, BASE_URL),
+    ).rejects.toThrow('不可移除當前登入帳號的管理員權限');
+    await expect(
+      bulkUpdateTarsUsers('admin', ['admin'], { user_group_id: '' }, BASE_URL),
+    ).rejects.toThrow('不可移除當前登入帳號的管理員權限');
+    expect(writes()).toHaveLength(0);
   });
 
   it('lets the admin demote or disable another admin', async () => {

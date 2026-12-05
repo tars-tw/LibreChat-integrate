@@ -11,6 +11,8 @@ import { TARS_LOGIN_ACCOUNT_LOCKED, TARS_LOGIN_INVALID_PASSWORD } from 'librecha
 import {
   authenticateTars,
   isTarsAdminRole,
+  isTarsAdminUser,
+  hasTarsAdminRole,
   TarsLicenseError,
   notifyTarsLogout,
   getTarsSsoStatus,
@@ -58,6 +60,7 @@ describe('authenticateTars', () => {
         },
         menu_items: menuItems,
         librechat_menu_keys: ['admin.users', 'admin.groups'],
+        role_ids: [1, 109],
         license_status: 'activate',
       }),
     );
@@ -80,10 +83,29 @@ describe('authenticateTars', () => {
       status: 'active',
       licenseStatus: 'activate',
       roleId: 1,
+      roleIds: [1, 109],
       groupIds: 'g1,g2',
       menuItems,
       librechatMenuKeys: ['admin.users', 'admin.groups'],
     });
+  });
+
+  it.each([
+    ['falls back to the own role when pwc_tars sends no role_ids', { role_id: 99 }, [99]],
+    ['has no roles without a role or role_ids', {}, []],
+    ['keeps an empty role_ids (no role anywhere)', { role_id: null, role_ids: [] }, []],
+    ['drops role ids that are not integers', { role_ids: [1, 'x', 2.5, '7'] }, [1, 7]],
+  ])('%s', async (_label, fields, roleIds) => {
+    const { role_id, role_ids } = fields as { role_id?: number | null; role_ids?: unknown[] };
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      buildResponse(200, {
+        user: { id: 'u1', username: 'jdoe', email: 'jdoe@example.com', role_id },
+        ...(role_ids !== undefined ? { role_ids } : {}),
+      }),
+    );
+
+    const user = await authenticateTars('jdoe', 'secret', false, BASE_URL);
+    expect(user?.roleIds).toEqual(roleIds);
   });
 
   it('defaults name to username, status/license to active, role/group to null, menu to []', async () => {
@@ -359,6 +381,26 @@ describe('isTarsAdminRole', () => {
   });
 });
 
+describe('hasTarsAdminRole', () => {
+  it('is true when any role is an admin role', () => {
+    expect(hasTarsAdminRole([99, 1], [1])).toBe(true);
+    expect(hasTarsAdminRole([99, 113], [1])).toBe(false);
+    expect(hasTarsAdminRole([], [1])).toBe(false);
+    expect(hasTarsAdminRole(null, [1])).toBe(false);
+  });
+});
+
+describe('isTarsAdminUser', () => {
+  it('counts the own role and the roles enabled groups carry', () => {
+    expect(isTarsAdminUser({ tarsRoleId: 1 }, [1])).toBe(true);
+    expect(isTarsAdminUser({ tarsRoleId: 99, tarsRoleIds: [99, 1] }, [1])).toBe(true);
+    expect(isTarsAdminUser({ tarsRoleId: null, tarsRoleIds: [1] }, [1])).toBe(true);
+    expect(isTarsAdminUser({ tarsRoleId: 99, tarsRoleIds: [99, 113] }, [1])).toBe(false);
+    expect(isTarsAdminUser({ tarsRoleId: 99 }, [1])).toBe(false);
+    expect(isTarsAdminUser(null, [1])).toBe(false);
+  });
+});
+
 describe('hasTarsMenuAccess', () => {
   it('checks membership in the stored menu keys', () => {
     expect(hasTarsMenuAccess(['/dashboard', 'agent'], 'agent')).toBe(true);
@@ -370,6 +412,11 @@ describe('hasTarsMenuAccess', () => {
 describe('canUseTarsAdminPage', () => {
   it('lets a tars admin through without any grant', () => {
     expect(canUseTarsAdminPage({ tarsId: 't-1', tarsRoleId: 1 }, ['kb.list'], [1])).toBe(true);
+  });
+
+  it('lets an admin by an enabled group role through without any grant', () => {
+    const user = { tarsId: 't-1', tarsRoleId: 99, tarsRoleIds: [99, 1] };
+    expect(canUseTarsAdminPage(user, ['datasource.databases'], [1])).toBe(true);
   });
 
   it('lets anyone else through only with one of the page keys', () => {

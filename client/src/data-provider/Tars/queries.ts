@@ -33,7 +33,6 @@ import type {
   TTarsChatKnowledgeBase,
   TTarsChatKnowledgeBasesResponse,
   TTarsDatabaseTables,
-  TTarsDatasetDatabase,
   TTarsDatabasesResponse,
   TTarsWebsiteChunkPage,
   TTarsSchedule,
@@ -1448,39 +1447,33 @@ export const useTarsMessageEmbeddingUsageQuery = (
 };
 
 /**
- * Admin: every application-database connection (資料源管理 → 應用資料庫).
- * Credentials are stripped server-side, so nothing here can be prefilled back
- * into a password field.
+ * The application-database connections the user may see (資料源管理 → 應用資料庫):
+ * every one for an admin; otherwise those granted to a knowledge base they manage or
+ * created by them, with `knowledgeBaseScope` naming what they may grant. Credentials
+ * are stripped server-side, so nothing here can be prefilled back into a password field.
  */
 export const useTarsDatabasesQuery = (
-  config?: UseQueryOptions<TTarsDatabasesResponse, unknown, TTarsDatasetDatabase[]>,
-): QueryObserverResult<TTarsDatasetDatabase[]> => {
-  return useQuery<TTarsDatabasesResponse, unknown, TTarsDatasetDatabase[]>(
+  config?: UseQueryOptions<TTarsDatabasesResponse>,
+): QueryObserverResult<TTarsDatabasesResponse> => {
+  return useQuery<TTarsDatabasesResponse>(
     [QueryKeys.tarsDatabases],
     () => dataService.getTarsDatabases(),
-    {
-      select: (data) => data.databases ?? [],
-      ...adminQueryOptions,
-      ...config,
-    },
+    { ...adminQueryOptions, ...config },
   );
 };
 
 /**
- * Admin: every document group (資料源管理 → 文檔群組). Credentials are stripped
- * server-side, so nothing here can be prefilled back into a password field.
+ * The document groups the user may see (資料源管理 → 文檔群組), scoped as
+ * {@link useTarsDatabasesQuery}. Credentials are stripped server-side, so nothing
+ * here can be prefilled back into a password field.
  */
 export const useTarsFileSystemsQuery = (
-  config?: UseQueryOptions<TTarsFileSystemsResponse, unknown, TTarsFileSystemSource[]>,
-): QueryObserverResult<TTarsFileSystemSource[]> => {
-  return useQuery<TTarsFileSystemsResponse, unknown, TTarsFileSystemSource[]>(
+  config?: UseQueryOptions<TTarsFileSystemsResponse>,
+): QueryObserverResult<TTarsFileSystemsResponse> => {
+  return useQuery<TTarsFileSystemsResponse>(
     [QueryKeys.tarsFileSystems],
     () => dataService.getTarsFileSystems(),
-    {
-      select: (data) => data.fileSystems ?? [],
-      ...adminQueryOptions,
-      ...config,
-    },
+    { ...adminQueryOptions, ...config },
   );
 };
 

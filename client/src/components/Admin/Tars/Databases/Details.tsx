@@ -1,6 +1,7 @@
 import { Button, OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { TTarsDatasetDatabase } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
+import { useGrantedNames } from '../Sources/HiddenGrants';
 import { knowledgeBaseNames } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -16,7 +17,10 @@ export default function DatabaseDetails({
 }) {
   const localize = useLocalize();
   const fileBacked = database.db_type === 'SQLite';
-  const names = knowledgeBaseNames(database.allowed_km_ids ?? [], knowledgeBaseNamesById);
+  const names = useGrantedNames(
+    knowledgeBaseNames(database.allowed_km_ids ?? [], knowledgeBaseNamesById),
+    database,
+  );
 
   const row = (labelKey: TranslationKeys, value: string) => (
     <div className="grid grid-cols-3 gap-3 py-1.5">

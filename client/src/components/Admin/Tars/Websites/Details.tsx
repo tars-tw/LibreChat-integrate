@@ -5,6 +5,7 @@ import type { TTarsWebsiteAuthor, TTarsWebsiteSource } from 'librechat-data-prov
 import type { TranslationKeys } from '~/hooks';
 import { SCHEDULE_JOB_AUTHOR, boundNames, formatWebsiteTime, storedChunk } from './helpers';
 import { formatCount } from '../Knowledge/Detail/helpers';
+import { useGrantedNames } from '../Sources/HiddenGrants';
 import { useLocalize } from '~/hooks';
 
 /**
@@ -22,7 +23,7 @@ export default function WebsiteDetails({
 }) {
   const localize = useLocalize();
   const { i18n } = useTranslation();
-  const names = boundNames(website);
+  const names = useGrantedNames(boundNames(website), website);
   const chunk = storedChunk(website);
 
   const authorName = (id: string | null, author: TTarsWebsiteAuthor | null | undefined) => {
