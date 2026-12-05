@@ -182,12 +182,12 @@ router.put('/schedules/:id/sync-all', async (req, res) => {
  * @route GET /api/tars/schedule-limit
  * @desc The shortest interval for one source. Outside `/schedules` so that
  *       `/schedules/:id` cannot capture it.
- * @access 知識庫清單 (kb.list) or pwc_tars admin
+ * @access 知識庫清單 (kb.list) or 排程維護 (kb.schedules), as on `/schedules`, or pwc_tars admin
  */
 router.get(
   '/schedule-limit',
   requireJwtAuth,
-  requireTarsMenuAccess('kb.list'),
+  requireTarsMenuAccess('kb.list', 'kb.schedules'),
   requireTarsScheduleAccess,
   async (req, res) => {
     const { knowledgeBaseId, datasetType, datasetId, associationId } = req.query;
