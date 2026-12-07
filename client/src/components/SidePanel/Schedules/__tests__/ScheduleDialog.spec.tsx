@@ -15,6 +15,7 @@ const mockUseWeekStart = jest.fn(() => 0);
 jest.mock('~/hooks', () => ({
   useProjectsAccess: () => ({ loaded: true, canUse: true, canCreate: true }),
   useLocalize: () => (key: string) => key,
+  useAuthContext: () => ({ user: { id: 'user-1' } }),
   useClockFormat: () => mockUseClockFormat(),
   useWeekStart: () => mockUseWeekStart(),
 }));
