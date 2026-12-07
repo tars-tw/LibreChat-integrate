@@ -7,8 +7,9 @@ import { createStorageAtom } from './jotai-utils';
 export type TAgentOwnershipFilter = TTarsAgentOwnership | 'all';
 
 /**
- * The agent pickers' filter, shared by the builder's agent select and the chat header's agent
- * menu and kept per account, so a second account on the same browser starts on its own.
+ * The agent pickers' filter, shared by the builder's agent select, the chat header's agent
+ * menu and the schedule dialog, and kept per account, so a second account on the same browser
+ * starts on its own.
  */
 export const agentOwnershipFilterFamily = atomFamily((userId: string) =>
   createStorageAtom<TAgentOwnershipFilter>(
