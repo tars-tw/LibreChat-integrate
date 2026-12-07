@@ -7,7 +7,12 @@ import {
   TARS_SWITCH_TOOLS,
   inputTokensIncludesCache,
 } from 'librechat-data-provider';
-import type { TTarsToolStep, TEphemeralAgent, TMessageContentParts } from 'librechat-data-provider';
+import type {
+  TTarsToolStep,
+  TEphemeralAgent,
+  StoredContentPart,
+  TMessageContentParts,
+} from 'librechat-data-provider';
 import type { TarsMemoryAudit } from './memory';
 import { isTarsToolFailureOutput, isSdkToolErrorOutput } from './failure';
 
@@ -172,7 +177,7 @@ export function sumTarsUsage(usage: TarsTraceUsage[] | null | undefined): {
 /** What a finished LibreChat turn knows about itself when it is mirrored. */
 export interface TarsTraceInput {
   query: string;
-  content?: (TMessageContentParts | null | undefined)[] | null;
+  content?: (StoredContentPart | null | undefined)[] | null;
   /** Epoch ms the turn started (`req.turnStartedAt`). */
   startedAt?: number | null;
   /** Epoch ms the response was complete. */

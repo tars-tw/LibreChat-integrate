@@ -868,6 +868,7 @@ describe('share routes', () => {
       'user-123',
       false,
       expect.anything(),
+      expect.any(Function),
     );
   });
 

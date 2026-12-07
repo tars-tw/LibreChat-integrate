@@ -415,7 +415,7 @@ export default function usePaletteEntries({
         searchUnavailable
           ? () => undefined
           : () => webSearch.debouncedChange({ value: !webSearch.toggleState }),
-        () => webSearch.setIsPinned(false),
+        webSearch.setIsPinned,
         !searchUnavailable && !nativeWebSearch && searchConfigurable && searchApiKeyForm != null
           ? [
               {
@@ -477,7 +477,7 @@ export default function usePaletteEntries({
         toggle.toggleState === true,
         toggle.isPinned === true,
         () => toggle.debouncedChange({ value: !toggle.toggleState }),
-        () => toggle.setIsPinned(false),
+        toggle.setIsPinned,
       );
     }
 
@@ -500,7 +500,7 @@ export default function usePaletteEntries({
           active: tarsPlugins.isSelected(plugin.name),
           pinned: tarsPlugins.isPinned(plugin.name),
           onSelect: () => tarsPlugins.toggle(plugin.name),
-          onUnpin: () => tarsPlugins.setPinned(plugin.name, false),
+          onPinChange: (pinned) => tarsPlugins.setPinned(plugin.name, pinned),
         });
       }
     }

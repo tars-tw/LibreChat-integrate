@@ -1,6 +1,6 @@
 import { Tools, tarsConfigSchema } from 'librechat-data-provider';
 import type { TTarsGeneratedLink } from 'librechat-data-provider';
-import type { ThreadMessage } from '~/utils/message';
+import type { ThreadChainMessage } from '~/utils/message';
 
 /**
  * Newest generated links listed for the model when `tars.generatedLinksLimit`
@@ -34,7 +34,7 @@ interface StoredAttachment {
 }
 
 /** A thread message as {@link collectTarsGeneratedLinks} reads it. */
-export interface TarsGeneratedLinkMessage extends ThreadMessage {
+export interface TarsGeneratedLinkMessage extends ThreadChainMessage {
   attachments?: StoredAttachment[];
 }
 

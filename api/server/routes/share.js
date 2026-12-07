@@ -60,7 +60,7 @@ const {
   findGrantsByPrincipals,
   getSharedLinksByIds,
   findUsers,
-} = require('~/models');
+} = db;
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { cleanFileName, getContentDisposition } = require('~/server/utils/files');
 const canAccessSharedLink = require('~/server/middleware/canAccessSharedLink');

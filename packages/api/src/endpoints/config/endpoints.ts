@@ -20,11 +20,11 @@ import type { RequestBody, TCustomEndpointsConfig } from '~/types';
 import type { GetAppConfigOptions } from '~/app/service';
 import type { TurnCaller } from '~/agents/scope';
 import { loadCustomEndpointsConfig as defaultLoadCustomEndpoints } from '~/endpoints/custom';
-import { getTarsProviderApiKey, getTarsVertexServiceKey } from '~/tars';
 import { isCodeEnvironmentSelectionEnabled } from '~/code/protocol';
 import { getServingConfig } from '~/agents/a2a/server/config';
 import { getAppConfigOptionsFromUser } from '~/app/service';
-import { listA2AAgents } from '~/agents/a2a/context';
+import { getTarsProviderApiKey } from '~/tars/sysconfig';
+import { getTarsVertexServiceKey } from '~/tars/vertex';
 import { getResponsesApiRouting } from './responses';
 
 type PartialEndpointEntry = Partial<TConfig> & Record<string, unknown>;

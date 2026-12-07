@@ -31,7 +31,7 @@ import { getModelCacheTokenConfigKey, isScopedTokenConfigKey } from '~/endpoints
 import { filterUnshadowedHeaders, mergeHeaders } from '~/utils/headers';
 import { createSSRFSafeAgents, validateEndpointURL } from '~/auth';
 import { standardCache, tokenConfigCache } from '~/cache';
-import { getTarsProviderApiKey } from '~/tars';
+import { getTarsProviderApiKey } from '~/tars/sysconfig';
 
 type SSRFSafeAgents = ReturnType<typeof createSSRFSafeAgents>;
 
@@ -594,11 +594,20 @@ export async function getOpenAIModels(opts: GetOpenAIModelsOptions = {}): Promis
     return splitAndTrim(process.env[key]);
   }
 
-  if (
+  const userProvidesKey =
     isUserProvided(resolveOpenAIApiKey(opts)) &&
-    !(await getTarsProviderApiKey(EModelEndpoint.openAI))
-  ) {
-    return models;
+    !(await getTarsProviderApiKey(EModelEndpoint.openAI));
+  if (!opts.strictDiscovery && userProvidesKey) return models;
+  const userProvidesURL =
+    !opts.assistants && !opts.azure && isUserProvided(process.env.OPENAI_REVERSE_PROXY);
+  if (opts.strictDiscovery && (userProvidesKey || userProvidesURL)) {
+    const connection = await opts.getUserConnection?.();
+    const openAIApiKey = connection?.apiKey;
+    const userBaseURL = userProvidesURL ? connection?.baseURL : undefined;
+    if (!openAIApiKey || isUserProvided(openAIApiKey) || (userProvidesURL && !userBaseURL)) {
+      throw new Error('OpenAI model catalog unavailable');
+    }
+    opts = { ...opts, openAIApiKey, userBaseURL, skipCache: true, createTokenConfig: false };
   }
 
   return await fetchOpenAIModels(opts, models);
@@ -622,7 +631,8 @@ export async function fetchAnthropicModels(
 ): Promise<string[]> {
   let models = _models.slice() ?? [];
   const apiKey =
-    (await getTarsProviderApiKey(EModelEndpoint.anthropic)) || process.env.ANTHROPIC_API_KEY;
+    opts.apiKey ??
+    ((await getTarsProviderApiKey(EModelEndpoint.anthropic)) || process.env.ANTHROPIC_API_KEY);
   const anthropicBaseURL = 'https://api.anthropic.com/v1';
   let baseURL = anthropicBaseURL;
   const reverseProxyUrl = process.env.ANTHROPIC_REVERSE_PROXY;
@@ -690,11 +700,16 @@ export async function getAnthropicModels(
     return splitAndTrim(process.env.ANTHROPIC_MODELS);
   }
 
+  let apiKey: string | undefined;
   if (
     isUserProvided(process.env.ANTHROPIC_API_KEY) &&
     !(await getTarsProviderApiKey(EModelEndpoint.anthropic))
   ) {
-    return models;
+    if (!opts.strictDiscovery) return models;
+    apiKey = await opts.getUserApiKey?.();
+    if (!apiKey || isUserProvided(apiKey)) {
+      throw new Error('Anthropic model catalog unavailable');
+    }
   }
 
   try {

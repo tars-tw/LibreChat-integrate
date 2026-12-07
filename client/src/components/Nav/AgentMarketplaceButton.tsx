@@ -1,6 +1,9 @@
-import { Link } from 'react-router-dom';
+import { useAtomValue } from 'jotai';
 import { LayoutGrid } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
 import { Button, TooltipAnchor } from '@librechat/client';
+import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
+import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import { useLocalize, useShowMarketplace } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -30,12 +33,14 @@ export default function AgentMarketplaceButton({
 }: AgentMarketplaceButtonProps) {
   const localize = useLocalize();
   const showAgentMarketplace = useShowMarketplace();
+  const guard = useAtomValue(leaveGuardAtom);
+  const navigate = useNavigate();
 
   if (!showAgentMarketplace) {
     return null;
   }
 
-  const isRow = layout === 'row';
+  const isRow = layout !== 'icon';
 
   /** Composed through the shared button so the focus ring, hover fill and theme
    *  timing come from the primitive rather than being restated: a hand-rolled
@@ -45,8 +50,8 @@ export default function AgentMarketplaceButton({
   const button = (
     <Button
       asChild
-      variant="ghost"
-      size={isRow ? 'row' : 'icon'}
+      variant="nav"
+      size={layout === 'labels' ? 'nav-row' : layout}
       className={cn('shrink-0', isRow ? 'w-full justify-start' : 'h-9 w-9')}
     >
       <Link
@@ -57,12 +62,25 @@ export default function AgentMarketplaceButton({
           if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) {
             return;
           }
+          /* An editor with unsaved edits asks first; leaving it here would drop them. */
+          if (guard) {
+            event.preventDefault();
+            guard(() => {
+              navigate('/agents');
+              onNavigate?.();
+            });
+            return;
+          }
           onNavigate?.();
         }}
       >
-        <LayoutGrid className="text-text-primary h-5 w-5 shrink-0" aria-hidden="true" />
-        {isRow && (
+        <SidebarIcon icon={LayoutGrid} className="h-5 w-5 shrink-0" />
+        {layout === 'row' ? (
           <span className="text-text-primary min-w-0 truncate text-sm font-medium">
+            {localize('com_agents_marketplace')}
+          </span>
+        ) : (
+          <span data-sidebar-navigation-label="" aria-hidden={layout === 'icon'}>
             {localize('com_agents_marketplace')}
           </span>
         )}
@@ -70,7 +88,7 @@ export default function AgentMarketplaceButton({
     </Button>
   );
 
-  if (isRow) {
+  if (layout === 'row') {
     return button;
   }
 

@@ -131,67 +131,26 @@ describe('scoped default model discovery', () => {
     });
   });
 
-  it('forwards endpoints.google.baseURL as reverseProxyUrl to Google model discovery', async () => {
-    const customFetch = jest.fn();
-    const deps = { ...loaders(), fetchModels: customFetch };
-    const configured = Object.assign({}, config, {
-      endpoints: {
-        google: { fetch: true, baseURL: '${GOOGLE_GATEWAY}/${GOOGLE_API_PATH}' },
-      },
+  it('appends the pwc_tars Vertex models to the Google list', async () => {
+    const deps = {
+      ...loaders(),
+      withTarsVertexModels: jest.fn(async (models: string[]) => [
+        ...models,
+        'gemini-3.5-flash(enterprise)',
+      ]),
+    };
+    await expect(
+      loadDefaultEndpointModels(req, config, 'google', undefined, deps),
+    ).resolves.toEqual({
+      google: ['gemini', 'gemini-3.5-flash(enterprise)'],
     });
-    await loadDefaultEndpointModels(
-      req,
-      configured,
-      'google',
-      {
-        env: {
-          GOOGLE_KEY: 'server-key',
-          GOOGLE_GATEWAY: 'https://yaml-google-proxy.example.test',
-          GOOGLE_API_PATH: 'gemini',
-          GOOGLE_REVERSE_PROXY: 'https://env-proxy.example.test',
-        },
-      },
-      deps,
-    );
-    expect(deps.getGoogleModels).toHaveBeenCalledWith({
-      configuredModels: undefined,
-      fetch: true,
-      apiKey: 'server-key',
-      reverseProxyUrl: 'https://yaml-google-proxy.example.test/gemini',
-      envModels: undefined,
-      fetchModels: customFetch,
-    });
+    expect(deps.withTarsVertexModels).toHaveBeenCalledWith(['gemini']);
   });
 
-  it('orchestrates default model loading with injected env in createDefaultModelsLoader', async () => {
+  it('never falls through to OpenAI discovery for Azure Assistants', async () => {
     const deps = loaders();
-    const customFetch = jest.fn();
-    const loadDefaultModels = createDefaultModelsLoader({
-      getAppConfig: jest.fn(),
-      fetchModels: customFetch,
-      ...deps,
-      env: {
-        GOOGLE_KEY: 'injected-key',
-        GOOGLE_GATEWAY: 'https://injected-gw.example.test',
-        GOOGLE_API_PATH: 'v1beta',
-      },
-    });
-    const configured = Object.assign({}, config, {
-      endpoints: {
-        google: { fetch: true, baseURL: '${GOOGLE_GATEWAY}/${GOOGLE_API_PATH}' },
-      },
-    });
-
-    await loadDefaultModels({ ...req, config: configured });
-
-    expect(deps.getGoogleModels).toHaveBeenCalledWith({
-      configuredModels: undefined,
-      fetch: true,
-      apiKey: 'injected-key',
-      reverseProxyUrl: 'https://injected-gw.example.test/v1beta',
-      envModels: undefined,
-      fetchModels: customFetch,
-    });
+    await loadDefaultEndpointModels(req, config, 'azureAssistants', undefined, deps);
+    expect(deps.getOpenAIModels).toHaveBeenCalledWith({ azure: true });
   });
 
   it('keeps the existing empty-list fallback when a provider fails', async () => {

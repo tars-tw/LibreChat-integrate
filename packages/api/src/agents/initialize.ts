@@ -164,10 +164,10 @@ import { createConfiguredContentInspector, inspectContent } from '../protection/
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
-import { narrowScheduledMCPTools } from '~/schedules/authorization/execution';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
+import { getPromptTime, isStableContextEnabled } from './promptCache';
 import { addTarsGeneratedFilesContext } from '~/tars/files/generated';
 import { isValidInstructionsPromptLink } from './instructions/linked';
 import { PARTIAL_RESOLVED_CONVERSATION } from './conversationSymbols';
@@ -204,6 +204,7 @@ import { shouldGuideSkill } from '~/skills/learning';
 import { applyTurnDelivery } from './files/delivery';
 import { markProjectFile } from '~/files/rag/owner';
 import { generateArtifactsPrompt } from '~/prompts';
+import { resolveVision } from '~/endpoints/vision';
 import { reduceVertexToolSchemas } from './vertex';
 import { getAgentInferencePolicy } from './input';
 import { resolveA2ATools } from './a2a/context';
@@ -1062,6 +1063,9 @@ export interface InitializeAgentParams {
     model: string | null;
     tool_options: AgentToolOptions | undefined;
     tool_resources: AgentToolResources | undefined;
+    /** The agent's saved preference; `off` lets the loader skip reading the instructions. */
+    repositoryInstructions?: RepositoryInstructionMode;
+    prefetchRepositoryInstructions?: RepositoryInstructionPrefetch;
     /** A saved agent's TARS picks, so the tools context names what its tools reach. */
     tars_knowledge_bases?: TTarsAgentKnowledgeBases | null;
     requestBody?: RequestBody;
@@ -2590,6 +2594,8 @@ export async function initializeAgent(
       model: agent.model,
       tool_options: agent.tool_options,
       tool_resources: runtimeToolResources,
+      repositoryInstructions: agent.repositoryInstructions,
+      prefetchRepositoryInstructions,
       tars_knowledge_bases: agent.tars_knowledge_bases,
       requestBody,
       codeExecutionContext,
@@ -3106,6 +3112,7 @@ export async function initializeAgent(
     }
   }
 
+  let temporalInstructions: string | undefined;
   /** Without a date the model guesses "today" from its training data, so relative ranges
    * ("the last month") reach tools as dates a year or more in the past. */
   const shouldInjectCurrentDate =
@@ -3158,7 +3165,7 @@ export async function initializeAgent(
       agent,
       replaceSpecialVars({
         text: currentDateInstruction,
-        now: runtime.turnStartedAt,
+        now: getPromptTime(runtime.appConfig, runtime),
         timezone: runtime.requestBody.timezone,
       }),
     );

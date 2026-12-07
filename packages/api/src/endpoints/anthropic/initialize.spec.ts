@@ -4,8 +4,8 @@ import type { BaseInitializeParams, ServerRequest } from '~/types';
 import { FINE_GRAINED_TOOL_STREAMING_BETA } from './helpers';
 
 const mockGetTarsProviderApiKey = jest.fn();
-jest.mock('~/tars', () => ({
-  ...jest.requireActual('~/tars'),
+jest.mock('~/tars/sysconfig', () => ({
+  ...jest.requireActual('~/tars/sysconfig'),
   getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
 }));
 

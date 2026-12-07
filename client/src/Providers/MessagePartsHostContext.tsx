@@ -53,14 +53,14 @@ import {
   useAppAgentBuilderAccess,
 } from '~/components/Messages/Content/Error/host';
 import { getToolCallAttachments } from '~/components/Chat/Messages/Content/toolCallAttachment';
-import { useMCPIconMap, useMCPServerNames, useMCPTitleMap } from '~/hooks/MCP';
-import useOffer, { useIsPanelFree } from '~/components/Exhibit/useOffer';
+import { createTarsToolCallDescriber } from '~/components/Chat/Messages/Content/tars';
 import { useToolCallPartQuery } from '~/data-provider/Messages/queries';
 import { useAppToolArtifactClaim } from '~/components/Artifacts/state';
 import useSmoothStreaming from '~/hooks/Messages/useSmoothStreaming';
 import { ptcTraceByToolCallId, ptcTraceKey } from '~/hooks/SSE/ptc';
 import useTranscriptAgent from '~/hooks/Agents/useTranscriptAgent';
 import { sandboxStartingByToolCallId } from '~/hooks/SSE/sandbox';
+import { useFileDownload } from '~/data-provider/Files/queries';
 import { useTarsPluginLabels } from './TarsPluginLabelsContext';
 import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
 import useLoadedSkill from '~/hooks/Skills/useLoadedSkill';
@@ -201,6 +201,7 @@ function useAppToolCallChrome(): ToolCallChrome {
       localize: (key, values) => localize(key as TranslationKeys, values as TOptions | undefined),
       mcpServerNames,
       pluginLabels,
+      describeToolCall: createTarsToolCallDescriber(localize),
       mcpIconUrl: (serverName: string) => mcpIconMap.get(serverName),
       mcpServerTitle: (serverName: string) =>
         mcpTitleMap.get(serverName) ?? mcpTitleMap.get(normalizeServerName(serverName)),

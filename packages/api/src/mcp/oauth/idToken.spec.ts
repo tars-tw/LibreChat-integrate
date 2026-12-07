@@ -262,9 +262,10 @@ describe('MCPOAuthHandler', () => {
     );
 
   const flowManagerFor = (metadata: MCPOAuthFlowMetadata) => {
-    const state = { status: 'PENDING', createdAt: Date.now(), metadata };
+    const state = { status: 'PENDING', createdAt: Date.now(), callbackClaimed: true, metadata };
     return {
       getFlowState: jest.fn().mockResolvedValue(state),
+      claimCallback: jest.fn().mockResolvedValue('claimed'),
       completeFlowIfCurrent: jest.fn().mockResolvedValue('updated'),
       failFlowIfCurrent: jest.fn().mockResolvedValue(true),
     } as unknown as FlowStateManager<MCPOAuthTokens>;

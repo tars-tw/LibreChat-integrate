@@ -1,3 +1,4 @@
+import { getLiveActivity } from '@librechat/chat/components';
 import {
   Tools,
   ContentTypes,
@@ -11,10 +12,11 @@ import {
   getTarsPluginAnswer,
   getTarsToolProgress,
   getEndpointLabelHeader,
+  createTarsToolCallDescriber,
 } from '../tars';
-import { getLiveActivity } from '../live';
 
 const localize = (key: string) => key;
+const describeToolCall = createTarsToolCallDescriber(localize);
 
 const toolCall = (name: string, args: string, output?: string) =>
   ({
@@ -53,6 +55,9 @@ describe('the live fold header over a pwc_tars call', () => {
       [toolCall('tars_sql_query', '{"purpose":"各幣別餘額","sql":"SELECT 1"}')],
       localize,
       [],
+      undefined,
+      false,
+      describeToolCall,
     );
     expect(running.text).toBe('com_ui_tars_tool_sql_query_running · 各幣別餘額');
     expect(running.comboCount).toBe(1);
@@ -61,6 +66,9 @@ describe('the live fold header over a pwc_tars call', () => {
       [toolCall('tars_sql_query', '{"purpose":"各幣別餘額","sql":"SELECT 1"}', '| n |')],
       localize,
       [],
+      undefined,
+      false,
+      describeToolCall,
     );
     expect(done.text).toBe('com_ui_tars_tool_sql_query_done · 各幣別餘額');
   });
@@ -96,12 +104,19 @@ describe('progress a long pwc_tars call reports', () => {
       localize,
       [],
       { 'call-1': [progressAttachment('call-1', '第 6-10 列')] },
+      false,
+      describeToolCall,
     );
     expect(running.text).toBe('com_ui_tars_tool_table_task_running · 第 6-10 列');
 
-    const plugin = getLiveActivity([toolCall('tars_plugin_case_dispatch', '{}')], localize, [], {
-      'call-1': [progressAttachment('call-1', '分類中…')],
-    });
+    const plugin = getLiveActivity(
+      [toolCall('tars_plugin_case_dispatch', '{}')],
+      localize,
+      [],
+      { 'call-1': [progressAttachment('call-1', '分類中…')] },
+      false,
+      describeToolCall,
+    );
     expect(plugin.text).toContain('分類中…');
   });
 });

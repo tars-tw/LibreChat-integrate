@@ -12,16 +12,8 @@ import isEqual from 'lodash/isEqual';
 import { LockKeyhole, Plus } from 'lucide-react';
 import { PanelRightClose, PanelRightOpen } from 'lucide';
 import { useWatch, useForm, FormProvider } from 'react-hook-form';
-import {
-  Button,
-  OGDialog,
-  MorphIcon,
-  EmptyState,
-  OGDialogTitle,
-  OGDialogContent,
-  TooltipAnchor,
-  useToastContext,
-} from '@librechat/client';
+import { LockKeyhole, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
+import { Button, EmptyState, TooltipAnchor, useToastContext } from '@librechat/client';
 import {
   MemoryScope,
   MemoryAccess,
@@ -68,20 +60,32 @@ import {
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
 import {
+  createProviderOption,
+  isTarsProviderKeyMissing,
+  getDefaultAgentFormValues,
+  getApiErrorAgentIds,
+  getApiErrorMessage,
+} from '~/utils';
+import {
   isRestrictedInstructionsPrompt,
   getInstructionsPromptErrorCode,
   instructionsPromptErrorKeys,
 } from './instructionsPromptUtils';
-import { createProviderOption, isTarsProviderKeyMissing, getDefaultAgentFormValues } from '~/utils';
 import { useSelectAgent, useLocalize, useAuthContext, useHasAccess, useEndpoints } from '~/hooks';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
+import { WorkspaceActions, useWorkspace } from '~/components/Workspace/presentation';
 import { OwnershipNotice, ownershipOf } from '~/components/Agents/Ownership';
+import { schedulesEnabled } from '~/components/SidePanel/Schedules/enabled';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
+import { useSaveShortcut } from '~/components/Workspace/Page/guard';
 import { agentSaveShareError } from '~/components/Sharing/errors';
 import ResetApprovals from '~/components/Agents/ResetApprovals';
+import { Section } from '~/components/Workspace/Page/Section';
 import { isTarsSwitchSelected } from './Tools/items/tars';
+import Failed from '~/components/Workspace/Page/Failed';
+import { LoadError } from './InstructionsPromptFields';
 import AgentPanelSkeleton from './AgentPanelSkeleton';
 import { agentHistoryOpenAtom } from './Page/state';
 import { PanelTransition } from '~/components/ui';
@@ -100,6 +104,7 @@ import { Panel, isEphemeralAgent } from '~/common';
 import AgentConfig from './AgentConfig';
 import AgentSelect from './AgentSelect';
 import AgentFooter from './AgentFooter';
+import Automations from './Automations';
 import Channels from './Channels';
 
 /* Helpers */
@@ -298,6 +303,7 @@ export function composeAgentUpdatePayload(
     skill_authoring_enabled,
     skills_scope,
     memory_scope,
+    text_only,
     tars_knowledge_bases,
     tars_source_download,
     avatar_action: avatarActionState,
@@ -1004,12 +1010,15 @@ export default function AgentPanel() {
         afterSave.drop();
         return;
       }
+      runAfterSave(data.id ?? agent_id);
+    },
+    onError: (err) => {
+      afterSave.drop();
       const shareError = agentSaveShareError(err, localize);
       if (shareError) {
         showToast({ message: shareError, status: 'error' });
         return;
       }
-      const error = err as Error;
       showToast({
         message: getSaveErrorToastMessage(err, 'com_agents_update_error', localize),
         status: 'error',
@@ -1084,12 +1093,13 @@ export default function AgentPanel() {
       /** 知識庫檢索 / 資料庫查詢 reach nothing without a pick, so the agent is not saved half set up. */
       const unpicked = missingTarsKnowledgeSwitches(data.tars_knowledge_bases, data.tools);
       if (unpicked.length > 0) {
-        return showToast({
+        showToast({
           message: localize('com_agents_tars_kb_required', {
             0: unpicked.map((id) => localize(TARS_SWITCH_NAME_KEYS[id])).join('、'),
           }),
           status: 'error',
         });
+        return 'stopped';
       }
 
       /** A persisted agent whose expanded query hasn't resolved (or failed) carries no
@@ -1157,14 +1167,14 @@ export default function AgentPanel() {
         return 'stopped';
       }
       if (!tarsAllowedModels) {
-        return showToast({
+        showToast({
           message: localize('com_error_models_not_loaded'),
           status: 'error',
         });
         return 'stopped';
       }
       if (!(modelsByProvider[provider] ?? []).includes(model)) {
-        return showToast({
+        showToast({
           message: localize('com_error_model_not_found'),
           status: 'error',
         });
@@ -1200,6 +1210,7 @@ export default function AgentPanel() {
       instructionsPromptStatus,
       modelsByProvider,
       tarsAllowedModels,
+      selectionReady,
       update,
       showToast,
       startupConfig,
@@ -1415,35 +1426,6 @@ export default function AgentPanel() {
       routed={workspace}
     />
   );
-  const modelPanel = (
-    <>
-      <ModelPanel
-        providers={providers}
-        modelsError={modelsError}
-        modelsReady={modelsReady}
-        setActivePanel={setActivePanel}
-      />
-      {providerEndpoints.map((endpoint) => {
-        const query = modelsQuery.endpointQueries[endpoint];
-        if (!query?.isError) {
-          return null;
-        }
-        return (
-          <Button
-            key={endpoint}
-            type="button"
-            variant="outline"
-            disabled={query.isFetching}
-            onClick={() => {
-              void query.refetch();
-            }}
-          >
-            {localize('com_ui_retry')} ({endpoint})
-          </Button>
-        );
-      })}
-    </>
-  );
   const footer = canEditAgent && selectionReady && !agentQuery.isInitialLoading && (
     <AgentFooter
       formId={formId}
@@ -1520,14 +1502,13 @@ export default function AgentPanel() {
               )}
               {editable && (
                 <AgentConfig
+                  modelsByProvider={modelsByProvider}
+                  providers={providers}
                   instructionsPromptStatus={instructionsPromptStatus}
                   onRetryInstructionsPrompt={retryInstructionsPrompt}
                   channels={channelsSection}
                   events={eventsSection}
-                  providers={providers}
-                  remote={remote}
-                  profileAction={historyToggle('single')}
-                  capabilitiesAction={historyToggle('split')}
+                  capabilitiesAction={historyToggle}
                 />
               )}
               {showNotAvailable && (
@@ -1565,25 +1546,6 @@ export default function AgentPanel() {
             )}
           </div>
         </div>
-        {/* The model and its parameters are one step inside the editor, so on a page they
-          open over it instead of replacing it. */}
-        <OGDialog
-          open={editable && activePanel === Panel.model}
-          onOpenChange={(open) => {
-            if (!open) {
-              setActivePanel(Panel.builder);
-            }
-          }}
-        >
-          {/* The view's own title line carries the way out, level with its title. */}
-          <OGDialogContent
-            showCloseButton={false}
-            className="max-h-[85dvh] w-11/12 max-w-5xl overflow-y-auto"
-          >
-            <OGDialogTitle className="sr-only">{localize('com_ui_model_parameters')}</OGDialogTitle>
-            {modelPanel}
-          </OGDialogContent>
-        </OGDialog>
       </FormProvider>
     );
   }
@@ -1672,15 +1634,19 @@ export default function AgentPanel() {
               </div>
             </div>
           )}
-          {canEditAgent && !agentQuery.isInitialLoading && activePanel === Panel.builder && (
-            <AgentConfig
-              modelsByProvider={modelsByProvider}
-              providers={providers}
-              instructionsPromptStatus={instructionsPromptStatus}
-              onRetryInstructionsPrompt={retryInstructionsPrompt}
-              channels={channelsSection}
-            />
-          )}
+          {canEditAgent &&
+            selectionReady &&
+            !agentQuery.isInitialLoading &&
+            activePanel === Panel.builder && (
+              <AgentConfig
+                modelsByProvider={modelsByProvider}
+                providers={providers}
+                instructionsPromptStatus={instructionsPromptStatus}
+                onRetryInstructionsPrompt={retryInstructionsPrompt}
+                channels={channelsSection}
+                events={eventsSection}
+              />
+            )}
           {/* Without the editor the builder is not drawn, so a sharer still gets the section here. */}
           {!canEditAgent && channelsSection}
           {!canEditAgent && eventsSection}

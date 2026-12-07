@@ -40,7 +40,7 @@ import { FREQUENCY_LABELS, PREVIEW_RUN_COUNT, getDefaultValues, buildCadence } f
 import { useLocalize, useClockFormat, useWeekStart, useProjectsAccess } from '~/hooks';
 import { useChatProjectPicker } from './useScheduleProjects';
 import useDrainPages from '~/hooks/Nav/useDrainPages';
-import { renderAgentAvatar } from '~/utils/agents';
+import useScheduleAgents from './useScheduleAgents';
 import { rotateWeekFrom } from '~/utils/clock';
 
 /**
@@ -111,15 +111,10 @@ export default function useScheduleForm({
     { requiredPermission: PermissionBits.VIEW },
     { select: (res) => res.data },
   );
-  const agentItems = useMemo(
-    () =>
-      (agents ?? []).map((agent) => ({
-        label: agent.name || agent.id,
-        value: agent.id,
-        icon: renderAgentAvatar(agent, { size: 'icon', showBorder: false }),
-      })),
-    [agents],
-  );
+  const agentPicker = useScheduleAgents(agents, {
+    selectedId: selectedAgentId,
+    savedId: schedule?.agent_id,
+  });
   const agentNames = useMemo(
     () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name || agent.id])),
     [agents],
@@ -545,14 +540,7 @@ export default function useScheduleForm({
     values: { frequency, hour, minute, daysOfWeek, expression, timezone, selectedAgentId },
     prefersMeridiem,
     weekIndexes: weekdayIndexes,
-    agents: { items: agentItems, names: agentNames },
-    target: {
-      fixed,
-      selectable:
-        canChooseTarget && selectedAgentId !== '' && (!requireProject || !!displayedProjectId),
-      projectId: displayedProjectId,
-      reset: changeTargetScope,
-    },
+    agents: { items: agentPicker.items, listProps: agentPicker.listProps, names: agentNames },
     fillsFields,
     /** Whether it runs, as last stored, switch included. */
     enabled,
