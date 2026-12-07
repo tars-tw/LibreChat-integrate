@@ -1,5 +1,6 @@
+import { logger } from '@librechat/data-schemas';
 import { PrincipalType } from 'librechat-data-provider';
-import type { TPrincipalSearchResult } from 'librechat-data-provider';
+import type { TPrincipalSearchResult, TTarsAccountName } from 'librechat-data-provider';
 import type { TarsUserGroup } from './groups';
 import type { TarsRole } from './domains';
 import { fetchTarsAllUserGroups, isTarsGroupEnabled, parseTarsGroupIds } from './groups';
@@ -85,6 +86,28 @@ interface UsersResponse {
 export async function fetchTarsUsers(baseUrl?: string): Promise<TarsAccount[]> {
   const data = await tarsFetch<UsersResponse>('/api/user_settings/get_users', { baseUrl });
   return data?.users ?? [];
+}
+
+/**
+ * pwc_tars accounts by id, for naming the ids its records keep (a website's
+ * authors, an MCP call's user). The names only decorate those rows, so failing
+ * to read them leaves the rows unnamed rather than failing the page; `caller`
+ * tags the warning.
+ */
+export async function readTarsAccountNames(
+  caller: string,
+  baseUrl?: string,
+): Promise<Map<string, TTarsAccountName>> {
+  const accounts = await fetchTarsUsers(baseUrl).catch((error: unknown) => {
+    logger.warn(`[${caller}] Could not read pwc_tars accounts to name them`, error);
+    return [] as TarsAccount[];
+  });
+  return new Map(
+    accounts.map((account) => [
+      account.id,
+      { username: account.username, display_name: account.display_name },
+    ]),
+  );
 }
 
 /**

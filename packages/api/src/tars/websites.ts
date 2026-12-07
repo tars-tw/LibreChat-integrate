@@ -1,9 +1,7 @@
-import { logger } from '@librechat/data-schemas';
 import type { TTarsWebsiteAuthor } from 'librechat-data-provider';
 import type { TarsDatasetWebsite, TarsWebsiteImportInput } from './datasets';
-import type { TarsAccount } from './users';
 import { deleteTarsWebsiteDataset, importTarsWebsiteDataset } from './datasets';
-import { fetchTarsUsers } from './users';
+import { readTarsAccountNames } from './users';
 import { tarsFetch } from './client';
 
 /**
@@ -37,24 +35,6 @@ interface WebsiteListResponse {
 }
 
 /**
- * pwc_tars accounts by id, for naming who created or updated a website. The
- * list only decorates the rows, so failing to read it leaves them unnamed
- * rather than failing the page.
- */
-async function readTarsAuthors(baseUrl?: string): Promise<Map<string, TTarsWebsiteAuthor>> {
-  const accounts = await fetchTarsUsers(baseUrl).catch((error: unknown) => {
-    logger.warn('[fetchTarsWebsites] Could not read pwc_tars accounts to name authors', error);
-    return [] as TarsAccount[];
-  });
-  return new Map(
-    accounts.map((account) => [
-      account.id,
-      { username: account.username, display_name: account.display_name },
-    ]),
-  );
-}
-
-/**
  * Every website dataset, with its knowledge base and the import targets
  * (`GET /api/dataset_website/get_dataset_websites`). The targets ride along in
  * the same response, so the create form costs no extra request. pwc_tars
@@ -63,7 +43,7 @@ async function readTarsAuthors(baseUrl?: string): Promise<Map<string, TTarsWebsi
 export async function fetchTarsWebsites(baseUrl?: string): Promise<TarsWebsiteList> {
   const [data, authors] = await Promise.all([
     tarsFetch<WebsiteListResponse>('/api/dataset_website/get_dataset_websites', { baseUrl }),
-    readTarsAuthors(baseUrl),
+    readTarsAccountNames('fetchTarsWebsites', baseUrl),
   ]);
   const authorOf = (id: string | null): TTarsWebsiteAuthor | null =>
     id != null ? (authors.get(id) ?? null) : null;
