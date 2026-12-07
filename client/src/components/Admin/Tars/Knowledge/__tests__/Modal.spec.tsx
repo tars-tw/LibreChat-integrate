@@ -233,13 +233,16 @@ describe('editing as an admin', () => {
     });
   });
 
-  it('shows the stored setting and clears it back to 跟隨上層', async () => {
+  it('shows the stored setting and clears it back to 依 Agent 設定', async () => {
     mockDownloadQuery.data = [setting('deny')];
     const { onClose } = renderModal();
 
     expect(downloadTab()).toHaveTextContent('com_ui_tars_kb_dl_short_deny');
     await userEvent.click(downloadTab());
     expect(downloadMode()).toHaveValue('deny');
+    expect(screen.getByRole('option', { name: 'com_ui_tars_kb_dl_by_agent' })).toHaveValue(
+      'inherit',
+    );
     await userEvent.selectOptions(downloadMode(), 'inherit');
     await save();
 

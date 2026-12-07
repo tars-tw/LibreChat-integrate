@@ -18,14 +18,20 @@ import { cn } from '~/utils';
 
 export const DOWNLOAD_MODES: TTarsDownloadMode[] = ['inherit', 'all', 'specific', 'deny'];
 
-export const DOWNLOAD_MODE_KEYS: Record<TTarsDownloadMode, TranslationKeys> = {
-  inherit: 'com_ui_tars_kb_dl_mode_inherit',
+export const DOWNLOAD_MODE_KEYS: Record<Exclude<TTarsDownloadMode, 'inherit'>, TranslationKeys> = {
   all: 'com_ui_tars_kb_dl_mode_all',
   specific: 'com_ui_tars_kb_dl_mode_specific',
   deny: 'com_ui_tars_kb_dl_mode_deny',
 };
 
-/** What 跟隨上層 means at each level; the other modes read the same everywhere. */
+/** The inherit option names what it follows: the agent, the knowledge base, or the group first. */
+const INHERIT_LABEL_KEYS: Record<TTarsDownloadTargetType, TranslationKeys> = {
+  knowledge_base: 'com_ui_tars_kb_dl_by_agent',
+  file_system_association: 'com_ui_tars_kb_dl_inherit_group',
+  document: 'com_ui_tars_kb_dl_inherit_document',
+};
+
+/** What the inherit option means at each level; the other modes read the same everywhere. */
 const INHERIT_HINT_KEYS: Record<TTarsDownloadTargetType, TranslationKeys> = {
   knowledge_base: 'com_ui_tars_kb_dl_inherit_hint_kb',
   file_system_association: 'com_ui_tars_kb_dl_inherit_hint_group',
@@ -85,7 +91,7 @@ export const isDownloadValueChanged = (next: DownloadValue, saved: DownloadValue
 };
 
 /**
- * The fields of one download setting: 跟隨上層 / 所有人 / 指定人員或群組 / 禁止下載, and
+ * The fields of one download setting: 依上層設定 / 所有人 / 指定人員或群組 / 禁止下載, and
  * the users and groups for 指定. Shared by the knowledge-base dialog and the dataset tables.
  */
 export function DownloadFields({
@@ -125,7 +131,9 @@ export function DownloadFields({
             const { icon: Icon, text } = DOWNLOAD_MODE_LOOK[option];
             return {
               value: option,
-              label: localize(DOWNLOAD_MODE_KEYS[option]),
+              label: localize(
+                option === 'inherit' ? INHERIT_LABEL_KEYS[targetType] : DOWNLOAD_MODE_KEYS[option],
+              ),
               icon: <Icon className={cn('size-4', text)} aria-hidden />,
             };
           })}
