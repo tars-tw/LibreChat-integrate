@@ -857,9 +857,6 @@
     }
   },
   "client/src/components/McpSettings/McpLogsTab.tsx": {
-    "shadcn/no-raw-colors": {
-      "count": 9
-    },
     "shadcn/no-restyle": {
       "count": 1
     }

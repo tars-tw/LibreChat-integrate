@@ -9,6 +9,7 @@ import type {
   TTarsMcpServerPermissionSaveResult,
   TTarsMcpServerPermissionSavePayload,
   TTarsMcpDirectToolsStatus,
+  TTarsMcpLog,
 } from 'librechat-data-provider';
 import type { DirectCatalogTool, TarsDirectToolCatalog } from './catalog';
 import type { TarsOidcPolicy } from './oidc';
@@ -22,6 +23,7 @@ import {
   tarsDirectEnabledTools,
 } from './oidc';
 import { directToolsFailureStatus, listDirectCatalogTools, loadDirectCatalogs } from './catalog';
+import { readTarsAccountNames } from '~/tars/users';
 import { gatewayNameFor } from './names';
 import { tarsMcpFetch } from './client';
 
@@ -83,22 +85,8 @@ export interface TarsMcpToolInput {
   input_schema?: Record<string, unknown>;
 }
 
-/** One `mcp_logs` audit row. */
-export interface TarsMcpLogRow {
-  id: string;
-  sys_user_id: string;
-  sys_domain_id?: number | null;
-  conversation_id?: string | null;
-  message_id?: string | null;
-  mcp_server_id: string;
-  tool_name: string;
-  input_params?: Record<string, unknown> | null;
-  output_result?: unknown;
-  error_message?: string | null;
-  status: string;
-  duration_ms?: number | null;
-  created_at?: string | null;
-}
+/** One `mcp_logs` audit row, with the account its `sys_user_id` names. */
+export type TarsMcpLogRow = TTarsMcpLog;
 
 export interface TarsMcpSyncResult {
   synced_count?: number;
@@ -471,16 +459,22 @@ export async function adminListTarsMcpSystemVariables(
   return rows ?? [];
 }
 
-/** Recent `mcp_logs` audit rows (newest first; optional conversation filter). */
+/**
+ * Recent `mcp_logs` audit rows (newest first; optional conversation filter). pwc_tars
+ * keeps only the caller's account id, so the accounts are read alongside to name it.
+ */
 export async function adminGetTarsMcpLogs(params: {
   conversation_id?: string;
   limit?: number;
 }): Promise<TarsMcpLogRow[]> {
-  const rows = await tarsMcpFetch<TarsMcpLogRow[]>('/api/mcp/logs', {
-    query: {
-      ...(params.conversation_id ? { conversation_id: params.conversation_id } : {}),
-      ...(params.limit ? { limit: params.limit } : {}),
-    },
-  });
-  return rows ?? [];
+  const [rows, names] = await Promise.all([
+    tarsMcpFetch<TarsMcpLogRow[]>('/api/mcp/logs', {
+      query: {
+        ...(params.conversation_id ? { conversation_id: params.conversation_id } : {}),
+        ...(params.limit ? { limit: params.limit } : {}),
+      },
+    }),
+    readTarsAccountNames('adminGetTarsMcpLogs'),
+  ]);
+  return (rows ?? []).map((row) => ({ ...row, user: names.get(row.sys_user_id) ?? null }));
 }

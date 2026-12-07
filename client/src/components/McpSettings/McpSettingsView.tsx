@@ -460,7 +460,7 @@ export default function McpSettingsView() {
                                           aria-label={localize('com_ui_tars_mcp_test')}
                                           title={localize('com_ui_tars_mcp_test')}
                                           onClick={() => handleTest(server)}
-                                          className={mcpActionClass('neutral')}
+                                          className={mcpActionClass('test')}
                                         >
                                           <PlugZap className="icon-sm" />
                                         </button>
@@ -469,7 +469,7 @@ export default function McpSettingsView() {
                                           aria-label={localize('com_ui_tars_mcp_sync')}
                                           title={localize('com_ui_tars_mcp_sync')}
                                           onClick={() => handleSync(server)}
-                                          className={mcpActionClass('neutral')}
+                                          className={mcpActionClass('sync')}
                                         >
                                           <RefreshCw className="icon-sm" />
                                         </button>
