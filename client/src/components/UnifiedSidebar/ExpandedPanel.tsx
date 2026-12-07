@@ -6,12 +6,18 @@ import { EModelEndpoint } from 'librechat-data-provider';
 import { Skeleton, Sidebar, Button, TooltipAnchor, pxToRem } from '@librechat/client';
 import type { CSSProperties, MouseEvent } from 'react';
 import type { NavLink } from '~/common';
-import { COLLAPSED_WIDTH, LABELED_WIDTH, TRANSITION_MS, EASING } from './constants';
+import {
+  EASING,
+  routeViewId,
+  LABELED_WIDTH,
+  TRANSITION_MS,
+  COLLAPSED_WIDTH,
+  PANEL_FORCE_CLOSE_VIEW_IDS,
+} from './constants';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
 import AgentMarketplaceButton from '~/components/Nav/AgentMarketplaceButton';
 import { CLOSE_SIDEBAR_ID } from '~/components/Chat/Menus/OpenSidebar';
-import { routeViewId, PANEL_FORCE_CLOSE_VIEW_IDS } from './constants';
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
 import { useRailReadiness } from '~/hooks/Nav/useSidebarReadiness';
@@ -21,6 +27,7 @@ import { DEFAULT_APP_TITLE } from '~/utils/documentTitle';
 import useNewChat from '~/hooks/Conversations/useNewChat';
 import { useGetStartupConfig } from '~/data-provider';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
+import Credits from '~/components/Balance/Credits';
 import { useLocalize } from '~/hooks';
 import './navigation.css';
 import { INSIGHTS_PATH, isPagePath } from '~/components/Workspace/paths';
@@ -270,13 +277,14 @@ function ExpandedPanel({
           <NavIconButton
             key={link.id}
             link={link}
-            isActive={isForcedClosedView ? link.id === viewId : link.id === effectiveActive}
+            isActive={isForcedClosedView ? link.id === viewId : link.id === selectedPanel}
             expanded={expanded ?? true}
             setActive={setActive}
             onExpand={onExpand}
             onCollapse={onCollapse}
             onNavigate={onNavigate}
             onLeaveInsights={viewId != null ? onLeaveInsights : undefined}
+            showLabels={showLabels}
           />
         ))}
       </div>

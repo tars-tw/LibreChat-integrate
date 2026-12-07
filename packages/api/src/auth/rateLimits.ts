@@ -1,17 +1,21 @@
 import { ErrorTypes, ViolationTypes } from 'librechat-data-provider';
 import type { RateLimitRequestHandler } from 'express-rate-limit';
-import type { Request, Response } from 'express';
+import type { Request, Response, RequestHandler } from 'express';
 import type { LimiterDependencies as Dependencies } from '../middleware/limiter';
 import { createLimiter } from '../middleware/limiter';
 import { emailChangeSubmissionKey } from './email';
 
+/** `LOGIN_MAX=0` turns login rate limiting off entirely. */
 export function createLoginLimiter(
   deps: Dependencies & {
     isOAuthNavigation: (req: Request) => boolean;
     redirectOAuthFailure: (res: Response, error: ErrorTypes) => void;
   },
-): RateLimitRequestHandler {
+): RateLimitRequestHandler | RequestHandler {
   const { env } = deps;
+  if (env.LOGIN_MAX != null && Number(env.LOGIN_MAX) === 0) {
+    return (_req, _res, next) => next();
+  }
   return createLimiter(deps, {
     namespace: 'login_limiter',
     window: env.LOGIN_WINDOW ?? 5,

@@ -20,9 +20,9 @@ const LIST_VARIANTS: Record<TabsVariant, string> = {
 
 const TRIGGER_VARIANTS: Record<TabsVariant, string> = {
   default:
-    'data-[state=active]:bg-surface-primary data-[state=active]:text-text-primary rounded-theme-tab min-w-theme-tab justify-center px-3 py-1.5',
+    'data-[state=active]:bg-surface-primary data-[state=active]:text-text-primary rounded-theme-tab min-w-theme-tab min-h-theme-target justify-center px-3 py-1.5',
   underline:
-    'hover:text-text-primary data-[state=active]:text-brand-primary -mb-px border-b-2 border-transparent px-0 pt-1 pb-2 data-[state=active]:border-current',
+    'hover:text-text-primary data-[state=active]:text-surface-submit -mb-px border-b-2 border-transparent px-0 pt-1 pb-2 data-[state=active]:border-current',
 };
 
 type TabsListProps = React.ComponentPropsWithoutRef<typeof TabsPrimitive.List> & {

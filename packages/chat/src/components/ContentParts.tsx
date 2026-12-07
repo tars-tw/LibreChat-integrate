@@ -1264,6 +1264,7 @@ const ContentPartsBody = memo(function ContentPartsBody({
     <HiddenAttachmentsContext.Provider value={hiddenFiles}>
       <SearchContext.Provider value={{ searchResults }}>
         {!nestedActivityPhase && !continuation && <MemoryArtifacts attachments={attachments} />}
+        {!nestedActivityPhase && !continuation && slots.renderMemoryRecall?.(attachments)}
         {!nestedActivityPhase && !continuation && renderPendingSkills()}
         {showEmptyCursor && (
           <Container>

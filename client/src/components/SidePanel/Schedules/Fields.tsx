@@ -75,9 +75,7 @@ export default function Fields({ f, dialog = false }: { f: ScheduleForm; dialog?
               render={({ field }) => (
                 <ControlCombobox
                   selectedValue={field.value}
-                  displayValue={
-                    agents.items.find((item) => item.value === field.value)?.label ?? ''
-                  }
+                  displayValue={agents.names[field.value] ?? ''}
                   selectPlaceholder={localize('com_ui_select_agent')}
                   searchPlaceholder={localize('com_agents_search_name')}
                   setValue={(agentId) => {
@@ -90,6 +88,7 @@ export default function Fields({ f, dialog = false }: { f: ScheduleForm; dialog?
                   onBlur={field.onBlur}
                   disabled={f.target.fixed}
                   items={agents.items}
+                  {...agents.listProps}
                   ariaLabel={localize('com_ui_agent')}
                   ariaInvalid={errors.agent_id != null}
                   ariaDescribedBy={errors.agent_id ? 'schedule-agent-message' : undefined}

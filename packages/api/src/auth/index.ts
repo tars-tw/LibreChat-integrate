@@ -1,4 +1,5 @@
 export * from './domain';
+export * from './authMethod';
 export { hostPortFromUrl } from './allowedAddresses';
 export * from './openid';
 export * from './saml';
@@ -39,4 +40,5 @@ export * from './share';
 export * from './limiter';
 export * from './tempuser';
 export * from './resetRequest';
+export * from './rateLimits';
 export * from './tars';

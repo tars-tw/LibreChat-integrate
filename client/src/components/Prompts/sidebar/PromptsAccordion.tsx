@@ -1,5 +1,7 @@
+import type { AutoSend } from '../buttons/AutoSendPrompt';
 import TarsPromptsPanel from '../Tars/Panel';
 
-export default function PromptsAccordion() {
-  return <TarsPromptsPanel />;
+/** The prompts panel lists TARS prompts, with the host's auto-send preference. */
+export default function PromptsAccordion({ autoSend }: { autoSend?: AutoSend }) {
+  return <TarsPromptsPanel autoSend={autoSend} />;
 }

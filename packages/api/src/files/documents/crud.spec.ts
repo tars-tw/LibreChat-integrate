@@ -6,6 +6,29 @@ import { docx, grid, paragraph } from './docx.helper';
 import * as opendocument from './odt.helper';
 import { parseDocument } from './crud';
 
+const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+const ODT = 'application/vnd.oasis.opendocument.text';
+
+/** Writes `buffer` out as an upload named `name`, parses it and removes it again. */
+async function parseUpload(name: string, mimetype: string, buffer: Buffer): Promise<string> {
+  const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'document-'));
+  try {
+    const filePath = path.join(dir, name);
+    await fs.promises.writeFile(filePath, buffer);
+    const file = { originalname: name, path: filePath, mimetype };
+    return (await parseDocument({ file: file as Express.Multer.File })).text;
+  } finally {
+    await fs.promises.rm(dir, { recursive: true, force: true });
+  }
+}
+
+/** Writes `body` out as a .docx, parses it as an upload and removes it again. */
+const parseBody = async (body: string): Promise<string> =>
+  parseUpload('upload.docx', DOCX, await docx(body));
+
+/** Writes `body` out as an .odt, parses it as an upload and removes it again. */
+const parseOdt = async (body: string): Promise<string> =>
+  parseUpload('upload.odt', ODT, await opendocument.odt(body));
 const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const POTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.template';
 const ODP_MIME = 'application/vnd.oasis.opendocument.presentation';

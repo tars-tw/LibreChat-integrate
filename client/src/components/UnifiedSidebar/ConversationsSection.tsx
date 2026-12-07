@@ -254,12 +254,6 @@ const ConversationsSection = memo(() => {
             list still claims the space below them when there is little to show. */}
             <div ref={setScrollContent} className="flex min-h-full flex-col">
               {!search.query && (
-                <ProjectsSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
-              )}
-              {!search.query && (
-                <SharedWithMeSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
-              )}
-              {!search.query && (
                 <PinnedSection
                   conversations={pinnedConversations}
                   toggleNav={toggleNav}
@@ -275,6 +269,9 @@ const ConversationsSection = memo(() => {
               )}
               {!search.query && !projectsOff && (
                 <ProjectsSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
+              )}
+              {!search.query && (
+                <SharedWithMeSection toggleNav={toggleNav} isAuthenticated={isAuthenticated} />
               )}
               <Conversations
                 conversations={conversations}

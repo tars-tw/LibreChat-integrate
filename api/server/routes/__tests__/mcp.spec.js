@@ -62,6 +62,44 @@ jest.mock('@librechat/api', () => {
   const actual = jest.requireActual('@librechat/api');
   return {
     ...actual,
+    claimMCPOAuthCallback: (req, server, state, manager, handler) => {
+      if (manager instanceof actual.FlowStateManager) {
+        return actual.claimMCPOAuthCallback(req, server, state, manager, handler);
+      }
+      return actual.claimMCPOAuthCallback(
+        req,
+        server,
+        state,
+        {
+          getFlowState: async (flowId, type) => {
+            const flow = await manager?.getFlowState?.(flowId, type);
+            const metadata = await handler.getFlowState(flowId, manager);
+            if (!flow) return null;
+            const identity = handler.parseFlowId(flowId);
+            return {
+              type,
+              status: 'PENDING',
+              ...flow,
+              metadata: {
+                ...identity,
+                ...(metadata && { state: flowId, ...metadata }),
+                ...flow.metadata,
+              },
+            };
+          },
+          claimCallback:
+            manager?.claimCallback ??
+            (async (_id, flow) => {
+              if (flow.status === 'COMPLETED') return 'completed';
+              return flow.status === 'PENDING' &&
+                flow.createdAt > Date.now() - actual.PENDING_STALE_MS
+                ? 'claimed'
+                : 'unavailable';
+            }),
+        },
+        handler,
+      );
+    },
     canUseTarsDirectMcpServer: (...args) => mockCanUseTarsDirect(...args),
     resolveTarsDirectToolFilter: (...args) => mockTarsToolFilter(...args),
     MCPOAuthHandler: {

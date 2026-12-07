@@ -213,6 +213,17 @@ describe('resolveDefaultLLMDeliveryPath', () => {
     }
   });
 
+  it.each(['openAI', 'anthropic', 'google', 'bedrock'])('routes XLSB to text on %s', (endpoint) => {
+    expect(
+      resolveDefaultLLMDeliveryPath(
+        'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+        undefined,
+        undefined,
+        endpoint,
+      ),
+    ).toBe('text');
+  });
+
   it('routes a presentation to text on every endpoint, never leaving it unread', () => {
     /* Off the text path a deck is stored but reaches no reader, so the model answers as if
      * nothing had been attached. No provider's document path takes pptx either. */

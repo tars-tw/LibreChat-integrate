@@ -526,6 +526,35 @@ interface KeenableAuthResolution {
   lookupFailed: boolean;
 }
 
+/** The code a credential lookup rejects with when a required value is neither set nor saved. */
+const MISSING_VALUE_CODE = 'PLUGIN_AUTH_NOT_FOUND';
+
+/** Whether a credential lookup failed because a value is missing rather than unreadable. */
+function isMissingValueError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error != null &&
+    'code' in error &&
+    error.code === MISSING_VALUE_CODE
+  );
+}
+
+/** Why Keenable did not authenticate: its saved values were unreadable, or the user's URL was blocked. */
+function getKeenableGap(
+  category: TWebSearchCategories,
+  { lookupFailed }: KeenableAuthResolution,
+): WebSearchAuthGap {
+  if (lookupFailed) {
+    return { category, service: SearchProviders.KEENABLE, reason: 'unavailable' };
+  }
+  return {
+    category,
+    service: SearchProviders.KEENABLE,
+    field: 'keenableApiUrl',
+    reason: 'rejected',
+  };
+}
+
 export type WebSearchAuthValuesLoader = (params: {
   userId: string;
   authFields: string[];
@@ -595,6 +624,7 @@ export async function loadWebSearchAuth({
 }: {
   userId: string;
   webSearchConfig: TCustomConfig['webSearch'];
+  /** With `throwError`, rejects with code {@link MISSING_VALUE_CODE} when a required value is neither set nor saved. */
   loadAuthValues: WebSearchAuthValuesLoader;
   systemAuthValues?: ReadonlyMap<string, string | undefined>;
   throwError?: boolean;

@@ -38,6 +38,8 @@ const auth: TAuthContext = {
   logout: jest.fn(),
   completeAuthentication: jest.fn(),
   setError: jest.fn(),
+  tarsLicenseStatus: undefined,
+  setTarsLicenseStatus: jest.fn(),
 };
 /** Legacy admin values can bypass the validated config schema. */
 export const config = ({

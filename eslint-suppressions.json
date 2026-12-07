@@ -620,11 +620,6 @@
       "count": 5
     }
   },
-  "client/src/components/Chat/Messages/Content/SiblingHeader.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    }
-  },
   "client/src/components/Chat/Messages/Content/TarsPluginAnswer.tsx": {
     "shadcn/no-unknown-classes": {
       "count": 1
@@ -644,31 +639,6 @@
     },
     "shadcn/no-restyle": {
       "count": 16
-    }
-  },
-  "client/src/components/Chat/Messages/Content/ToolApproval.tsx": {
-    "shadcn/no-restyle": {
-      "count": 23
-    }
-  },
-  "client/src/components/Chat/Messages/Content/ToolCallGroup.tsx": {
-    "shadcn/no-inline-styles": {
-      "count": 1
-    }
-  },
-  "client/src/components/Chat/Messages/Content/ToolCallInfo.tsx": {
-    "shadcn/no-inline-styles": {
-      "count": 1
-    }
-  },
-  "client/src/components/Chat/Messages/Content/ToolOutput/OutputRenderer.tsx": {
-    "shadcn/no-restyle": {
-      "count": 3
-    }
-  },
-  "client/src/components/Chat/Messages/Content/ToolOutput/ToolIcon.tsx": {
-    "shadcn/no-restyle": {
-      "count": 3
     }
   },
   "client/src/components/Chat/Messages/Content/UIResourceCarousel.tsx": {
@@ -797,11 +767,6 @@
       "count": 1
     }
   },
-  "client/src/components/MCP/MCPServerMenuItem.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
   "client/src/components/MCP/MCPServerStatusIcon.tsx": {
     "shadcn/no-restyle": {
       "count": 10
@@ -845,17 +810,6 @@
   },
   "client/src/components/McpSettings/actions.ts": {
     "design/disabled-recipe": {
-      "count": 1
-    }
-  },
-  "client/src/components/Messages/Content/Error/parts.tsx": {
-    "shadcn/no-arbitrary-values": {
-      "count": 1
-    },
-    "shadcn/no-inline-styles": {
-      "count": 1
-    },
-    "shadcn/no-restyle": {
       "count": 1
     }
   },
@@ -1008,16 +962,6 @@
       "count": 1
     }
   },
-  "client/src/components/Prompts/buttons/AutoSendPrompt.tsx": {
-    "shadcn/no-restyle": {
-      "count": 3
-    }
-  },
-  "client/src/components/Prompts/dialogs/SharePrompt.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
   "client/src/components/Prompts/dialogs/VariableDialog.tsx": {
     "shadcn/no-restyle": {
       "count": 1
@@ -1028,42 +972,9 @@
       "count": 1
     }
   },
-  "client/src/components/Prompts/editor/PromptEditor.tsx": {
-    "shadcn/no-restyle": {
-      "count": 10
-    }
-  },
   "client/src/components/Prompts/editor/VariablesDropdown.tsx": {
     "shadcn/no-restyle": {
       "count": 2
-    }
-  },
-  "client/src/components/Prompts/fields/Command.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
-  "client/src/components/Prompts/fields/Description.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
-  "client/src/components/Prompts/fields/PromptName.tsx": {
-    "shadcn/no-restyle": {
-      "count": 8
-    }
-  },
-  "client/src/components/Prompts/forms/CreatePromptForm.tsx": {
-    "shadcn/no-restyle": {
-      "count": 13
-    }
-  },
-  "client/src/components/Prompts/forms/PromptForm.tsx": {
-    "shadcn/no-inline-styles": {
-      "count": 3
-    },
-    "shadcn/no-restyle": {
-      "count": 8
     }
   },
   "client/src/components/Prompts/forms/VariableForm.tsx": {
@@ -1140,9 +1051,9 @@
       "count": 7
     }
   },
-  "client/src/components/SidePanel/Agents/AgentConfig.tsx": {
+  "client/src/components/SidePanel/Agents/Advanced/ui.tsx": {
     "shadcn/no-restyle": {
-      "count": 1
+      "count": 4
     }
   },
   "client/src/components/SidePanel/Agents/AgentSelect.tsx": {
@@ -1286,7 +1197,7 @@
   },
   "client/src/components/SidePanel/Parameters/DynamicTextarea.tsx": {
     "shadcn/no-restyle": {
-      "count": 2
+      "count": 1
     }
   },
   "client/src/components/SidePanel/Parameters/Fields.tsx": {
@@ -1297,11 +1208,6 @@
   "client/src/components/SidePanel/Parameters/Modal.tsx": {
     "shadcn/no-restyle": {
       "count": 8
-    }
-  },
-  "client/src/components/SidePanel/Parameters/Panel.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
     }
   },
   "client/src/components/Skills/dialogs/CreateSkillDialog.tsx": {
@@ -1317,21 +1223,6 @@
   "client/src/components/Skills/display/SkillMarkdownRenderer.tsx": {
     "shadcn/no-arbitrary-values": {
       "count": 1
-    }
-  },
-  "client/src/components/Skills/forms/CreateSkillForm.tsx": {
-    "shadcn/no-restyle": {
-      "count": 5
-    }
-  },
-  "client/src/components/Skills/forms/SkillContentEditor.tsx": {
-    "shadcn/no-restyle": {
-      "count": 10
-    }
-  },
-  "client/src/components/Skills/forms/SkillForm.tsx": {
-    "shadcn/no-restyle": {
-      "count": 5
     }
   },
   "client/src/components/Skills/tree/SkillFileEditor.tsx": {

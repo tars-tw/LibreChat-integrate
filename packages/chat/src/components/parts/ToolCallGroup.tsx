@@ -10,44 +10,23 @@ import {
   LoneGroupContext,
   SoleToolContext,
   GeneratedToolLabelContext,
-} from '@librechat/chat/react';
-import {
-  hasPendingApprovalInPart,
-  ASK_USER_QUESTION,
-  getSubmittedAskAnswer,
-  getToolDisplayLabel,
-  parseToolName,
-  getOutcomeStatus,
-  summarizeSpan,
-  getBatchActivityLabelPart,
-  getActivityLabelText,
-} from '@librechat/chat';
-import {
-  FOLD_RAIL_CLASSES,
-  ROW_GLYPH_SLOT,
-  FoldRail,
-  useFoldPath,
-  useRailHover,
-  revealFoldHeader,
-  FoldHeaderContext,
-  FailedRevealContext,
-  useFailedReveal,
-  useFailedRevealTrigger,
-  ToolAuthWarning,
-  ToolAuthWarningContext,
-  useExpandCollapse,
-  ToolGroupHeader,
-  ToolGroupBody,
-} from '@librechat/chat/components';
-import type { TAttachment, TMessageContentParts } from 'librechat-data-provider';
-import type { ToolMeta } from '@librechat/chat';
-import type { PartWithIndex } from './ParallelContent';
-import { useLocalize, scheduleMessageContentLayoutReconcile } from '~/hooks';
-import { useMessagePartsHost } from '~/Providers/MessagePartsHostContext';
-import { useTarsPluginLabels } from '~/Providers/TarsPluginLabelsContext';
-import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
-import { MCPAppViews } from '~/components/MCPUIResource';
-import { cn, hasPendingAuthInPart } from '~/utils';
+} from '../../react/parts/disclosure';
+import { useFoldPath, FoldRail, useRailHover, revealFoldHeader, FoldHeaderContext } from './rail';
+import { getBatchActivityLabelPart, getActivityLabelText } from '../../core/parts/activityLabels';
+import { scheduleMessageContentLayoutReconcile } from '../../react/messages/messageLayout';
+import { FailedRevealContext, useFailedReveal, useFailedRevealTrigger } from './reveal';
+import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../core/pending';
+import { getToolDisplayLabel, parseToolName } from '../../core/parts/toolLabels';
+import { getOutcomeStatus, summarizeSpan } from '../../core/parts/outcome';
+import { getSubmittedAskAnswer } from '../../core/parts/questions';
+import { ToolAuthWarning, ToolAuthWarningContext } from './auth';
+import { FOLD_RAIL_CLASSES, ROW_GLYPH_SLOT } from './rows';
+import { mapAttachments } from '../../core/attachments';
+import { useMessagePartsHost } from '../../react/host';
+import useServerIcons from '../../react/parts/icons';
+import useExpandCollapse from './useExpandCollapse';
+import { ASK_USER_QUESTION } from '../../core/ask';
+import StackedToolIcons from './StackedToolIcons';
 import { HeaderActionSlotContext } from './slot';
 import { AttachmentGroup } from './Attachment';
 import { getSourceDomains } from './sources';
@@ -118,10 +97,9 @@ export default function ToolCallGroup({
   const localize = useLocalize();
   const host = useMessagePartsHost();
   /** The host's preference, so an embedding host that turns smoothing off is honored. */
-  const smoothStreaming = useMessagePartsHost().useSmoothStreaming();
-  const mcpIconMap = useMCPIconMap();
-  const mcpServerNames = useMCPServerNames();
-  const tarsPluginLabels = useTarsPluginLabels();
+  const smoothStreaming = host.useSmoothStreaming();
+  const { names: mcpServerNames, icons: mcpIconMap } = useServerIcons();
+  const tarsPluginLabels = host.useToolCallChrome().pluginLabels;
   const rootRef = useRef<HTMLDivElement | null>(null);
   useFoldParts(rootRef, parts);
   const headerRef = useRef<HTMLDivElement | null>(null);

@@ -49,7 +49,7 @@ jest.mock('~/tars/models', () => ({
   resolveTarsLocalModelBaseURL: (...args: unknown[]) => mockResolveTarsLocalModelBaseURL(...args),
 }));
 
-import { getTokenConfigKey, initializeCustom } from './initialize';
+import { getTokenConfigKey, initializeCustom, toFreeTokenConfig } from './initialize';
 import { SCOPED_TOKEN_CONFIG_KEY_PREFIX } from '../keys';
 
 function createParams(overrides: {

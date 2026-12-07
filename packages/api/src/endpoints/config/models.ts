@@ -15,7 +15,6 @@ import type { GetAppConfigOptions } from '~/app/service';
 import { fetchModels as defaultFetchModels, resolveModelFetchTimeout } from '~/endpoints/models';
 import { isServedCustomEndpoint, resolveServedCustomEndpoints } from '~/endpoints/custom/config';
 import { isTarsLocalEndpoint, getTarsLocalModelNames } from '~/tars/models';
-import { fetchModels as defaultFetchModels } from '~/endpoints/models';
 import { getTokenConfigKey } from '~/endpoints/custom/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 

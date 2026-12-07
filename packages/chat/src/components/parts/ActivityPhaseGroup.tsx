@@ -150,10 +150,12 @@ function LivePhaseHeader({
   const localize = useLocalize();
   const host = useMessagePartsHost();
   const { names: mcpServerNames, icons: mcpIconMap } = useServerIcons();
+  const { describeToolCall } = host.useToolCallChrome();
   const attachmentsById = useMemo(() => mapAttachments(attachments ?? []), [attachments]);
   const activity = useMemo(
-    () => getLiveActivity(parts, localize, mcpServerNames, attachmentsById, expanded),
-    [parts, localize, mcpServerNames, attachmentsById, expanded],
+    () =>
+      getLiveActivity(parts, localize, mcpServerNames, attachmentsById, expanded, describeToolCall),
+    [parts, localize, mcpServerNames, attachmentsById, expanded, describeToolCall],
   );
   /** A code card names its sandbox startup from events outside the content
    *  array. The row reads the same signal for its newest call, so the span

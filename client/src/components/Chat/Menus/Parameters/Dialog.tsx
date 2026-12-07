@@ -41,6 +41,8 @@ export default function ParametersDialog({
 
   const provider = conversation?.endpoint ?? '';
   const model = conversation?.model ?? '';
+  /** The staged switch, so turning native search on or off reshapes the settings it routes. */
+  const webSearch = (values.web_search ?? conversation?.web_search) as boolean | null | undefined;
 
   const bedrockRegions = useMemo(
     () => endpointsConfig?.[provider]?.availableRegions ?? [],
@@ -79,9 +81,11 @@ export default function ParametersDialog({
       overriddenEndpointKey,
       model,
       endpointsConfig?.[provider ?? '']?.responsesApiRouting,
+      undefined,
+      webSearch,
     ).map((param) => (overriddenParamsMap[param.key] as SettingDefinition) ?? param);
     return { parameters, visibleParameters };
-  }, [endpointType, endpointsConfig, model, provider, startupConfig]);
+  }, [endpointType, endpointsConfig, model, provider, startupConfig, webSearch]);
 
   const paramKeys = useMemo(
     () => new Set(parameters.filter((setting) => setting != null).map((setting) => setting.key)),
