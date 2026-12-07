@@ -16,6 +16,7 @@ import {
   adminGetTarsMcpServerPermissions,
   adminSaveTarsMcpServerPermissions,
   adminListTarsMcpPermissionPrincipals,
+  adminGetTarsMcpLogs,
 } from './admin';
 import { TarsRequestError } from '~/tars/client';
 
@@ -251,5 +252,78 @@ describe('pwc_tars MCP permission admin proxy', () => {
         serverMessage: '已停用的對象不可新增：TARS_AIS',
       });
     });
+  });
+});
+
+describe('adminGetTarsMcpLogs', () => {
+  const savedUrl = process.env.TARS_AUTH_URL;
+
+  beforeEach(() => {
+    process.env.TARS_AUTH_URL = BASE_URL;
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    if (savedUrl === undefined) {
+      delete process.env.TARS_AUTH_URL;
+    } else {
+      process.env.TARS_AUTH_URL = savedUrl;
+    }
+  });
+
+  const logRow = (id: string, sysUserId: string) => ({
+    id,
+    sys_user_id: sysUserId,
+    mcp_server_id: 's1',
+    tool_name: 'get_user_id',
+    status: 'success',
+  });
+
+  /** Answers the log list and the account list by path. */
+  const routeFetch = (usersResponse: Response) =>
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input).includes('/api/user_settings/get_users')
+          ? usersResponse
+          : jsonResponse(
+              200,
+              envelope([logRow('l1', 'u1'), logRow('l2', 'anonymous'), logRow('l3', '1')]),
+            ),
+      );
+
+  it('names the account behind each call and leaves ids naming none unnamed', async () => {
+    const fetchMock = routeFetch(
+      jsonResponse(200, {
+        users: [
+          { id: 'u1', username: 'milk', display_name: 'Milk Wu', status: 'active' },
+          { id: 'u2', username: 'tars', display_name: null, status: 'active' },
+        ],
+      }),
+    );
+
+    const logs = await adminGetTarsMcpLogs({ limit: 500 });
+
+    expect(logs.map((log) => log.user)).toEqual([
+      { username: 'milk', display_name: 'Milk Wu' },
+      null,
+      null,
+    ]);
+    const logsCall = fetchMock.mock.calls
+      .map(([input]) => new URL(String(input)))
+      .find((url) => url.pathname === '/api/mcp/logs');
+    expect(logsCall?.searchParams.get('limit')).toBe('500');
+  });
+
+  it('still lists the calls when the accounts cannot be read', async () => {
+    routeFetch(jsonResponse(500, { error: 'boom' }));
+
+    const logs = await adminGetTarsMcpLogs({});
+
+    expect(logs.map((log) => [log.id, log.user])).toEqual([
+      ['l1', null],
+      ['l2', null],
+      ['l3', null],
+    ]);
   });
 });
