@@ -12,12 +12,15 @@ import {
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { mergeHeaders } from '~/utils/headers';
 import { configuredModelList } from './models';
+import { withTarsVertexModels } from '~/tars';
 
 export interface DefaultModelLoaders {
   getOpenAIModels: typeof getOpenAIModels;
   getAnthropicModels: typeof getAnthropicModels;
   getGoogleModels: typeof getGoogleModels;
   getBedrockModels: typeof getBedrockModels;
+  /** Appends the pwc_tars `(enterprise)` Gemini profiles to the Google list. */
+  withTarsVertexModels?: typeof withTarsVertexModels;
 }
 
 /** Invoke only the requested provider, retaining the existing discovery/cache path. */
@@ -30,6 +33,7 @@ export async function loadDefaultEndpointModels(
     getAnthropicModels,
     getGoogleModels,
     getBedrockModels,
+    withTarsVertexModels,
   },
 ): Promise<TModelsConfig> {
   const allHeaders = appConfig.endpoints?.all?.headers;
@@ -53,7 +57,10 @@ export async function loadDefaultEndpointModels(
       loaders.getOpenAIModels({ user: req.user?.id, azure: true }),
     [EModelEndpoint.assistants]: () => loaders.getOpenAIModels({ assistants: true }),
     [EModelEndpoint.azureAssistants]: () => loaders.getOpenAIModels({ azure: true }),
-    [EModelEndpoint.google]: () => loaders.getGoogleModels(),
+    [EModelEndpoint.google]: () => {
+      const models = loaders.getGoogleModels();
+      return loaders.withTarsVertexModels ? loaders.withTarsVertexModels(models) : models;
+    },
     [EModelEndpoint.bedrock]: () => loaders.getBedrockModels(),
   };
   if (!Object.prototype.hasOwnProperty.call(sources, endpoint)) {
