@@ -623,8 +623,11 @@ export type TTarsFileSystemInput = {
 };
 
 /** A row of the 外部網站 master list, with the knowledge base it was imported into. */
+/** The name behind a pwc_tars account id, for records that keep only the id. */
+export type TTarsAccountName = Pick<TTarsUser, 'username' | 'display_name'>;
+
 /** The account behind a website's `created_by` / `updated_by` id. */
-export type TTarsWebsiteAuthor = Pick<TTarsUser, 'username' | 'display_name'>;
+export type TTarsWebsiteAuthor = TTarsAccountName;
 
 export type TTarsWebsiteSource = TTarsDatasetWebsite &
   TTarsScopedSource & {
@@ -1302,14 +1305,21 @@ export type TTarsMcpLog = {
   sys_domain_id?: number | null;
   conversation_id?: string | null;
   message_id?: string | null;
+  trace_id?: string | null;
   mcp_server_id: string;
   tool_name: string;
   input_params?: Record<string, unknown> | null;
   output_result?: unknown;
   error_message?: string | null;
   status: string;
+  start_time?: string | null;
+  end_time?: string | null;
   duration_ms?: number | null;
+  tokens_used?: number | null;
   created_at?: string | null;
+  /** The account behind `sys_user_id`; `null` when it names none (`anonymous`, a deleted
+   *  account) or pwc_tars' account list could not be read. */
+  user?: TTarsAccountName | null;
 };
 
 export type TTarsMcpLogsResponse = { logs: TTarsMcpLog[] };

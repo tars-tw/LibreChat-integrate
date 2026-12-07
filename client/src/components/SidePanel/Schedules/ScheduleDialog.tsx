@@ -61,6 +61,7 @@ import { useLocalize, useClockFormat, useWeekStart } from '~/hooks';
 import { useChatProjectPicker } from './useScheduleProjects';
 import { VariableEditor } from '~/components/Variables';
 import ScheduleMCPRecovery from './ScheduleMCPRecovery';
+import useScheduleAgents from './useScheduleAgents';
 import { rotateWeekFrom } from '~/utils/clock';
 import Authorize from './Authorize';
 import { cn } from '~/utils';
@@ -239,10 +240,10 @@ export default function ScheduleDialog({
     { select: (res) => res.data },
   );
 
-  const agentItems = useMemo(
-    () => (agents ?? []).map((agent) => ({ label: agent.name || agent.id, value: agent.id })),
-    [agents],
-  );
+  const agentPicker = useScheduleAgents(agents, {
+    selectedId: selectedAgentId,
+    savedId: schedule?.agent_id,
+  });
   const agentNames = useMemo(
     () => Object.fromEntries((agents ?? []).map((agent) => [agent.id, agent.name || agent.id])),
     [agents],
@@ -661,14 +662,13 @@ export default function ScheduleDialog({
                     render={({ field }) => (
                       <ControlCombobox
                         selectedValue={field.value}
-                        displayValue={
-                          agentItems.find((item) => item.value === field.value)?.label ?? ''
-                        }
+                        displayValue={agentNames[field.value] ?? ''}
                         selectPlaceholder={localize('com_ui_select_agent')}
                         searchPlaceholder={localize('com_agents_search_name')}
                         setValue={field.onChange}
                         onBlur={field.onBlur}
-                        items={agentItems}
+                        items={agentPicker.items}
+                        {...agentPicker.listProps}
                         ariaLabel={localize('com_ui_agent')}
                         ariaInvalid={errors.agent_id != null}
                         ariaDescribedBy="schedule-agent-message"
