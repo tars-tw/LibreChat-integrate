@@ -20,6 +20,7 @@ import type {
   TTarsBuiltinTool,
   ParsedEphemeralAgentId,
 } from 'librechat-data-provider';
+import type { HostToolCallLine, HostToolCallLineInput } from '@librechat/chat/react';
 import type { LucideIcon } from 'lucide-react';
 import type { TOptions } from 'i18next';
 import type { TranslationKeys } from '~/hooks';
@@ -213,6 +214,21 @@ export function getTarsToolLine(
   const label = localize(done ? copy.done : copy.running);
   const subject = !done && progress ? progress : getTarsToolDetail(copy, args);
   return subject ? `${label} · ${subject}` : label;
+}
+
+/**
+ * The live fold header's line for a pwc_tars call, as the message parts host's
+ * `describeToolCall`: built-ins name their subject (and progress while running);
+ * any other call that reports progress (plugins) only lends it to the generic line.
+ */
+export function createTarsToolCallDescriber(
+  localize: Localize,
+): (call: HostToolCallLineInput) => HostToolCallLine | undefined {
+  return ({ id, name, args, done, attachments }) => {
+    const progress = done ? undefined : getTarsToolProgress(attachments, id);
+    const line = getTarsToolLine(name, args, done, localize, progress);
+    return line != null || progress != null ? { line, progress } : undefined;
+  };
 }
 
 /**

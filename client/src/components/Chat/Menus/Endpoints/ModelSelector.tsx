@@ -22,7 +22,22 @@ function activateSelectorCatalogs(open: boolean) {
   activateCatalog('agents');
   activateCatalog('assistants');
 }
-function ModelSelectorContent() {
+
+/** How the selector presents itself as a field of a form, where the chat header's own
+ *  identity (its shortcut, its test id, its hug-the-content width) does not apply. */
+export interface ModelSelectorField {
+  /** The trigger's id, so a label can point at it. */
+  id: string;
+  invalid?: boolean;
+  describedBy?: string;
+  /** The id of the visible label beside the field. The trigger is then named by that
+   *  label and its own current value, the way a form select is. */
+  labelledBy?: string;
+  /** Extra classes for the selector's popovers, the endpoint list and its submenus. */
+  popoverClassName?: string;
+}
+
+export function ModelSelectorContent({ field }: { field?: ModelSelectorField } = {}) {
   const localize = useLocalize();
   const modelSelectorHint = useShortcutHint('openModelSelector', localize('com_ui_select_model'));
   const modelSelectorAriaKey = useShortcutAriaKey('openModelSelector');

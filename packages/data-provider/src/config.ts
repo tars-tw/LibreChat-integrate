@@ -2177,7 +2177,13 @@ export const agentsEndpointSchema = baseEndpointSchema
        * does. Skipped for agents whose instructions already use `{{current_date}}`-style vars,
        * and for the LLM gateway, whose caller builds the whole prompt. */
       injectCurrentDate: z.boolean().optional().default(true),
-      /** Optional workspace guidance acquisition budget, separate from command execution. */
+      /** `stableContext` keeps the prompt prefix stable across turns for provider prompt caching:
+       * prompt time is anchored to the conversation start, a later date is announced in history. */
+      promptCache: z.object({ stableContext: z.boolean().optional().default(false) }).optional(),
+      /** Prefixes every user message in the prompt with the time it was sent, to the second. */
+      promptMessageTimestamps: z.boolean().optional().default(false),
+      /** The instructions file (`AGENTS.md`, else `CLAUDE.md`) at each attached workspace root,
+       * loaded into the agent's context. Agents without an attached workspace are unaffected. */
       repositoryInstructions: z
         .object({
           /** `false` stops loading for every agent; an agent may also opt out on its own. */
@@ -4266,6 +4272,7 @@ export const interfaceSchema = z
           share: z.boolean().optional(),
           public: z.boolean().optional(),
           snapshotFiles: z.boolean().optional(),
+          qrCode: z.boolean().optional(),
           /** Whether a newly created link is viewable by everyone (`PUBLIC` viewer grant).
            *  Off unless set: a new link is visible to its owner only until they grant
            *  people or groups, or turn on public access, in the access dialog. */
@@ -5751,6 +5758,8 @@ export const configSchema = z.object({
         .removeDefault()
         .default(DEFAULT_ROLE_RENAME_LEASE_TTL_MS),
       leaseWaitMs: permissionLeaseWaitSchema,
+      leasePollMs: z.number().int().min(1).max(60000).default(50),
+      leaseIndexBuildWaitMs: z.number().int().min(1).max(60000).default(2000),
       /** Seconds between pwc_tars user-group membership syncs into shared groups;
        *  `0` disables the periodic sync (shares and admin edits still sync). */
       tarsGroupSyncSeconds: z.number().int().min(0).max(86400).optional(),

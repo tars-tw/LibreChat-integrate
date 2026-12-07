@@ -39,6 +39,7 @@ import FontSizeSelector from '../SettingsTabs/Chat/FontSizeSelector';
 import ChatTitleInTab from '../SettingsTabs/General/ChatTitleInTab';
 import SidebarContent from '../SettingsTabs/General/SidebarContent';
 import DuringRunAction from '../SettingsTabs/Chat/DuringRunAction';
+import SidebarLabels from '../SettingsTabs/General/SidebarLabels';
 import StatefulWorkspaceDefault from './StatefulWorkspaceDefault';
 import { ForkSettings } from '../SettingsTabs/Chat/ForkSettings';
 import LinksSettings from '~/components/Channels/LinksSettings';

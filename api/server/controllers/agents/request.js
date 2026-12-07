@@ -86,6 +86,9 @@ const {
   isTemporaryTurn,
   getPreliminaryResponseMessageId,
   describeCreatedTurn,
+
+  admitTurnTitle,
+  settleStoppedTurn,
 } = require('@librechat/api');
 const { disposeClient } = require('~/server/cleanup');
 const {
@@ -129,6 +132,7 @@ const {
 const {
   acquireEventChildGenerationLease,
 } = require('~/server/services/Endpoints/agents/eventChildLease');
+const { titleTasks } = require('~/server/services/Endpoints/agents/titles');
 const { mirrorChatToTars } = require('~/server/services/Tars/mirror');
 const {
   GENERATION_PROTOCOL_HEADER,
@@ -620,7 +624,7 @@ async function saveErrorTurn(
     );
     /* A failed run still persisted an assistant message, and a user on another device has no
        other way to learn the turn ended. */
-    return await announceErrorTurn(
+    const announced = await announceErrorTurn(
       { stampConvoLastResponse },
       {
         userId,
@@ -644,6 +648,7 @@ async function saveErrorTurn(
         agent: tarsAgent,
       });
     }
+    return announced;
   } catch (err) {
     logger.error('[AgentController] Failed to persist error turn', err);
     throw err;
@@ -3091,6 +3096,12 @@ const ResumableAgentController = async (req, res, next, initializeClient, genera
               reconciliationError,
             );
           }
+          await settleStoppedTurn(settleTriggeredRun, req, {
+            aborted: job.abortController.signal.aborted,
+            current: () => GenerationJobManager.getJob(streamId),
+            conversationId,
+            jobCreatedAt,
+          });
           /** Stop won the claim and saves the partial response itself; the turn still
            *  happened, so pwc_tars records it. A replacement turn mirrors on its own. */
           if (job.abortController.signal.aborted) {
@@ -3283,16 +3294,15 @@ const ResumableAgentController = async (req, res, next, initializeClient, genera
           stepLimitReached,
         });
 
-        // If the user stopped this turn — or an empty preempt boundary truncated
-        // it, which persists under the same honest `unfinished` contract — cancel
-        // the title still being generated, which never reaches its save. A title
-        // that finished generating is kept, and is normally already persisted: the
-        // gate opened when the user-message write created its row.
-        if (terminalWasAborted || preemptIncomplete) {
-          titleAbortController.abort();
-        } else {
-          job.abortController.signal.removeEventListener('abort', abortTitleOnJobAbort);
-        }
+        // Before the job completes and aborts its signal: a stopped or truncated turn (the same
+        // honest `unfinished` contract) stops a title still generating, and a `final` title
+        // starts from the finished reply. Neither waits for the title.
+        title?.finish({
+          timing: titleTiming,
+          stopped: terminalWasAborted || preemptIncomplete,
+          client,
+          ready: convoReady,
+        });
 
         // Backstop for a turn whose user-message write never reported a conversation
         // (a deferred or skipped write): the row exists by now, so let any title

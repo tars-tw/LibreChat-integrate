@@ -5,6 +5,9 @@ import type { ReactNode } from 'react';
 import type { InstructionsPromptStatus } from './Instructions';
 import type { AgentForm, StringOption } from '~/common';
 import { ResolvedProviderIcon } from '~/components/Endpoints/ResolvedProviderIcon';
+import { Disclosure, Rows, Section } from '~/components/Workspace/Page/Section';
+import { useWorkspace } from '~/components/Workspace/presentation';
+import { FieldLabel } from '~/components/Workspace/Page/Field';
 import { useLocalize, useAgentCapabilities } from '~/hooks';
 import AdvancedPanel from './Advanced/AdvancedPanel';
 import { useAgentFileEntries } from './Tools/hooks';
@@ -21,17 +24,21 @@ import Starters from './Starters';
 import { cn } from '~/utils';
 
 const fieldClass = 'h-9';
-const NO_PROVIDERS: StringOption[] = [];
 
 interface AgentConfigProps {
+  /** The models each provider may run, already narrowed to the pwc_tars whitelist. */
   modelsByProvider: Record<string, string[]>;
+  /** The endpoints an agent may run on. */
   providers: StringOption[];
   instructionsPromptStatus?: InstructionsPromptStatus;
   onRetryInstructionsPrompt?: () => void;
-  /** The endpoints an agent may run on, which is all the page's model selector lists. */
-  providers?: StringOption[];
   /** The Channels section, placed with the other parts that shape how people reach the agent. */
   channels?: ReactNode;
+  /** Sits at the end of the Capabilities heading, the top of the column beside the history
+   *  pane, such as the control that puts that pane away. */
+  capabilitiesAction?: ReactNode;
+  /** The viewer's event subscriptions on the agent: what outside events start a run of it. */
+  events?: ReactNode;
 }
 
 export default function AgentConfig({
@@ -40,6 +47,8 @@ export default function AgentConfig({
   instructionsPromptStatus,
   onRetryInstructionsPrompt,
   channels,
+  capabilitiesAction,
+  events,
 }: AgentConfigProps) {
   const localize = useLocalize();
   const workspace = useWorkspace();
@@ -51,20 +60,17 @@ export default function AgentConfig({
     control,
     formState: { errors, isSubmitted },
   } = methods;
-
   const provider = useWatch({ control, name: 'provider' });
   const model = useWatch({ control, name: 'model' });
   const agent = useWatch({ control, name: 'agent' });
   const agent_id = useWatch({ control, name: 'id' });
   const name = useWatch({ control, name: 'name' });
   const [showModelModal, setShowModelModal] = useState(false);
-
   const { contextFiles } = useAgentFileEntries();
 
+  /** The side panel walks a new agent through name → model → the rest. */
   const step1Completed = Boolean(name?.trim() && !errors.name);
-
   const step2Completed = Boolean(typeof model === 'string' && model.trim());
-
   const showStep2 = step1Completed;
   const showStep3 = showStep2 && step2Completed;
 
@@ -74,206 +80,173 @@ export default function AgentConfig({
     endpointsConfig,
   });
 
-  return (
-    <div className="h-auto pt-1">
-      {/* IDENTITY — flat header, always visible, avatar inline */}
-      <div className="mt-1 mb-3 flex items-center gap-3">
-        <div className="flex-shrink-0">
-          <AgentAvatar avatar={agent?.['avatar'] ?? null} />
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
-          <Controller
-            name="name"
-            rules={{ required: localize('com_ui_agent_name_is_required') }}
-            control={control}
-            render={({ field }) => (
-              <div className="flex flex-col">
-                <Input
-                  {...field}
-                  value={field.value ?? ''}
-                  maxLength={256}
-                  className={cn(fieldClass, 'font-medium')}
-                  id="name"
-                  type="text"
-                  placeholder={localize('com_agents_name_placeholder')}
-                  aria-label={localize('com_ui_agent_name')}
-                  aria-invalid={!!errors.name}
-                  aria-describedby={errors.name ? 'agent-name-error' : undefined}
-                />
-
-                {errors.name && (
-                  <div
-                    id="agent-name-error"
-                    className="text-text-destructive mt-1 text-xs"
-                    role="alert"
-                  >
-                    {errors.name.message}
-                  </div>
-                )}
-              </div>
-            )}
-          />
-
-          <Controller
-            name="description"
-            control={control}
-            render={({ field }) => (
-              <Input
-                {...field}
-                value={field.value ?? ''}
-                maxLength={512}
-                className={fieldClass}
-                id="description"
-                type="text"
-                placeholder={localize('com_agents_description_placeholder')}
-                aria-label={localize('com_ui_agent_description')}
-              />
-            )}
-          />
-        </div>
-      </div>
-
-      {/* MODEL + CATEGORY — balanced 2-column grid */}
-      {showStep2 && (
-        <div className="mb-3 w-full">
-          <div className="flex w-full min-w-0 flex-col">
-            <Label
-              variant="secondary"
-              className="text-2xs mb-1 block font-medium tracking-wide uppercase"
-              htmlFor="provider"
-            >
-              {localize('com_ui_model')} <span className="text-text-destructive">*</span>
-            </Label>
-
-            <button
-              id="provider"
-              type="button"
-              onClick={() => setShowModelModal(true)}
-              title={model || undefined}
-              className={cn(
-                'border-border-control bg-surface-secondary text-text-primary hover:bg-surface-tertiary focus-visible:ring-ring-primary relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2',
-                model != null && model ? 'px-1' : 'px-3',
-              )}
-            >
-              <div className="flex w-full min-w-0 items-center gap-2">
-                {providerValue !== undefined && (
-                  <div className="avatar-stroke bg-surface-primary text-text-primary relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full">
-                    <ResolvedProviderIcon
-                      provider={providerId}
-                      imageURL={imageURL}
-                      size={16}
-                      className="h-2/3 w-2/3"
-                    />
-                  </div>
-                )}
-
-                <span className="truncate">{model ? model : localize('com_ui_select_model')}</span>
-              </div>
-            </button>
+  const modelButton = (
+    <button
+      id="provider"
+      type="button"
+      onClick={() => setShowModelModal(true)}
+      title={model || undefined}
+      className={cn(
+        'border-border-control bg-surface-secondary text-text-primary hover:bg-surface-tertiary focus-visible:ring-ring-primary relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2',
+        model != null && model ? 'px-1' : 'px-3',
+      )}
+    >
+      <div className="flex w-full min-w-0 items-center gap-2">
+        {providerValue !== undefined && (
+          <div className="avatar-stroke bg-surface-primary text-text-primary relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full">
+            <ResolvedProviderIcon
+              provider={providerId}
+              imageURL={imageURL}
+              size={16}
+              className="h-2/3 w-2/3"
+            />
           </div>
+        )}
+        <span className="truncate">
+          {model != null && model ? model : localize('com_ui_select_model')}
+        </span>
+      </div>
+    </button>
+  );
+
+  const modelPanel = (
+    <ModelPanel
+      open={showModelModal}
+      onClose={() => setShowModelModal(false)}
+      modelsByProvider={modelsByProvider}
+      providers={providers}
+    />
+  );
+
+  const nameField = (
+    <Controller
+      name="name"
+      rules={{ required: localize('com_ui_agent_name_is_required') }}
+      control={control}
+      render={({ field }) => (
+        <div className={workspace ? 'flex min-w-0 flex-col gap-1' : 'flex flex-col'}>
+          {workspace && (
+            <FieldLabel
+              htmlFor="name"
+              label={localize('com_ui_name')}
+              required={true}
+              error={errors.name?.message}
+              errorId="agent-name-error"
+            />
+          )}
+          <Input
+            {...field}
+            value={field.value ?? ''}
+            maxLength={256}
+            className={cn(!workspace && fieldClass)}
+            id="name"
+            type="text"
+            placeholder={localize('com_agents_name_placeholder')}
+            aria-label={localize('com_ui_agent_name')}
+            aria-required={workspace ? true : undefined}
+            aria-invalid={!!errors.name}
+            aria-describedby={errors.name ? 'agent-name-error' : undefined}
+          />
+          {!workspace && errors.name && (
+            <div id="agent-name-error" className="text-text-destructive mt-1 text-xs" role="alert">
+              {errors.name.message}
+            </div>
+          )}
         </div>
       )}
-
-      {/* INSTRUCTIONS */}
-      {showStep2 && (
-        <Instructions
-          promptStatus={instructionsPromptStatus}
-          onRetryLoad={onRetryInstructionsPrompt}
-          hideSourceToggle={agentsConfig?.hideInstructionsSource}
+    />
+  );
+  const descriptionField = (
+    <Controller
+      name="description"
+      control={control}
+      render={({ field }) => (
+        <Input
+          {...field}
+          value={field.value ?? ''}
+          maxLength={512}
+          className={workspace ? undefined : fieldClass}
+          id="description"
+          type="text"
+          placeholder={localize('com_agents_description_placeholder')}
+          aria-label={localize('com_ui_agent_description')}
         />
       )}
+    />
+  );
 
-      {/* CONVERSATION STARTERS */}
-      {showStep2 && <Starters />}
+  const identity = (
+    <>
+      {/* IDENTITY: flat header, always visible, avatar inline */}
+      <div className="mt-1 mb-3 flex items-center gap-3">
+        <div className="shrink-0">
+          <AgentAvatar avatar={agent?.['avatar'] ?? null} />
+        </div>
+        <div className="flex min-w-0 flex-1 flex-col gap-2">
+          {nameField}
+          {descriptionField}
+        </div>
+      </div>
+    </>
+  );
+  const modelField = (
+    <div className="mb-3 w-full">
+      <div className="flex w-full min-w-0 flex-col">
+        <Label
+          variant="secondary"
+          className="text-2xs mb-1 block font-medium tracking-wide uppercase"
+          htmlFor="provider"
+        >
+          {localize('com_ui_model')} <span className="text-text-destructive">*</span>
+        </Label>
+        {modelButton}
+      </div>
+    </div>
+  );
+  const instructions = (
+    <>
+      {/* INSTRUCTIONS */}
+      <Instructions
+        promptStatus={instructionsPromptStatus}
+        onRetryLoad={onRetryInstructionsPrompt}
+        hideSourceToggle={agentsConfig?.hideInstructionsSource}
+      />
+    </>
+  );
+  const tools = (
+    <>
+      {/* TOOLS: unified built-ins / tools / actions / mcp / skills */}
+      <ToolsSection agentId={agent_id} />
 
-      {/* PROMPTS — the saved agent's own pwc_tars prompts, managed on the prompts page */}
-      {showStep2 && <AgentPrompts agent_id={agent_id} />}
-      {/* CHANNELS: where else people can talk to the agent */}
-      {showStep2 && channels}
-
-      {/* TOOLS — unified built-ins / tools / actions / mcp / skills */}
-      {showStep3 && <ToolsSection agentId={agent_id} />}
-
-      {/* FILE CONTEXT — standalone section, separate from the tool library */}
-      {showStep3 && contextEnabled && (
-        <div className="mb-3">
+      {/* FILE CONTEXT: standalone section, separate from the tool library */}
+      {contextEnabled && (
+        <div className={workspace ? undefined : 'mb-3'}>
           <FileContext agent_id={agent_id} files={contextFiles} />
         </div>
       )}
-      {/* SUPPORT CONTACT */}
-      {/* <div className="mb-3 flex flex-col">
-        <Label variant="secondary" className="text-2xs mb-1 block font-medium tracking-wide uppercase">
-          {localize('com_ui_support_contact')}
-        </Label>
-        <div className="space-y-2">
-          <Controller
-            name="support_contact.name"
-            control={control}
-            rules={{
-              minLength: {
-                value: 3,
-                message: localize('com_ui_support_contact_name_min_length', { minLength: 3 }),
-              },
-            }}
-            render={({ field, fieldState: { error } }) => (
-              <div className="flex flex-col">
-                <Input
-                  {...field}
-                  value={field.value ?? ''}
-                  className={cn(fieldClass, error && 'border-2 border-border-destructive')}
-                  id="support-contact-name"
-                  type="text"
-                  placeholder={localize('com_ui_support_contact_name_placeholder')}
-                  aria-label={localize('com_ui_support_contact_name')}
-                  aria-invalid={error ? 'true' : 'false'}
-                  aria-describedby={error ? 'support-contact-name-error' : undefined}
-                />
-                {error && (
-                  <span
-                    id="support-contact-name-error"
-                    className="mt-1 text-xs text-text-destructive"
-                    role="alert"
-                    aria-live="polite"
-                  >
-                    {error.message}
-                  </span>
-                )}
+    </>
+  );
+  /** The saved agent's own pwc_tars prompts, managed on the prompts page. */
+  const prompts = <AgentPrompts agent_id={agent_id} />;
+
+  if (workspace) {
+    const modelMissing = isSubmitted && !model;
+    /* Two columns of one build pane. The first holds what the author writes: who the agent
+       is, which model runs it, how a chat opens and what it is told. The second holds what the author
+       attaches, as one list. Every group opens with the same heading, so the columns and
+       the preview beside them share a first line. */
+    return (
+      <div data-page-columns="">
+        <div data-page-main="">
+          <Section title={localize('com_agents_section_profile')}>
+            {/* The avatar spans both rows, so the description sits under the name instead of
+              starting a third row of its own. */}
+            <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
+              <div className="row-span-2 shrink-0 self-center">
+                <AgentAvatar avatar={agent?.['avatar'] ?? null} />
               </div>
-            )}
-          />
-          <Controller
-            name="support_contact.email"
-            control={control}
-            rules={{
-              validate: (value) =>
-                validateEmail(value ?? '', localize('com_ui_support_contact_email_invalid')),
-            }}
-            render={({ field, fieldState: { error } }) => (
-              <div className="flex flex-col">
-                <Input
-                  {...field}
-                  value={field.value ?? ''}
-                  className={cn(fieldClass, error && 'border-2 border-border-destructive')}
-                  id="support-contact-email"
-                  type="email"
-                  placeholder={localize('com_ui_support_contact_email_placeholder')}
-                  aria-label={localize('com_ui_support_contact_email')}
-                  aria-invalid={error ? 'true' : 'false'}
-                  aria-describedby={error ? 'support-contact-email-error' : undefined}
-                />
-                {error && (
-                  <span
-                    id="support-contact-email-error"
-                    className="mt-1 text-xs text-text-destructive"
-                    role="alert"
-                    aria-live="polite"
-                  >
-                    {error.message}
-                  </span>
-                )}
-              </div>
-              <div className="col-span-full sm:col-span-2 sm:col-start-2">{descriptionField}</div>
+              {nameField}
+              <div className="col-start-2">{descriptionField}</div>
             </div>
           </Section>
 
@@ -287,35 +260,12 @@ export default function AgentConfig({
                 error={modelMissing ? localize('com_agents_editor_model_required') : undefined}
                 errorId="agent-model-error"
               />
-              <div className="flex items-center gap-2">
-                <div className="min-w-0 flex-1">
-                  {/* On the page the menus open over a surface their own edge matches, so
-                    they take a stronger one here. */}
-                  <ModelSelect
-                    providers={providers}
-                    invalid={modelMissing}
-                    describedBy={modelMissing ? 'agent-model-error' : undefined}
-                    labelledBy="agent-model-label"
-                    popoverClassName="border-border-medium"
-                  />
-                </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0"
-                  /* Parameters belong to a model, so there is nothing to tune until one is picked. */
-                  disabled={!model}
-                  onClick={() => setActivePanel(Panel.model)}
-                >
-                  <SlidersHorizontal className="size-4" aria-hidden="true" />
-                  {localize('com_ui_parameters')}
-                </Button>
-              </div>
+              {modelButton}
             </div>
             {/* What the agent offers to be asked comes before what it is told, and takes
               only the rows it has; the instructions keep the rest of the column. */}
-            {starters}
+            <Starters />
+            {prompts}
             <div data-page-field="">{instructions}</div>
           </Section>
         </div>
@@ -325,38 +275,14 @@ export default function AgentConfig({
             <Rows>{tools}</Rows>
           </Section>
 
-          <Section title={localize('com_agents_editor_access')}>
-            <Rows>
-              {channels}
-              {events}
-              <div className="pb-2">
-                <RowHead label={localize('com_ui_support_contact')}>
-                  {/* Both fields' messages share the heading line, so the inputs never move. */}
-                  {(errors.support_contact?.name ?? errors.support_contact?.email) != null && (
-                    <span
-                      role="alert"
-                      className="text-status-error truncate text-xs"
-                      title={
-                        errors.support_contact?.name?.message ??
-                        errors.support_contact?.email?.message
-                      }
-                    >
-                      <span id="support-contact-name-error">
-                        {errors.support_contact?.name?.message}
-                      </span>
-                      {errors.support_contact?.name != null && errors.support_contact?.email != null
-                        ? ' · '
-                        : null}
-                      <span id="support-contact-email-error">
-                        {errors.support_contact?.email?.message}
-                      </span>
-                    </span>
-                  )}
-                </RowHead>
-                {supportContact}
-              </div>
-            </Rows>
-          </Section>
+          {(channels != null || events != null) && (
+            <Section title={localize('com_agents_editor_access')}>
+              <Rows>
+                {channels}
+                {events}
+              </Rows>
+            </Section>
+          )}
 
           <Section title={localize('com_ui_advanced')}>
             <AdvancedPanel />
@@ -378,13 +304,36 @@ export default function AgentConfig({
             </div>
           )}
         </div>
-      </div> */}
-      <ModelPanel
-        open={showModelModal}
-        onClose={() => setShowModelModal(false)}
-        modelsByProvider={modelsByProvider}
-        providers={providers}
-      />
+        {modelPanel}
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-auto pt-1">
+      {identity}
+
+      {/* MODEL: shown once the agent has a name */}
+      {showStep2 && modelField}
+
+      {showStep2 && instructions}
+
+      {/* CONVERSATION STARTERS */}
+      {showStep2 && <Starters />}
+
+      {/* PROMPTS: the saved agent's own pwc_tars prompts, managed on the prompts page */}
+      {showStep2 && prompts}
+
+      {/* CHANNELS: where else people can talk to the agent */}
+      {showStep2 && channels}
+
+      {/* EVENTS: what outside events start a run of the agent */}
+      {showStep2 && events}
+
+      {/* TOOLS and FILE CONTEXT: shown once a model is picked */}
+      {showStep3 && tools}
+
+      {modelPanel}
     </div>
   );
 }

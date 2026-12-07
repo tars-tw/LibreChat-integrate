@@ -48,6 +48,7 @@ jest.mock('~/server/services/Config', () => ({ invalidateConfigCaches: jest.fn()
 /** These reach `getLogStores`, whose `new Keyv` at module load rejects the stubbed `logFile`. */
 jest.mock('~/server/services/MCP', () => ({ resolveAllMcpConfigs: jest.fn() }));
 jest.mock('~/server/services/Tools/mcp', () => ({ loadMCPServerCatalogs: jest.fn() }));
+jest.mock('~/server/services/Files/strategies', () => ({ getStrategyFunctions: jest.fn() }));
 jest.mock('~/server/services/tarsOidcTeardown', () => jest.fn());
 jest.mock('~/server/services/PermissionService', () => ({ checkPermission: jest.fn() }));
 /** Built at load from `generateCapabilityCheck`, which the stubbed `@librechat/api` leaves undefined. */

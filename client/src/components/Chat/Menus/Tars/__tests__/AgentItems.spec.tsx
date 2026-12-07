@@ -28,6 +28,7 @@ const mockToggleFavoriteAgent = jest.fn();
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  useAuthContext: () => ({ user: { id: 'user-1' } }),
   useFavorites: () => ({
     isFavoriteAgent: () => false,
     toggleFavoriteAgent: mockToggleFavoriteAgent,

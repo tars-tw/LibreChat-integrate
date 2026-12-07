@@ -2001,7 +2001,12 @@ class AgentClient extends BaseClient {
   getTurnConversationFields(options, conversationId, endpointOptions, context) {
     const topLevelAgents = [options.agent, ...(this.agentConfigs?.values() ?? [])];
     return {
-      ...super.getTurnConversationFields(options, conversationId, endpointOptions, context),
+      ...super.getTurnConversationFields(
+        options,
+        conversationId,
+        includePrimedChatImageIds(endpointOptions, options.primedImageIds),
+        context,
+      ),
       preservedFields: [
         ...getCodeApprovalPreservedFields(
           collectAttachedCodeApprovalPolicies(topLevelAgents),

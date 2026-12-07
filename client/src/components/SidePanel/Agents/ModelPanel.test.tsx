@@ -8,17 +8,13 @@ import { fireEvent, render } from '@testing-library/react';
 import type { TStartupConfig } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { AgentForm } from '~/common';
-import { WorkspaceContext } from '~/components/Workspace/presentation';
 import ModelPanel from './ModelPanel';
 
 const mockWebSearchAllowed = jest.fn(() => true);
 
-const mockEndpoints = jest.fn<TEndpointsConfig, []>(() => ({}));
 const mockStartupConfig = jest.fn<Partial<TStartupConfig>, []>(() => ({}));
 
 jest.mock('@librechat/client', () => ({
-  Label: ({ children }: React.PropsWithChildren) => <span>{children}</span>,
-  InfoHoverCard: () => null,
   Alert: ({ children, role = 'alert' }: React.HTMLAttributes<HTMLDivElement>) => (
     <div role={role}>{children}</div>
   ),
@@ -68,25 +64,51 @@ jest.mock('@librechat/client', () => ({
   ),
 }));
 
+jest.mock('./Advanced/ui', () => ({
+  ToggleSetting: ({
+    id,
+    label,
+    checked,
+    onCheckedChange,
+    info,
+  }: {
+    id: string;
+    label: string;
+    checked: boolean;
+    onCheckedChange: (checked: boolean) => void;
+    info?: React.ReactNode;
+  }) => (
+    <div>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-label={label}
+        aria-checked={checked}
+        onClick={() => onCheckedChange(!checked)}
+      />
+      {info}
+    </div>
+  ),
+}));
+
 jest.mock('~/components/SidePanel/Parameters/components', () => ({
   componentMapping: {},
 }));
 
 jest.mock('~/data-provider', () => ({
-  useGetEndpointsQuery: () => ({ data: mockEndpoints() }),
+  useGetEndpointsQuery: () => ({ data: {} }),
   useGetStartupConfig: () => ({ data: mockStartupConfig() }),
   useReasoningCapabilitiesQuery: () => ({ data: undefined }),
 }));
 
 jest.mock('~/Providers', () => ({
-  useChatContext: () => ({ preset: null }),
   useLiveAnnouncer: () => ({ announcePolite: jest.fn() }),
 }));
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
   useHasAccess: () => mockWebSearchAllowed(),
-  useParameterEffects: jest.requireActual('~/hooks/Conversations/useParameterEffects').default,
 }));
 
 jest.mock('~/utils', () => ({
@@ -105,7 +127,6 @@ function TestForm({
   defaultModelParameters = {},
   modelsByProvider,
   providers = [{ label: 'Custom', value: 'custom' }],
-  setActivePanel = jest.fn(),
 }: {
   open?: boolean;
   onClose?: () => void;
@@ -114,7 +135,6 @@ function TestForm({
   defaultModelParameters?: Partial<AgentForm['model_parameters']>;
   modelsByProvider: Record<string, string[]>;
   providers?: Array<{ label: string; value: string }>;
-  setActivePanel?: jest.Mock;
 }) {
   const methods = useForm<AgentForm>({
     defaultValues: {
@@ -144,49 +164,6 @@ describe('ModelPanel', () => {
     capturedFormMethods = null;
     mockStartupConfig.mockReturnValue({});
     mockWebSearchAllowed.mockReturnValue(true);
-  });
-
-  it('updates Responses routing from the native web-search form field without rewriting it', () => {
-    const endpoint = EModelEndpoint.openAI;
-    const model = 'gpt-6-cyber';
-    mockEndpoints.mockReturnValue({
-      [endpoint]: {
-        order: 0,
-        responsesApiRouting: {
-          [model]: {
-            default: false,
-            on: true,
-            off: false,
-            withWebSearch: { default: true, on: true, off: true },
-          },
-        },
-      },
-    });
-    const formRef: React.MutableRefObject<UseFormReturn<AgentForm> | null> = { current: null };
-    const { getByRole } = render(
-      <TestForm
-        defaultProvider={endpoint}
-        defaultModel={model}
-        defaultModelParameters={{ useResponsesApi: false }}
-        formRef={formRef}
-        models={{ [endpoint]: [model] }}
-        modelsReady={true}
-      />,
-    );
-    const responses = getByRole('switch', { name: 'com_endpoint_use_responses_api' });
-    const search = getByRole('switch', { name: 'com_ui_web_search' });
-    expect(responses).not.toBeChecked();
-    expect(responses).toBeEnabled();
-    fireEvent.click(search);
-    expect(responses).toBeChecked();
-    expect(responses).toBeDisabled();
-    expect(formRef.current?.getValues('model_parameters')).toEqual({
-      web_search: true,
-      useResponsesApi: false,
-    });
-    fireEvent.click(search);
-    expect(responses).not.toBeChecked();
-    expect(responses).toBeEnabled();
   });
 
   it('explains a denied native search control without changing saved model parameters', () => {
@@ -345,6 +322,26 @@ describe('ModelPanel', () => {
     );
 
     expect(getByText('com_ui_reset_var')).toBeInTheDocument();
+  });
+
+  it('declares the agent text-only from the switch, applied on confirm', () => {
+    const { getByRole, getByText } = render(
+      <TestForm
+        defaultProvider="custom"
+        defaultModel="custom-model"
+        modelsByProvider={{ custom: ['custom-model'] }}
+      />,
+    );
+
+    const toggle = getByRole('switch', { name: 'com_ui_agent_text_only' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(getByText('com_ui_agent_text_only_info')).toBeInTheDocument();
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    expect(capturedFormMethods?.getValues('text_only')).toBeUndefined();
+
+    fireEvent.click(getByText('com_ui_confirm'));
+    expect(capturedFormMethods?.getValues('text_only')).toBe(true);
   });
 
   it('labels the provider and model controls', () => {

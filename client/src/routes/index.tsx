@@ -1,4 +1,4 @@
-import { createBrowserRouter, Navigate, Outlet } from 'react-router-dom';
+import { createBrowserRouter, matchRoutes, Navigate, Outlet } from 'react-router-dom';
 import type { TranslationKeys } from '~/hooks';
 import {
   Login,
@@ -15,6 +15,7 @@ import LangflowView from '~/components/Langflow/LangflowView';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
 import RouteErrorBoundary from './RouteErrorBoundary';
+import { stage } from '~/components/Events/pending';
 import ChannelLinkRoute from './ChannelLinkRoute';
 import StartupLayout from './Layouts/Startup';
 import { codeSetupRoute } from './CodeSetup';
@@ -69,6 +70,18 @@ const loadProjectWorkspace = () =>
 const loadResponseReview = () =>
   importWithRecovery(() => import('./ResponseReviewRoute')).then((m) => ({
     Component: m.default,
+  }));
+
+/** Where a provider returns after an install; nothing of it is needed until someone connects. */
+const loadEventsConnect = () =>
+  importWithRecovery(() => import('./EventsConnect')).then((m) => ({ Component: m.default }));
+
+/** Everything that runs an agent unattended: schedules and event subscriptions together. */
+const loadAutomations = () =>
+  importWithRecovery(() => import('./Automations')).then((m) => ({ Component: m.default }));
+const loadEventsRedirect = () =>
+  importWithRecovery(() => import('./Automations')).then((m) => ({
+    Component: m.EventsRedirect,
   }));
 
 /** The embedded shared view draws the transcript, so it stays off the boot path like the search route. */
@@ -301,6 +314,10 @@ export const router = createBrowserRouter(
                 {
                   path: 'search',
                   lazy: loadSearch,
+                },
+                {
+                  path: 'workspace/:section',
+                  lazy: loadWorkspace,
                 },
                 {
                   /** A conversation shared with the user, opened from the sidebar inside the app shell. */

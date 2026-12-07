@@ -72,6 +72,11 @@ function useDeleteAgent({
         setDeletedChatAgentId(vars.agent_id);
       }
 
+      if (onDeleted) {
+        onDeleted();
+        return;
+      }
+
       const firstAgent = updatedList[0] as Agent | undefined;
       if (!firstAgent) {
         setCurrentAgentId(undefined);

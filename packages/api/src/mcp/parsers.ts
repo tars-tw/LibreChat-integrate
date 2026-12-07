@@ -744,5 +744,10 @@ UI Resource Markers Available:
     artifacts = { ...artifacts, [MCP_FILES_ARTIFACT_KEY]: files };
   }
 
-  return [currentTextBlock || (artifacts !== undefined ? '' : '(No response)'), artifacts];
+  return [
+    currentTextBlock ||
+      stringifyStructuredContent(result) ||
+      (artifacts !== undefined ? '' : '(No response)'),
+    artifacts,
+  ];
 }

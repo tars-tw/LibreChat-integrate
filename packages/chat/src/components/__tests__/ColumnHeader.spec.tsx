@@ -100,6 +100,24 @@ describe('ColumnHeader', () => {
     expect(screen.getByTestId('column-icon')).toHaveAttribute('data-endpoint', 'anthropic');
   });
 
+  it("names a model picked for the turn the way the host labels it, with the host's note", () => {
+    renderHeader({
+      agentId: 'vLLM__gemma-4-31B___vLLM____1',
+      label: { name: 'gemma-4-31B', note: 'vLLM' },
+    });
+
+    expect(screen.getByText('gemma-4-31B')).toBeInTheDocument();
+    expect(screen.getByText('vLLM')).toBeInTheDocument();
+    expect(screen.getByTestId('column-icon')).toHaveAttribute('data-endpoint', 'vLLM');
+  });
+
+  it("keeps a saved agent's own name whatever label the host passes", () => {
+    renderHeader({ agentId: 'agent_research', label: { name: 'gemma-4-31B', note: 'vLLM' } });
+
+    expect(screen.getByText('Researcher')).toBeInTheDocument();
+    expect(screen.queryByText('vLLM')).not.toBeInTheDocument();
+  });
+
   it('shows an id it cannot place as it is, without its suffix', () => {
     renderHeader({ agentId: 'agent_unknown____2' });
 

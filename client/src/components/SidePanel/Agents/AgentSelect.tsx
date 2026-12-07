@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useMemo } from 'react';
+import { memo, useCallback, useEffect, useRef, useMemo, useState } from 'react';
 import { EarthIcon } from 'lucide-react';
 import { ControlCombobox } from '@librechat/client';
 import { useFormContext, Controller } from 'react-hook-form';
@@ -70,6 +70,7 @@ function AgentSelect({
   const localize = useLocalize();
   const { user } = useAuthContext();
   const [ownershipFilter, setOwnershipFilter] = useOwnershipFilter();
+  const [mounted, setMounted] = useState(false);
   const lastSelectedAgent = useRef<string | null>(null);
   const loadedAgent = useRef<string>();
   const {
@@ -234,8 +235,8 @@ function AgentSelect({
         code_additional_workspace_ids: fullAgent.code_additional_workspace_ids,
         git_identity: fullAgent.git_identity,
         tars_knowledge_bases: fullAgent.tars_knowledge_bases ?? undefined,
-        instructionsSource: resolvedInstructionsSource,
-        instructionsPrompt: resolvedInstructionsPrompt,
+        instructionsSource: instructionsPrompt == null ? 'inline' : 'prompt',
+        instructionsPrompt,
       };
 
       Object.entries(fullAgent).forEach(([name, value]) => {

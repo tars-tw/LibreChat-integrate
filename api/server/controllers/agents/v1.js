@@ -708,192 +708,10 @@ const createAgentForRequest = (req, input) =>
  * @param {ServerResponse} res - The response object.
  * @returns {Promise<Agent>} 201 - success response - application/json
  */
-const createAgentHandler = async (req, res) => {
-  try {
-    /**
-     * Hydrated resource records are a client transport shape, not a persisted
-     * Agent shape. Canonicalize them before the strict IDs-only schema strips
-     * `files`, then let the schema validate the resulting `file_ids`.
-     */
-    normalizeToolResourceFiles(req.body?.tool_resources);
-    const validatedData = agentCreateSchema.parse(req.body);
-    const { tools = [], ...agentData } = removeNullishValues(validatedData);
-    applySdkAgentBindingWrite(
-      agentData,
-      validatedData.sdk_runtime,
-      req.config?.endpoints?.agents,
-      req.user?.role,
-    );
-
-    if (
-      (!isCodeInterpreterCapabilityEnabled(req) || !tools.includes(Tools.execute_code)) &&
-      agentData.tool_options != null
-    ) {
-      agentData.tool_options = removeCodeExecutionCaller(agentData.tool_options);
-    }
-
-    if (
-      !validateStatefulCodeEnvironment(
-        req,
-        res,
-        agentData.stateful_code_sessions,
-        agentData.stateful_code_environment,
-        agentData.code_environment_id,
-        agentData.code_environment_id != null,
-        agentData.code_workspace_id,
-        undefined,
-        undefined,
-        agentData.code_environment_ids,
-      )
-    ) {
-      return;
-    }
-
-    applyAgentInferenceInput(agentData, undefined, req.config);
-    const { id: userId, role: userRole } = req.user;
-    agentData.id = `agent_${nanoid()}`;
-    agentData.edges = replaceEdgeSourceId(agentData.edges, '', agentData.id);
-    agentData.subagents = replaceAndValidateSubagentGraphAgentId(
-      agentData.subagents,
-      '',
-      agentData.id,
-    );
-
-    if (agentData.tool_resources) {
-      await pruneToolResourceFileIdsForAgent({
-        tool_resources: agentData.tool_resources,
-        ownerIds: userId,
-        logPrefix: '[/Agents]',
-      });
-    }
-
-    if (
-      await blockFilteredAgentContent(
-        req,
-        res,
-        instructionsContentForScan('create', { data: agentData }),
-      )
-    ) {
-      return;
-    }
-
-    if (agentData.edges?.length) {
-      const { missing, unauthorized } = await validateEdgeAgentReferences(
-        agentData.edges,
-        userId,
-        userRole,
-        new Set([agentData.id]),
-        req.config?.modelSpecs?.list,
-      );
-      if (missing.length > 0) {
-        return res.status(400).json({
-          error: 'One or more agents referenced in edges do not exist',
-          agent_ids: missing,
-        });
-      }
-      if (unauthorized.length > 0) {
-        return res.status(403).json({
-          error: 'You do not have access to one or more agents referenced in edges',
-          agent_ids: unauthorized,
-        });
-      }
-    }
-
-    /**
-     * Only validate subagent ACL when the feature is actually enabled
-     * on BOTH the endpoint (capability flag in appConfig) AND the
-     * agent payload. Runtime (`initializeClient` + `run.ts`) checks
-     * `subagents?.enabled` as a truthy predicate — so `undefined` /
-     * `null` / missing `enabled` all disable the feature. The ACL
-     * check must match exactly: only enforce when `enabled === true`.
-     * Otherwise a payload that omits `enabled` (e.g. API clients, or
-     * legacy records that never set the field) could 403 here while
-     * runtime would happily no-op on the subagent tool. Disable-path
-     * is also untouched: toggling `enabled: false` always passes the
-     * gate, so a user who lost VIEW on a child can still save the
-     * disable edit.
-     */
-    const subagentReferenceError = await getSubagentReferenceError(
-      agentData.subagents,
-      req,
-      new Set([agentData.id]),
-    );
-    if (subagentReferenceError) {
-      return res.status(subagentReferenceError.status).json(subagentReferenceError.body);
-    }
-
-    const instructionsPromptError = await checkInstructionsPromptWrite({
-      access: instructionsPromptAccess,
-      operation: 'create',
-      user: req.user,
-      previous: undefined,
-      next: agentData.instructionsPrompt,
-      filters: req.config?.filters,
-      linkedInstructions: req.config?.endpoints?.agents?.linkedInstructions,
-      logger,
-      req,
-    });
-    if (instructionsPromptError) {
-      return res.status(instructionsPromptError.status).json(instructionsPromptError.body);
-    }
-
-    agentData.author = userId;
-    agentData.tools = [];
-
-    const hasMCPTools = tools.some((t) => t?.includes(Constants.mcp_delimiter));
-    const [availableTools, configServers] = await Promise.all([
-      getCachedTools().then((t) => t ?? {}),
-      hasMCPTools ? resolveConfigServers(req) : Promise.resolve(undefined),
-    ]);
-    const mcpPermissionContext = createMCPPermissionContext(req);
-    /** Resolved during authorization, so persistence indexes the real server rather
-     *  than a suffix guess - see the note on `filterAuthorizedTools`. */
-    const resolvedServerNames = new Set();
-    agentData.tools = await filterAuthorizedTools({
-      tools,
-      userId,
-      role: req.user.role,
-      user: req.user,
-      mcpPermissionContext,
-      availableTools,
-      configServers,
-      resolvedServerNames,
-    });
-    if (hasMCPTools) {
-      agentData.mcpServerNames = Array.from(resolvedServerNames);
-    }
-
-    const agent = await db.createAgent(agentData);
-
-    try {
-      await Promise.all([
-        grantPermission({
-          principalType: PrincipalType.USER,
-          principalId: userId,
-          resourceType: ResourceType.AGENT,
-          resourceId: agent._id,
-          accessRoleId: AccessRoleIds.AGENT_OWNER,
-          grantedBy: userId,
-        }),
-        grantPermission({
-          principalType: PrincipalType.USER,
-          principalId: userId,
-          resourceType: ResourceType.REMOTE_AGENT,
-          resourceId: agent._id,
-          accessRoleId: AccessRoleIds.REMOTE_AGENT_OWNER,
-          grantedBy: userId,
-        }),
-      ]);
-      logger.debug(
-        `[createAgent] Granted owner permissions to user ${userId} for agent ${agent.id}`,
-      );
-    } catch (permissionError) {
-      logger.error(
-        `[createAgent] Failed to grant owner permissions for agent ${agent.id}:`,
-        permissionError,
-      );
-    }
-
+const createAgentAndAudit = async (req, input) => {
+  const result = await createAgentForRequest(req, input);
+  if (result.ok) {
+    const agent = result.value;
     await recordTarsAgentAudit({
       actionType: 'CREATE',
       tarsUserId: req.user?.tarsId,
@@ -903,20 +721,11 @@ const createAgentHandler = async (req, res) => {
       beforeData: null,
       afterData: agent,
     });
-
-    res.status(201).json(agent);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      logger.error('[/Agents] Validation error', error.issues);
-      return res.status(400).json({ error: 'Invalid request data', details: error.issues });
-    }
-    logger.error('[/Agents] Error creating agent', error);
-    if (error?.statusCode === 409) {
-      return res.status(409).json({ error: error.message });
-    }
-    res.status(500).json({ error: error.message });
   }
+  return result;
 };
+
+const createAgentHandler = createAgentPanelCreateHandler({ createAgent: createAgentAndAudit });
 
 /**
  * Retrieves an Agent by ID.

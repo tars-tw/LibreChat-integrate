@@ -10,12 +10,16 @@ import type { AppConfig, IConfig } from '@librechat/data-schemas';
 import type { AppConfigServiceDeps } from '~/app/service';
 import type { EndpointsConfigDeps } from './endpoints';
 import type { ServerRequest } from '~/types';
+import { resolveToolApprovalPolicy } from '~/agents/hitl/policy';
 
 const mockGetTarsProviderApiKey = jest.fn();
 const mockGetTarsVertexServiceKey = jest.fn();
-jest.mock('~/tars', () => ({
-  ...jest.requireActual('~/tars'),
+jest.mock('~/tars/sysconfig', () => ({
+  ...jest.requireActual('~/tars/sysconfig'),
   getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
+}));
+jest.mock('~/tars/vertex', () => ({
+  ...jest.requireActual('~/tars/vertex'),
   getTarsVertexServiceKey: () => mockGetTarsVertexServiceKey(),
 }));
 
@@ -319,6 +323,26 @@ describe('createEndpointsConfigService', () => {
       const result = await getEndpointsConfig(fakeReq());
 
       expect(result?.[EModelEndpoint.agents]?.hideInstructionsSource).toBe(true);
+    });
+
+    it('tells the client the server resolves prompt variables only with stableContext', async () => {
+      const getConfig = async (promptCache?: { stableContext: boolean }) => {
+        const deps = createMockDeps({
+          loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+            [EModelEndpoint.agents]: { userProvide: false, order: 0 },
+          }),
+          getAppConfig: jest
+            .fn()
+            .mockResolvedValue(
+              appConfig({ endpoints: { [EModelEndpoint.agents]: { promptCache } } }),
+            ),
+        });
+        const result = await createEndpointsConfigService(deps).getEndpointsConfig(fakeReq());
+        return result?.[EModelEndpoint.agents];
+      };
+
+      expect((await getConfig({ stableContext: true }))?.stableContext).toBe(true);
+      expect(await getConfig({ stableContext: false })).not.toHaveProperty('stableContext');
     });
 
     it.each([true, false])(

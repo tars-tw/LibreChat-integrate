@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AttachmentIcon, OpenAIMinimalIcon } from '@librechat/client';
 import { Bot, Brain, NotebookPen, ScrollText, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import {
@@ -10,7 +11,9 @@ import {
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import { useAgentCapabilities, useGetAgentsConfig, useHasAccess } from '~/hooks';
-import { PromptsAccordion } from '~/components/Prompts';
+import { schedulesEnabled } from '~/components/SidePanel/Schedules/enabled';
+import PromptsPanel from '~/components/SidePanel/Prompts/Panel';
+import { useGetStartupConfig } from '~/data-provider';
 import { SkillsAccordion } from '~/components/Skills';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
 
@@ -19,9 +22,6 @@ const AgentPanelSwitch = lazyWithRecovery(
   () => import('~/components/SidePanel/Agents/AgentPanelSwitch'),
 );
 const PanelSwitch = lazyWithRecovery(() => import('~/components/SidePanel/Builder/PanelSwitch'));
-const SchedulePanel = lazyWithRecovery(
-  () => import('~/components/SidePanel/Schedules/SchedulePanel'),
-);
 const FilesPanel = lazyWithRecovery(() => import('~/components/SidePanel/Files/Panel'));
 const TarsMemoryPanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Memories/Tars/Panel'),
@@ -34,14 +34,18 @@ export default function useSideNavLinks({
   interfaceConfig,
   endpointsConfig,
   includeHidePanel = true,
+  workspace = false,
   tarsMemoryEnabled = false,
 }: {
   hidePanel?: () => void;
   keyProvided: boolean;
   endpoint?: EModelEndpoint | null;
+  /** Upstream reads it for the parameters panel, which TARS does not offer. */
+  endpointType?: EModelEndpoint | null;
   interfaceConfig: Partial<TInterfaceConfig>;
   endpointsConfig: TEndpointsConfig;
   includeHidePanel?: boolean;
+  workspace?: boolean;
   tarsMemoryEnabled?: boolean;
 }) {
   const hasAccessToPrompts = useHasAccess({
@@ -64,6 +68,10 @@ export default function useSideNavLinks({
     permissionType: PermissionTypes.SCHEDULES,
     permission: Permissions.USE,
   });
+  const hasAccessToEvents = useHasAccess({
+    permissionType: PermissionTypes.AGENT_EVENTS,
+    permission: Permissions.USE,
+  });
   const hasAccessToMemories = useHasAccess({
     permissionType: PermissionTypes.MEMORIES,
     permission: Permissions.USE,
@@ -72,6 +80,9 @@ export default function useSideNavLinks({
     permissionType: PermissionTypes.MEMORIES,
     permission: Permissions.READ,
   });
+  const navigate = useNavigate();
+  const { data: startupConfig } = useGetStartupConfig();
+  const eventsEnabled = startupConfig?.agentEventsEnabled === true;
 
   const { agentsConfig } = useGetAgentsConfig({ endpointsConfig });
   const { skillsEnabled } = useAgentCapabilities(agentsConfig?.capabilities);
@@ -119,7 +130,7 @@ export default function useSideNavLinks({
         label: '',
         icon: NotebookPen,
         id: 'prompts',
-        Component: PromptsAccordion,
+        Component: PromptsPanel,
       });
     }
 
@@ -133,7 +144,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_ui_automations',
         label: '',
-        icon: Workflow,
+        icon: CalendarClock,
         id: 'automations',
         navigates: true,
         onClick: () => navigate('/automations'),

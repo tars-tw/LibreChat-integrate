@@ -11,6 +11,7 @@ import { UninspectableFileError } from '~/protection/files';
 import { encodeAndFormatDocuments } from './document';
 
 jest.mock('~/files/validation', () => ({
+  ...jest.requireActual('~/files/validation'),
   validatePdf: jest.fn(),
   validateBedrockDocument: jest.fn(),
 }));

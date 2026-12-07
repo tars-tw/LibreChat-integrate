@@ -46,7 +46,7 @@ pwc_tars marks a Gemini served by Vertex AI with `SysConst.VERTEX_MODEL_MARKER` 
 
 - **Credential**: the service account JSON in sys_config `KEY_VERTEX_AI_API` (`project_id`, `client_email`, `private_key`). pwc_tars's API-key form, or any other JSON, is reported once and hides these models. `GOOGLE_SERVICE_KEY_FILE` / `api/data/auth.json` (not in Docker images: mount it) is a fallback the picker never offers: with the row unset pwc_tars lists no Vertex model, so it serves only models pinned in `GOOGLE_MODELS`, and with an API key in the row also gateway calls for listed profiles. The project is the key's `project_id`, since a profile's endpoint can still hold the seed's `YOUR_PROJECT_ID`.
 - **Location**: `GOOGLE_LOC`, else the one in the profile's `model_profile.endpoint` (where pwc_tars records a region chosen for compliance; `/locations/<x>` in the path, then a `<x>-aiplatform` host), else `global`. The client sends the service account's token to a host built from it, so `ENDPOINT_LOCATION_PATTERN` accepts only a location token. A location that cannot be known is refused rather than sent to `global`, pinned models included: anything else in that spot, or a failed read with no list cached (the next request asks again). With `GOOGLE_LOC` set nothing is read. A row with no endpoint, or a model neither list holds, still means `global`: pwc_tars hides every Vertex profile while the key row is unset, which is what a pinned model on the key file looks like. A name `get_model_list` holds with no row in the endpoint list is refused, after re-reading that list if it is the older one: both lists filter by health and age apart, so a regional profile cannot run on `global` in between. A regional model pinned in `GOOGLE_MODELS` while pwc_tars hides it is indistinguishable from the key-file case, so pin such a model with `GOOGLE_LOC` set.
-- **Model list**: `withTarsVertexModels` (in `loadDefaultModels.js`) appends the marked `get_model_list` names to `GOOGLE_MODELS` while that row holds a usable service account, and logs at info level when the result changes (available models, key source, project, masked `private_key_id`). `assertTarsVertexModel` refuses a marked name that is neither listed nor pinned, and fails closed when the list cannot be read: `/v1m`, `/v1` and the Responses API take any model string, and this one runs on the organization's credential. Per-user `sys_model_permission` stays a picker filter. With `GOOGLE_KEY=user_provided`, a Vertex service account alone also clears the endpoint's `userProvide` (`endpoints.ts`), so a saved agent pinned to a plain Gemini with no key of its own gets `NO_USER_KEY` and no set-key prompt.
+- **Model list**: `withTarsVertexModels` appends the marked `get_model_list` names to `GOOGLE_MODELS` while that row holds a usable service account, on both paths that build the Google list: the full catalog (`loadDefaultModels.js`) and the per-endpoint one (`loadDefaultEndpointModels` in `endpoints/config/defaults.ts`) that the picker's `GET /api/models?endpoint=google` and agent validation read, and logs at info level when the result changes (available models, key source, project, masked `private_key_id`). `assertTarsVertexModel` refuses a marked name that is neither listed nor pinned, and fails closed when the list cannot be read: `/v1m`, `/v1` and the Responses API take any model string, and this one runs on the organization's credential. Per-user `sys_model_permission` stays a picker filter. With `GOOGLE_KEY=user_provided`, a Vertex service account alone also clears the endpoint's `userProvide` (`endpoints.ts`), so a saved agent pinned to a plain Gemini with no key of its own gets `NO_USER_KEY` and no set-key prompt.
 - **Usage**: the client must send the bare id and LangChain reports it as `ls_model_name`, so `initializeGoogle` puts the profile name on the model's LangChain `metadata` (`tarsVertexModelMetadata`, never sent to Google) and `withTarsVertexUsageModel` re-tags usage from it in `contextualizeModelUsage`; `AgentClient` names the response message and the title's usage the same way. A call that inherits the metadata on another model (summarization, a subagent) keeps its own name.
 - **Tool schemas**: Vertex 400s a request when any tool parameter lacks a `type` (pwc_tars's pydantic `Any` fields serialize as `{}`), and its client's converter throws on most unions. So `initializeAgent` ends with `reduceVertexToolSchemas`, and the gateway and the Responses API (`createClientToolHandoff`) do the same for a caller's own tools, which the Responses API also signs on replay (`signVertexToolCalls`); only `Providers.VERTEXAI` agents are touched, and `toolRegistry` never is. LangChain's converter names the second and later `functionResponse` of a parallel call after the previous tool, so `nameVertexToolResponses` (`agents/vertex.ts`, called by `initializeGoogle` for every Vertex client) wraps `ChatVertexAI`'s connections and renames them from the replayed calls; `agents/vertex.spec.ts` fails if an SDK bump breaks it.
 
@@ -281,7 +281,13 @@ not semantic success. The load-bearing ones: `primeTarsTurnFiles` in
 `packages/api/src/agents/initialize.ts` and `addTarsGeneratedFilesContext` right after
 its `initializedAgent` literal (`tars/files/agent.spec.ts` fails if it is lost),
 `reduceVertexToolSchemas` beside it (`agents/vertex.spec.ts`), `signVertexToolCalls` right after `formatAgentMessages` in `controllers/agents/responses.js` (`responses.unit.spec.js`; same standalone-line rule), the `getTarsVertexClientOptions` spread
-right before `...clientOptions` in `initializeGoogle` and `assertTarsVertexModel` beside `assertTarsVertexServiceAccount` there (`endpoints/google/initialize.spec.ts`), the TARS tool gates in
+right before `...clientOptions` in `initializeGoogle` and `assertTarsVertexModel` beside `assertTarsVertexServiceAccount` there (`endpoints/google/initialize.spec.ts`),
+`withTarsVertexModels` on both Google model paths, `loadDefaultModels.js` and the Google branch of
+`loadDefaultEndpointModels` (`endpoints/config/defaults.ts`): upstream #17692 moved the picker onto the
+second one and the `(enterprise)` models vanished while the full-catalog tests stayed green, so
+`api/server/services/Config/catalog.tarsVertex.spec.js` reads every path and fails if any one loses them
+(a guard in `.github/guard-specs.json`, since it reaches `packages/api` only through the built package),
+the TARS tool gates in
 `api/server/services/ToolService.js`, the tool construction in `handleTools.js`
 (including `attachWorkflowFiles` after `loadMCPTools`, which hands the turn's attachments
 to Langflow flows — `langflow/files.spec.ts` covers the wrapper, not the call site — and
@@ -324,14 +330,16 @@ the OIDC OpenAPI / custom API path, which adds no line to an upstream file but r
 same `tarsStepTiming.spec.js`), and on the frontend `TarsPromptsButton` and the
 `useTarsPromptCommands` source in `PromptsCommand.tsx` (the `/` picker lists pwc_tars
 prompts, matched by their `command` or name; `PromptsCommand.spec.tsx` routes it to its fixture).
-Also on the frontend, `getEndpointLabelHeader` in the ephemeral branch of
-`Content/SiblingHeader.tsx` (`labeled?.name ??` ahead of upstream's `displayName`, the
-`displayNote` span after the name, and `useGetEndpointsQuery` feeding it the endpoint's
-`modelDisplayLabel`): a custom endpoint's label (`vLLM`) names every model it serves, so without
-it two of its models compared side by side read the same; with it each reads its model with the
-label noted beside it. `Content/__tests__/SiblingHeader.test.tsx` fails if it is lost. If
-upstream moves the header into `@librechat/chat`, which cannot import the client's
-`Content/tars.ts`, pass the header in from the host instead.
+Also on the frontend, the column header of a side-by-side comparison: upstream moved it into
+`@librechat/chat` (`ColumnHeader`), so the host passes it in. `Content/SiblingHeader.tsx` wraps
+`ColumnHeader` and hands it a `label` (`getEndpointLabelHeader` from `Content/tars.ts`, fed the
+endpoint's `modelDisplayLabel` by `useGetEndpointsQuery`), and `ContentParts.tsx` mounts it
+through the `renderColumnHeader` slot: a custom endpoint's label (`vLLM`) names every model it
+serves, so without it two of its models compared side by side read the same; with it each reads
+its model with the label noted beside it. `Content/__tests__/SiblingHeader.test.tsx` and
+`packages/chat` `ColumnHeader.spec.tsx` fail if it is lost. `TarsMemoryRecall` likewise rides
+the `renderMemoryRecall` slot of the package's `ContentParts`, and the live fold's TARS line the
+`describeToolCall` hook on `ToolCallChrome` (`createTarsToolCallDescriber` in `Content/tars.ts`).
 The chat model picker shows the display names admins give models in 模型管理
 (`model_profile.display_name`, returned as `labels` by `GET /api/tars/models`). That picker
 appears only on 通用腦 with no agent (`useModelSelectorVisible`, `Endpoints/__tests__/visibility.test.ts`),

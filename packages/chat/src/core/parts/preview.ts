@@ -67,9 +67,20 @@ export function isExtractedTextPreviewLoading(
   return !isError && (isInitialLoading || status === 'pending');
 }
 
-/** XML proper and `+xml` suffixes only: OOXML types (`…spreadsheetml.sheet`) contain
- *  "xml" too, but they are zip archives. */
-const XML_MIME = /^application\/xml\b|\+xml\b/;
+/** Matches `xml`, `xml-*` (such as `xml-dtd`), and `*+xml` structured subtypes.
+ *  OOXML types (`vnd.openxmlformats-officedocument.*`) contain "xml" too, but are ZIP archives. */
+const XML_SUBTYPE = /^(?:xml(?:-\S+)?|[^+\s]\S*\+xml)$/i;
+
+export function isXmlMime(mime: string): boolean {
+  const [mediaType] = mime.split(';', 1);
+  const parts = mediaType.split('/');
+  if (parts.length !== 2) {
+    return false;
+  }
+  const type = parts[0].trim();
+  const subtype = parts[1].trim();
+  return type.length > 0 && !/\s/.test(type) && XML_SUBTYPE.test(subtype);
+}
 
 /** A known office extension wins; MIME only classifies extensionless files, as on the server. */
 function isOfficePreview(fileName: string, mime?: string): boolean {
@@ -89,13 +100,13 @@ function getPreviewKindByMime(mime?: string): PreviewKind {
     return 'pdf';
   }
   if (
-    mime.startsWith('text/') ||
-    mime.includes('json') ||
-    XML_MIME.test(mime) ||
-    mime.includes('javascript') ||
-    mime.includes('typescript') ||
-    mime.includes('yaml') ||
-    mime.includes('csv')
+    normalized.startsWith('text/') ||
+    normalized.includes('json') ||
+    isXmlMime(normalized) ||
+    normalized.includes('javascript') ||
+    normalized.includes('typescript') ||
+    normalized.includes('yaml') ||
+    normalized.includes('csv')
   ) {
     return 'text';
   }

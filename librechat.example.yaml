@@ -395,6 +395,13 @@ interface:
     create: true
     share: false
     public: false
+  # Chat Projects for the USER and ADMIN roles (other roles are set in the Admin Panel).
+  # `false` (or `use: false`) hides projects and refuses /api/projects; chats already filed
+  # under a project then run without its instructions and files. `create: false` keeps
+  # existing projects but refuses new ones. Default: use and create on.
+  projects:
+    use: true
+    create: true
   # Bookmarks are off in TARS: hides the chat header's 新增書籤 icon, the mobile ⋯ menu
   # entry and the sidebar chat filter's bookmark section.
   bookmarks: false
@@ -1045,6 +1052,14 @@ endpoints:
   #     create_file: 131072
   #   # (optional) Disable the builder interface for agents
   #   disableBuilder: false
+  #   # (optional) Keep the prompt prefix stable across turns for provider prompt caching:
+  #   # prompt time is anchored to the conversation start, and a later date is announced
+  #   # at the start of the first user message sent on it. Defaults to false.
+  #   promptCache:
+  #     stableContext: false
+  #   # (optional) Prefix each user message sent to the model with the time it was sent
+  #   # (user's timezone, to the second). Defaults to false.
+  #   promptMessageTimestamps: false
   #   # (optional) Append "Current date: YYYY-MM-DD (Weekday)" in the user's timezone to every
   #   # agent turn. Skipped when the instructions already use {{current_date}}-style vars and
   #   # for the LLM gateway (/api/agents/v1m). Defaults to true; set false to turn it off.
@@ -1088,6 +1103,9 @@ endpoints:
   #   # (optional) Maximum explicit subagents per agent, for both the flat list and
   #   # graph definitions. Defaults to 10; hard cap 50.
   #   maxSubagents: 20
+  #   # (optional) A self-spawned copy of an agent keeps that agent's subagents and can
+  #   # delegate to them. Defaults to true; false leaves the copy with the agent's tools only.
+  #   subagentSelfNesting: true
     # (optional) Tool library items to hide from the agent builder, by pluginKey or builtin id.
     # Display only: agents that already carry one keep it and can still run it. A TARS switch
     # listed here (rag_agent, sql_agent, chart_agent, file_agent) also leaves the chat's tools

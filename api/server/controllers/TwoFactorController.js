@@ -23,6 +23,8 @@ const {
   awaitAuthUserDocEviction,
 } = require('~/models');
 
+const finishSetup = createFinishTwoFactorSetup({ updateUser, updateTwoFactorEnrollment });
+
 const safeAppTitle = (process.env.APP_TITLE || 'TARS.ai').replace(/\s+/g, '');
 
 /**

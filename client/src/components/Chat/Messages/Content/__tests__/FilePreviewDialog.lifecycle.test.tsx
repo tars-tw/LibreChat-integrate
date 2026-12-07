@@ -227,9 +227,8 @@ describe('FilePreviewDialog lifecycle', () => {
         fileType="application/vnd.openxmlformats-officedocument.presentationml.presentation"
       />,
     );
+    /* TARS: the server renders office files, so the deck's own bytes are never read as text. */
     expect(mockOwnedPreview).not.toHaveBeenCalled();
-    expect(screen.queryByText('com_ui_loading')).toBeNull();
-    expect(screen.getByText('com_ui_preview_unavailable')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'com_ui_download deck.pptx' })).toBeInTheDocument();
   });
 

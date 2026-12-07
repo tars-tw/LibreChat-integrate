@@ -12,6 +12,8 @@ const {
   configuredRequestBudget,
   applyAxiosProxyConfig,
   resolveConfigSecret,
+  getValidatedLanguageCode,
+  prepareOpenAISTTRequest,
   resolveTarsSchemaApiKey,
   convertSpeechTranscript,
   transcribeWithGemini,

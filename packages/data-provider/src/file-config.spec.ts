@@ -456,6 +456,8 @@ describe('documentParserMimeTypes', () => {
     'application/pdf',
     'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'application/vnd.ms-excel.sheet.binary.macroenabled.12',
+    'application/vnd.ms-excel.sheet.binary.macroEnabled.12',
     'application/vnd.openxmlformats-officedocument.presentationml.presentation',
     'application/vnd.openxmlformats-officedocument.presentationml.template',
     'application/vnd.ms-excel',
@@ -472,12 +474,15 @@ describe('documentParserMimeTypes', () => {
     expect(check(mimeType)).toBe(true);
   });
 
-  it.each(['application/vnd.oasis.opendocument.graphics', 'text/plain', 'image/png'])(
-    'does not match OCR-only or unsupported type: %s',
-    (mimeType) => {
-      expect(check(mimeType)).toBe(false);
-    },
-  );
+  it.each([
+    'application/vnd.oasis.opendocument.graphics',
+    'text/plain',
+    'image/png',
+    // .msg has no built-in extractor, so it is not routed to the document parser
+    'application/vnd.ms-outlook',
+  ])('does not match OCR-only or unsupported type: %s', (mimeType) => {
+    expect(check(mimeType)).toBe(false);
+  });
 });
 
 describe('isAnthropicDocumentType', () => {

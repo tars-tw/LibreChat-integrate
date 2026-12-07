@@ -176,3 +176,33 @@ describe('getLiveActivity reasoning preview', () => {
     expect(preview('先检查引用。然后比较')).toBe('先检查引用。');
   });
 });
+
+describe('getLiveActivity host-described calls', () => {
+  it("reads a host's own line for a call, and its progress on the generic line", () => {
+    const running = [{ ...toPart({ name: 'tars_sql_query' }, 'c1') }];
+    (running[0] as { tool_call: { output?: string; progress: number } }).tool_call.progress = 0.1;
+    const describe = jest.fn(({ name, done }: { name?: string; done: boolean }) =>
+      name === 'tars_sql_query'
+        ? { line: done ? 'queried · totals' : 'querying · totals' }
+        : { progress: 'row 6 of 20' },
+    );
+    expect(getLiveActivity(running, localize, [], undefined, false, describe).text).toBe(
+      'querying · totals',
+    );
+    expect(describe).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'c1', name: 'tars_sql_query', done: false }),
+    );
+
+    const done = [toPart({ name: 'tars_sql_query', output: '| n |' }, 'c1')];
+    expect(getLiveActivity(done, localize, [], undefined, false, describe).text).toBe(
+      'queried · totals',
+    );
+
+    const plugin = [toPart({ name: 'lookup' }, 'c2')];
+    (plugin[0] as { tool_call: { progress: number } }).tool_call.progress = 0.1;
+    expect(getLiveActivity(plugin, localize, [], undefined, false, describe).text).toContain(
+      'row 6 of 20',
+    );
+    expect(getLiveActivity(plugin, localize, []).text).not.toContain('row 6 of 20');
+  });
+});

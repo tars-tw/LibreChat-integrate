@@ -9,24 +9,23 @@ import { formatFileSize } from '~/utils';
 import { useLocalize } from '~/hooks';
 import { fileLabel } from './labels';
 
-const contextMap: Record<any, TranslationKeys> = {
-  [FileContext.avatar]: 'com_ui_avatar',
-  [FileContext.unknown]: 'com_ui_unknown',
-  [FileContext.assistants]: 'com_ui_assistants',
-  [FileContext.image_generation]: 'com_ui_image_gen',
-  [FileContext.mcp_tool]: 'com_ui_mcp_tool_output',
-  [FileContext.assistants_output]: 'com_ui_assistants_output',
-  [FileContext.message_attachment]: 'com_ui_attachment',
-  [FileContext.run_artifact]: 'com_ui_published_file',
-};
-
-export const columns: ColumnDef<TFile>[] = [
-  {
-    id: 'select',
-    size: 40,
-    header: ({ table }) => {
-      const localize = useLocalize();
-      return (
+function Filename({ file, detail }: { file: TFile; detail: string }) {
+  const image = file.type?.startsWith('image/') ? file.preview || file.filepath : undefined;
+  const failure = useMemo(() => atom<string | undefined>(undefined), []);
+  const [failedImage, setFailedImage] = useAtom(failure);
+  const index = file.filename.lastIndexOf('.');
+  const extension = index > 0 && index < file.filename.length - 1 ? file.filename.slice(index) : '';
+  const stem = extension ? file.filename.slice(0, index) : file.filename;
+  return (
+    <div className="flex min-w-0 items-center gap-3">
+      {image && image !== failedImage ? (
+        <span className="shrink-0" onErrorCapture={() => setFailedImage(image)}>
+          <ImagePreview url={image} alt={file.filename} className="size-9 shrink-0" />
+        </span>
+      ) : (
+        <FileIcon fileType={getFileType(file.type || 'application/octet-stream')} />
+      )}
+      <div className="min-w-0">
         <TooltipAnchor
           description={file.filename}
           render={

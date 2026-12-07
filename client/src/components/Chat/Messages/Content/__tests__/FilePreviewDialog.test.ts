@@ -37,11 +37,18 @@ describe('FilePreviewDialog text-source behavior', () => {
     expect(getPreviewKind('data.json', xlsx)).toBe('text');
   });
 
-  it('treats only real XML MIME types as text', () => {
+  it('does not preview OOXML types outside the office renderer as text', () => {
     const dotx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.template';
     expect(getPreviewKind('letter.dotx', dotx)).toBe(false);
+  });
+
+  it('previews XML media types as text', () => {
+    expect(getPreviewKind('feed', 'application/xml')).toBe('text');
+    expect(getPreviewKind('feed', 'application/xml; charset=utf-8')).toBe('text');
+    expect(getPreviewKind('feed', 'application/atom+xml')).toBe('text');
     expect(getPreviewKind('feed', 'application/rss+xml')).toBe('text');
-    expect(getPreviewKind('config', 'application/xml')).toBe('text');
+    expect(getPreviewKind('logo', 'image/svg+xml')).toBe('text');
+    expect(getPreviewKind('schema', 'application/xml-dtd')).toBe('text');
   });
 
   it('uses stored extracted text when the delivery path is text', () => {

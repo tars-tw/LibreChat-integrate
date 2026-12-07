@@ -320,7 +320,7 @@ describe('AgentSelect ownership filter', () => {
     fireEvent.click(filterButton('com_ui_tars_agent_filter_shared'));
     expect(optionNames()).toEqual(['Shared agentcom_ui_tars_agent_shared_by:Chris']);
 
-    fireEvent.click(filterButton('com_ui_tars_agent_filter_other'));
+    fireEvent.click(filterButton('com_ui_tars_agent_filter_others'));
     expect(optionNames()).toEqual(['Other agentcom_ui_tars_agent_created_by:Wendy']);
   });
 
@@ -340,7 +340,7 @@ describe('AgentSelect ownership filter', () => {
     mockListAgents.mockReturnValue({ data: listed.filter((agent) => agent.id !== 'agent_other') });
     render(<Harness agent={createAgent()} onMethods={() => undefined} />);
 
-    expect(screen.queryByRole('button', { name: 'com_ui_tars_agent_filter_other' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'com_ui_tars_agent_filter_others' })).toBeNull();
     expect(filterButton('com_ui_tars_agent_filter_shared')).toBeInTheDocument();
   });
 

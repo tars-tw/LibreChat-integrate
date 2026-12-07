@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { TTarsTraceArtifact, TTarsMemoryRecall } from './types/tars';
-import type { TMessageContentParts } from './types/content';
+import type { StoredContentPart } from './types/content';
 import type { AgentSubagentGraph } from './types/agents';
 import type { TTarsAgentKnowledgeBases } from './tars';
 import type { SearchResultData } from './types/web';
@@ -1448,6 +1448,7 @@ export const tConversationSchema = z.object({
   agent_id: z.string().optional(),
   /** Durable parent/child navigation for a subagent thread. */
   subagentThread: subagentThreadLineageSchema.optional(),
+  messageDeletionLocked: z.boolean().optional(),
   /* pwc_tars specialized brain */
   domain_id: z.string().optional(),
   /* AWS Bedrock */

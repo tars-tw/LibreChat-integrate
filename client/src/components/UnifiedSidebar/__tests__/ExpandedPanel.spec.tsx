@@ -105,21 +105,21 @@ function renderPanel({
 
   const result = render(
     <MemoryRouter initialEntries={[pathname]}>
-      <QueryClientProvider client={createQueryClient()}>
-        <RecoilRoot>
-          <ActivePanelProvider>
-            <ExpandedPanel
-              links={links}
-              expanded={expanded}
-              onCollapse={onCollapse}
-              onExpand={onExpand}
-              onNavigate={onNavigate}
-              switchToHistory={switchToHistory}
-              onLeaveInsights={onLeaveInsights}
-            />
-          </ActivePanelProvider>
-        </RecoilRoot>
-      </QueryClientProvider>
+      <harness.Wrapper>
+        <ActivePanelProvider>
+          <ExpandedPanel
+            links={links}
+            expanded={expanded}
+            onCollapse={onCollapse}
+            onExpand={onExpand}
+            onNavigate={onNavigate}
+            switchToHistory={switchToHistory}
+            onLeaveInsights={onLeaveInsights}
+            showLabels={showLabels}
+            workspace={workspace}
+          />
+        </ActivePanelProvider>
+      </harness.Wrapper>
     </MemoryRouter>,
   );
 

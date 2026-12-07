@@ -31,14 +31,16 @@ const mockGetTarsVertexServiceKey = jest.fn();
  * Only the sysconfig and vertex modules: the whole `~/tars` barrel reaches `cacheConfig`, which
  * calls the mocked `isEnabled` at load time, before `mockIsEnabled` is initialised.
  */
-jest.mock('~/tars', () => ({
+jest.mock('~/tars/sysconfig', () => ({
   ...jest.requireActual('~/tars/sysconfig'),
-  ...jest.requireActual('~/tars/vertex'),
   getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
+}));
+jest.mock('~/tars/vertex', () => ({
+  ...jest.requireActual('~/tars/vertex'),
   getTarsVertexServiceKey: () => mockGetTarsVertexServiceKey(),
 }));
 
-const mockGetGoogleModels = jest.fn((): string[] => []);
+const mockGetGoogleModels = jest.fn(async (): Promise<string[]> => []);
 /** Its module reaches `cacheConfig` too, for the same reason as above. */
 jest.mock('~/endpoints/models', () => ({
   getGoogleModels: () => mockGetGoogleModels(),
@@ -487,7 +489,7 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
     process.env = { ...originalEnv };
     process.env.GOOGLE_KEY = 'user_provided';
     process.env.VERTEX_PROJECT_ID = 'env-project';
-    mockGetGoogleModels.mockReturnValue([
+    mockGetGoogleModels.mockResolvedValue([
       'gemini-3.5-flash(enterprise)',
       'gemini-2.5-pro(enterprise)',
     ]);
@@ -495,7 +497,7 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
 
   afterAll(() => {
     process.env = originalEnv;
-    mockGetGoogleModels.mockReturnValue([]);
+    mockGetGoogleModels.mockResolvedValue([]);
   });
 
   it('refuses an unlisted model without waiting on the key read', async () => {
@@ -533,7 +535,7 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
     const { invalidateTarsModelProfilesCache } = jest.requireActual('~/tars/models');
     invalidateTarsModelProfilesCache();
     process.env.TARS_AUTH_URL = 'http://tars.test';
-    mockGetGoogleModels.mockReturnValue([]);
+    mockGetGoogleModels.mockResolvedValue([]);
     mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
     const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(
       async (url) =>
@@ -559,7 +561,7 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
     invalidateTarsModelProfilesCache();
     process.env.TARS_AUTH_URL = 'http://tars.test';
     delete process.env.GOOGLE_LOC;
-    mockGetGoogleModels.mockReturnValue([]);
+    mockGetGoogleModels.mockResolvedValue([]);
     mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
     const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(
       async (url) =>

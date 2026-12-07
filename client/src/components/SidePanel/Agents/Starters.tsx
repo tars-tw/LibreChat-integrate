@@ -107,31 +107,12 @@ function StartersField({
                 onClick={addStarter}
                 disabled={!canAdd}
               >
-                <Plus className="size-4" aria-hidden="true" />
+                <Plus className="text-accent-primary size-4" aria-hidden="true" />
               </Button>
             }
-            /** Enter would otherwise submit the whole agent form */
-            e.preventDefault();
-            addStarter();
-          }}
-        />
-        <TooltipAnchor
-          side="top"
-          description={addLabel}
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-sm"
-              aria-label={addLabel}
-              onClick={addStarter}
-              disabled={!canAdd}
-            >
-              <Plus className="text-accent-primary size-4" aria-hidden="true" />
-            </Button>
-          }
-        />
-      </div>
+          />
+        }
+      />
       {value.map((starter, index) => {
         const deleteLabel = `${localize('com_ui_delete')}: ${starter}`;
         return (

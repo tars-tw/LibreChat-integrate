@@ -10,14 +10,16 @@ import type {
 import {
   isTarsVertexModel,
   assertTarsVertexModel,
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
   getTarsVertexServiceKey,
   tarsVertexModelMetadata,
-  isExpiredKeyCoveredByTars,
   getTarsVertexClientOptions,
   assertTarsVertexServiceAccount,
-} from '~/tars';
+} from '~/tars/vertex';
+import {
+  getTarsProviderApiKey,
+  resolveTarsProviderKey,
+  isExpiredKeyCoveredByTars,
+} from '~/tars/sysconfig';
 import { isEnabled, mergeHeaders, resolveHeaders, loadServiceKey, isNoUserKeyError } from '~/utils';
 import { nameVertexToolResponses } from '~/agents/vertex';
 import { getGoogleModels } from '~/endpoints/models';
@@ -92,7 +94,7 @@ export async function initializeGoogle(
   const [tarsVertexKey] = isTarsVertex
     ? await Promise.all([
         getTarsVertexServiceKey(),
-        assertTarsVertexModel(modelName, getGoogleModels()),
+        getGoogleModels().then((models) => assertTarsVertexModel(modelName, models)),
       ])
     : [undefined];
   let serviceKey: Record<string, unknown> = tarsVertexKey ?? {};

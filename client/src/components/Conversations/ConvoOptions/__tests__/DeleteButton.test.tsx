@@ -85,24 +85,16 @@ const renderDialog = ({
 describe('DeleteConversationDialog', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockRoute.current = 'convo-1';
     mockTarsMemoryEnabled = false;
   });
 
   it('says what deleting does to memory only where memory is on', () => {
-    const { queryByText, rerender } = renderDialog();
+    const { queryByText, unmount } = renderDialog();
     expect(queryByText('com_ui_tars_memory_delete_convo_notice')).toBeNull();
+    unmount();
 
     mockTarsMemoryEnabled = true;
-    rerender(
-      <DeleteConversationDialog
-        conversationId="convo-1"
-        title="Hello"
-        retainView={jest.fn()}
-        setShowDeleteDialog={jest.fn()}
-      />,
-    );
-    expect(queryByText('com_ui_tars_memory_delete_convo_notice')).not.toBeNull();
+    expect(renderDialog().queryByText('com_ui_tars_memory_delete_convo_notice')).not.toBeNull();
   });
 
   it('carries the id its menu item points aria-controls at', () => {

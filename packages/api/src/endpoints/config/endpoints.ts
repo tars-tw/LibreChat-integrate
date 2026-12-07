@@ -17,9 +17,10 @@ import type { AppConfig } from '@librechat/data-schemas';
 import type { ServerRequest, TCustomEndpointsConfig } from '~/types';
 import type { GetAppConfigOptions } from '~/app/service';
 import { loadCustomEndpointsConfig as defaultLoadCustomEndpoints } from '~/endpoints/custom';
-import { getTarsProviderApiKey, getTarsVertexServiceKey } from '~/tars';
 import { isCodeEnvironmentSelectionEnabled } from '~/code/protocol';
 import { getAppConfigOptionsFromUser } from '~/app/service';
+import { getTarsProviderApiKey } from '~/tars/sysconfig';
+import { getTarsVertexServiceKey } from '~/tars/vertex';
 import { getResponsesApiRouting } from './responses';
 
 type PartialEndpointEntry = Partial<TConfig> & Record<string, unknown>;

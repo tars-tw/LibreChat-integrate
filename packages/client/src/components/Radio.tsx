@@ -32,6 +32,7 @@ interface RadioProps {
    *  `accent` fills the selected pill with the brand's submit color, for a switch whose choice
    *  must stand out at a glance, such as the view of a report. */
   tone?: 'default' | 'raised' | 'accent';
+  'aria-label'?: string;
   'aria-labelledby'?: string;
 }
 
@@ -219,7 +220,7 @@ const Radio: React.NamedExoticComponent<RadioProps> = memo(function Radio({
           onClick={() => handleChange(option.value)}
           onKeyDown={(event) => handleKeyDown(event, index)}
           disabled={disabled}
-          className={`focus-visible:ring-focus-control relative z-10 flex items-center justify-center gap-2 rounded-md font-medium ${segmentSizeClasses[size]} transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-hidden ${
+          className={`focus-visible:ring-focus-control relative z-10 flex items-center justify-center gap-2 rounded-md font-medium ${segmentSizeClasses[size]} transition-colors duration-150 focus-visible:ring-2 focus-visible:outline-hidden motion-reduce:transition-none ${
             currentValue === option.value ? selectedInkClasses[tone] : 'text-text-secondary'
           } ${disabled ? 'cursor-not-allowed opacity-50' : ''} ${disabledInkClasses} ${fullWidth ? 'flex-1' : ''} ${buttonClassName}`}
         >

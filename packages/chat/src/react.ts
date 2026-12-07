@@ -37,6 +37,8 @@ export type {
   MessagePartsUserTextPreferences,
   ToolCallChrome,
   ToolCallLocalize,
+  HostToolCallLine,
+  HostToolCallLineInput,
   SetKeyDialogProps,
   ErrorActionsProps,
   AgentBuilderAccess,

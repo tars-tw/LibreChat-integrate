@@ -17,6 +17,7 @@ import { useModelReasoning } from '~/hooks/Endpoint/useModelReasoning';
 import ParametersModal from '~/components/SidePanel/Parameters/Modal';
 import { useLocalize, useHasAccess } from '~/hooks';
 import { useLiveAnnouncer } from '~/Providers';
+import { ToggleSetting } from './Advanced/ui';
 import { cn } from '~/utils';
 
 export default function ModelPanel({
@@ -31,7 +32,6 @@ export default function ModelPanel({
   modelsByProvider: Record<string, string[]>;
 }) {
   const localize = useLocalize();
-  const workspace = useWorkspace();
   const { announcePolite } = useLiveAnnouncer();
 
   const { control, setValue } = useFormContext<AgentForm>();
@@ -42,12 +42,14 @@ export default function ModelPanel({
     control,
     name: 'model_parameters',
   });
+  const currentTextOnly = useWatch({ control, name: 'text_only' });
 
   const [tempProvider, setTempProvider] = useState<string>('');
   const [tempModel, setTempModel] = useState<string>('');
   const [tempModelParameters, setTempModelParameters] = useState<t.AgentModelParameters>(
     {} as t.AgentModelParameters,
   );
+  const [tempTextOnly, setTempTextOnly] = useState(false);
 
   const initializedRef = useRef(false);
 
@@ -61,6 +63,7 @@ export default function ModelPanel({
       setTempProvider(providerValue);
       setTempModel(currentModel ?? '');
       setTempModelParameters(currentModelParameters ?? ({} as t.AgentModelParameters));
+      setTempTextOnly(currentTextOnly === true);
 
       initializedRef.current = true;
     }
@@ -68,7 +71,7 @@ export default function ModelPanel({
     if (!open) {
       initializedRef.current = false;
     }
-  }, [open, currentProvider, currentModel, currentModelParameters]);
+  }, [open, currentProvider, currentModel, currentModelParameters, currentTextOnly]);
 
   const models = useMemo(
     () => modelsByProvider[tempProvider] ?? [],
@@ -110,7 +113,7 @@ export default function ModelPanel({
     [endpointsConfig, tempModel, modelReasoning, tempProvider, startupConfig, webSearchAllowed],
   );
   /** The rendered set omits role-gated controls; `parameterSettings.parameters`
-   *  stays complete so the pruning in `useModelParameters` still recognises them. */
+   *  stays complete so the pruning effect below still recognises them. */
   const { visibleParameters: parameters } = parameterSettings;
   const showParameters = !isTarsLocalEndpointName(tempProvider);
   const webSearchBlocked =
@@ -176,6 +179,10 @@ export default function ModelPanel({
       shouldDirty: true,
       shouldValidate: true,
     });
+
+    if (tempTextOnly !== (currentTextOnly === true)) {
+      setValue('text_only', tempTextOnly, { shouldDirty: true });
+    }
 
     localStorage.setItem(LocalStorageKeys.LAST_AGENT_MODEL, tempModel);
     localStorage.setItem(LocalStorageKeys.LAST_AGENT_PROVIDER, tempProvider);
@@ -250,6 +257,14 @@ export default function ModelPanel({
           />
         </div>
       </div>
+
+      <ToggleSetting
+        id="agent-text-only"
+        label={localize('com_ui_agent_text_only')}
+        checked={tempTextOnly}
+        onCheckedChange={setTempTextOnly}
+        info={<p>{localize('com_ui_agent_text_only_info')}</p>}
+      />
 
       {showParameters && webSearchBlocked && (
         <Alert variant="warning" role="status">

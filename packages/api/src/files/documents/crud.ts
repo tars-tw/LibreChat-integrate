@@ -13,6 +13,8 @@ import type { MistralOCRUploadResult, ServerRequest } from '~/types';
 import { spreadsheetToText } from './spreadsheet';
 import { assertSafeZipSize } from './zipSafety';
 import { wordBinaryToText } from './doc';
+import { contentToText } from './odt';
+import { docxToText } from './docx';
 import { pptxToText } from './html';
 
 type FileParseFn = (file: Express.Multer.File) => Promise<string>;
@@ -187,20 +189,9 @@ async function excelSheetToText(file: Express.Multer.File): Promise<string> {
   return text;
 }
 
-/**
- * Parses OpenDocument Text (.odt) by extracting the body text from content.xml.
- * Uses regex-based XML extraction scoped to <office:body>: paragraph/heading
- * boundaries become newlines, tab and spacing elements are preserved, and the
- * five standard XML entities are decoded. Complex elements such as frames,
- * text boxes, and annotations are stripped without replacement.
- */
+/** Parses OpenDocument Text (.odt), returns text inside, with each table as CSV rows. */
 async function odtToText(file: Express.Multer.File): Promise<string> {
-  const xml = await extractOdfContentXml(file.buffer ?? file.path);
-  const bodyMatch = xml.match(/<office:body[^>]*>([\s\S]*?)<\/office:body>/);
-  if (!bodyMatch) {
-    return '';
-  }
-  return odfMarkupToText(bodyMatch[1]);
+  return contentToText(await extractOdfContentXml(file.buffer ?? file.path));
 }
 
 /**

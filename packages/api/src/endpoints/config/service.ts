@@ -35,6 +35,7 @@ export interface ModelsServiceDeps {
   defaultEndpointsConfig: EndpointConfig;
   loadAsyncEndpoints: (config: AppConfig) => Promise<EndpointConfig>;
   loadDefaultEndpointModels?: typeof loadDefaultEndpointModels;
+  credentials?: CatalogCredentials;
   /** Reorders the catalog served to clients (TARS: whitelisted models first, so the default is allowed). */
   orderModels?: (models: TModelsConfig) => Promise<TModelsConfig>;
 }

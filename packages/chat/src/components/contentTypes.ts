@@ -52,6 +52,11 @@ export type ContentPartsSlots = {
    * files leave the rows beside the tool calls that wrote them; without it they stay there.
    */
   renderWorkspaceChanges?: (changes: WorkspaceChangeAttachment[]) => ReactNode;
+  /**
+   * Draws a host's own note on what the reply was given to remember with, beside the package's
+   * memory rows (pwc_tars's recalled memories). Without it nothing is drawn there.
+   */
+  renderMemoryRecall?: (attachments: TAttachment[] | undefined) => ReactNode;
   /** Draws a message in edit mode. Without it a message asked to edit draws read-only. */
   renderEdit?: (props: ContentEditProps) => ReactNode;
   /** Draws the sources of a web search above a reply that splits into columns. */

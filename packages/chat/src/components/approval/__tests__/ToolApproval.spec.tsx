@@ -212,7 +212,7 @@ describe('ToolApproval', () => {
     expect(submit).toBeEnabled();
   });
 
-  test('every decision field names its own text and border tokens', () => {
+  test('every decision field is the shared form field, with its control boundary and tokens', () => {
     renderCards(
       <ToolApproval
         approval={approval(['approve', 'reject', 'edit', 'respond'])}
@@ -225,9 +225,12 @@ describe('ToolApproval', () => {
       const toggle = screen.getByRole('button', { name: decision });
       fireEvent.click(toggle);
       const field = screen.getByRole('textbox', { name: decision });
-      // A bare `textarea` inherits its colour, so the tokens have to be named here.
-      expect(field).toHaveClass('text-text-primary');
-      expect(field).toHaveClass('border-border-xheavy');
+      /* A bare `textarea` inherits its colour, so the field variant names the text, placeholder
+         and boundary tokens: the boundary is the form-control role, drawn for 3:1. */
+      expect(field).toHaveClass('lc-field');
+      expect(field).toHaveClass('text-field-text');
+      expect(field).toHaveClass('border-border-control');
+      expect(field).toHaveClass('placeholder:text-field-placeholder');
       fireEvent.click(toggle);
     }
   });

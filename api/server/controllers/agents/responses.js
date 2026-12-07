@@ -211,13 +211,23 @@ function createToolLoader({
     provider,
     tool_options,
     tool_resources,
+    repositoryInstructions,
+    prefetchRepositoryInstructions,
     tars_knowledge_bases,
     requestBody,
     codeExecutionContext,
     attachedEnvironmentOptOut,
     accessibleMcpServerNames,
   }) {
-    const agent = { id: agentId, tools, provider, model, tool_options, tars_knowledge_bases };
+    const agent = {
+      id: agentId,
+      tools,
+      provider,
+      model,
+      tool_options,
+      repositoryInstructions,
+      tars_knowledge_bases,
+    };
     try {
       return await loadAgentTools({
         req,
@@ -978,19 +988,29 @@ const executeResponse = async (envelope, { req, res }) => {
       primaryConfig.toolDefinitions = clientTools.toolDefinitions;
       context.tools = clientTools.appliedTools;
 
-      const toolSet = buildRunToolSet(
-        primaryConfig,
-        handoffAgentConfigs.values(),
-        undefined,
-        allMessages,
-        true,
-      );
-      const formatted = formatAgentMessages(
-        stripUnusableSummaryParts(stripActivityLabelParts(allMessages)),
-        {},
-        toolSet,
-      );
-      const formattedMessages = formatted.messages;
+      const { formattedMessages, initialSummary, indexTokenCountMap, modelBoundFiles } =
+        prepareResponseRunPrompt(
+          {
+            primaryConfig,
+            handoffAgents: handoffAgentConfigs.values(),
+            modelBoundAgents,
+            previousMessages,
+            submitted,
+            inputMessages,
+            appConfig,
+            logger,
+          },
+          {
+            buildRunToolSet,
+            formatResponseMessages,
+            stripActivityLabelParts,
+            stripUnusableSummaryParts,
+            injectSkillPrimes,
+            collectModelBoundAgentFiles,
+            assertModelBoundContent,
+            reportLocatorTraversalFailure,
+          },
+        );
       /** TARS: a replayed tool call on Gemini 3+ on Vertex AI needs a signature the caller cannot
        *  send. Keep it one standalone statement; `?.` because upstream specs mock `@librechat/api`. */
       require('@librechat/api').signVertexToolCalls?.(
@@ -998,51 +1018,6 @@ const executeResponse = async (envelope, { req, res }) => {
         primaryConfig.provider,
         primaryConfig.model,
       );
-      const initialSummary = formatted.summary;
-      let indexTokenCountMap = formatted.indexTokenCountMap;
-
-      /**
-       * Inject manual + always-apply skill primes so the model sees SKILL.md
-       * bodies for this turn — parity with AgentClient's chat path. The
-       * Responses API uses its own response-builder shape, so LibreChat-
-       * style card SSE events don't apply; only the message-context part
-       * carries over.
-       */
-      const manualSkillPrimes = primaryConfig.manualSkillPrimes;
-      const alwaysApplySkillPrimes = primaryConfig.alwaysApplySkillPrimes;
-      if (
-        (manualSkillPrimes && manualSkillPrimes.length > 0) ||
-        (alwaysApplySkillPrimes && alwaysApplySkillPrimes.length > 0)
-      ) {
-        const primeResult = injectSkillPrimes({
-          initialMessages: formattedMessages,
-          indexTokenCountMap,
-          manualSkillPrimes,
-          alwaysApplySkillPrimes,
-        });
-        indexTokenCountMap = primeResult.indexTokenCountMap;
-        /* Surface the cap-driven always-apply truncation at the controller
-         layer too — `injectSkillPrimes` already logs internally, but the
-         controller-level warn includes endpoint context so operators can
-         tell at a glance which path hit the cap. Mirrors AgentClient's
-         warn in `client.js`. */
-        if (primeResult.alwaysApplyDropped > 0) {
-          logger.warn(
-            `[Responses API] Dropped ${primeResult.alwaysApplyDropped} always-apply prime(s) to stay within MAX_PRIMED_SKILLS_PER_TURN.`,
-          );
-        }
-      }
-
-      const modelBoundFiles = collectModelBoundAgentFiles(modelBoundAgents);
-      assertModelBoundContent({
-        onTraversalFailure: reportLocatorTraversalFailure,
-        filters: appConfig?.filters,
-        legacyPii: appConfig?.messageFilter?.pii,
-        submittedMessages: inputMessages,
-        agents: modelBoundAgents,
-        skills: [...(manualSkillPrimes ?? []), ...(alwaysApplySkillPrimes ?? [])],
-        files: modelBoundFiles,
-      });
 
       /* Stable for the turn: the primary prime list is fixed once
        `initializeAgent` resolves and is used as the fallback when a

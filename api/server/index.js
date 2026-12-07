@@ -129,11 +129,17 @@ const { checkMigrations } = require('./services/start/migration');
 const optionalJwtAuth = require('./middleware/optionalJwtAuth');
 const initializeMCPs = require('./services/initializeMCPs');
 const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/subagentThreadStore');
+const { configureTitleStream } = require('./services/Endpoints/agents/titles');
 const { ensureLangflowProjectId } = require('./services/langflow/project');
 const { migrateLegacyWorkflowServer } = require('./services/langflow/reconcile');
 const configureSocialLogins = require('./socialLogins');
 const createSpaFallback = require('./utils/fallback');
-const { getAppConfig, rederiveEndpoints, loadCustomConfig } = require('./services/Config');
+const {
+  attachAuditPolicy,
+  getAppConfig,
+  rederiveEndpoints,
+  loadCustomConfig,
+} = require('./services/Config');
 const tarsSharing = require('./services/tarsSharing');
 const { startTarsOutbox } = require('./services/Tars/outbox');
 const workflowTransfer = require('./services/workflowTransfer');
@@ -455,6 +461,8 @@ const startServer = async () => {
   app.use('/api/agents/chat', agentStartupIngressMiddleware);
   app.use(metricsMiddleware);
   app.use(noIndex);
+  /** Signed provider deliveries: before every body parser, since the signature covers the raw body. */
+  app.use('/api/agents/events/in', routes.ingress);
   /** The LLM gateway relays whole prompts from pwc_tars — a table task's map
    *  batch carries a knowledge base's worth of documents — which the app-wide
    *  3mb cap rejected as "request entity too large". Its parser runs first, so

@@ -25,6 +25,20 @@ jest.mock('~/data-provider', () => ({
   useGetRole: () => mockRoleQuery,
 }));
 
+jest.mock('../../Tars/List', () => ({
+  __esModule: true,
+  default: ({ activePromptId }: { activePromptId?: string }) => (
+    <div data-testid="tars-prompt-list">{activePromptId}</div>
+  ),
+}));
+
+jest.mock('../../Tars/Form', () => ({
+  __esModule: true,
+  default: ({ promptId }: { promptId?: string }) => (
+    <div data-testid="tars-prompt-form">{promptId}</div>
+  ),
+}));
+
 function NewChat() {
   const location = useLocation();
   return <div data-testid="new-chat">{location.search}</div>;
@@ -86,13 +100,15 @@ describe('InlinePromptsView', () => {
     expect(screen.queryByTestId('new-chat')).not.toBeInTheDocument();
   });
 
-  it('opens the prompt dialog over a new chat once roles load with access', () => {
+  it('opens the TARS prompt page once roles load with access', () => {
     mockRoles = { USER: {} };
     mockUseHasAccess.mockReturnValue(true);
 
     renderAt('/prompts/group-1');
 
-    expect(screen.getByTestId('new-chat')).toHaveTextContent('?promptId=group-1');
+    expect(screen.getByTestId('tars-prompt-form')).toHaveTextContent('group-1');
+    expect(screen.getByTestId('tars-prompt-list')).toHaveTextContent('group-1');
+    expect(screen.queryByTestId('new-chat')).not.toBeInTheDocument();
   });
 
   it('redirects to chat once roles load without access', () => {
@@ -104,10 +120,10 @@ describe('InlinePromptsView', () => {
     expect(screen.getByTestId('new-chat')).toBeInTheDocument();
   });
 
-  it('hands the link to the workspace section when the host says pages are on', () => {
+  it('keeps the TARS prompt page when the host says pages are on', () => {
     mockUseHasAccess.mockReturnValue(true);
     mockRoles = { USER: {} };
     renderAt('/prompts/group-1', true);
-    expect(screen.getByTestId('new-chat')).toHaveTextContent('prompt=group-1');
+    expect(screen.getByTestId('tars-prompt-form')).toHaveTextContent('group-1');
   });
 });

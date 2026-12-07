@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useContext, useMemo } from 'react';
+import { useId, useState, useEffect, useCallback, useContext, useMemo } from 'react';
 import copy from 'copy-to-clipboard';
 import { Download } from 'lucide-react';
 import { CopyButton } from '@librechat/chat/components';
@@ -131,25 +131,14 @@ export default function FilePreviewDialog({
   const { shareId } = useShareContext();
   const fileMap = useFileMap();
   const { resolvedMode, highContrast } = useContext(ThemeContext);
-  const showExtractedText = shouldUseExtractedTextPreview(
+  const textDelivery = shouldUseExtractedTextPreview(
     deliveryPath ?? (!shareId && fileId ? fileMap?.[fileId]?.llmDeliveryPath : undefined),
   );
-  const previewKind = showExtractedText ? false : getPreviewKind(fileName, fileType, fileSource);
-  /** Extracted text and rendered office documents both come from the preview endpoint. */
-  const showServerPreview = showExtractedText || previewKind === 'office';
-  const {
-    data: extractedPreview,
-    isInitialLoading: extractedTextLoading,
-    isFetching: extractedTextFetching,
-    isError: extractedTextError,
-    refetch: refetchExtractedPreview,
-  } = useFilePreview(
-    fileId,
-    {
-      enabled: open && showServerPreview && !!fileId,
-    },
-    shareId,
-  );
+  const kind = getPreviewKind(fileName, fileType, fileSource);
+  /** A text-delivered PDF whose original is stored can show either; how the
+   *  model receives the file never depends on which one the user views. */
+  const dual = textDelivery && kind === 'pdf';
+  const [view, setView] = useState<PreviewView>(DEFAULT_PREVIEW_VIEW);
   // Downloads own URLs; previews share bytes and create only their display URL.
   const { refetch: downloadOwned } = useFileDownload(user?.id ?? '', fileId, { direct: false });
   const { refetch: downloadShared } = useSharedFileDownload(shareId, fileId);
@@ -165,6 +154,25 @@ export default function FilePreviewDialog({
   const [previewError, setPreviewError] = useState(false);
   const [isCopied, setIsCopied] = useState(false);
 
+  const previewKind = textDelivery && !dual ? false : kind;
+  /** A missing, unreadable or non-PDF original falls back to the extracted text. */
+  const hasOriginal = dual && !previewError;
+  const showExtractedText = textDelivery && (!hasOriginal || view === 'text');
+  /** Extracted text and rendered office documents both come from the preview endpoint. */
+  const showServerPreview = showExtractedText || previewKind === 'office';
+  const {
+    data: extractedPreview,
+    isInitialLoading: extractedTextLoading,
+    isFetching: extractedTextFetching,
+    isError: extractedTextError,
+    refetch: refetchExtractedPreview,
+  } = useFilePreview(
+    fileId,
+    {
+      enabled: open && showServerPreview && !!fileId,
+    },
+    shareId,
+  );
   const downloadFilename = getDownloadFilename(fileName, fileId, fileSource);
   const serverText = showServerPreview ? (extractedPreview?.text ?? null) : null;
   const isHtmlPreview = serverText != null && extractedPreview?.textFormat === 'html';

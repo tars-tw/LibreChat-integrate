@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 import { Plus, FileText, ChevronDown } from 'lucide-react';
 import { Button, Skeleton, FilterInput, TooltipAnchor } from '@librechat/client';
 import type { TTarsPrompt } from 'librechat-data-provider';
+import type { AutoSend } from '../buttons/AutoSendPrompt';
 import type { ChatPromptScope } from './scopes';
 import { CHAT_PROMPT_SCOPES, PROMPT_SCOPE_META, promptGroupLabel } from './scopes';
 import useTarsChatPrompts from '~/hooks/Tars/useTarsChatPrompts';
@@ -22,7 +23,7 @@ import Item from './Item';
  * editable/deletable here — brain and knowledge-base prompts are shared and
  * insert-only.
  */
-export default function TarsPromptsPanel() {
+export default function TarsPromptsPanel({ autoSend }: { autoSend?: AutoSend }) {
   const location = useLocation();
   const localize = useLocalize();
   const { data, isLoading } = useTarsChatPrompts();
@@ -104,7 +105,7 @@ export default function TarsPromptsPanel() {
           {!isLoading && categories.length > 0 && (
             <CategoryFilter categories={categories} selected={selected} onSelect={setSelected} />
           )}
-          <AutoSendPrompt />
+          {autoSend && <AutoSendPrompt {...autoSend} />}
         </div>
         <section className="flex-grow" aria-label={localize('com_ui_prompt_groups')}>
           {isLoading &&

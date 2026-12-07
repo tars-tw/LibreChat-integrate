@@ -1,12 +1,20 @@
 import { Button, Spinner } from '@librechat/client';
 import { useParams, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
+import { useHasAccess, useAuthContext, useLocalize } from '~/hooks';
+import { useGetRole } from '~/data-provider';
+import { isNotFoundError } from '~/utils';
 import TarsPromptList from '../Tars/List';
 import TarsPromptForm from '../Tars/Form';
-import { useHasAccess } from '~/hooks';
 
-export default function InlinePromptsView() {
+/**
+ * The TARS prompt pages (`/prompts/...`): the prompt list beside the editor. The host's
+ * workspace presentation does not change it; TARS prompts always open on this page.
+ */
+export default function InlinePromptsView(_props: { workspace?: boolean }) {
   const { promptId, domainId, knowledgeBaseId, agentId } = useParams();
+  const localize = useLocalize();
+  const { user, roles } = useAuthContext();
 
   const hasAccess = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
@@ -46,7 +54,7 @@ export default function InlinePromptsView() {
     );
   }
 
-  if (!hasAccess || !promptId) {
+  if (!hasAccess) {
     return <Navigate to="/c/new" replace />;
   }
 

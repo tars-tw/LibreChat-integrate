@@ -12,6 +12,12 @@ const mockStartup: { data?: Partial<TStartupConfig> } = { data: {} };
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  useTarsAdminAccess: () => ({ hasAny: false }),
+}));
+jest.mock('../Tars/AdminMenu', () => ({
+  __esModule: true,
+  default: () => null,
+  SubmenuGroup: ({ children }: { children?: React.ReactNode }) => <>{children}</>,
 }));
 jest.mock('~/components/Nav/SettingsTabs/General/ArchivedChatsModal', () => ({
   ArchivedChatsModal: () => null,

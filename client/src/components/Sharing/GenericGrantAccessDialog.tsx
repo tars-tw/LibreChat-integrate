@@ -497,7 +497,7 @@ export default function GenericGrantAccessDialog({
               </div>
 
               {showPublicSharing && (
-                <div className="border-border-light mt-4 border-t pt-4">
+                <div className="mt-4">
                   <PublicSharingToggle
                     isPublic={isPublic}
                     publicRole={publicRole}

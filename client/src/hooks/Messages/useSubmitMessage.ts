@@ -5,6 +5,7 @@ import type { TMessage, TReasoningOverride } from 'librechat-data-provider';
 import { useChatContext, useChatFormContext, useAddedChatContext } from '~/Providers';
 import { useGetLatestMessage } from '~/hooks/Messages/useLatestMessage';
 import useTokenQuotaGuard from '~/hooks/useTokenQuotaGuard';
+import { notifyDraftSubmission } from '~/utils/drafts';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { composerTextareaId } from '~/common';
 import store from '~/store';
@@ -76,7 +77,16 @@ export default function useSubmitMessage() {
       }
       methods.reset();
     },
-    [ask, methods, addedConvo, setMessages, getMessages, getLatestMessage, quotaGuard.exceeded],
+    [
+      ask,
+      methods,
+      addedConvo,
+      setMessages,
+      getMessages,
+      getLatestMessage,
+      index,
+      quotaGuard.exceeded,
+    ],
   );
 
   /** Always append the prompt to the composer, never send — ignores `autoSendPrompts`. */

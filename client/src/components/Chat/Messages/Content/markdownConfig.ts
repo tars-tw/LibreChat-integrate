@@ -14,8 +14,8 @@ import { Artifact, artifactPlugin } from '~/components/Artifacts/Artifact';
 import { setAppMarkdownExtensions } from './Parts/slots';
 import { unicodeCitation } from '~/components/Web';
 /* The reply's elements come from the chat package; this registers the code block and the diagram
- * this app draws them with. */
-import './MarkdownComponents';
+ * this app draws them with, and supplies the anchor that downloads pwc_tars 資料來源 links. */
+import { a } from './MarkdownComponents';
 
 type Plugins = MarkdownBlocksProps['remarkPlugins'];
 
@@ -38,6 +38,7 @@ export function getMarkdownExtensions(): MarkdownExtensions {
       mcpUIResourcePlugin,
     ],
     elements: {
+      a,
       artifact: Artifact,
       citation: Citation,
       'highlighted-text': HighlightedText,

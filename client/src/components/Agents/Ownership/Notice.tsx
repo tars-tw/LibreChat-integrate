@@ -19,7 +19,7 @@ export default function OwnershipNotice({
   const isShared = ownership === TARS_AGENT_OWNERSHIP.shared;
   return (
     <Alert variant={isShared ? 'info' : 'warning'} role="status" className="w-full">
-      {localize(isShared ? 'com_ui_tars_agent_notice_shared' : 'com_ui_tars_agent_notice_other', {
+      {localize(isShared ? 'com_ui_tars_agent_notice_shared' : 'com_ui_tars_agent_notice_others', {
         0: name,
       })}
     </Alert>

@@ -59,7 +59,6 @@ export default function ToolsMarketplaceDialog({
 
   /** Skills are excluded here — they have their own picker (`SkillsDialog`). */
   const { catalog, selected: selectedItems } = useAgentItems({ agentId });
-  const { agentsConfig } = useAgentPanelContext();
   const hiddenTools = agentsConfig?.hiddenTools;
   const libraryItems = useMemo(
     () => excludeHiddenItems(catalog, hiddenTools),

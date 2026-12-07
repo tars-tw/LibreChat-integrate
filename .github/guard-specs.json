@@ -14,6 +14,13 @@
     "api/server/routes/agents/__tests__/openapi.contract.spec.js": [
       "packages/api/openapi/agents.openapi.json"
     ],
+    "api/server/services/Config/catalog.tarsVertex.spec.js": [
+      "packages/api/src/endpoints/config/",
+      "packages/api/src/endpoints/models.ts",
+      "packages/api/src/tars/models.ts",
+      "packages/api/src/tars/sysconfig.ts",
+      "packages/api/src/tars/vertex.ts"
+    ],
     "api/server/services/__tests__/MCP.tarsToolError.spec.js": ["api/server/services/MCP.js"],
     "api/server/services/__tests__/toolCapabilityGates.spec.js": [
       "api/app/",
@@ -82,6 +89,7 @@
     "packages/api/src/channels/deployment.spec.ts": [".env.example"],
     "packages/api/src/code/agent.spec.ts": ["api/", "packages/api/src/"],
     "packages/api/src/code/setup/bridge.spec.ts": ["vendor/code/"],
+    "packages/api/src/files/documents/crud.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/buffer.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/html.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/libreoffice.spec.ts": ["packages/api/src/files/documents/"],
@@ -91,6 +99,7 @@
     ],
     "packages/api/src/files/preview.spec.ts": ["packages/api/src/files/documents/sample.xlsx"],
     "packages/api/src/mcp/__tests__/sandbox.test.ts": ["client/public/mcp-sandbox.html"],
+    "packages/api/src/shared-links/access.model.test.ts": ["formal/authz/vectors/"],
     "packages/api/src/mcp/files/tool.spec.ts": ["packages/api/src/files/documents/sample.docx"],
     "packages/api/src/tars/failure.spec.ts": ["package-lock.json"],
     "packages/client/src/components/Progress.spec.tsx": ["packages/client/src/theme/tokens.css"],

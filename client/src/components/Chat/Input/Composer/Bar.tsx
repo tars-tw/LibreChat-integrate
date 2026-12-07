@@ -436,9 +436,8 @@ function Bar({
         </div>
       </div>
       <div ref={rowRef} className={rowClass}>
-        {/* Never unmounted, so its glyph can turn into the close mark rather
-            than one icon being swapped for another. */}
-        <span ref={plusRef} className="flex shrink-0 items-center">
+        {/* The same control handles attachments and cancelling dictation. */}
+        <span ref={plusRef} className="flex shrink-0 items-center" data-icon-motion="off">
           <Palette
             index={index}
             entries={entries}

@@ -69,10 +69,19 @@ async function loadDefaultModels(req) {
           logger.error('Error fetching Azure OpenAI Assistants API models:', error);
           return [];
         }),
-        withTarsVertexModels(getGoogleModels()).catch((error) => {
-          logger.error('Error getting Google models:', error);
-          return [];
-        }),
+        getGoogleModels({
+          configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
+          fetch: appConfig?.endpoints?.[EModelEndpoint.google]?.fetch,
+          apiKey: process.env.GOOGLE_KEY,
+          reverseProxyUrl: process.env.GOOGLE_REVERSE_PROXY,
+          envModels: process.env.GOOGLE_MODELS,
+          fetchModels,
+        })
+          .then((models) => withTarsVertexModels(models))
+          .catch((error) => {
+            logger.error('Error getting Google models:', error);
+            return [];
+          }),
         Promise.resolve(getBedrockModels()).catch((error) => {
           logger.error('Error getting Bedrock models:', error);
           return [];

@@ -42,6 +42,7 @@ import KeyboardShortcutsDialog from '~/components/Nav/KeyboardShortcutsDialog';
 import { SteerHostProvider, appSteerHost } from '~/Providers/SteerHostContext';
 import { TarsPluginLabelsProvider } from '~/Providers/TarsPluginLabelsContext';
 import { ChatHostProvider, appChatHost } from '~/Providers/ChatHostContext';
+import useDraftUndo, { DraftUndoContext } from '~/hooks/Files/useDraftUndo';
 import KeyboardDeleteDialog from '~/components/Nav/KeyboardDeleteDialog';
 import { useUserTermsQuery, useGetStartupConfig } from '~/data-provider';
 import { MobileDrawerScrim } from '~/components/UnifiedSidebar/mobile';
@@ -246,7 +247,14 @@ function RootLayout() {
                         userId={user?.id}
                       >
                         <TarsPluginLabelsProvider enabled={config?.tarsAuth === true}>
-                          <Outlet />
+                          {workspaceMode && /^\/(skills|prompts)\/?$/.test(location.pathname) ? (
+                            <Navigate
+                              to={`/workspace/${location.pathname.split('/')[1]}`}
+                              replace
+                            />
+                          ) : (
+                            <Outlet />
+                          )}
                         </TarsPluginLabelsProvider>
                       </MCPAppsPolicyProvider>
                     </div>

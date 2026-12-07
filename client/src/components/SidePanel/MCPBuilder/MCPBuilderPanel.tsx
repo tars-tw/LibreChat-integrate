@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo, useEffect, useId } from 'react';
 import { Plus } from 'lucide-react';
 import { useRecoilValue } from 'recoil';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { Button, FilterInput, OGDialogTrigger, TooltipAnchor } from '@librechat/client';
 import {
   SystemRoles,
@@ -25,7 +25,9 @@ import { useGetStartupConfig } from '~/data-provider';
 import MCPAdminSettings from './MCPAdminSettings';
 import MCPServerDialog from './MCPServerDialog';
 import MCPServerList from './MCPServerList';
+import MCPServerPage from './Page/Page';
 import TarsCard from './TarsCard';
+import { cn } from '~/utils';
 import store from '~/store';
 
 export default function MCPBuilderPanel() {
@@ -203,6 +205,8 @@ export default function MCPBuilderPanel() {
             servers={filteredServers}
             getServerStatusIconProps={getServerStatusIconProps}
             isFiltered={searchQuery.trim().length > 0}
+            onClearFilter={() => setSearchQuery('')}
+            onOpen={workspace ? setOpen : undefined}
           />
         </PanelContent>
       )}

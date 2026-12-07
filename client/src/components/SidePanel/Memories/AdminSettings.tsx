@@ -35,7 +35,13 @@ const permissions: PermissionConfig[] = [
   },
 ];
 
-const AdminSettings = ({ trigger }: { trigger?: React.ReactNode }) => {
+const AdminSettings = ({
+  iconOnly = false,
+  trigger,
+}: {
+  iconOnly?: boolean;
+  trigger?: React.ReactNode;
+}) => {
   const localize = useLocalize();
   const { showToast } = useToastContext();
 
@@ -56,6 +62,7 @@ const AdminSettings = ({ trigger }: { trigger?: React.ReactNode }) => {
       permissions={permissions}
       menuId="memory-role-dropdown"
       mutation={mutation}
+      iconOnly={iconOnly}
       trigger={trigger}
     />
   );

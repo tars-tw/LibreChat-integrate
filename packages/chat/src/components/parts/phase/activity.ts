@@ -8,23 +8,19 @@ import type { Agents, TAttachment, PartMetadata, StoredContentPart } from 'libre
 import type { TOptions } from 'i18next';
 import type { SpanOutcome, SpanSummary } from '../../../core/parts/outcome';
 import type { ToolFriendlyNameKey } from '../../../core/parts/toolLabels';
+import type { ToolCallChrome } from '../../../react/host';
 import {
   getBatchActivityLabelPart,
   getActivityLabelText,
-} from '@librechat/chat';
-import type {
-  Agents,
-  TAttachment,
-  PartMetadata,
-  TMessageContentParts,
-} from 'librechat-data-provider';
-import type { SpanOutcome, SpanSummary } from '@librechat/chat';
-import type { TOptions } from 'i18next';
-import type { TranslationKeys } from '~/hooks';
-import { hasPendingAuthInPart } from '~/utils/groupToolCalls';
-import { getTarsToolLine, getTarsToolProgress } from './tars';
-
-export { firstErrorLine };
+} from '../../../core/parts/activityLabels';
+import { getToolIconName, getToolMeta, summarizeSpan } from '../../../core/parts/outcome';
+import { CLEANUP_REGEX, INVALID_CITATION_REGEX } from '../../../core/markdown/citations';
+import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../../core/pending';
+import { getToolDisplayLabel, parseToolName } from '../../../core/parts/toolLabels';
+import { boundIntentLabel, getToolCallIntent } from '../../../react/parts/intent';
+import { getSubmittedAskAnswer } from '../../../core/parts/questions';
+import { firstErrorLine } from '../../../core/parts/output';
+import { ASK_USER_QUESTION } from '../../../core/ask';
 
 /** How often a live fold's header may repaint. A streamed intent moves the
  *  newest line on nearly every delta; the header is a glanceable status, not a
@@ -75,6 +71,9 @@ type LiveActivityKey =
   | 'com_ui_tool_preparing';
 
 type Localize = (phraseKey: LiveActivityKey, options?: TOptions) => string;
+
+/** The host's own sentence for a call, e.g. pwc_tars built-ins naming their subject and progress. */
+export type DescribeToolCall = ToolCallChrome['describeToolCall'];
 
 type LiveToolCall = Agents.ToolCall & { subagent_content?: StoredContentPart[] } & Pick<
     PartMetadata,
@@ -134,6 +133,7 @@ function toolCallLine(
   serverNames: readonly string[],
   span: SpanSummary,
   attachments?: TAttachment[],
+  describeToolCall?: DescribeToolCall,
 ): ToolLine {
   const intent = getToolCallIntent(toolCall.args);
   const label = getToolDisplayLabel(toolCall.name ?? '', localize, serverNames);
@@ -173,15 +173,20 @@ function toolCallLine(
   if (intent != null) {
     return { text: intent, generic: false };
   }
-  /** pwc_tars tools name their subject (the query, the SQL's purpose) in their
+  /** Host-owned tools (pwc_tars) name their subject (the query, the SQL's purpose) in their
    *  own args and report progress while they run, so the fold reads the
    *  sentence their hidden card shows. */
-  const done = meta?.hasOutput === true;
-  const progress = done ? undefined : getTarsToolProgress(attachments, toolCall.id);
-  const tarsLine = getTarsToolLine(toolCall.name, toolCall.args, done, localize, progress);
-  if (tarsLine != null) {
-    return { text: tarsLine, generic: false };
+  const described = describeToolCall?.({
+    id: toolCall.id,
+    name: toolCall.name,
+    args: toolCall.args,
+    done: meta?.hasOutput === true,
+    attachments,
+  });
+  if (described?.line != null) {
+    return { text: described.line, generic: false };
   }
+  const progress = described?.progress;
   if (progress != null && label) {
     return {
       text: `${localize('com_assistants_running_var', { 0: label })} · ${progress}`,
@@ -390,6 +395,7 @@ function newestLine(
   span: SpanSummary,
   preferLabels: boolean,
   attachmentsById?: Record<string, TAttachment[] | undefined>,
+  describeToolCall?: DescribeToolCall,
 ): Pick<
   LiveActivity,
   'text' | 'source' | 'pendingToolCallId' | 'comboCount' | 'isBackgroundTaskCheck'
@@ -463,6 +469,7 @@ function newestLine(
         serverNames,
         span,
         toolCall.id != null ? attachmentsById?.[toolCall.id] : undefined,
+        describeToolCall,
       );
       return {
         text: line.text,
@@ -509,10 +516,19 @@ export function getLiveActivity(
    *  of those is the text of a row. For a header whose rows are on screen,
    *  where quoting any of them back is repetition. */
   preferLabels = false,
+  describeToolCall?: DescribeToolCall,
 ): LiveActivity {
   const span = summarizeSpan(parts, attachmentsById);
   return {
-    ...newestLine(parts, localize, serverNames, span, preferLabels, attachmentsById),
+    ...newestLine(
+      parts,
+      localize,
+      serverNames,
+      span,
+      preferLabels,
+      attachmentsById,
+      describeToolCall,
+    ),
     outcome: { failed: span.failed, cancelled: span.cancelled },
     total: span.total,
     iconNames: getSpanIconNames(parts),

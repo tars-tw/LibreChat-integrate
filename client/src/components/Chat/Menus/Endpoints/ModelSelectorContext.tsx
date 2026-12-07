@@ -316,7 +316,9 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       if (isModelLocked(endpoint, model)) {
         return;
       }
-      if (isAgentsEndpoint(endpoint.value)) {
+      if (onSelectModel) {
+        onSelectModel(endpoint.value, model);
+      } else if (isAgentsEndpoint(endpoint.value)) {
         onSelectEndpoint?.(endpoint.value, {
           agent_id: model,
           model: agentsMap?.[model]?.model ?? '',
@@ -347,6 +349,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       isModelLocked,
       localize,
       onSelectEndpoint,
+      onSelectModel,
     ],
   );
 

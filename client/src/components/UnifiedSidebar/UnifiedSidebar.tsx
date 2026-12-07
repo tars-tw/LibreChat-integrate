@@ -9,6 +9,7 @@ import type { ChatFormValues } from '~/common';
 import {
   EASING,
   routeViewId,
+  LABELED_WIDTH,
   EXPANDED_MIN,
   TRANSITION_MS,
   DRAWER_Z_INDEX,
@@ -85,7 +86,13 @@ function UnifiedSidebar({
   const links = useUnifiedSidebarLinks();
   const viewId = routeViewId(location.pathname);
   const isForcedClosedView = viewId != null && PANEL_FORCE_CLOSE_VIEW_IDS.has(viewId);
-  const panelExpanded = expanded && !isForcedClosedView;
+  const workspaceActiveId =
+    presentation === 'workspace' ? workspacePanel(location.pathname) : undefined;
+  const routeActiveId = viewId ?? workspaceActiveId;
+  const panelExpanded = expanded && !isForcedClosedView && presentation !== 'workspace';
+  const railWidth = showLabels ? LABELED_WIDTH : COLLAPSED_WIDTH;
+  /** Stored widths describe the compact layout, so switching labels preserves panel space. */
+  const labelWidth = railWidth - COLLAPSED_WIDTH;
 
   /** The aside's max width is a viewport percentage, so the announced range has to track
    *  the viewport rather than a render-time snapshot of it. */
@@ -278,7 +285,7 @@ function UnifiedSidebar({
             onNewChat={handleCollapse}
             switchToHistory={switchToHistory}
             onLeaveInsights={handleLeaveInsights}
-            routeActiveId={viewId}
+            routeActiveId={routeActiveId}
           />
           {/* Above the panel rather than inside it: the marketplace is a
               destination like the panels themselves, not a row of whichever
@@ -320,7 +327,7 @@ function UnifiedSidebar({
           <MobileShortcutTargets
             links={links}
             onLeaveInsights={handleLeaveInsights}
-            routeActiveId={viewId}
+            routeActiveId={routeActiveId}
           />
           <MobileBottomBar links={links} />
         </ActivePanelProvider>

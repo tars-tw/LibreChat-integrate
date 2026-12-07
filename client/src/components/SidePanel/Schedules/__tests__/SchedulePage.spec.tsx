@@ -32,6 +32,7 @@ const mockOutcomes: Array<TSchedule | Error> = [];
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
+  useAuthContext: () => ({ user: { id: 'user-1' } }),
   useClockFormat: () => true,
   useWeekStart: () => 0,
   useHasAccess: () => mockCanWrite,

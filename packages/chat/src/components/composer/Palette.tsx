@@ -1245,7 +1245,23 @@ function Palette({
                   <span className="text-status-error truncate text-xs">{unavailableReason}</span>
                 )}
                 {unavailableReason == null && description != null && description !== '' && (
-                  <span className="text-text-secondary truncate text-xs">{description}</span>
+                  <TooltipAnchor
+                    description={description}
+                    side="bottom"
+                    focusable={false}
+                    showOnHover={(event) => isTextTruncated(event.currentTarget)}
+                    className="cursor-pointer"
+                    render={
+                      <span
+                        className={cn(
+                          'text-text-secondary text-xs',
+                          mobile ? 'line-clamp-2 whitespace-normal' : 'truncate',
+                        )}
+                      >
+                        {description}
+                      </span>
+                    }
+                  />
                 )}
               </span>
             </Button>
@@ -1546,7 +1562,7 @@ function Palette({
                 onChange={(e) => setSearch(e.target.value)}
                 onKeyDown={handleKeyDown}
                 data-testid="composer-palette-search"
-                className="text-text-primary placeholder:text-field-placeholder focus-visible:ring-focus-control w-full rounded-md border-0 bg-transparent text-sm shadow-none ring-0 focus:border-0 focus:ring-0 focus:outline-hidden focus-visible:ring-2 focus-visible:outline-hidden"
+                className="text-text-primary placeholder:text-field-placeholder focus-visible:ring-focus-control w-full min-w-0 rounded-md border-0 bg-transparent text-sm shadow-none ring-0 focus:border-0 focus:ring-0 focus:outline-hidden focus-visible:ring-2 focus-visible:outline-hidden"
               />
               {mobile && (
                 <Ariakit.PopoverDismiss

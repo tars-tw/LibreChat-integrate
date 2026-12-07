@@ -210,6 +210,26 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       default: undefined,
     },
     /**
+     * Distinct users of this agent's tenant whose favourites name it, kept in step by the
+     * favourites write paths and repaired by `backfillAgentFavoriteCounts`. Only the popular
+     * marketplace sort reads it, so it is never selected by default and never reaches a response.
+     * The write paths increment it without a floor, so it can sit below zero between two changes
+     * that finish out of order; the sort counts from the users while it does.
+     *
+     * No schema default: an agent that lacks the counter has not been counted, and a whole-document
+     * write (such as the rollback after a lost code environment reference) must not invent a zero
+     * for it. `createAgent` starts a new agent at 0 explicitly.
+     */
+    favoriteCount: {
+      type: Number,
+      select: false,
+    },
+    /** When `favoriteCount` last rose. The popular walk re-serves what rose since its previous page. */
+    favoriteRaisedAt: {
+      type: Date,
+      select: false,
+    },
+    /**
      * The knowledge bases each TARS switch reaches (知識庫檢索 / 資料庫查詢 / 產生圖表 /
      * 產生檔案). An agent binds no 專用腦; a turn reaches a pick only where the acting
      * user is on its chat list.

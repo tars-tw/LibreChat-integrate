@@ -1,6 +1,7 @@
 import { useState, memo, useRef, useCallback } from 'react';
 import { useSetAtom } from 'jotai';
 import * as Menu from '@ariakit/react/menu';
+import { useNavigate } from 'react-router-dom';
 import { GearIcon, Avatar } from '@librechat/client';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
 import {
@@ -12,10 +13,13 @@ import {
   LogOut,
   Scale,
   ShieldCheck,
+  Plug,
 } from 'lucide-react';
 import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
 import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog';
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
+import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
+import { useEventSetupAccess } from '~/data-provider/Events';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import AdminMenu, { SubmenuGroup } from './Tars/AdminMenu';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
@@ -66,7 +70,7 @@ function HelpSubmenu({
         }}
         className="select-item text-sm"
       >
-        <Keyboard className="icon-md" aria-hidden="true" />
+        <SidebarIcon icon={Keyboard} className="icon-md" />
         {localize('com_shortcut_keyboard_shortcuts')}
       </Menu.MenuItem>
       {showLegalDivider && (
@@ -92,7 +96,7 @@ function HelpSubmenu({
           }}
           className="select-item text-sm"
         >
-          <ShieldCheck className="icon-md" aria-hidden="true" />
+          <SidebarIcon icon={ShieldCheck} className="icon-md" />
           {localize('com_ui_privacy_policy')}
         </Menu.MenuItem>
       )}
@@ -110,6 +114,13 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const setFilesDialogTrigger = useSetAtom(filesDialogTriggerAtom);
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const [showArchived, setShowArchived] = useState(false);
+  /** Asked once the menu has opened, and only where the deployment has events on. */
+  const [opened, setOpened] = useState(false);
+  const navigate = useNavigate();
+  const events = useEventSetupAccess(opened && startupConfig?.agentEventsEnabled === true);
+  const setsUpEvents =
+    startupConfig?.agentEventsEnabled === true &&
+    (events.data?.read === true || events.data?.manage === true || events.data?.use === true);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
   /** The collapsed rail opens the menu beside it, toward the content. */
   const railSide = inlineSide(useDirection(), 'end');
@@ -177,7 +188,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           }}
           className="select-item text-sm"
         >
-          <Archive className="icon-md" aria-hidden="true" />
+          <SidebarIcon icon={Archive} className="icon-md" />
           {localize('com_nav_archived_chats')}
         </Menu.MenuItem>
 
@@ -195,6 +206,19 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           <Files className="icon-md" aria-hidden="true" />
           {localize('com_nav_my_files')}
         </Menu.MenuItem>
+        {setsUpEvents && (
+          <Menu.MenuItem
+            onClick={() => {
+              collapseSidebarIfExpanded();
+              navigate('/automations');
+            }}
+            className="select-item text-sm"
+            data-testid="nav-event-connections"
+          >
+            <Plug className="icon-md" aria-hidden="true" />
+            {localize('com_nav_event_connections')}
+          </Menu.MenuItem>
+        )}
         <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
         {hasTarsMenuAccess && <AdminMenu onNavigate={collapseSidebarIfExpanded} />}
         <Menu.MenuItem

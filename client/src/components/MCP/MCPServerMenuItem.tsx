@@ -1,7 +1,7 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import * as Ariakit from '@ariakit/react';
-import { MCPIcon, chipVariants } from '@librechat/client';
 import { Check, ChevronDown, ChevronRight, KeyRound } from 'lucide-react';
+import { MCPIcon, CustomIcon, TooltipAnchor, chipVariants } from '@librechat/client';
 import type { TTarsMcpDomainTool } from 'librechat-data-provider';
 import type { TarsMcpCredentialsStatus } from '~/hooks/MCP/useTarsMcpTools';
 import type { MCPServerDefinition } from '~/hooks/MCP/useMCPServerManager';
@@ -150,9 +150,10 @@ export default function MCPServerMenuItem({
         checked={isSelected}
         onChange={() => onToggle(server.serverName)}
         aria-label={accessibleLabel}
+        aria-describedby={description ? descriptionId : undefined}
         className={cn(
           'group flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2',
-          'transition-all duration-150 outline-none',
+          'outline-hidden transition-all duration-150',
           'hover:bg-surface-hover data-[active-item]:bg-surface-hover',
           isSelected && 'bg-surface-active-alt',
         )}
@@ -160,11 +161,9 @@ export default function MCPServerMenuItem({
         {/* Server Icon with Status Dot */}
         <div className="text-text-primary relative shrink-0">
           {server.config?.iconPath ? (
-            <CustomIcon
-              src={server.config.iconPath}
-              className="h-8 w-8 rounded-lg object-cover"
-              alt=""
-            />
+            <span className="block h-8 w-8 shrink-0 overflow-hidden rounded-lg">
+              <CustomIcon src={server.config.iconPath} className="h-8 w-8 object-cover" alt="" />
+            </span>
           ) : (
             <div className="bg-surface-tertiary text-text-secondary flex h-8 w-8 items-center justify-center rounded-lg">
               <MCPIcon className="h-5 w-5" />
@@ -185,14 +184,30 @@ export default function MCPServerMenuItem({
           <div className="flex items-center gap-1.5">
             <span className="text-text-primary truncate text-sm font-medium">{displayName}</span>
           </div>
-          {server.config?.description && (
-            <p className="text-text-secondary truncate text-xs">{server.config.description}</p>
+          {description && (
+            /** `focusable={false}` keeps focus on the parent MenuItemCheckbox so arrow-key
+             *  navigation through the menu stays intact; `aria-describedby` exposes the text. */
+            <TooltipAnchor
+              description={description}
+              side="bottom"
+              focusable={false}
+              showOnHover={(event) => isTextTruncated(event.currentTarget)}
+              className="cursor-pointer"
+              render={
+                <p
+                  id={descriptionId}
+                  className="text-text-secondary text-xs max-sm:line-clamp-2 sm:truncate"
+                >
+                  {description}
+                </p>
+              }
+            />
           )}
         </div>
 
         {/* Per-user pwc_tars credentials - amber until the server is authenticated */}
         {credentialsStatus != null && onCredentialsClick != null && (
-          <div className="flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+          <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
             <button
               type="button"
               onClick={() => onCredentialsClick(server.serverName)}
@@ -210,7 +225,7 @@ export default function MCPServerMenuItem({
 
         {/* Action Button - only show when actionable */}
         {showActionButton && statusIconProps && (
-          <div className="flex-shrink-0" onClick={(e) => e.stopPropagation()}>
+          <div className="shrink-0" onClick={(e) => e.stopPropagation()}>
             <MCPServerStatusIcon {...statusIconProps} />
           </div>
         )}
@@ -219,7 +234,7 @@ export default function MCPServerMenuItem({
         <span
           aria-hidden="true"
           className={cn(
-            'flex h-4 w-4 flex-shrink-0 items-center justify-center rounded-sm border',
+            'flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border',
             isSelected
               ? 'border-border-xheavy bg-surface-inverted text-text-inverted'
               : 'border-border-xheavy bg-transparent',

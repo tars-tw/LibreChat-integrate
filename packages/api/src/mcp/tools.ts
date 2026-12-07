@@ -14,7 +14,12 @@ import type { Tool } from '@modelcontextprotocol/sdk/types.js';
 import type { ToolFilter } from 'librechat-data-provider';
 import type { LCAvailableTools, LCFunctionTool, ParsedServerConfig } from './types';
 import type { MCPClientCapabilityProfile } from './capabilities';
-import { canUseAppConnection, requiresEphemeralUserConnection, getMCPToolTitle } from './utils';
+import {
+  isToolAllowed,
+  getMCPToolTitle,
+  canUseAppConnection,
+  requiresEphemeralUserConnection,
+} from './utils';
 import { assertToolApprovalExecution, withToolApprovalTransport } from '~/tools/approval';
 import { normalizeJsonSchema, resolveJsonSchemaRefs } from './zod';
 import { STANDARD_MCP_CAPABILITY_PROFILE } from './capabilities';

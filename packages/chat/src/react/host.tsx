@@ -110,6 +110,20 @@ export type LoadedSkill = {
   open: () => void;
 };
 
+/** A call as a host-owned tool family (pwc_tars built-ins) names it in a live fold header. */
+export type HostToolCallLineInput = {
+  id?: string;
+  name?: string;
+  args?: string | Record<string, unknown>;
+  /** The call has returned. */
+  done: boolean;
+  attachments?: TAttachment[];
+};
+
+/** `line` replaces the generic running/completed sentence; `progress` (the newest line a running
+ *  call reported) is appended to the generic running sentence when there is no `line`. */
+export type HostToolCallLine = { line?: string; progress?: string };
+
 /** Strings a tool call card asks the host to resolve. Values fill `{0}`-style placeholders. */
 export type ToolCallLocalize = (key: string, values?: Record<string, string | number>) => string;
 
@@ -122,6 +136,8 @@ export type ToolCallChrome = {
   mcpIconUrl: (serverName: string) => string | undefined;
   /** Host-supplied display names by tool id (pwc_tars plugin manifests). */
   pluginLabels?: ReadonlyMap<string, string>;
+  /** Host-owned sentence for a call a live fold header names; undefined leaves the default. */
+  describeToolCall?: (call: HostToolCallLineInput) => HostToolCallLine | undefined;
   bindMCPOAuth: (serverName: string) => Promise<unknown>;
   bindActionOAuth: (actionId: string) => Promise<unknown>;
   /** Opens a URL in a new tab. Called synchronously inside the sign-in click. */

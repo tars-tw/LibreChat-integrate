@@ -182,7 +182,7 @@ describe('Marketplace controls and agent results', () => {
 
   it.each([
     ['Acme', 'Acme'],
-    ['', 'LibreChat'],
+    ['', 'TARS.ai'],
   ])('sets the Marketplace tab title when the app title is "%s"', async (configured, expected) => {
     const previous = document.title;
     mockAppTitle = configured;

@@ -36,6 +36,9 @@ jest.mock('@librechat/api', () => ({
   })),
   applyAxiosProxyConfig: jest.fn(),
   resolveConfigSecret: jest.fn((value) => value),
+  /* Real OpenAI STT request preparation and language validation logic. */
+  getValidatedLanguageCode: jest.requireActual('@librechat/api').getValidatedLanguageCode,
+  prepareOpenAISTTRequest: jest.requireActual('@librechat/api').prepareOpenAISTTRequest,
   resolveTarsSchemaApiKey: jest.fn(async (schema) => schema),
   convertSpeechTranscript: jest.fn((text) => text),
   transcribeWithGemini: jest.fn(),
@@ -57,11 +60,6 @@ jest.mock('@librechat/api', () => ({
 jest.mock('librechat-data-provider', () => ({
   ...jest.requireActual('librechat-data-provider'),
   extractEnvVariable: jest.fn(),
-  /* Real selection logic: these tests are about which provider a schema resolves to. */
-  listConfiguredSpeechProviders:
-    jest.requireActual('librechat-data-provider').listConfiguredSpeechProviders,
-  resolveSpeechProvider: jest.requireActual('librechat-data-provider').resolveSpeechProvider,
-  STTProviders: jest.requireActual('librechat-data-provider').STTProviders,
 }));
 jest.mock('~/server/services/Config', () => ({ getAppConfig: jest.fn() }));
 

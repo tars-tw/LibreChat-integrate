@@ -873,7 +873,7 @@ describe('usePaletteEntries', () => {
         agentId: 'agent_rules',
         enabled: true,
       });
-      const toolKeys = result.current
+      const toolKeys = result.current.entries
         .filter((entry) => entry.section === 'tool')
         .map((entry) => entry.key);
       expect(toolKeys).toEqual(['builtin:tars_agent_knowledge']);

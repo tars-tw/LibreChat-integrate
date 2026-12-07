@@ -24,8 +24,8 @@ jest.mock('~/utils', () => ({
 
 const mockGetTarsProviderApiKey = jest.fn();
 const mockIsExpiredKeyCoveredByTars = jest.fn().mockResolvedValue(false);
-jest.mock('~/tars', () => ({
-  ...jest.requireActual('~/tars'),
+jest.mock('~/tars/sysconfig', () => ({
+  ...jest.requireActual('~/tars/sysconfig'),
   getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
   isExpiredKeyCoveredByTars: (...args: unknown[]) => mockIsExpiredKeyCoveredByTars(...args),
 }));

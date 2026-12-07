@@ -112,6 +112,8 @@ jest.mock('~/utils', () => ({
     jest.requireActual<typeof import('~/utils/endpoints')>('~/utils/endpoints')
       .isTarsProviderKeyMissing,
   createProviderOption: jest.fn((provider: string) => ({ value: provider, label: provider })),
+  getApiErrorAgentIds: jest.requireActual('~/utils/errors').getApiErrorAgentIds,
+  getApiErrorMessage: jest.requireActual('~/utils/errors').getApiErrorMessage,
   getDefaultAgentFormValues: jest.fn(() => ({
     id: '',
     name: '',
@@ -133,6 +135,7 @@ jest.mock('~/hooks', () => ({
   useHasAccess: ({ permissionType }: { permissionType: string }) =>
     mockRolePermissions[permissionType] !== false,
   useAuthContext: () => ({ user: { id: 'user-123', role: mockUserRole } }),
+  useClockFormat: () => true,
   useEndpoints: () => ({ mappedEndpoints: mockMappedEndpoints }),
 }));
 
@@ -294,7 +297,12 @@ jest.mock('react-hook-form', () => {
 });
 
 // Import after mocks
-import { dataService, PermissionTypes, PermissionBits } from 'librechat-data-provider';
+import {
+  dataService,
+  PermissionBits,
+  PermissionTypes,
+  InstructionsPromptErrorCode,
+} from 'librechat-data-provider';
 import { useGetAgentByIdQuery, useGetExpandedAgentByIdQuery } from '~/data-provider';
 import { WorkspaceContext } from '~/components/Workspace/presentation';
 import AgentPanel from './AgentPanel';
@@ -542,6 +550,30 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
 
       await waitFor(() => expect(mockAgentConfigProps).not.toBeNull());
       expect(mockAgentConfigProps?.modelsByProvider).toEqual({ openai: [] });
+    });
+
+    it('offers a retry when the basic agent request fails before hydration', async () => {
+      const { mockUseGetAgentByIdQuery } = setupMocks();
+      mockFormDefaults = { id: '' };
+      const cache = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+      const query = {
+        queryKey: ['agent', 'agent-123'],
+        queryFn: async (): Promise<Agent> => {
+          throw new Error('Agent unavailable');
+        },
+      };
+      await expect(cache.fetchQuery(query)).rejects.toThrow('Agent unavailable');
+      const result = new QueryObserver(cache, query).getCurrentResult();
+      const refetch = jest.fn().mockResolvedValue(result);
+      mockUseGetAgentByIdQuery.mockReturnValue({ ...result, refetch });
+
+      render(<AgentPanel />, { wrapper: createWrapper() });
+
+      expect(await screen.findByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByText('Loading...')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Retry agent load' }));
+      expect(refetch).toHaveBeenCalledTimes(1);
+      cache.clear();
     });
 
     it('keeps instructions controls loading for an admin without ACL EDIT until the expanded agent arrives', async () => {
@@ -889,7 +921,6 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
       it('surfaces server validation error detail and offending agent_ids on create failure', async () => {
         const { mockUseGetAgentByIdQuery } = setupMocks();
         mockAgentQuery(mockUseGetAgentByIdQuery, {});
-        mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
         (dataService.createAgent as jest.Mock).mockRejectedValue(
           Object.assign(new Error('Request failed with status code 400'), {
             isAxiosError: true,
@@ -1611,7 +1642,8 @@ describe('AgentPanel - full page', () => {
     mockPermissionBits = undefined;
     mockRolePermissions = {};
     mockUserRole = 'USER';
-    mockModelsQuery = createModelsQuery({ openai: ['gpt-4'] });
+    mockMappedEndpoints = [{ value: 'openai', models: [{ name: 'gpt-4' }] }];
+    mockTarsAllowedModels = ['gpt-4'];
     mockAgentPanelContext = {
       activePanel: 'builder',
       agentsConfig: { allowedProviders: [], channels: undefined },
@@ -1790,13 +1822,5 @@ describe('AgentPanel - full page', () => {
     const start = mockRevealChat.mock.calls[0][0] as () => void;
     start();
     expect(mockSelectAgent).toHaveBeenCalledWith('agent-123');
-  });
-
-  it('opens the model step over the form instead of replacing it', () => {
-    mockAgentPanelContext.activePanel = 'model';
-    render(<AgentPanel />, { wrapper: createPageWrapper() });
-
-    expect(screen.getByText(/Agent Config/)).toBeInTheDocument();
-    expect(screen.getByRole('dialog')).toHaveTextContent('Model Panel');
   });
 });

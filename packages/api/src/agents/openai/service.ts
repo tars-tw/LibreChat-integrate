@@ -24,7 +24,7 @@ import { validateChatIncludes } from './results';
  * ```
  */
 import { nanoid } from 'nanoid';
-import { AgentCapabilities, EModelEndpoint } from 'librechat-data-provider';
+import { ErrorTypes, AgentCapabilities, EModelEndpoint } from 'librechat-data-provider';
 import {
   AIMessage,
   HumanMessage,
@@ -468,14 +468,6 @@ function inspectSubmittedRequest(
   return false;
 }
 
-export interface ConvertedChatMessage {
-  role: ChatMessage['role'];
-  content: string | unknown[];
-  name?: string;
-  tool_calls?: unknown[];
-  tool_call_id?: string;
-}
-
 /**
  * Message/reasoning delta payload emitted by `@librechat/agents`:
  * `{ id, delta: { content: [{ type, text?, think? }] } }`.
@@ -545,7 +537,7 @@ class ClientToolCallStop extends Error {}
  * role-tagged object would have lost. `toolCallSignature` is what those tool calls
  * replay with when the model requires one (see `getVertexToolCallSignature`).
  */
-export function convertMessages(
+export function toLangChainMessages(
   messages: ChatMessage[],
   toolCallSignature?: string,
 ): BaseMessage[] {
@@ -571,6 +563,57 @@ export function convertMessages(
       return new ToolMessage({ content, tool_call_id: msg.tool_call_id ?? '', ...name });
     }
     return new HumanMessage({ content, ...name });
+  });
+}
+
+export interface ConvertedChatMessage {
+  role: ChatMessage['role'];
+  content: string | unknown[];
+  name?: string;
+  tool_calls?: unknown[];
+  tool_call_id?: string;
+}
+
+/**
+ * Convert OpenAI messages to LibreChat format
+ */
+export function convertMessages(messages: ChatMessage[]): ConvertedChatMessage[] {
+  return messages.map((msg) => {
+    let content: string | unknown[];
+    if (typeof msg.content === 'string') {
+      content = msg.content;
+    } else if (msg.content) {
+      content = msg.content.map((part) => {
+        if (part.type === 'text') {
+          return { type: 'text', text: part.text };
+        }
+        if (part.type === 'image_url') {
+          return { type: 'image_url', image_url: part.image_url };
+        }
+        return part;
+      });
+    } else {
+      content = '';
+    }
+
+    const toolCalls = Array.isArray(msg.tool_calls)
+      ? msg.tool_calls.map((call) => {
+          if (call == null || typeof call !== 'object') {
+            return call;
+          }
+          const sanitized = { ...(call as unknown as Record<string, unknown>) };
+          delete sanitized.mcpServerName;
+          return sanitized;
+        })
+      : msg.tool_calls;
+
+    return {
+      role: msg.role,
+      content,
+      ...(msg.name && { name: msg.name }),
+      ...(toolCalls && { tool_calls: toolCalls }),
+      ...(msg.tool_call_id && { tool_call_id: msg.tool_call_id }),
+    };
   });
 }
 
@@ -1303,9 +1346,17 @@ export async function createAgentChatCompletion(
 
     const target = tracker ?? aggregator!;
 
-    // Convert messages to internal format
-    const messages = convertMessages(
+    // Fold leading system prompts into agent instructions, then convert to LangChain messages
+    const { messages: requestMessages, instructions } = mergeLeadingSystemMessages(
       request.messages,
+      initializedAgent.instructions,
+    );
+    const runAgent =
+      instructions === initializedAgent.instructions
+        ? initializedAgent
+        : { ...initializedAgent, instructions };
+    const messages = toLangChainMessages(
+      requestMessages,
       getVertexToolCallSignature(initializedAgent.provider, initializedAgent.model),
     );
 

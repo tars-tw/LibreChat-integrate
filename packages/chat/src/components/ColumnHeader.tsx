@@ -36,8 +36,15 @@ export type UseColumnBranch = (
   outcome: ColumnBranchOutcome,
 ) => ColumnBranch;
 
+/**
+ * How a host names a column of a model picked for the turn, in place of its sender: the model,
+ * say, with the endpoint's label noted beside it, where that label names every model it serves.
+ */
+export type ColumnHeaderLabel = { name: string; note?: string };
+
 type Author = {
   name: string;
+  note?: string;
   endpoint: string;
   model?: string | null;
   agent?: Agent;
@@ -88,7 +95,8 @@ function BranchButton({
 /**
  * The header of one column where agents ran side by side: the agent's icon and name, the time of
  * the message, and a button that branches the conversation from that agent's reply when the host
- * can (`useBranch`). Without that the header has no button.
+ * can (`useBranch`). Without that the header has no button. `label` names a column of a model
+ * picked for the turn, when the host has a better name for it than its sender.
  */
 export default function ColumnHeader({
   agentId,
@@ -97,7 +105,11 @@ export default function ColumnHeader({
   isSubmitting,
   conversationId,
   useBranch,
-}: ParallelColumnHeaderProps & { useBranch?: UseColumnBranch }): ReactNode {
+  label,
+}: ParallelColumnHeaderProps & {
+  useBranch?: UseColumnBranch;
+  label?: ColumnHeaderLabel;
+}): ReactNode {
   const localize = useLocalize();
   const agentsMap = useMessagesHost().useAgentsMap();
 
@@ -115,13 +127,14 @@ export default function ColumnHeader({
     const ephemeral = parseEphemeralAgentId(agentId);
     if (ephemeral) {
       return {
-        name: ephemeral.sender || ephemeral.model || localize('com_endpoint_ai'),
+        name: label?.name ?? (ephemeral.sender || ephemeral.model || localize('com_endpoint_ai')),
+        note: label?.note,
         endpoint: ephemeral.endpoint,
         model: ephemeral.model,
       };
     }
     return { name: id, endpoint: EModelEndpoint.agents };
-  }, [agentId, agentsMap, localize]);
+  }, [agentId, agentsMap, localize, label?.name, label?.note]);
 
   return (
     <div
@@ -143,6 +156,9 @@ export default function ColumnHeader({
           />
         </div>
         <span className="text-text-primary truncate text-sm font-medium">{author.name}</span>
+        {author.note != null && (
+          <span className="text-text-secondary shrink-0 text-xs">{author.note}</span>
+        )}
         <MessageTimestamp value={createdAt} />
       </div>
       {useBranch != null && (

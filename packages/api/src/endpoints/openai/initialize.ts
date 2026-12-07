@@ -13,7 +13,11 @@ import {
   checkUserKeyExpiry,
   getAzureCredentials,
 } from '~/utils';
-import { getTarsProviderApiKey, resolveTarsProviderKey, isExpiredKeyCoveredByTars } from '~/tars';
+import {
+  getTarsProviderApiKey,
+  resolveTarsProviderKey,
+  isExpiredKeyCoveredByTars,
+} from '~/tars/sysconfig';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { getOpenAIEndpointParameters } from './parameters';
 import { resolveEndpointRuntime } from '~/types';
