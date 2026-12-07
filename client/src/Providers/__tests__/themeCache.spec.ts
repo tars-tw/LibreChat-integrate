@@ -224,7 +224,7 @@ describe('theme cache storage', () => {
  * - definitions with one or both mode blocks absent.
  * A new role, or a new fallback, joins by construction.
  */
-const PIN = { fingerprint: '1.7.wz8anu', digest: 'yf3kb8' };
+const PIN = { fingerprint: '1.8.wz8anu', digest: '1b9w0se' };
 
 const digestOf = (text: string): string => {
   let hash = 5381;

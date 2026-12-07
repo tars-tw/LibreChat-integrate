@@ -2,8 +2,9 @@ const { findSharedLinkById } = require('~/models');
 const express = require('express');
 const { ResourceType, PermissionBits } = require('librechat-data-provider');
 const {
-  createAgentAdminPermissionAccess,
   isAgentPermissionsAdmin,
+  createResourcePermissionAccess,
+  createAgentAdminPermissionAccess,
   createPrincipalDirectoryHandler,
 } = require('@librechat/api');
 const {

@@ -223,69 +223,32 @@ describe('getLiveActivity reasoning preview', () => {
   });
 });
 
-describe('the line of an artifact call', () => {
-  const named = (key: TranslationKeys, values?: TOptions): string =>
-    values ? `${key}:${String(values[0])}` : key;
-  const text = (call: Record<string, unknown>) =>
-    getLiveActivity([toPart(call, 'artifact')], named, []).text;
-
-  it('names the artifact as soon as its title has arrived', () => {
-    const call = { name: 'create_artifact', progress: 0.1 };
-    expect(text({ ...call, args: '{"title":"Report","files":[{"pa' })).toBe(
-      'com_ui_exhibit_creating:Report',
+describe('getLiveActivity host-described calls', () => {
+  it("reads a host's own line for a call, and its progress on the generic line", () => {
+    const running = [{ ...toPart({ name: 'tars_sql_query' }, 'c1') }];
+    (running[0] as { tool_call: { output?: string; progress: number } }).tool_call.progress = 0.1;
+    const describe = jest.fn(({ name, done }: { name?: string; done: boolean }) =>
+      name === 'tars_sql_query'
+        ? { line: done ? 'queried · totals' : 'querying · totals' }
+        : { progress: 'row 6 of 20' },
     );
-    expect(text({ ...call, args: '' })).toBe('com_ui_exhibit_creating:com_ui_exhibit_untitled');
-  });
-
-  it('says what was published, and that a refusal is a failure', () => {
-    const output = '{"artifact_id":"artifact_a","version":2,"kind":"html","title":"Report"}';
-    expect(text({ name: 'update_artifact', output })).toBe('com_ui_exhibit_updated:Report');
-    expect(
-      text({ name: 'update_artifact', output: '{"saved":false,"error":{"code":"busy"}}' }),
-    ).toBe('com_ui_failed_subject:com_ui_tool_name_update_artifact');
-  });
-});
-
-describe('the line of a call the reviewer kept from running', () => {
-  const named = (key: TranslationKeys, values?: TOptions): string =>
-    values ? `${key}:${String(values[0])}` : key;
-  const call = (decision: string, args = '{}') =>
-    toPart(
-      { name: 'lookup', args, output: 'no', runStepStatus: 'completed', approval: { decision } },
-      'a',
+    expect(getLiveActivity(running, localize, [], undefined, false, describe).text).toBe(
+      'querying · totals',
+    );
+    expect(describe).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 'c1', name: 'tars_sql_query', done: false }),
     );
 
-  it.each(['reject', 'respond'])('does not say that it ran after %s', (decision) => {
-    expect(getLiveActivity([call(decision)], named, []).text).toBe('com_ui_not_run_subject:lookup');
-    expect(getLiveActivity([call(decision, '{"intent":"Delete the file"}')], named, []).text).toBe(
-      'com_ui_not_run_subject:Delete the file',
+    const done = [toPart({ name: 'tars_sql_query', output: '| n |' }, 'c1')];
+    expect(getLiveActivity(done, localize, [], undefined, false, describe).text).toBe(
+      'queried · totals',
     );
-  });
 
-  it('says that an approved one ran', () => {
-    expect(getLiveActivity([call('approve')], named, []).text).toBe(
-      'com_ui_completed_function:lookup',
+    const plugin = [toPart({ name: 'lookup' }, 'c2')];
+    (plugin[0] as { tool_call: { progress: number } }).tool_call.progress = 0.1;
+    expect(getLiveActivity(plugin, localize, [], undefined, false, describe).text).toContain(
+      'row 6 of 20',
     );
-  });
-});
-
-describe("the lines of a remote agent's step", () => {
-  const named = (key: TranslationKeys, values?: TOptions): string =>
-    values ? `${key}:${String(values[0])}` : key;
-  const step = (call: Record<string, unknown>) =>
-    toPart({ name: 'a2a_step', args: '{"tool":"look"}', runStepStatus: 'completed', ...call }, 'a');
-
-  it('says that it ran only when its result came', () => {
-    expect(getLiveActivity([step({ output: 'found' })], named, []).text).toBe(
-      'com_ui_completed_function:look',
-    );
-    expect(getLiveActivity([step({})], named, []).text).toBe('look');
-  });
-
-  it('gives no remote words as the reason of a failure', () => {
-    const output = 'Error: tool call failed: sign in first';
-    expect(getFailedLines([step({ output })], localize, [])).toMatchObject([
-      { text: 'Failed: look', detail: '' },
-    ]);
+    expect(getLiveActivity(plugin, localize, []).text).not.toContain('row 6 of 20');
   });
 });

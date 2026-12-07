@@ -15,6 +15,7 @@ import {
 import { getGoogleReverseProxyUrl } from '~/endpoints/google/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { withTarsVertexModels } from '~/tars/vertex';
 import { isUserProvided } from '~/utils/common';
 import { mergeHeaders } from '~/utils/headers';
 import { configuredModelList } from './models';
@@ -44,6 +45,8 @@ export interface DefaultModelLoaders {
   getGoogleModels: typeof getGoogleModels;
   getBedrockModels: typeof getBedrockModels;
   fetchModels?: (params: FetchModelsParams) => Promise<string[]>;
+  /** Appends the pwc_tars `(enterprise)` Gemini profiles to the Google list. */
+  withTarsVertexModels?: typeof withTarsVertexModels;
 }
 
 /** Invoke only the requested provider, retaining the existing discovery/cache path. */
@@ -58,6 +61,7 @@ export async function loadDefaultEndpointModels(
     getGoogleModels,
     getBedrockModels,
     fetchModels,
+    withTarsVertexModels,
   },
 ): Promise<TModelsConfig> {
   const env = options?.env ?? process.env;
@@ -101,8 +105,10 @@ export async function loadDefaultEndpointModels(
       }),
     [EModelEndpoint.azureOpenAI]: () =>
       loaders.getOpenAIModels({ user: req.user?.id, azure: true, ...strict }),
-    [EModelEndpoint.google]: () =>
-      loaders.getGoogleModels({
+    [EModelEndpoint.assistants]: () => loaders.getOpenAIModels({ assistants: true, ...strict }),
+    [EModelEndpoint.azureAssistants]: () => loaders.getOpenAIModels({ azure: true, ...strict }),
+    [EModelEndpoint.google]: async () => {
+      const models = await loaders.getGoogleModels({
         configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
         fetch: appConfig.endpoints?.google?.fetch,
         apiKey: env.GOOGLE_KEY,
@@ -110,7 +116,9 @@ export async function loadDefaultEndpointModels(
         envModels: env.GOOGLE_MODELS,
         fetchModels: loaders.fetchModels ?? fetchModels,
         ...strict,
-      }),
+      });
+      return loaders.withTarsVertexModels ? loaders.withTarsVertexModels(models) : models;
+    },
     [EModelEndpoint.bedrock]: () => loaders.getBedrockModels(),
   };
   if (!Object.prototype.hasOwnProperty.call(sources, endpoint)) {

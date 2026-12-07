@@ -14,6 +14,8 @@ import {
 } from '@librechat/client';
 import type { TMessage } from 'librechat-data-provider';
 import { useDeleteConversationMutation, useGetStartupConfig } from '~/data-provider';
+import useOpenConversationId from '~/hooks/Conversations/useOpenConversationId';
+import { runPlaygroundAction } from '~/components/Chat/Playground/state';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { NotificationSeverity } from '~/common';
 
@@ -45,6 +47,7 @@ export function DeleteConversationDialog({
   title: string;
 }) {
   const localize = useLocalize();
+  const run = useSetAtom(runPlaygroundAction);
   const { data: startupConfig } = useGetStartupConfig();
   const navigate = useNavigate();
   const { showToast } = useToastContext();

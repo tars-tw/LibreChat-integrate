@@ -1,4 +1,4 @@
-import { specialVariables } from 'librechat-data-provider';
+import { specialVariables, isLibreChatUserVar } from 'librechat-data-provider';
 import type { TPromptGroup, TTarsPrompt } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { getResponseErrorCode } from './errors';
@@ -25,9 +25,13 @@ export type PromptVariable = {
   options: string[];
 };
 
-/** Matches the way `replaceSpecialVars` resolves them: case and surrounding spaces ignored. */
+/**
+ * Matches the way `replaceSpecialVars` resolves them: case and surrounding spaces ignored, and
+ * allowlisted `LIBRECHAT_USER_*` placeholders included.
+ */
 export const isSpecialVariable = (variable: string): boolean =>
-  Object.prototype.hasOwnProperty.call(specialVariables, variable.trim().toLowerCase());
+  Object.prototype.hasOwnProperty.call(specialVariables, variable.trim().toLowerCase()) ||
+  isLibreChatUserVar(variable);
 
 export const parsePromptVariable = (variable: string): PromptVariable => {
   const token = wrapVariable(variable);

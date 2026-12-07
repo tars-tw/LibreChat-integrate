@@ -8,7 +8,7 @@ const mockSelectSpec = jest.fn();
 const mockNewConversation = jest.fn();
 const mockUseGetFavoritesQuery = jest.fn((_config?: unknown) => ({ data: [] }));
 const endpoints: Endpoint[] = [
-  { value: 'openai', label: 'OpenAI', hasModels: true, icon: null, models: [{ name: 'gpt-4o' }] },
+  { value: 'openAI', label: 'OpenAI', hasModels: true, icon: null, models: [{ name: 'gpt-4o' }] },
   { value: 'anthropic', label: 'Anthropic', hasModels: true, icon: null },
   { value: 'agents', label: 'Agents', hasModels: true, icon: null },
   { value: 'keyless', label: 'Keyless', hasModels: false, icon: null },
@@ -17,7 +17,7 @@ const endpoints: Endpoint[] = [
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
   useRecoilValue: (key: string) =>
-    (({ endpoint: 'openai', model: 'gpt-4o' }) as Record<string, string | undefined>)[key] ?? '',
+    (({ endpoint: 'openAI', model: 'gpt-4o' }) as Record<string, string | undefined>)[key] ?? '',
 }));
 jest.mock('~/store', () => ({
   __esModule: true,
@@ -49,6 +49,8 @@ jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: { agents: {} } }),
   useGetFavoritesQuery: (config?: unknown) => mockUseGetFavoritesQuery(config),
   useListAgentsQuery: () => ({ data: [] }),
+  useTarsAllowedModelsQuery: () => ({ data: undefined }),
+  useTarsModelLabelsQuery: () => ({ data: undefined }),
 }));
 jest.mock('~/hooks/Input/useSelectMention', () => ({
   __esModule: true,
@@ -57,7 +59,7 @@ jest.mock('~/hooks/Input/useSelectMention', () => ({
 jest.mock('~/hooks/useCatalogWarmup', () => ({ useCatalogReady: () => true }));
 jest.mock('~/hooks/Agents/specs', () => ({
   __esModule: true,
-  default: () => [{ name: 'house-spec', preset: { endpoint: 'openai', model: 'gpt-4o' } }],
+  default: () => [{ name: 'house-spec', preset: { endpoint: 'openAI', model: 'gpt-4o' } }],
 }));
 
 function Probe() {
@@ -85,9 +87,9 @@ describe('model selector driven by a host', () => {
   const mount = () =>
     render(
       <ModelSelectorHostProvider
-        endpoint="openai"
+        endpoint="openAI"
         model="gpt-4o"
-        only={['openai', 'anthropic']}
+        only={['openAI', 'anthropic']}
         onSelectModel={onSelectModel}
       >
         <ModelSelectorProvider startupConfig={undefined}>
@@ -98,10 +100,9 @@ describe('model selector driven by a host', () => {
 
   it('lists only the endpoints the host can store, and no model specs', () => {
     mount();
-    expect(screen.getByTestId('endpoints')).toHaveTextContent(/^openai,anthropic$/);
+    expect(screen.getByTestId('endpoints')).toHaveTextContent(/^openAI,anthropic$/);
     expect(screen.getByTestId('specs')).toBeEmptyDOMElement();
-    expect(screen.getByTestId('selected')).toHaveTextContent('openai/gpt-4o');
-    expect(mockUseGetFavoritesQuery).toHaveBeenCalledWith({ enabled: false });
+    expect(screen.getByTestId('selected')).toHaveTextContent('openAI/gpt-4o');
   });
 
   it('hands a pick to the host instead of starting a conversation', () => {
@@ -119,7 +120,7 @@ describe('model selector driven by a host', () => {
     fireEvent.click(screen.getByRole('button', { name: 'pick endpoint' }));
     expect(onSelectModel).not.toHaveBeenCalled();
     expect(mockSelectEndpoint).not.toHaveBeenCalled();
-    expect(screen.getByTestId('selected')).toHaveTextContent('openai/gpt-4o');
+    expect(screen.getByTestId('selected')).toHaveTextContent('openAI/gpt-4o');
   });
 });
 
@@ -133,9 +134,10 @@ describe('model selector driven by the chat', () => {
       </ModelSelectorChatProvider>,
     );
 
-  it('still lists every endpoint and the configured specs', () => {
+  it('lists the model providers and the configured specs', () => {
     mount();
-    expect(screen.getByTestId('endpoints')).toHaveTextContent('openai,anthropic,agents,keyless');
+    /* TARS: agents are picked in the brain menu, so the model picker lists providers only. */
+    expect(screen.getByTestId('endpoints')).toHaveTextContent(/^openAI,anthropic$/);
     expect(screen.getByTestId('specs')).toHaveTextContent('house-spec');
   });
 

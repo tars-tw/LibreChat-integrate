@@ -34,6 +34,7 @@ export type { ParallelColumnsProps, ParallelContentRendererProps } from './compo
 export type {
   ParallelColumnHeaderProps,
   ColumnBranchOutcome,
+  ColumnHeaderLabel,
   UseColumnBranch,
   ColumnBranch,
 } from './components/ColumnHeader';

@@ -4,7 +4,11 @@ import type {
   AnthropicConfigOptions,
   ProviderInitializeParams,
 } from '~/types';
-import { getTarsProviderApiKey, resolveTarsProviderKey, isExpiredKeyCoveredByTars } from '~/tars';
+import {
+  getTarsProviderApiKey,
+  resolveTarsProviderKey,
+  isExpiredKeyCoveredByTars,
+} from '~/tars/sysconfig';
 import { loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
 import { isEnabled, isNoUserKeyError, mergeHeaders } from '~/utils';
 import { resolveEndpointRuntime } from '~/types';

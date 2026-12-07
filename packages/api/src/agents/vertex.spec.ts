@@ -27,7 +27,7 @@ import {
 import { convertInputToMessages } from '~/agents/responses/service';
 import { getGoogleConfig } from '~/endpoints/google/llm';
 import { createTarsVertex } from '~/tars/vertex';
-import { convertMessages } from '~/agents/openai/service';
+import { toLangChainMessages } from '~/agents/openai/service';
 import { sanitizeGeminiSchema } from '~/mcp/zod';
 import { initializeAgent } from '~/agents/initialize';
 import { getProviderConfig } from '~/endpoints';
@@ -396,7 +396,7 @@ describe('reduceVertexToolSchemas', () => {
 });
 
 /**
- * The real run up to the request body, stopped before any network: `convertMessages` and the
+ * The real run up to the request body, stopped before any network: `toLangChainMessages` and the
  * reduction, then the graph, `ChatVertexAI`'s signature handling and LangChain's converter.
  */
 describe('a gateway tool loop reaching Vertex AI', () => {
@@ -438,7 +438,7 @@ describe('a gateway tool loop reaching Vertex AI', () => {
 
   async function requestBody(
     model: string,
-    messages: BaseMessage[] = convertMessages(
+    messages: BaseMessage[] = toLangChainMessages(
       loop,
       getVertexToolCallSignature(Providers.VERTEXAI, model),
     ),

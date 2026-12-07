@@ -2091,6 +2091,15 @@ export class MCPManager extends UserConnectionManager {
             `${logPrefix} Configuration for server "${serverName}" not found.`,
           );
         }
+        if (
+          !isToolAllowed(toolName, declaredConfig.toolFilter) ||
+          !isToolAllowed(toolName, connection.toolFilter)
+        ) {
+          throw new McpError(
+            ErrorCode.InvalidRequest,
+            `${logPrefix} Tool "${toolName}" is not allowed on server "${serverName}".`,
+          );
+        }
         await assertTarsDirectMcpAccess(serverName, rawConfig, user, toolName);
         const isDbSourced = isUserSourced(rawConfig);
         const ephemeralConnection = !!userId && requiresEphemeralUserConnection(rawConfig);

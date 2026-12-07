@@ -25,6 +25,7 @@ const {
   resolveAutomationsAvailability,
   resolvePreLoginAppConfig,
   withSafePolicyLinks,
+  resolveCompactionCapabilities,
   isOpenAINativeWebSearchEnabled,
 } = require('@librechat/api');
 const { defaultSocialLogins, nameChangeEnabled } = require('librechat-data-provider');

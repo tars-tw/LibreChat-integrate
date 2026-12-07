@@ -1530,6 +1530,7 @@ export type AgentCreateParams = {
   | 'skills_scope'
   | 'subagents'
   | 'memory_scope'
+  | 'text_only'
   | 'tars_knowledge_bases'
   | 'tars_source_download'
 >;
@@ -1574,6 +1575,7 @@ export type AgentUpdateParams = {
   | 'skills_scope'
   | 'subagents'
   | 'memory_scope'
+  | 'text_only'
   | 'tars_knowledge_bases'
   | 'tars_source_download'
 >;

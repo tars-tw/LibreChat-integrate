@@ -49,6 +49,8 @@ export type {
   ExhibitPanel,
   ToolCallChrome,
   ToolCallLocalize,
+  HostToolCallLine,
+  HostToolCallLineInput,
   SetKeyDialogProps,
   ErrorActionsProps,
   AgentBuilderAccess,

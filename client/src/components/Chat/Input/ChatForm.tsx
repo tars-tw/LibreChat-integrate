@@ -106,6 +106,7 @@ import useDictation from '~/hooks/Input/useDictation';
 import useHandsFree from '~/hooks/Input/useHandsFree';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
 import { TarsPromptsButton } from './TarsPrompts';
+import PlaygroundChip from '../Playground/Bar';
 import TextareaHeader from './TextareaHeader';
 import { composerTextareaId } from '~/common';
 import Selection from './Composer/Selection';
@@ -700,15 +701,12 @@ const ChatForm = memo(function ChatForm({
         hasInlinePaste={hasInlinePaste}
         hasReplies={hasReplies}
         sendDisabled={
-          filesLoading ||
-          isPreparingFromUrl ||
-          disableInputs ||
+          draftBlocked ||
+          filesBusy ||
           quotaGuard.exceeded ||
           !target.ready ||
           routePending ||
-          !codeWorkspace.canSubmit ||
-          isNotAppendable ||
-          answerMode.composerLocked
+          !codeWorkspace.canSubmit
         }
         duringRunDisabled={filesBusy || isPreparingFromUrl}
         showStopButton={showStopButton}
@@ -885,15 +883,14 @@ const ChatForm = memo(function ChatForm({
               })}
             </div>
           )}
-          {steering.enabled && (
-            <Queue
-              steering={steering}
-              conversationId={conversationId}
-              onRestoreToComposer={restoreReclaimedSteer}
-              canRestoreToComposer={canRestoreToComposer}
-              onStartNewChat={startQueuedInNewChat}
-            />
-          )}
+          <Queue
+            steering={steering}
+            conversationId={conversationId}
+            isSubmitting={isSubmitting}
+            onRestoreToComposer={restoreReclaimedSteer}
+            canRestoreToComposer={canRestoreToComposer}
+            onStartNewChat={startQueuedInNewChat}
+          />
         </>
       }
       contextRail={
@@ -993,10 +990,10 @@ const ChatForm = memo(function ChatForm({
       }
       hints={
         <>
-          <Hints
+          <DraftHints
+            control={methods.control}
             index={index}
             enterToSend={enterToSend}
-            hasText={(textValue?.trim() ?? '') !== ''}
             isSubmitting={isSubmitting}
             duringRunActive={steering.duringRunActive}
             canControlGeneration={steering.canControlGeneration}

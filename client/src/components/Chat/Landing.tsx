@@ -10,7 +10,6 @@ import { useLocalize, useAuthContext, useGreeting } from '~/hooks';
 import { getIconEndpoint, getEntity, getModelSpec } from '~/utils';
 import { useChatContext, useAgentsMapContext } from '~/Providers';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
-import AgentContact from '~/components/Agents/AgentContact';
 import { useSelectedTarsDomain } from './Menus/Tars/domain';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
 import { announceGreetingSettled } from './welcome';

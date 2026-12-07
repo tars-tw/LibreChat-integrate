@@ -30,11 +30,12 @@ describe('isXmlMime', () => {
 });
 
 describe('getPreviewKind', () => {
-  it('does not classify OOXML files as text previews', () => {
+  it('classifies OOXML files as office previews, never as text', () => {
     const ooxml = 'application/vnd.openxmlformats-officedocument';
-    expect(getPreviewKind('deck.pptx', `${ooxml}.presentationml.presentation`)).toBe(false);
-    expect(getPreviewKind('report.docx', `${ooxml}.wordprocessingml.document`)).toBe(false);
-    expect(getPreviewKind('book.xlsx', `${ooxml}.spreadsheetml.sheet`)).toBe(false);
+    expect(getPreviewKind('deck.pptx', `${ooxml}.presentationml.presentation`)).toBe('office');
+    expect(getPreviewKind('report.docx', `${ooxml}.wordprocessingml.document`)).toBe('office');
+    expect(getPreviewKind('book.xlsx', `${ooxml}.spreadsheetml.sheet`)).toBe('office');
+    expect(getPreviewKind('notes', `${ooxml}.wordprocessingml.document`)).toBe('office');
   });
 
   it('handles case-insensitive MIME types and preserves extension and text-source fallbacks', () => {

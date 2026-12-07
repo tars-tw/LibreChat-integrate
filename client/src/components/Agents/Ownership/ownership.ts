@@ -21,14 +21,14 @@ export const AGENT_OWNERSHIP_FILTERS: readonly TAgentOwnershipFilter[] = [
 export const OWNERSHIP_FILTER_LABELS: Record<TAgentOwnershipFilter, TranslationKeys> = {
   mine: 'com_ui_tars_agent_filter_mine',
   shared: 'com_ui_tars_agent_filter_shared',
-  other: 'com_ui_tars_agent_filter_other',
+  other: 'com_ui_tars_agent_filter_others',
   all: 'com_ui_tars_agent_filter_all',
 };
 
 export const OWNERSHIP_SECTION_LABELS: Record<TTarsAgentOwnership, TranslationKeys> = {
   mine: 'com_ui_tars_agent_section_mine',
   shared: 'com_ui_tars_agent_section_shared',
-  other: 'com_ui_tars_agent_section_other',
+  other: 'com_ui_tars_agent_section_others',
 };
 
 export const isAgentOwnershipFilter = (value: unknown): value is TAgentOwnershipFilter =>

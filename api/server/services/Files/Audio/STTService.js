@@ -11,6 +11,8 @@ const {
   getSafeErrorMetadata,
   configuredRequestBudget,
   resolveConfigSecret,
+  getValidatedLanguageCode,
+  prepareOpenAISTTRequest,
   resolveTarsSchemaApiKey,
   convertSpeechTranscript,
   transcribeWithGemini,

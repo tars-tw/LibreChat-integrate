@@ -10,7 +10,15 @@ import type {
 import type { TPrincipalSearchResult } from 'librechat-data-provider';
 import type { Model, ClientSession, FilterQuery } from 'mongoose';
 import type { CacheStore, GroupSource, IGroup, IRole, IUser } from '~/types';
-import { buildUserSearchFilter, scoreSearchMatch, buildGroupSearchFilter } from '~/utils/search';
+import {
+  scoreSearchMatch,
+  mergeSearchResults,
+  buildUserExactFilter,
+  buildGroupExactFilter,
+  buildUserSearchFilter,
+  buildGroupSearchFilter,
+} from '~/utils/search';
+import { scopedCacheKey, SYSTEM_TENANT_ID } from '~/config/tenantContext';
 import { isValidObjectIdString } from '~/utils/objectId';
 import { runAfterTransaction } from '~/utils/postCommit';
 import { currentTenantScope } from '~/tenant/policy';

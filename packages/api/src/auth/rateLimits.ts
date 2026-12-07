@@ -7,28 +7,17 @@ import { createLimiter, createAddressLimiter } from '../middleware/limiter';
 import { createRangeLimiter } from '../middleware/range';
 import { emailChangeSubmissionKey } from './email';
 
-const loginBudget = (env: NodeJS.ProcessEnv): RangePolicy => ({
-  namespace: 'login_limiter',
-  window: env.LOGIN_WINDOW ?? 5,
-  max: env.LOGIN_MAX ?? 7,
-  message: (minutes) => `Too many login attempts, please try again after ${minutes} minutes.`,
-});
-
-/**
- * Failed password sign-ins per IPv6 range. Mounted after `loginLimiter` on the routes that check a
- * password (local and LDAP) only: that limiter also serves OAuth navigations, which guess nothing.
- */
-export function createLoginRangeLimiter(deps: Omit<Dependencies, 'logViolation'>): RequestHandler {
-  return createRangeLimiter(deps, { ...loginBudget(deps.env), onlyFailed: true });
-}
-
+/** `LOGIN_MAX=0` turns login rate limiting off entirely. */
 export function createLoginLimiter(
   deps: Dependencies & {
     isOAuthNavigation: (req: Request) => boolean;
     redirectOAuthFailure: (res: Response, error: ErrorTypes) => void;
   },
-): RateLimitRequestHandler {
+): RateLimitRequestHandler | RequestHandler {
   const { env } = deps;
+  if (env.LOGIN_MAX != null && Number(env.LOGIN_MAX) === 0) {
+    return (_req, _res, next) => next();
+  }
   return createLimiter(deps, {
     ...loginBudget(env),
     type: ViolationTypes.LOGINS,

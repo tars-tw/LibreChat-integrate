@@ -27,7 +27,11 @@ import {
   getAzureCredentials,
   sanitizeModelName,
 } from '~/utils';
-import { getTarsProviderApiKey, resolveTarsProviderKey, isExpiredKeyCoveredByTars } from '~/tars';
+import {
+  getTarsProviderApiKey,
+  resolveTarsProviderKey,
+  isExpiredKeyCoveredByTars,
+} from '~/tars/sysconfig';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
