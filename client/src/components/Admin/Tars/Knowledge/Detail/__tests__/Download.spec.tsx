@@ -158,10 +158,13 @@ describe('DownloadDialog', () => {
     return { onClose, onSaved };
   };
 
-  it('starts a row with no setting at 跟隨上層 and saves only a change', async () => {
+  it('starts a row with no setting at 依文檔群組或知識庫設定 and saves only a change', async () => {
     renderDialog();
 
     expect(modePicker()).toHaveValue('inherit');
+    expect(
+      screen.getByRole('option', { name: 'com_ui_tars_kb_dl_inherit_document' }),
+    ).toBeInTheDocument();
     expect(screen.getByText('com_ui_tars_kb_dl_inherit_hint_document')).toBeInTheDocument();
     expect(saveButton()).toBeDisabled();
 
