@@ -34,9 +34,9 @@ interface:
   # single replica without Redis, SCHEDULES_SINGLE_PROCESS=true in .env.
   # Temporarily disabled: absent config = off (server getLimits + side-nav entry).
   # Uncomment to re-enable.
-  # schedules:
-  #   use: true
-  #   create: true
+  schedules:
+    use: true
+    create: true
 
 endpoints:
   # Conversation titles for every endpoint (overrides any per-endpoint titlePrompt).
