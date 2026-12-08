@@ -1,3 +1,4 @@
+import jwt from 'jsonwebtoken';
 import { logger } from '@librechat/data-schemas';
 import {
   TARS_LOGIN_ACCOUNT_LOCKED,
@@ -39,6 +40,8 @@ export interface TarsUser {
   groupIds: string | null;
   menuItems: TarsMenuItem[];
   librechatMenuKeys: string[];
+  /** How long the session this login opens lasts (ms): pwc_tars's sys_config `TOKEN_LIFETIMES`. */
+  sessionLifetimeMs?: number;
 }
 
 interface TarsLoginResponseUser {
@@ -97,6 +100,25 @@ const normalizeTarsUser = (
   menuItems,
   librechatMenuKeys,
 });
+
+/**
+ * How long pwc_tars made its own login token last, which its sys_config `TOKEN_LIFETIMES` sets:
+ * `exp - iat`, so a clock gap between the two servers does not shift it. The token is read, not
+ * verified: it only sizes the session LibreChat opens for the login pwc_tars just accepted.
+ * `undefined` (no token, unreadable, or not positive) leaves the session at `REFRESH_TOKEN_EXPIRY`.
+ */
+const readTarsSessionLifetimeMs = (token: string | undefined): number | undefined => {
+  const payload = token ? jwt.decode(token) : null;
+  if (payload == null || typeof payload === 'string') {
+    return undefined;
+  }
+  const { exp, iat } = payload;
+  if (typeof exp !== 'number' || typeof iat !== 'number') {
+    return undefined;
+  }
+  const lifetimeMs = (exp - iat) * 1000;
+  return Number.isFinite(lifetimeMs) && lifetimeMs > 0 ? lifetimeMs : undefined;
+};
 
 /**
  * Recursively collects a flat set of menu access keys (`dom_id` and `url`) from
@@ -287,7 +309,8 @@ export class TarsLicenseError extends Error {
 /**
  * Verifies credentials against the pwc_tars Flask backend (`POST /api/auth/login`).
  * pwc_tars is the source of truth for authentication; LibreChat issues its own
- * tokens after this call succeeds.
+ * tokens after this call succeeds, for a session as long as pwc_tars's own token
+ * (`sessionLifetimeMs`).
  *
  * @returns the normalized tars user on success, or `null` when the backend
  *          rejects the credentials (401/403) or returns an unexpected payload.
@@ -346,13 +369,16 @@ export async function authenticateTars(
       return null;
     }
 
-    return normalizeTarsUser(
-      data.user,
-      data.menu_items ?? [],
-      data.license_status ?? 'activate',
-      data.librechat_menu_keys ?? [],
-      data.role_ids,
-    );
+    return {
+      ...normalizeTarsUser(
+        data.user,
+        data.menu_items ?? [],
+        data.license_status ?? 'activate',
+        data.librechat_menu_keys ?? [],
+        data.role_ids,
+      ),
+      sessionLifetimeMs: readTarsSessionLifetimeMs(data.token),
+    };
   } catch (error) {
     if (error instanceof Error && error.name === 'AbortError') {
       logger.error(`[authenticateTars] Request to ${url} timed out`);
