@@ -47,6 +47,7 @@ const tarsLogin = new PassportLocalStrategy(
         groupIds,
         menuItems,
         librechatMenuKeys,
+        sessionLifetimeMs,
       } = tarsUser;
       if (status !== 'active') {
         logger.warn(`[tarsStrategy] Blocked non-active tars user [tarsId: ${tarsId}]`);
@@ -130,6 +131,7 @@ const tarsLogin = new PassportLocalStrategy(
       }
 
       user = await updateUser(user._id, user);
+      req.sessionExpiresIn = sessionLifetimeMs;
       done(null, user);
     } catch (err) {
       if (err instanceof TarsLicenseError) {

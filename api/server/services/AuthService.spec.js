@@ -1885,6 +1885,37 @@ describe('CloudFront cookie integration', () => {
       });
     });
 
+    it('opens a new session for REFRESH_TOKEN_EXPIRY when no length is given', async () => {
+      const previous = process.env.REFRESH_TOKEN_EXPIRY;
+      process.env.REFRESH_TOKEN_EXPIRY = '86400000';
+      try {
+        await setAuthTokens('user-123', mockResponse(), null, null, { authMethod: 'local' });
+      } finally {
+        if (previous === undefined) {
+          delete process.env.REFRESH_TOKEN_EXPIRY;
+        } else {
+          process.env.REFRESH_TOKEN_EXPIRY = previous;
+        }
+      }
+
+      expect(createSession).toHaveBeenCalledWith('user-123', {
+        expiresIn: 86400000,
+        authMethod: 'local',
+      });
+    });
+
+    it('opens a new session for the length the login asks for', async () => {
+      await setAuthTokens('user-123', mockResponse(), null, null, {
+        authMethod: 'local',
+        expiresIn: 43200000,
+      });
+
+      expect(createSession).toHaveBeenCalledWith('user-123', {
+        expiresIn: 43200000,
+        authMethod: 'local',
+      });
+    });
+
     it('re-stamps the expiry of the session a refresh keeps', async () => {
       const expiration = new Date(Date.now() + 3600000);
       const res = mockResponse();

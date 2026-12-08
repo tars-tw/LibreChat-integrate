@@ -175,5 +175,35 @@ describe('createLoginController authMethod', () => {
         expect.objectContaining({ authMethod: 'local' }),
       );
     });
+
+    it('opens the session for as long as the credential check set in req.sessionExpiresIn', async () => {
+      const setAuthTokens = jest.fn().mockResolvedValue('jwt-token');
+      const deps = makeDeps({ setAuthTokens });
+      const controller = createLoginController(deps);
+      const user = makeUser({ twoFactorEnabled: false, provider: 'tars' });
+      const sessionExpiresIn = 12 * 60 * 60 * 1000;
+      const req = { user, sessionExpiresIn } as unknown as Parameters<typeof controller>[0];
+      const res = mockResponse();
+
+      await controller(req, res);
+
+      expect(setAuthTokens).toHaveBeenCalledWith('user-1', res, null, req, {
+        authMethod: 'local',
+        expiresIn: sessionExpiresIn,
+      });
+    });
+
+    it('leaves the session length to setAuthTokens when nothing set req.sessionExpiresIn', async () => {
+      const setAuthTokens = jest.fn().mockResolvedValue('jwt-token');
+      const deps = makeDeps({ setAuthTokens });
+      const controller = createLoginController(deps);
+      const user = makeUser({ twoFactorEnabled: false, provider: 'local' });
+      const req = { user } as unknown as Parameters<typeof controller>[0];
+      const res = mockResponse();
+
+      await controller(req, res);
+
+      expect(setAuthTokens.mock.calls[0][4].expiresIn).toBeUndefined();
+    });
   });
 });
