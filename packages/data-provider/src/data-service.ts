@@ -149,6 +149,7 @@ import { parseAppRevision, reportAppRevision, APP_REVISION_HEADER } from './revi
 import { codeSetupAttemptSchema, codeSetupApprovalRequestSchema } from './codeSetup';
 import { TOOL_CALL_PREVIEWS_PARAM, TOOL_CALL_PREVIEWS_VERSION } from './previews';
 import * as permissions from './accessPermissions';
+import { getUserTimezone } from './createPayload';
 import { setClientLimits } from './clientLimits';
 import { legacyFileListPage } from './file-list';
 import { failSecretRequest } from './secret';
@@ -1379,11 +1380,13 @@ export const updateAgent = ({
 
 export const duplicateAgent = ({
   agent_id,
+  timeZone = getUserTimezone(),
 }: m.DuplicateAgentBody): Promise<{ agent: ag.Agent; actions: ag.Action[] }> => {
   return request.post(
     endpoints.agents({
       path: `${agent_id}/duplicate`,
     }),
+    { timeZone },
   );
 };
 

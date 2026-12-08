@@ -2,8 +2,8 @@ import type * as t from './types';
 import { EndpointURLs } from './config';
 import * as s from './schemas';
 
-/** Resolves the browser's IANA timezone so the server can localize prompt variables. */
-function getUserTimezone(): string | undefined {
+/** Resolves the browser's IANA timezone so the server can localize prompt variables and timestamps. */
+export function getUserTimezone(): string | undefined {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || undefined;
   } catch {
