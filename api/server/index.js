@@ -78,6 +78,8 @@ const {
   createSdkFileHost,
   createRequestSanitizer,
   reportEndpointOverrides,
+  isLeader,
+  startUploadArchiveStagingSweep,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
 const {
@@ -322,6 +324,8 @@ const startServer = async () => {
   initializeGitHubSkillSync(appConfig);
   startSkillDeletionSweep(appConfig.skillDeletion);
   startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
+  /** TARS: drop audit-archive uploads that were never sent (see tars/uploadArchive). */
+  startUploadArchiveStagingSweep({ isLeader });
   tarsSharing.start(appConfig);
   /** TARS: resend chat mirrors and usage reports that failed while pwc_tars was unreachable. */
   startTarsOutbox(appConfig);

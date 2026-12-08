@@ -326,3 +326,32 @@ describe('resolveTarsSchemaApiKey', () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe('isTarsSysConfigLoaded', () => {
+  const freshModule = (): typeof import('./sysconfig') => {
+    let loaded: typeof import('./sysconfig') | undefined;
+    jest.isolateModules(() => {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      loaded = require('./sysconfig');
+    });
+    return loaded as typeof import('./sysconfig');
+  };
+
+  it('stays false while every refresh failed and turns true after one succeeds', async () => {
+    const sysconfig = freshModule();
+    const fetchMock = jest.spyOn(global, 'fetch').mockRejectedValueOnce(new Error('down'));
+    expect(sysconfig.isTarsSysConfigLoaded()).toBe(false);
+    await sysconfig.getTarsSysConfigValue('ANY');
+    expect(sysconfig.isTarsSysConfigLoaded()).toBe(false);
+
+    sysconfig.invalidateTarsSysConfigCache();
+    fetchMock.mockResolvedValueOnce(buildResponse(200, []));
+    await sysconfig.getTarsSysConfigValue('ANY');
+    expect(sysconfig.isTarsSysConfigLoaded()).toBe(true);
+  });
+
+  it('is true when the TARS integration is not configured', () => {
+    delete process.env.TARS_AUTH_URL;
+    expect(freshModule().isTarsSysConfigLoaded()).toBe(true);
+  });
+});
