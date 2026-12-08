@@ -1,5 +1,9 @@
 const express = require('express');
-const { createTarsFileHandler, resolveDownloadPath } = require('@librechat/api');
+const {
+  createTarsFileHandler,
+  resolveDownloadPath,
+  tarsWorkflowServeOptions,
+} = require('@librechat/api');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { configMiddleware } = require('~/server/middleware');
 const db = require('~/models');
@@ -13,11 +17,12 @@ const sendTarsFile = createTarsFileHandler({
   },
   openStream: (req, file) =>
     getStrategyFunctions(file.source).getDownloadStream(req, resolveDownloadPath(file)),
+  workflowOptions: (req) => tarsWorkflowServeOptions(req.config?.config?.tars?.workflowFiles),
 });
 
 /**
  * @route GET /api/tars/files/:fileId
- * @desc Stream a user's spreadsheet to pwc_tars's data tools.
+ * @desc Stream a user's spreadsheet to pwc_tars's data tools, or an attachment to a Langflow flow.
  * @access Signed reference (`?u=&exp=&sig=`) minted for each tool call
  */
 router.get('/:fileId', configMiddleware, sendTarsFile);

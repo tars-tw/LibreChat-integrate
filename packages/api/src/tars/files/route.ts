@@ -1,13 +1,37 @@
 import { logger } from '@librechat/data-schemas';
+import { tarsConfigSchema } from 'librechat-data-provider';
+import type { TTarsWorkflowFilesConfig } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { TarsFileScope } from './sign';
-import { isServableInScope, verifyTarsFileSignature } from './sign';
+import { isServableInScope, isWorkflowSpreadsheet, verifyTarsFileSignature } from './sign';
 import { isTarsConfigured } from '~/tars/client';
+
+const LOG_TAG = '[tars-files]';
 
 /** A stored LibreChat file the route can stream. */
 export interface TarsDownloadableFile {
   file_id: string;
   filename: string;
+  /** Stored size; a workbook over `spreadsheetMaxBytes` is refused to a flow. */
+  bytes?: number;
+}
+
+/** What a workflow reference may fetch, from `tars.workflowFiles` of the request's config. */
+export interface TarsWorkflowServeOptions {
+  spreadsheets: boolean;
+  spreadsheetMaxBytes: number;
+}
+
+const WORKFLOW_DEFAULTS: TTarsWorkflowFilesConfig = tarsConfigSchema.parse({}).workflowFiles;
+
+/** `tars.workflowFiles` as the download route applies it, the schema defaults filling gaps. */
+export function tarsWorkflowServeOptions(
+  config: Partial<TTarsWorkflowFilesConfig> | null | undefined,
+): TarsWorkflowServeOptions {
+  return {
+    spreadsheets: config?.spreadsheets ?? WORKFLOW_DEFAULTS.spreadsheets,
+    spreadsheetMaxBytes: config?.spreadsheetMaxBytes ?? WORKFLOW_DEFAULTS.spreadsheetMaxBytes,
+  };
 }
 
 export interface TarsFileParams {
@@ -19,6 +43,8 @@ export interface TarsFileRouteDeps<TFile extends TarsDownloadableFile> {
   findFile: (fileId: string, userId: string) => Promise<TFile | null>;
   /** A readable stream of the file's bytes from whichever storage holds it. */
   openStream: (req: Request<TarsFileParams>, file: TFile) => Promise<NodeJS.ReadableStream>;
+  /** The request's `tars.workflowFiles` limits; workbooks stay out when omitted. */
+  workflowOptions?: (req: Request<TarsFileParams>) => TarsWorkflowServeOptions;
 }
 
 const queryString = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -85,12 +111,71 @@ function scopeOf(value: unknown): TarsFileScope | null {
   return scope === 'workflow' ? scope : null;
 }
 
+const LOG_TOKEN = /^[\w.:-]{1,128}$/;
+
+/**
+ * A request value as the log may show it. The route answers unauthenticated callers and logs a
+ * refusal before the signature is checked, so anything else (a newline, a long string) is `-`.
+ */
+const logToken = (value: unknown): string => {
+  const text = queryString(value);
+  return LOG_TOKEN.test(text) ? text : '-';
+};
+
+/** Keeps stored filenames on a single log line. */
+const logFilename = (value: unknown): string =>
+  typeof value === 'string' ? value.replace(/[\r\n]+/g, ' ') : '';
+
+type ServeOutcome =
+  | 'expired'
+  | 'invalid_signature'
+  | 'invalid_scope'
+  | 'not_found'
+  | 'type_not_allowed'
+  | 'too_large';
+
+const STATUS_BY_OUTCOME: Record<ServeOutcome, number> = {
+  expired: 403,
+  invalid_signature: 403,
+  invalid_scope: 403,
+  not_found: 404,
+  type_not_allowed: 404,
+  too_large: 413,
+};
+
+/** Why a stored file may not go out under `scope`, or null when it may. */
+function refusalOf(
+  scope: TarsFileScope,
+  file: TarsDownloadableFile | null,
+  options: TarsWorkflowServeOptions | undefined,
+): ServeOutcome | null {
+  if (!file) {
+    return 'not_found';
+  }
+  if (!isServableInScope(scope, file.filename, { spreadsheets: options?.spreadsheets })) {
+    return 'type_not_allowed';
+  }
+  const limit = options?.spreadsheetMaxBytes;
+  if (
+    scope === 'workflow' &&
+    limit != null &&
+    isWorkflowSpreadsheet(file.filename) &&
+    (file.bytes ?? 0) > limit
+  ) {
+    return 'too_large';
+  }
+  return null;
+}
+
 /**
  * Serves one file to a service that holds no LibreChat session: pwc_tars's
  * data tools (csv / xlsx / xls) or a Langflow flow (the attachment types it
- * reads). The signed reference is the whole authorization: it names the file,
- * its owner and its scope, expires within minutes, and the scope decides which
- * file types are ever served.
+ * reads, Excel workbooks unless `tars.workflowFiles.spreadsheets` is off). The
+ * signed reference is the whole authorization: it names the file, its owner and
+ * its scope, expires within minutes, and the scope decides which file types are
+ * ever served. Every request is logged with the file, owner, scope and the tool
+ * call (`c`) the reference was minted for, so a flow's failed download can be
+ * matched to the call that sent it.
  */
 export function createTarsFileHandler<TFile extends TarsDownloadableFile>(
   deps: TarsFileRouteDeps<TFile>,
@@ -100,31 +185,59 @@ export function createTarsFileHandler<TFile extends TarsDownloadableFile>(
       res.status(404).end();
       return;
     }
+    const started = Date.now();
     const { fileId } = req.params;
     const userId = queryString(req.query.u);
     const scope = scopeOf(req.query.s);
-    const valid =
-      scope != null &&
-      verifyTarsFileSignature({
-        scope,
-        fileId,
-        userId,
-        expires: Number(queryString(req.query.exp)),
-        signature: queryString(req.query.sig),
-      });
+    const expires = Number(queryString(req.query.exp));
+    const head = `${LOG_TAG} call=${logToken(req.query.c)} file=${logToken(fileId)} user=${logToken(userId)} scope=${scope ?? logToken(req.query.s)}`;
+    const refuse = (outcome: ServeOutcome, detail = ''): void => {
+      logger.warn(`${head} refused (${STATUS_BY_OUTCOME[outcome]} ${outcome})${detail}`);
+      res.status(STATUS_BY_OUTCOME[outcome]).end();
+    };
+    if (scope == null) {
+      refuse('invalid_scope');
+      return;
+    }
+    const sig = {
+      scope,
+      fileId,
+      userId,
+      expires,
+      signature: queryString(req.query.sig),
+    };
+    const valid = verifyTarsFileSignature(sig, started);
     if (!valid) {
-      res.status(403).end();
+      const expired =
+        Number.isSafeInteger(expires) &&
+        expires > 0 &&
+        expires * 1000 < started &&
+        verifyTarsFileSignature(sig, expires * 1000);
+      refuse(expired ? 'expired' : 'invalid_signature');
       return;
     }
     try {
       const file = await deps.findFile(fileId, userId);
-      if (!file || !isServableInScope(scope, file.filename)) {
-        res.status(404).end();
+      const options = scope === 'workflow' ? deps.workflowOptions?.(req) : undefined;
+      const refusal = refusalOf(scope, file, options);
+      if (refusal || !file) {
+        const named = file ? ` name=${logFilename(file.filename)} bytes=${file.bytes ?? '?'}` : '';
+        const limit = refusal === 'too_large' ? ` limit=${options?.spreadsheetMaxBytes}` : '';
+        refuse(refusal ?? 'not_found', `${named}${limit}`);
         return;
       }
-      sendTarsFileStream(res, await deps.openStream(req, file), file.filename, '[tars-files]');
+      const stream = await deps.openStream(req, file);
+      res.once('finish', () => {
+        if (res.statusCode !== 200) {
+          return;
+        }
+        logger.info(
+          `${head} served name=${logFilename(file.filename)} bytes=${file.bytes ?? '?'} ms=${Date.now() - started}`,
+        );
+      });
+      sendTarsFileStream(res, stream, file.filename, head);
     } catch (error) {
-      logger.error('[tars-files] Could not serve a data file', error);
+      logger.error(`${head} could not serve the file`, error);
       if (!res.headersSent) {
         res.status(500).end();
       }

@@ -53,6 +53,19 @@ const WORKFLOW_EXTENSIONS = new Set([
   'tsx',
 ]);
 
+/**
+ * Excel workbooks a flow reads through langflow_tars's Excel 資料分析 tools rather than as
+ * model input, so they go only while `tars.workflowFiles.spreadsheets` is on (the default).
+ * CSV is text Langflow reads either way, so it is in {@link WORKFLOW_EXTENSIONS}.
+ */
+const WORKFLOW_SPREADSHEET_EXTENSIONS = new Set(['xlsx', 'xls']);
+
+/** Which optional attachment kinds a flow may receive. */
+export interface WorkflowAttachmentOptions {
+  /** `tars.workflowFiles.spreadsheets`: Excel workbooks too. */
+  spreadsheets?: boolean;
+}
+
 /** A LibreChat upload the pwc_tars data tools can query. */
 export interface TarsDataFile {
   /** LibreChat `file_id`. */
@@ -85,17 +98,30 @@ export function isTarsSpreadsheet(filename: string | null | undefined): boolean 
   return hasExtension(filename, SPREADSHEET_EXTENSIONS);
 }
 
+/** Whether this attachment is an Excel workbook, which flows receive only when enabled. */
+export function isWorkflowSpreadsheet(filename: string | null | undefined): boolean {
+  return hasExtension(filename, WORKFLOW_SPREADSHEET_EXTENSIONS);
+}
+
 /** Whether a Langflow flow can read this attachment. */
-export function isWorkflowAttachment(filename: string | null | undefined): boolean {
-  return hasExtension(filename, WORKFLOW_EXTENSIONS);
+export function isWorkflowAttachment(
+  filename: string | null | undefined,
+  { spreadsheets = false }: WorkflowAttachmentOptions = {},
+): boolean {
+  return (
+    hasExtension(filename, WORKFLOW_EXTENSIONS) || (spreadsheets && isWorkflowSpreadsheet(filename))
+  );
 }
 
 /** Whether a reference signed for `scope` may serve this file. */
 export function isServableInScope(
   scope: TarsFileScope,
   filename: string | null | undefined,
+  options?: WorkflowAttachmentOptions,
 ): boolean {
-  return scope === 'workflow' ? isWorkflowAttachment(filename) : isTarsSpreadsheet(filename);
+  return scope === 'workflow'
+    ? isWorkflowAttachment(filename, options)
+    : isTarsSpreadsheet(filename);
 }
 
 function sign(
