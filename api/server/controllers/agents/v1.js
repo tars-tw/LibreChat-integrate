@@ -54,6 +54,7 @@ const {
   isPersistableTarsTool,
   forgetTarsAgentPrompts,
   recordTarsAgentAudit,
+  tarsDuplicateAgentName,
 } = require('@librechat/api');
 const {
   resolveSubagents,
@@ -1260,11 +1261,7 @@ const duplicateAgentHandler = async (req, res) => {
       __v: _v,
       ...cloneData
     } = agent;
-    cloneData.name = `${agent.name} (${new Date().toLocaleString('en-US', {
-      dateStyle: 'short',
-      timeStyle: 'short',
-      hour12: false,
-    })})`;
+    cloneData.name = tarsDuplicateAgentName(agent.name, { timeZone: req.body?.timeZone });
 
     cloneData.tool_resources = resolveDuplicateToolResources(_tool_resources);
 
