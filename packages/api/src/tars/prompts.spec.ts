@@ -17,6 +17,7 @@ import {
   fetchTarsAgentPrompts,
   forgetTarsAgentPrompts,
   fetchTarsPromptsForChat,
+  checkTarsPromptWrite,
   renameTarsPromptCategory,
   withTarsAgentPromptCleanup,
   renameTarsAgentPromptCategory,
@@ -167,6 +168,79 @@ describe('fetchTarsDomainKnowledgeBases', () => {
       { id: 'kb-1', name: 'KB One' },
       { id: 'kb-9', name: 'kb-9' },
     ]);
+  });
+});
+
+describe('checkTarsPromptWrite', () => {
+  const guest = { tarsId: 'u1', tarsRoleId: 99, tarsRoleIds: [99] };
+  const admin = { tarsId: 'u1', tarsRoleId: 99, tarsRoleIds: [99, 1] };
+  const forbidden = { status: 403, error: 'pwc_tars admin access required' };
+  const notFound = { status: 404, error: 'pwc_tars prompt not found' };
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('refuses a knowledge-base or 專用腦 write from a non-admin without asking pwc_tars', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch');
+    await expect(checkTarsPromptWrite(guest, { knowledge_base_id: 'kb-1' }, 'k1')).resolves.toEqual(
+      forbidden,
+    );
+    await expect(checkTarsPromptWrite(guest, { domain_id: 208 })).resolves.toEqual(forbidden);
+    await expect(checkTarsPromptWrite(guest, { domain_id: '0' }, 'd1')).resolves.toEqual(forbidden);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lets an admin, by own role or a group role, write any tier', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch');
+    await expect(checkTarsPromptWrite(admin, { knowledge_base_id: 'kb-1' }, 'k1')).resolves.toBe(
+      null,
+    );
+    await expect(
+      checkTarsPromptWrite({ tarsId: 'u2', tarsRoleId: 1 }, { domain_id: 208 }),
+    ).resolves.toBe(null);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('treats empty scope ids as personal, as pwc_tars does', async () => {
+    jest.spyOn(global, 'fetch').mockImplementation(routeFetch());
+    await expect(
+      checkTarsPromptWrite(guest, { domain_id: '', knowledge_base_id: null }, 'p1', BASE_URL),
+    ).resolves.toBe(null);
+  });
+
+  it('allows a personal create or category rename without a lookup', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch');
+    await expect(checkTarsPromptWrite(guest, {})).resolves.toBe(null);
+    await expect(checkTarsPromptWrite(guest, undefined)).resolves.toBe(null);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("edits or deletes a personal prompt only from the caller's own list", async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockImplementation(routeFetch());
+    await expect(checkTarsPromptWrite(guest, {}, 'p1', BASE_URL)).resolves.toBe(null);
+    await expect(checkTarsPromptWrite(guest, {}, 'someone-elses', BASE_URL)).resolves.toEqual(
+      notFound,
+    );
+    await expect(checkTarsPromptWrite(admin, {}, 'someone-elses', BASE_URL)).resolves.toEqual(
+      notFound,
+    );
+    const url = new URL(String(fetchMock.mock.calls[0][0]));
+    expect(url.pathname).toBe('/api/prompt/prepare_data');
+    expect(url.searchParams.get('user_id')).toBe('u1');
+  });
+
+  it('refuses a personal prompt by id for an unlinked account without asking pwc_tars', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch');
+    await expect(checkTarsPromptWrite({ tarsId: null }, {}, 'p1', BASE_URL)).resolves.toEqual(
+      notFound,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('fails closed when pwc_tars cannot list the personal prompts', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(500, {}));
+    await expect(checkTarsPromptWrite(guest, {}, 'p1', BASE_URL)).rejects.toThrow();
   });
 });
 
