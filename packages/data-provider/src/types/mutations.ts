@@ -147,6 +147,8 @@ export type UpdateAgentMutationOptions = MutationOptions<Agent, UpdateAgentVaria
 
 export type DuplicateAgentBody = {
   agent_id: string;
+  /** IANA zone the copy's name is stamped in; defaults to the browser's. */
+  timeZone?: string;
 };
 
 export type DuplicateAgentMutationOptions = MutationOptions<

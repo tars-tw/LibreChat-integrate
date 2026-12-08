@@ -83,6 +83,7 @@ import {
 import { codeSetupAttemptSchema, codeSetupApprovalRequestSchema } from './codeSetup';
 import { TOOL_CALL_PREVIEWS_PARAM, TOOL_CALL_PREVIEWS_VERSION } from './previews';
 import * as permissions from './accessPermissions';
+import { getUserTimezone } from './createPayload';
 import { setClientLimits } from './clientLimits';
 import { legacyFileListPage } from './file-list';
 import * as endpoints from './api-endpoints';
@@ -668,12 +669,6 @@ export const tarsRegister = (payload: t.TTarsRegister): Promise<t.TTarsRegisterR
   return request.post(endpoints.tarsRegister(), payload);
 };
 
-export const tarsForgotPassword = (
-  payload: t.TTarsForgotPassword,
-): Promise<t.TTarsForgotPasswordResponse> => {
-  return request.post(endpoints.tarsForgotPassword(), payload);
-};
-
 export const userKeyQuery = (name: string): Promise<t.TCheckUserKeyResponse> =>
   request.get(endpoints.userKeyQuery(name));
 
@@ -1203,11 +1198,13 @@ export const updateAgent = ({
 
 export const duplicateAgent = ({
   agent_id,
+  timeZone = getUserTimezone(),
 }: m.DuplicateAgentBody): Promise<{ agent: ag.Agent; actions: ag.Action[] }> => {
   return request.post(
     endpoints.agents({
       path: `${agent_id}/duplicate`,
     }),
+    { timeZone },
   );
 };
 

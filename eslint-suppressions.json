@@ -496,17 +496,6 @@
       "count": 3
     }
   },
-  "client/src/components/Auth/TarsForgotPasswordModal.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
-    "shadcn/no-raw-colors": {
-      "count": 14
-    },
-    "shadcn/no-restyle": {
-      "count": 3
-    }
-  },
   "client/src/components/Auth/TarsLicenseUpload.tsx": {
     "shadcn/no-restyle": {
       "count": 2
