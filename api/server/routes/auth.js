@@ -45,10 +45,7 @@ const {
 } = require('~/server/controllers/auth/TwoFactorAuthController');
 const { logoutController } = require('~/server/controllers/auth/LogoutController');
 const { loginController } = require('~/server/controllers/auth/LoginController');
-const {
-  tarsRegisterController,
-  tarsForgotPasswordController,
-} = require('~/server/controllers/auth/TarsController');
+const { tarsRegisterController } = require('~/server/controllers/auth/TarsController');
 const { findBalanceByUser, upsertBalanceFields } = require('~/models');
 const { getAppConfig } = require('~/server/services/Config');
 const middleware = require('~/server/middleware');
@@ -112,12 +109,6 @@ if (tarsAuth) {
     middleware.registerLimiter,
     middleware.checkBan,
     tarsRegisterController,
-  );
-  router.post(
-    '/tars/forgot-password',
-    middleware.resetPasswordLimiter,
-    middleware.checkBan,
-    tarsForgotPasswordController,
   );
 }
 router.post('/refresh', refreshController);

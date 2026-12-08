@@ -880,17 +880,6 @@ export type TTarsRegisterResponse = {
   user: { id: string; username: string };
 };
 
-/** pwc_tars password reset payload (`POST /api/auth/tars/forgot-password`). */
-export type TTarsForgotPassword = {
-  username: string;
-  user_email: string;
-  new_password: string;
-};
-
-export type TTarsForgotPasswordResponse = {
-  message: string;
-};
-
 export type TLoginResponse = {
   token?: string;
   user?: TUser;

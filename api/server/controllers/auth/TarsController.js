@@ -1,5 +1,5 @@
 const { logger } = require('@librechat/data-schemas');
-const { registerTars, resetTarsPassword } = require('@librechat/api');
+const { registerTars } = require('@librechat/api');
 
 /**
  * Thin pass-through to pwc_tars registration (`POST /api/auth/register`). pwc_tars owns
@@ -24,26 +24,6 @@ const tarsRegisterController = async (req, res) => {
   }
 };
 
-/**
- * Thin pass-through to pwc_tars password reset (`POST /api/auth/forget_password`).
- * pwc_tars verifies the username/email match and sets the new password directly.
- */
-const tarsForgotPasswordController = async (req, res) => {
-  const { username, user_email: userEmail, new_password: newPassword } = req.body;
-  if (!username || !userEmail || !newPassword) {
-    return res.status(400).json({ message: 'Username, user_email, and new_password are required' });
-  }
-
-  try {
-    const result = await resetTarsPassword(username, userEmail, newPassword);
-    return res.status(result.status).json({ message: result.message });
-  } catch (err) {
-    logger.error('[tarsForgotPasswordController]', err);
-    return res.status(500).json({ message: 'Password update failed' });
-  }
-};
-
 module.exports = {
   tarsRegisterController,
-  tarsForgotPasswordController,
 };
