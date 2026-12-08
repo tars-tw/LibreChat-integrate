@@ -12,6 +12,7 @@ import {
   TARS_LOGIN_INVALID_PASSWORD,
   TARS_LOGIN_NO_DEFAULT_PERMISSION,
 } from 'librechat-data-provider';
+import jwt from 'jsonwebtoken';
 import {
   authenticateTars,
   isTarsAdminRole,
@@ -110,6 +111,36 @@ describe('authenticateTars', () => {
 
     const user = await authenticateTars('jdoe', 'secret', false, BASE_URL);
     expect(user?.roleIds).toEqual(roleIds);
+  });
+
+  const loginWithToken = (token: string | undefined) =>
+    jest.spyOn(global, 'fetch').mockResolvedValue(
+      buildResponse(200, {
+        ...(token !== undefined ? { token } : {}),
+        user: { id: 'u1', username: 'jdoe', email: 'jdoe@example.com' },
+      }),
+    );
+
+  it("sizes the session by pwc_tars's own token (TOKEN_LIFETIMES), whatever its clock says", async () => {
+    const iat = 1_000_000;
+    loginWithToken(jwt.sign({ user_id: 'u1', iat, exp: iat + 12 * 3600 }, 'pwc-secret'));
+
+    const user = await authenticateTars('jdoe', 'secret', false, BASE_URL);
+    expect(user?.sessionLifetimeMs).toBe(12 * 60 * 60 * 1000);
+  });
+
+  it.each([
+    ['no token', undefined],
+    ['a token that is not a JWT', 't'],
+    ['a token without exp', jwt.sign({ user_id: 'u1', iat: 1000 }, 'pwc-secret')],
+    ['a token that expires as it is issued', jwt.sign({ iat: 1000, exp: 1000 }, 'pwc-secret')],
+    ['a token that expired before it was issued', jwt.sign({ iat: 1000, exp: 10 }, 'pwc-secret')],
+  ])('leaves the session length to REFRESH_TOKEN_EXPIRY for %s', async (_label, token) => {
+    loginWithToken(token);
+
+    const user = await authenticateTars('jdoe', 'secret', false, BASE_URL);
+    expect(user).not.toBeNull();
+    expect(user?.sessionLifetimeMs).toBeUndefined();
   });
 
   it('defaults name to username, status/license to active, role/group to null, menu to []', async () => {

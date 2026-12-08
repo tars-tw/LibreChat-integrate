@@ -21,8 +21,14 @@ import { clearCloudFrontCookies } from '~/cdn';
 
 type LoginUser = StoredTwoFactorAccount & { __v?: number };
 /** `authMethod` is set by the credential check that ran ahead of this controller (local, LDAP,
- *  passkey); it falls back to `'local'` when nothing set it. */
-type LoginRequest = Request & { user?: LoginUser; authMethod?: AuthMethod };
+ *  passkey); it falls back to `'local'` when nothing set it. `sessionExpiresIn` (ms) is set by a
+ *  check whose identity provider decides how long the session lasts (pwc_tars); unset means
+ *  `REFRESH_TOKEN_EXPIRY`. */
+type LoginRequest = Request & {
+  user?: LoginUser;
+  authMethod?: AuthMethod;
+  sessionExpiresIn?: number;
+};
 
 export interface LoginDependencies {
   getAppConfig?: TwoFactorConfigReader;
@@ -39,7 +45,7 @@ export interface LoginDependencies {
     res: Response,
     unused: null,
     req: Request,
-    options?: { authMethod?: AuthMethod },
+    options?: { authMethod?: AuthMethod; expiresIn?: number },
   ) => Promise<string>;
 }
 
@@ -116,6 +122,7 @@ export function createLoginController(deps: LoginDependencies) {
       const loginUser = req.user;
       const token = await deps.setAuthTokens(loginUser._id, res, null, req, {
         authMethod: req.authMethod ?? 'local',
+        expiresIn: req.sessionExpiresIn,
       });
       const revoked = await recheckMintedCredential(
         () => wasPasswordRevokedDuringLogin(loginUser),

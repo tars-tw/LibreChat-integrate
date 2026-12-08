@@ -643,8 +643,9 @@ const setCloudFrontAuthCookies = (req, res, user, options = {}) => {
  * @param {ServerResponse} res
  * @param {ISession | null} [_session=null]
  * @param {ServerRequest | null} [req=null]
- * @param {Object} [options={}] - `authMethod` applies only when a new Session doc is created.
+ * @param {Object} [options={}] - `authMethod` and `expiresIn` apply only when a new Session doc is created.
  * @param {import('@librechat/data-schemas').AuthMethod} [options.authMethod]
+ * @param {number} [options.expiresIn] - Session length in ms; `REFRESH_TOKEN_EXPIRY` when unset.
  * @returns
  */
 const setAuthTokens = async (userId, res, _session = null, req = null, options = {}) => {
@@ -652,7 +653,8 @@ const setAuthTokens = async (userId, res, _session = null, req = null, options =
     let session = _session;
     let refreshToken;
     let refreshTokenExpires;
-    const expiresIn = math(process.env.REFRESH_TOKEN_EXPIRY, DEFAULT_REFRESH_TOKEN_EXPIRY);
+    const expiresIn =
+      options.expiresIn ?? math(process.env.REFRESH_TOKEN_EXPIRY, DEFAULT_REFRESH_TOKEN_EXPIRY);
 
     if (session && session._id && session.expiration != null) {
       refreshTokenExpires = session.expiration.getTime();
