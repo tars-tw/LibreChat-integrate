@@ -16,6 +16,7 @@ const {
   updateTarsAgentPrompt,
   renameTarsAgentPromptCategory,
   resolveTarsChatPromptAgent,
+  checkTarsPromptWrite,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsAdmin, canAccessAgentResource } = require('~/server/middleware');
 const { checkPermission } = require('~/server/services/PermissionService');
@@ -25,6 +26,23 @@ const { relayTarsError } = require('./relay');
 
 const router = express.Router();
 router.use('/prompts', requireJwtAuth);
+
+/**
+ * Generic prompt writes: a 專用腦 / knowledge-base prompt takes an admin, a personal
+ * prompt named by id its owner (`checkTarsPromptWrite`). `scopeOf` reads the scope ids
+ * where the route carries them: the body, or the query on DELETE.
+ */
+const canWritePrompt = (scopeOf) => async (req, res, next) => {
+  try {
+    const denial = await checkTarsPromptWrite(req.user, scopeOf(req), req.params.id);
+    return denial ? res.status(denial.status).json({ error: denial.error }) : next();
+  } catch (error) {
+    logger.error('[/api/tars/prompts] Failed to check prompt write access', error);
+    return relayTarsError(res, error, 'Failed to check pwc_tars prompt access');
+  }
+};
+const canWritePromptFromBody = canWritePrompt((req) => req.body);
+const canWritePromptFromQuery = canWritePrompt((req) => req.query);
 
 /** An agent's prompts are managed by whoever may edit the agent (author or editor share). */
 const canEditAgentPrompts = canAccessAgentResource({
@@ -222,7 +240,7 @@ router.delete('/prompts/agent/:agent_id/:id', canEditAgentPrompts, async (req, r
  *       specialized-brain or knowledge-base tier; otherwise it is personal.
  * @access Private
  */
-router.post('/prompts', async (req, res) => {
+router.post('/prompts', canWritePromptFromBody, async (req, res) => {
   if (!isTarsConfigured() || !req.user?.tarsId) {
     return res.status(400).json({ error: 'pwc_tars is not configured' });
   }
@@ -243,7 +261,7 @@ router.post('/prompts', async (req, res) => {
  *       `knowledge_base_id` pick the tier; otherwise the user's personal prompts.
  * @access Private
  */
-router.put('/prompts/categories/rename', async (req, res) => {
+router.put('/prompts/categories/rename', canWritePromptFromBody, async (req, res) => {
   if (!isTarsConfigured() || !req.user?.tarsId) {
     return res.status(400).json({ error: 'pwc_tars is not configured' });
   }
@@ -262,7 +280,7 @@ router.put('/prompts/categories/rename', async (req, res) => {
  * @desc Update a prompt.
  * @access Private
  */
-router.put('/prompts/:id', async (req, res) => {
+router.put('/prompts/:id', canWritePromptFromBody, async (req, res) => {
   if (!isTarsConfigured() || !req.user?.tarsId) {
     return res.status(400).json({ error: 'pwc_tars is not configured' });
   }
@@ -281,7 +299,7 @@ router.put('/prompts/:id', async (req, res) => {
  * @desc Delete a prompt. `domain_id` / `knowledge_base_id` query params pick the tier.
  * @access Private
  */
-router.delete('/prompts/:id', async (req, res) => {
+router.delete('/prompts/:id', canWritePromptFromQuery, async (req, res) => {
   if (!isTarsConfigured() || !req.user?.tarsId) {
     return res.status(400).json({ error: 'pwc_tars is not configured' });
   }
