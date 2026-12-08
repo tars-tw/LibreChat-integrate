@@ -93,6 +93,14 @@ describe('workflow scope', () => {
     expect(isServableInScope('data', 'spec.pdf')).toBe(false);
     expect(isServableInScope('data', 'sheet.xlsx')).toBe(true);
   });
+
+  it('serves Excel workbooks to a flow only when spreadsheets are enabled', () => {
+    expect(isServableInScope('workflow', '業績.XLSX', { spreadsheets: true })).toBe(true);
+    expect(isServableInScope('workflow', 'legacy.xls', { spreadsheets: true })).toBe(true);
+    expect(isServableInScope('workflow', 'legacy.xls', { spreadsheets: false })).toBe(false);
+    expect(isServableInScope('workflow', 'memo.mp3', { spreadsheets: true })).toBe(false);
+    expect(isServableInScope('data', 'spec.pdf', { spreadsheets: true })).toBe(false);
+  });
 });
 
 describe('toTarsDataFileRefsContext', () => {

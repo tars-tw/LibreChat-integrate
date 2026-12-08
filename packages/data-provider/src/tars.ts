@@ -953,6 +953,16 @@ export const tarsConfigSchema = z.object({
       enabled: z.boolean().default(true),
       /** Attachments per call, the message being answered first, then earlier ones up the thread. */
       maxFiles: z.number().int().min(1).max(50).default(10),
+      /** Excel workbooks (xlsx / xls) too, sent as the original file for a flow's Excel 資料分析
+       *  tools to query. `false` keeps them out. */
+      spreadsheets: z.boolean().default(true),
+      /** Largest workbook served to a flow; a larger one is refused (413) and the flow runs without it. */
+      spreadsheetMaxBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(100 * 1024 * 1024)
+        .default(15 * 1024 * 1024),
     })
     .prefault({}),
   /** Files an MCP tool returns (a binary resource `blob`, `audio`, or a text file of a type in
