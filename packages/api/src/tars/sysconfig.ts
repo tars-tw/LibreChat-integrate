@@ -140,6 +140,16 @@ export function hasReadTarsSysConfig(): boolean {
   return hasReadKeys;
 }
 
+/**
+ * False while the TARS integration is configured but sys_config has never been read
+ * successfully (pwc_tars was down since this process started). Callers that must not
+ * mistake "could not read" for "not set", such as the audit archive, check this after
+ * {@link getTarsSysConfigValue}.
+ */
+export function isTarsSysConfigLoaded(): boolean {
+  return !isTarsConfigured() || hasReadKeys;
+}
+
 /** The active sys_config API key for a provider — see {@link getTarsSysConfigValue}. */
 export async function getTarsProviderApiKey(
   provider: TarsKeyedProvider,

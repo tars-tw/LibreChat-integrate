@@ -103,6 +103,8 @@ const {
   parseTrustedProxyHops,
   publicPageHeaders,
   createAzureReplacer,
+  isLeader,
+  startUploadArchiveStagingSweep,
 } = require('@librechat/api');
 const { connectDb, indexSync } = require('~/db');
 const {
@@ -422,6 +424,13 @@ const startServer = async () => {
   registerShutdownTask('marketplace jobs', marketplaceJobs.stop, { phase: 'pre-drain' });
   const expiredFileSweep = startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
   registerShutdownTask('file sweeps', expiredFileSweep.stop, { phase: 'pre-drain' });
+  /** TARS: drop audit-archive uploads that were never sent (see tars/uploadArchive). */
+  const uploadArchiveSweep = startUploadArchiveStagingSweep({ isLeader });
+  if (uploadArchiveSweep) {
+    registerShutdownTask('upload archive staging sweep', () => clearInterval(uploadArchiveSweep), {
+      phase: 'pre-drain',
+    });
+  }
   tarsSharing.start(appConfig);
   /** TARS: resend chat mirrors and usage reports that failed while pwc_tars was unreachable. */
   startTarsOutbox(appConfig);
