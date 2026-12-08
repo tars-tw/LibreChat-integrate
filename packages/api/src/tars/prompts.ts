@@ -1,7 +1,9 @@
 import { logger } from '@librechat/data-schemas';
+import type { TarsAccessUser } from '~/auth/tars';
 import { tarsFetch, isTarsConfigured } from './client';
 import { fetchTarsKnowledgeBases } from './knowledge';
 import { fetchTarsDomainById } from './domains';
+import { isTarsAdminUser } from '~/auth/tars';
 
 /** Which pwc_tars table a prompt lives in — its visibility tier. */
 export type TarsPromptScope = 'personal' | 'domain' | 'knowledge_base' | 'agent';
@@ -338,6 +340,46 @@ export function renameTarsAgentPromptCategory(
   baseUrl?: string,
 ): Promise<{ updated_count: number }> {
   return putTarsPromptCategory(tarsId, input, agentId, baseUrl);
+}
+
+/** The ids that send a generic prompt write to the 專用腦 or knowledge-base table. */
+export interface TarsPromptWriteScope {
+  domain_id?: unknown;
+  knowledge_base_id?: unknown;
+}
+
+/** Why a generic prompt write was refused, as the route answers it. */
+export interface TarsPromptWriteDenial {
+  status: 403 | 404;
+  error: string;
+}
+
+/**
+ * Whether the caller may create, edit, delete or re-categorize a personal,
+ * 專用腦 or knowledge-base prompt (agent prompts have their own routes).
+ * pwc_tars checks nothing on these writes and picks the table by whichever id
+ * is truthy, so this is the only gate: a 專用腦 or knowledge-base prompt takes
+ * a pwc_tars admin, as reading one does, and a personal prompt named by id must
+ * be one of the caller's own (the list their prompts page shows). Creating and
+ * re-categorizing personal prompts need no check: pwc_tars files them under the
+ * caller. Resolves to `null` when the write may go ahead.
+ */
+export async function checkTarsPromptWrite(
+  user: TarsAccessUser | null | undefined,
+  scope: TarsPromptWriteScope | null | undefined,
+  promptId?: string,
+  baseUrl?: string,
+): Promise<TarsPromptWriteDenial | null> {
+  if (scope?.domain_id || scope?.knowledge_base_id) {
+    return isTarsAdminUser(user) ? null : { status: 403, error: 'pwc_tars admin access required' };
+  }
+  if (!promptId) {
+    return null;
+  }
+  const own = await fetchTarsPersonalPrompts(user?.tarsId ?? '', baseUrl);
+  return own.some((prompt) => String(prompt.id) === promptId)
+    ? null
+    : { status: 404, error: 'pwc_tars prompt not found' };
 }
 
 export async function deleteTarsPrompt(
