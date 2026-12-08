@@ -64,7 +64,7 @@ const callVerify = (username, password, useSso = false) =>
     const req = { body: { use_sso: useSso } };
     verifyCallback(req, username, password, (err, user, info) => {
       if (err) return reject(err);
-      resolve({ user, info });
+      resolve({ user, info, req });
     });
   });
 
@@ -280,5 +280,37 @@ describe('tarsStrategy', () => {
     await callVerify('jdoe', 'secret');
 
     expect(authenticateTars).toHaveBeenCalledWith('jdoe', 'secret', false);
+  });
+
+  it("hands pwc_tars's session lifetime to the login controller, not to the user record", async () => {
+    const sessionLifetimeMs = 12 * 60 * 60 * 1000;
+    authenticateTars.mockResolvedValue({ ...adminTarsUser, sessionLifetimeMs });
+
+    const { user, req } = await callVerify('jdoe', 'secret');
+
+    expect(req.sessionExpiresIn).toBe(sessionLifetimeMs);
+    expect(user).not.toHaveProperty('sessionLifetimeMs');
+    expect(updateUser.mock.calls[0][1]).not.toHaveProperty('sessionLifetimeMs');
+  });
+
+  it('sets no session lifetime when pwc_tars sent none', async () => {
+    authenticateTars.mockResolvedValue(adminTarsUser);
+
+    const { req } = await callVerify('jdoe', 'secret');
+
+    expect(req.sessionExpiresIn).toBeUndefined();
+  });
+
+  it('sets no session lifetime on a refused login', async () => {
+    authenticateTars.mockResolvedValue({
+      ...adminTarsUser,
+      status: 'inactive',
+      sessionLifetimeMs: 3600000,
+    });
+
+    const { user, req } = await callVerify('jdoe', 'secret');
+
+    expect(user).toBe(false);
+    expect(req.sessionExpiresIn).toBeUndefined();
   });
 });
