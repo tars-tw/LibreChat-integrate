@@ -53,6 +53,8 @@ const SYSCONFIG_FETCH_TIMEOUT_MS = 3_000;
 
 let cachedKeys: Map<string, string> | null = null;
 let cachedAt = 0;
+/** Whether one refresh has succeeded; until then an empty cache means "unknown", not "unset". */
+let loadedOnce = false;
 let inflight: Promise<Map<string, string> | null> | null = null;
 
 /** All system parameters; callers filter on `is_displayed` where the listing needs it. */
@@ -99,6 +101,7 @@ async function refreshKeyCache(): Promise<Map<string, string> | null> {
       }
     }
     cachedKeys = keys;
+    loadedOnce = true;
   } catch (error) {
     logger.warn(
       `[TarsSysConfig] Failed to refresh sys_config keys; ${
@@ -130,6 +133,16 @@ export async function getTarsSysConfigValue(key: string): Promise<string | undef
     await inflight;
   }
   return cachedKeys?.get(key);
+}
+
+/**
+ * False while the TARS integration is configured but sys_config has never been read
+ * successfully (pwc_tars was down since this process started). Callers that must not
+ * mistake "could not read" for "not set", such as the audit archive, check this after
+ * {@link getTarsSysConfigValue}.
+ */
+export function isTarsSysConfigLoaded(): boolean {
+  return !isTarsConfigured() || loadedOnce;
 }
 
 /** The active sys_config API key for a provider — see {@link getTarsSysConfigValue}. */

@@ -17,6 +17,7 @@ const USER_FACING_UPLOAD_ERRORS = [
   /* tars/uploadArchive: a listed agent's attachment must be archived for audit. The
    * message carries no path or file name, so it is safe to show even when redacting. */
   ['attachment could not be archived', '這個助手的附件必須歸檔，但歸檔失敗，請聯絡管理員。'],
+  ['archive settings unavailable', '暫時無法讀取附件歸檔設定，請稍後再試。'],
 ] as const;
 
 const ASCII_FILENAME_SAFE_PATTERN = /^[a-zA-Z0-9._-]$/;

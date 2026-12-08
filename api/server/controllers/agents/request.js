@@ -13,7 +13,7 @@ const {
   applyForcedTemporaryRequest,
   resolveResumableRetention,
   buildMessageFiles,
-  linkAgentChatAttachments,
+  archiveAgentTurnAttachments,
   getReferencedQuotes,
   resolveTitleTiming,
   completedOutcome,
@@ -2188,6 +2188,23 @@ const ResumableAgentController = async (req, res, next, initializeClient, genera
       throw new Error('Recovered steer cannot skip user message persistence');
     }
 
+    /* pwc_tars: an agent listed in AGENT_UPLOAD_ARCHIVE_FOLDERS must have every attachment it
+     * receives archived under the conversation. The id is fixed by now and the files are the
+     * ones initialization validated as the user's; a failure (or an attachment that was not
+     * uploaded in such a chat) throws before the model runs, so the turn is refused. */
+    if (Array.isArray(req.body.files) && req.body.files.length > 0) {
+      const turnAttachments = await client?.options?.attachments;
+      await archiveAgentTurnAttachments({
+        user: req.user,
+        agentId: client?.options?.agent?.id ?? endpointOption?.agent_id,
+        conversationId,
+        messageId: preallocatedUserMessageId,
+        files: Array.isArray(turnAttachments)
+          ? buildMessageFiles(req.body.files, turnAttachments)
+          : [],
+      });
+    }
+
     if (job.abortController.signal.aborted) {
       await GenerationJobManager.completeJob(
         streamId,
@@ -3123,16 +3140,6 @@ const ResumableAgentController = async (req, res, next, initializeClient, genera
           const files = buildMessageFiles(req.body.files, client.options.attachments);
           if (files.length > 0) {
             userMessage.files = files;
-            /* pwc_tars: tie these attachments to the conversation in the audit archive of an
-             * agent listed in AGENT_UPLOAD_ARCHIVE_FOLDERS (a new chat's first upload is
-             * archived before the conversation exists). Never throws, so not awaited. */
-            void linkAgentChatAttachments({
-              user: req.user,
-              agentId: endpointOption?.agent_id ?? req.body?.agent_id,
-              conversationId,
-              messageId: userMessage.messageId,
-              files,
-            });
           }
           delete userMessage.image_urls;
         }
