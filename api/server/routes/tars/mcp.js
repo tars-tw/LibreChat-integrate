@@ -20,6 +20,10 @@ const {
   updateUserTarsMcpServer,
   saveUserTarsMcpCredentials,
   clearUserTarsMcpCredentials,
+  listUserTarsMcpOAuth,
+  startUserTarsMcpOAuth,
+  completeUserTarsMcpOAuth,
+  disconnectUserTarsMcpOAuth,
   invalidateTarsMcpToolsCache,
   adminUpdateTarsMcpTool,
   adminDeleteTarsMcpTool,
@@ -503,6 +507,51 @@ router.delete(
   userMiddleware,
   userHandler('DELETE /api/tars/mcp/user/servers/:serverId/credentials', async (req, tarsId) => {
     await clearUserTarsMcpCredentials(tarsId, req.params.serverId);
+    return { success: true };
+  }),
+);
+
+/**
+ * The user's own sign-ins to pwc_tars servers that run on the user's OAuth account (e.g.
+ * Microsoft 365). pwc_tars holds the tokens; these routes only start the sign-in and hand the
+ * provider's answer from the callback page back to pwc_tars, signed as the user.
+ */
+router.get(
+  '/mcp/user/oauth',
+  userMiddleware,
+  userHandler('GET /api/tars/mcp/user/oauth', async (_req, tarsId) => ({
+    servers: await listUserTarsMcpOAuth(tarsId),
+  })),
+);
+
+router.post(
+  '/mcp/user/oauth/token',
+  userMiddleware,
+  userHandler('POST /api/tars/mcp/user/oauth/token', async (req, tarsId) => {
+    const { code, state } = req.body ?? {};
+    if (typeof code !== 'string' || typeof state !== 'string' || !code || !state) {
+      const error = new Error('code and state are required');
+      error.status = 400;
+      error.serverMessage = 'code and state are required';
+      throw error;
+    }
+    return { result: await completeUserTarsMcpOAuth(tarsId, code, state) };
+  }),
+);
+
+router.post(
+  '/mcp/user/oauth/:serverId/authorize',
+  userMiddleware,
+  userHandler('POST /api/tars/mcp/user/oauth/:serverId/authorize', async (req, tarsId) => ({
+    result: await startUserTarsMcpOAuth(tarsId, req.params.serverId),
+  })),
+);
+
+router.delete(
+  '/mcp/user/oauth/:serverId',
+  userMiddleware,
+  userHandler('DELETE /api/tars/mcp/user/oauth/:serverId', async (req, tarsId) => {
+    await disconnectUserTarsMcpOAuth(tarsId, req.params.serverId);
     return { success: true };
   }),
 );
