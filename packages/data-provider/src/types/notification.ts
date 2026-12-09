@@ -58,6 +58,14 @@ export type TTarsNotificationOption = {
   label: string;
 };
 
+/** pwc_tars's notification colors (`render.TONE_COLORS`). */
+export type TTarsNotificationTone = 'success' | 'warning' | 'failed' | 'info';
+
+/** A result an event can end with; `tone` colors it, absent on results from older pwc_tars. */
+export type TTarsNotificationOutcome = TTarsNotificationOption & {
+  tone?: TTarsNotificationTone;
+};
+
 export type TTarsNotificationVariable = {
   key: string;
   label: string;
@@ -69,10 +77,15 @@ export type TTarsNotificationEvent = {
   category: string;
   name: string;
   description: string | null;
-  outcomes: TTarsNotificationOption[];
+  outcomes: TTarsNotificationOutcome[];
   variables: TTarsNotificationVariable[];
   dynamic_recipients: TTarsNotificationOption[];
   scope_types: TTarsNotificationScopeType[];
+  /**
+   * When every rule of the event notifies, whatever the rule says: `every` for an event with a
+   * single result, which never changes. Absent from a pwc_tars older than 帳號被鎖定.
+   */
+  fixed_notify_mode?: TTarsNotificationNotifyMode | null;
   is_enabled: boolean;
   sort_order: number;
   updated_at: string | null;
@@ -373,7 +386,7 @@ export type TTarsNotificationTemplate = {
 
 export type TTarsNotificationTemplateDetail = TTarsNotificationTemplate & {
   variables: TTarsNotificationVariable[];
-  outcomes: TTarsNotificationOption[];
+  outcomes: TTarsNotificationOutcome[];
 };
 
 export type TTarsNotificationPreview = {

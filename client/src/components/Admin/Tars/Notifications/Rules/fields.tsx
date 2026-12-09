@@ -1,10 +1,14 @@
 import { useId } from 'react';
 import { Chip, Alert, Label, Radio, Checkbox } from '@librechat/client';
-import type { TTarsNotificationOption, TTarsNotificationNotifyMode } from 'librechat-data-provider';
+import type {
+  TTarsNotificationEvent,
+  TTarsNotificationOption,
+  TTarsNotificationNotifyMode,
+} from 'librechat-data-provider';
 import type { ChannelState } from '../helpers';
 import type { TranslationKeys } from '~/hooks';
+import { MODE_LABEL_KEYS, modeLabelKey, fixedNotifyMode } from './form';
 import { CHANNEL_STATES } from '../helpers';
-import { MODE_LABEL_KEYS } from './form';
 import { useLocalize } from '~/hooks';
 
 const MODE_HINT_KEYS: Record<TTarsNotificationNotifyMode, TranslationKeys> = {
@@ -91,6 +95,56 @@ export function NotifyModeField({
       />
       <p className="text-text-secondary text-xs">{localize(MODE_HINT_KEYS[value])}</p>
     </div>
+  );
+}
+
+/**
+ * Which results notify, and when. A single result needs no choosing, and an event that fixes
+ * the timing (one that cannot change) shows it instead of offering the choice.
+ */
+export function TimingFields({
+  event,
+  outcomes,
+  notifyMode,
+  onOutcomesChange,
+  onNotifyModeChange,
+  problem,
+}: {
+  event: Pick<TTarsNotificationEvent, 'outcomes' | 'fixed_notify_mode'>;
+  outcomes: string[];
+  notifyMode: TTarsNotificationNotifyMode;
+  onOutcomesChange: (outcomes: string[]) => void;
+  onNotifyModeChange: (mode: TTarsNotificationNotifyMode) => void;
+  problem?: TranslationKeys;
+}) {
+  const localize = useLocalize();
+  const fixedMode = fixedNotifyMode(event);
+  return (
+    <>
+      {event.outcomes.length > 1 ? (
+        <OutcomesField
+          options={event.outcomes}
+          value={outcomes}
+          onChange={onOutcomesChange}
+          problem={problem}
+        />
+      ) : (
+        <Problem messageKey={problem} />
+      )}
+      {fixedMode == null ? (
+        <NotifyModeField value={notifyMode} onChange={onNotifyModeChange} />
+      ) : (
+        <div className="space-y-1">
+          <p className="text-text-primary text-sm font-medium">
+            {localize('com_ui_tars_notif_rule_mode')}
+          </p>
+          <p className="text-text-primary text-sm">{localize(modeLabelKey(event, fixedMode))}</p>
+          <p className="text-text-secondary text-xs">
+            {localize('com_ui_tars_notif_rule_mode_fixed_hint')}
+          </p>
+        </div>
+      )}
+    </>
   );
 }
 

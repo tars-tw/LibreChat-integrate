@@ -25,7 +25,7 @@ import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { formatDateTime } from '../../Users/helpers';
 import { CountCard } from '../../Operations/Summary';
 import { useLocalize, useDebounce } from '~/hooks';
-import { OUTCOME_TONES } from '../Rules/form';
+import { payloadTone } from '../Rules/form';
 import LoadFailed from '../LoadFailed';
 import Pager from '../../Audit/Pager';
 import Toolbar from './Toolbar';
@@ -74,7 +74,7 @@ function DispatchRow({
         <span className="flex shrink-0 flex-col items-end gap-1">
           <span className="flex flex-wrap items-center justify-end gap-1.5">
             {dispatch.outcome != null && (
-              <Chip tone={OUTCOME_TONES[dispatch.outcome] ?? 'neutral'}>
+              <Chip tone={payloadTone(dispatch.payload, dispatch.outcome)}>
                 {typeof statusLabel === 'string' && statusLabel !== ''
                   ? statusLabel
                   : (outcomeLabels.get(dispatch.outcome) ?? dispatch.outcome)}
