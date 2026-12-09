@@ -2363,6 +2363,130 @@ export const updateTarsSysConfig = (
   return request.put(endpoints.tarsSysConfigs(), data);
 };
 
+/* 通知設定 — pwc_tars `/api/notification`, admin only. Every reply is `{ data, message }`. */
+type NotificationReply<T> = Promise<t.TTarsNotificationReply<T>>;
+
+export const getTarsNotificationOverview = (): NotificationReply<t.TTarsNotificationOverview> =>
+  request.get(endpoints.tarsNotificationOverview());
+
+export const getTarsNotificationSettings = (): NotificationReply<t.TTarsNotificationSettings> =>
+  request.get(endpoints.tarsNotificationSettings());
+
+export const updateTarsNotificationSettings = (
+  data: Partial<t.TTarsNotificationSettings>,
+): NotificationReply<t.TTarsNotificationSettings> =>
+  request.put(endpoints.tarsNotificationSettings(), data);
+
+export const getTarsNotificationEvents = (): NotificationReply<t.TTarsNotificationEvent[]> =>
+  request.get(endpoints.tarsNotificationEvents());
+
+export const setTarsNotificationEventEnabled = (
+  code: string,
+  isEnabled: boolean,
+): NotificationReply<t.TTarsNotificationEvent> =>
+  request.put(endpoints.tarsNotificationEvent(code), { is_enabled: isEnabled });
+
+export const getTarsNotificationChannels = (): NotificationReply<t.TTarsNotificationChannels> =>
+  request.get(endpoints.tarsNotificationChannels());
+
+export const saveTarsEmailChannel = (
+  data: t.TTarsEmailChannelInput,
+): NotificationReply<t.TTarsEmailChannel & { created: boolean }> =>
+  request.put(endpoints.tarsNotificationEmail(), data);
+
+export const deleteTarsEmailChannel = (): NotificationReply<t.TTarsEmailChannel> =>
+  request.delete(endpoints.tarsNotificationEmail());
+
+export const testTarsEmailChannel = (
+  data: t.TTarsEmailTestInput,
+): NotificationReply<t.TTarsEmailTestResult> =>
+  request.post(endpoints.tarsNotificationEmailTest(), data);
+
+export const createTarsTeamsChannel = (
+  data: t.TTarsTeamsChannelInput,
+): NotificationReply<t.TTarsTeamsChannel> => request.post(endpoints.tarsNotificationTeams(), data);
+
+export const updateTarsTeamsChannel = (
+  id: string,
+  data: t.TTarsTeamsChannelInput,
+): NotificationReply<t.TTarsTeamsChannel> => request.put(endpoints.tarsNotificationTeams(id), data);
+
+export const deleteTarsTeamsChannel = (id: string): NotificationReply<t.TTarsTeamsChannel> =>
+  request.delete(endpoints.tarsNotificationTeams(id));
+
+export const inspectTarsTeamsUrl = (url: string): NotificationReply<t.TTarsTeamsUrlInfo> =>
+  request.post(endpoints.tarsNotificationTeamsInspect(), { url });
+
+export const testTarsTeamsChannel = (id: string): NotificationReply<t.TTarsTeamsTestResult> =>
+  request.post(endpoints.tarsNotificationTeamsAction(id, 'test'), {});
+
+export const confirmTarsTeamsChannel = (
+  id: string,
+  code: string,
+): NotificationReply<t.TTarsTeamsConfirmResult> =>
+  request.post(endpoints.tarsNotificationTeamsAction(id, 'confirm'), { code });
+
+export const getTarsNotificationRules = (
+  filter?: t.TTarsNotificationRuleFilter,
+): NotificationReply<t.TTarsNotificationRule[]> =>
+  request.get(endpoints.tarsNotificationRules(filter));
+
+export const createTarsNotificationRule = (
+  data: t.TTarsNotificationRuleInput,
+): NotificationReply<t.TTarsNotificationRule> =>
+  request.post(endpoints.tarsNotificationRules(), data);
+
+export const updateTarsNotificationRule = (
+  id: string,
+  data: t.TTarsNotificationRuleInput,
+): NotificationReply<t.TTarsNotificationRule> =>
+  request.put(endpoints.tarsNotificationRule(id), data);
+
+export const deleteTarsNotificationRule = (
+  id: string,
+): NotificationReply<t.TTarsNotificationRule> => request.delete(endpoints.tarsNotificationRule(id));
+
+export const getTarsNotificationTemplates = (): NotificationReply<t.TTarsNotificationTemplate[]> =>
+  request.get(endpoints.tarsNotificationTemplates());
+
+export const getTarsNotificationTemplate = (
+  id: string,
+): NotificationReply<t.TTarsNotificationTemplateDetail> =>
+  request.get(endpoints.tarsNotificationTemplate(id));
+
+export const previewTarsNotificationTemplate = (
+  id: string,
+  variables?: Record<string, string | string[]>,
+): NotificationReply<t.TTarsNotificationPreview> =>
+  request.post(endpoints.tarsNotificationTemplateAction(id, 'preview'), { variables });
+
+export const testTarsNotificationTemplate = (
+  id: string,
+  data: t.TTarsNotificationTemplateTestInput,
+): NotificationReply<t.TTarsNotificationTemplateTestResult> =>
+  request.post(endpoints.tarsNotificationTemplateAction(id, 'test'), data);
+
+export const getTarsNotificationDispatches = (
+  filter?: t.TTarsNotificationDispatchFilter,
+): NotificationReply<t.TTarsNotificationDispatchPage> =>
+  request.get(endpoints.tarsNotificationDispatches(filter));
+
+export const getTarsNotificationDispatch = (
+  id: string,
+): NotificationReply<t.TTarsNotificationDispatchDetail> =>
+  request.get(endpoints.tarsNotificationDispatch(id));
+
+export const resendTarsNotification = (
+  id: string,
+  logIds?: string[],
+): NotificationReply<{ count: number }> =>
+  request.post(endpoints.tarsNotificationResend(id), logIds ? { log_ids: logIds } : {});
+
+export const getTarsNotificationLogs = (
+  filter?: t.TTarsNotificationLogFilter,
+): NotificationReply<t.TTarsNotificationLogPage> =>
+  request.get(endpoints.tarsNotificationLogs(filter));
+
 export const getTarsMcpServers = (): Promise<t.TTarsMcpServersResponse> => {
   return request.get(endpoints.tarsMcpAdminServers());
 };

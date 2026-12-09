@@ -619,6 +619,36 @@ export const tarsPrompt = (id: string, query?: { domainId?: string; knowledgeBas
   return qs ? `${BASE_URL}/api/tars/prompts/${id}?${qs}` : `${BASE_URL}/api/tars/prompts/${id}`;
 };
 export const tarsSysConfigs = () => `${BASE_URL}/api/tars/sys-configs`;
+const tarsNotifications = (path = '') => `${BASE_URL}/api/tars/notifications${path}`;
+export const tarsNotificationOverview = () => tarsNotifications('/overview');
+export const tarsNotificationSettings = () => tarsNotifications('/settings');
+export const tarsNotificationEvents = () => tarsNotifications('/events');
+export const tarsNotificationEvent = (code: string) =>
+  tarsNotifications(`/events/${encodeURIComponent(code)}`);
+export const tarsNotificationChannels = () => tarsNotifications('/channels');
+export const tarsNotificationEmail = () => tarsNotifications('/channels/email');
+export const tarsNotificationEmailTest = () => tarsNotifications('/channels/email/test');
+export const tarsNotificationTeams = (id?: string) =>
+  tarsNotifications(id ? `/channels/teams/${encodeURIComponent(id)}` : '/channels/teams');
+export const tarsNotificationTeamsInspect = () => tarsNotifications('/channels/teams/inspect');
+export const tarsNotificationTeamsAction = (id: string, action: 'test' | 'confirm') =>
+  `${tarsNotificationTeams(id)}/${action}`;
+export const tarsNotificationRules = (filter: t.TTarsNotificationRuleFilter = {}) =>
+  tarsNotifications(`/rules${buildQuery(filter)}`);
+export const tarsNotificationRule = (id: string) =>
+  tarsNotifications(`/rules/${encodeURIComponent(id)}`);
+export const tarsNotificationTemplates = () => tarsNotifications('/templates');
+export const tarsNotificationTemplate = (id: string) =>
+  tarsNotifications(`/templates/${encodeURIComponent(id)}`);
+export const tarsNotificationTemplateAction = (id: string, action: 'preview' | 'test') =>
+  `${tarsNotificationTemplate(id)}/${action}`;
+export const tarsNotificationDispatches = (filter: t.TTarsNotificationDispatchFilter = {}) =>
+  tarsNotifications(`/dispatches${buildQuery(filter)}`);
+export const tarsNotificationDispatch = (id: string) =>
+  tarsNotifications(`/dispatches/${encodeURIComponent(id)}`);
+export const tarsNotificationResend = (id: string) => `${tarsNotificationDispatch(id)}/resend`;
+export const tarsNotificationLogs = (filter: t.TTarsNotificationLogFilter = {}) =>
+  tarsNotifications(`/logs${buildQuery(filter)}`);
 export const tarsSystemSettings = () => `${BASE_URL}/api/tars/settings`;
 export const tarsSystemLogo = () => `${BASE_URL}/api/tars/settings/logo`;
 export const tarsSystemLicense = () => `${BASE_URL}/api/tars/settings/license`;

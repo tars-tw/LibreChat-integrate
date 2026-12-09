@@ -32,6 +32,7 @@ export * from './plugins';
 export * from './models';
 export * from './modelProfiles';
 export * from './names';
+export * from './notification';
 export * from './outbox';
 export * from './ownership';
 export * from './prompts';

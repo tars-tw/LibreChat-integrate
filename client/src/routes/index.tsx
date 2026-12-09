@@ -110,6 +110,11 @@ const loadSystemSettingsView = () =>
     Component: m.SystemSettingsView,
   }));
 
+const loadNotificationsView = () =>
+  import('~/components/Admin/Tars/Notifications').then((m) => ({
+    Component: m.NotificationsView,
+  }));
+
 const loadAuditMessagesView = () =>
   import('~/components/Admin/Tars/Audit').then((m) => ({
     Component: m.AuditView,
@@ -455,6 +460,10 @@ export const router = createBrowserRouter(
                 {
                   path: 'admin/model-keys',
                   lazy: loadModelKeysView,
+                },
+                {
+                  path: 'admin/notifications',
+                  lazy: loadNotificationsView,
                 },
                 {
                   path: 'admin/issues',

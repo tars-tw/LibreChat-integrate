@@ -83,6 +83,8 @@ export enum QueryKeys {
   tarsModelPermissions = 'tarsModelPermissions',
   tarsPrompts = 'tarsPrompts',
   tarsSysConfigs = 'tarsSysConfigs',
+  /** `[key, part, ...args]`; invalidating `[key]` refreshes the whole 通知設定 page. */
+  tarsNotifications = 'tarsNotifications',
   tarsUsers = 'tarsUsers',
   tarsUserGroups = 'tarsUserGroups',
   tarsRoles = 'tarsRoles',
