@@ -193,7 +193,7 @@ export async function createTarsDomain(
   if (!pluginFunctions || body.domain_functions !== undefined) {
     return created;
   }
-  return updateTarsDomain(
+  return putTarsDomain(
     tarsId,
     created.id,
     {
@@ -204,30 +204,66 @@ export async function createTarsDomain(
         baseUrl,
       ),
     },
+    created,
     baseUrl,
   );
 }
 
+/**
+ * The fields pwc_tars `update_domain` replaces outright: one left out is stored as ''
+ * and, for `role_ids`, the brain is also taken out of every role's `domain_ids`. It
+ * keeps every other field a request leaves out.
+ */
+const TARS_DOMAIN_REPLACED_FIELDS = ['role_ids', 'prompt_instruction', 'iframe_url'] as const;
+
+type TarsDomainUpdateBody = Omit<TarsDomainInput, 'plugin_functions'>;
+
+/** The update body with every replaced field the caller left out carried over from `stored`. */
+const keepStoredDomainFields = (
+  body: TarsDomainUpdateBody,
+  stored: TarsDomain,
+): TarsDomainUpdateBody =>
+  TARS_DOMAIN_REPLACED_FIELDS.reduce<TarsDomainUpdateBody>(
+    (kept, field) => (kept[field] === undefined ? { ...kept, [field]: stored[field] ?? '' } : kept),
+    body,
+  );
+
+async function putTarsDomain(
+  tarsId: string,
+  domainId: number | string,
+  input: TarsDomainInput,
+  stored: TarsDomain | null,
+  baseUrl?: string,
+): Promise<TarsDomain> {
+  const { plugin_functions: pluginFunctions, ...body } = input;
+  if (pluginFunctions && body.domain_functions === undefined) {
+    body.domain_functions = await mergedPluginFunctions(
+      stored?.domain_functions,
+      pluginFunctions,
+      baseUrl,
+    );
+  }
+  const sent = stored ? keepStoredDomainFields(body, stored) : body;
+  const data = await tarsFetch<{ domain: TarsDomain }>(
+    `/api/domain_settings/update_domain/${encodeURIComponent(String(domainId))}`,
+    { method: 'PUT', body: { ...sent, updated_by: tarsId }, baseUrl },
+  );
+  return data.domain;
+}
+
+/**
+ * Updates a brain with only the fields given: the stored brain is read first so a
+ * field pwc_tars would otherwise clear (its role bindings above all) keeps its value.
+ * pwc_tars answers 404 itself for a brain the read did not find.
+ */
 export async function updateTarsDomain(
   tarsId: string,
   domainId: number | string,
   input: TarsDomainInput,
   baseUrl?: string,
 ): Promise<TarsDomain> {
-  const { plugin_functions: pluginFunctions, ...body } = input;
-  if (pluginFunctions && body.domain_functions === undefined) {
-    const existing = await fetchTarsDomain(domainId, baseUrl);
-    body.domain_functions = await mergedPluginFunctions(
-      existing?.domain_functions,
-      pluginFunctions,
-      baseUrl,
-    );
-  }
-  const data = await tarsFetch<{ domain: TarsDomain }>(
-    `/api/domain_settings/update_domain/${encodeURIComponent(String(domainId))}`,
-    { method: 'PUT', body: { ...body, updated_by: tarsId }, baseUrl },
-  );
-  return data.domain;
+  const stored = await fetchTarsDomain(domainId, baseUrl);
+  return putTarsDomain(tarsId, domainId, input, stored, baseUrl);
 }
 
 /**
