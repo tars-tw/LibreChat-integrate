@@ -13,6 +13,7 @@ describe('admin-only menu keys', () => {
         'admin.system_settings',
         'admin.system_config',
         'admin.model_keys',
+        'admin.notifications',
       ].sort(),
     );
   });

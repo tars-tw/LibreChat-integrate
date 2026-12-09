@@ -1,0 +1,104 @@
+import { useQuery } from '@tanstack/react-query';
+import { QueryKeys, dataService } from 'librechat-data-provider';
+import type {
+  TTarsNotificationRule,
+  TTarsNotificationEvent,
+  TTarsNotificationReply,
+  TTarsNotificationLogPage,
+  TTarsNotificationPreview,
+  TTarsNotificationChannels,
+  TTarsNotificationOverview,
+  TTarsNotificationTemplate,
+  TTarsNotificationLogFilter,
+  TTarsNotificationRuleFilter,
+  TTarsNotificationDispatchPage,
+  TTarsNotificationDispatchFilter,
+  TTarsNotificationDispatchDetail,
+  TTarsNotificationTemplateDetail,
+} from 'librechat-data-provider';
+import type { QueryKey, QueryObserverResult } from '@tanstack/react-query';
+
+type Fetch<T> = () => Promise<TTarsNotificationReply<T>>;
+
+/**
+ * Every 通知設定 read hangs under `[QueryKeys.tarsNotifications]`, so one invalidation
+ * after a change refreshes the cards, channels, rules and records together. The page
+ * is admin-only and changes only through itself, so a focus or reconnect does not refetch.
+ */
+function useNotificationQuery<T>(
+  key: QueryKey,
+  fetch: Fetch<T>,
+  options: { enabled?: boolean; keepPreviousData?: boolean } = {},
+): QueryObserverResult<T | null> {
+  return useQuery<TTarsNotificationReply<T>, unknown, T | null>(
+    [QueryKeys.tarsNotifications, ...key],
+    fetch,
+    {
+      select: (reply) => reply.data,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      ...options,
+    },
+  );
+}
+
+export const useTarsNotificationOverviewQuery = () =>
+  useNotificationQuery<TTarsNotificationOverview>(['overview'], () =>
+    dataService.getTarsNotificationOverview(),
+  );
+
+export const useTarsNotificationEventsQuery = () =>
+  useNotificationQuery<TTarsNotificationEvent[]>(['events'], () =>
+    dataService.getTarsNotificationEvents(),
+  );
+
+export const useTarsNotificationChannelsQuery = () =>
+  useNotificationQuery<TTarsNotificationChannels>(['channels'], () =>
+    dataService.getTarsNotificationChannels(),
+  );
+
+export const useTarsNotificationRulesQuery = (filter: TTarsNotificationRuleFilter = {}) =>
+  useNotificationQuery<TTarsNotificationRule[]>(['rules', filter], () =>
+    dataService.getTarsNotificationRules(filter),
+  );
+
+export const useTarsNotificationTemplatesQuery = () =>
+  useNotificationQuery<TTarsNotificationTemplate[]>(['templates'], () =>
+    dataService.getTarsNotificationTemplates(),
+  );
+
+export const useTarsNotificationTemplateQuery = (id: string | null) =>
+  useNotificationQuery<TTarsNotificationTemplateDetail>(
+    ['template', id],
+    () => dataService.getTarsNotificationTemplate(id ?? ''),
+    { enabled: id != null },
+  );
+
+/** Rendered from the template's sample values; a POST on pwc_tars, but it changes nothing. */
+export const useTarsNotificationPreviewQuery = (id: string | null) =>
+  useNotificationQuery<TTarsNotificationPreview>(
+    ['preview', id],
+    () => dataService.previewTarsNotificationTemplate(id ?? ''),
+    { enabled: id != null },
+  );
+
+export const useTarsNotificationDispatchesQuery = (filter: TTarsNotificationDispatchFilter) =>
+  useNotificationQuery<TTarsNotificationDispatchPage>(
+    ['dispatches', filter],
+    () => dataService.getTarsNotificationDispatches(filter),
+    { keepPreviousData: true },
+  );
+
+export const useTarsNotificationDispatchQuery = (id: string | null) =>
+  useNotificationQuery<TTarsNotificationDispatchDetail>(
+    ['dispatch', id],
+    () => dataService.getTarsNotificationDispatch(id ?? ''),
+    { enabled: id != null },
+  );
+
+export const useTarsNotificationLogsQuery = (filter: TTarsNotificationLogFilter) =>
+  useNotificationQuery<TTarsNotificationLogPage>(
+    ['logs', filter],
+    () => dataService.getTarsNotificationLogs(filter),
+    { keepPreviousData: true },
+  );

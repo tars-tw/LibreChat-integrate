@@ -1,0 +1,433 @@
+import type { TTarsJsonField } from './tars';
+
+/**
+ * pwc_tars's notification module (`/api/notification`), relayed by LibreChat at
+ * `/api/tars/notifications`. Field names follow pwc_tars's JSON so nothing is renamed
+ * on the way through; times are UTC ISO strings.
+ */
+
+/** Every relayed reply: pwc_tars's `data`, and its `message` when it sent one (已新增, 已刪除). */
+export type TTarsNotificationReply<T> = {
+  data: T | null;
+  message?: string;
+};
+
+export type TTarsNotificationChannelType = 'email' | 'teams';
+export type TTarsNotificationScopeType = 'all' | 'knowledge_base' | 'schedule';
+export type TTarsNotificationNotifyMode = 'on_change' | 'every';
+export type TTarsNotificationRecipientType = 'user' | 'group' | 'dynamic' | 'email';
+export type TTarsNotificationTestStatus = 'success' | 'failed' | 'pending';
+export type TTarsNotificationStepStatus = 'success' | 'failed' | 'skipped' | 'pending';
+export type TTarsNotificationDispatchStatus =
+  | 'waiting'
+  | 'pending'
+  | 'sending'
+  | 'done'
+  | 'skipped';
+export type TTarsNotificationLogStatus = 'pending' | 'sent' | 'failed' | 'skipped';
+export type TTarsSmtpSecurity = 'starttls' | 'ssl' | 'none';
+
+export type TTarsNotificationSettings = {
+  enabled: boolean;
+  /** Links in a notification start here; empty leaves them out. */
+  site_url: string;
+  retention_days: number;
+};
+
+export type TTarsNotificationOverview = {
+  settings: TTarsNotificationSettings;
+  email: {
+    configured: boolean;
+    is_enabled: boolean;
+    verified: boolean;
+    host: string | null;
+    from_address: string | null;
+    last_test_status: TTarsNotificationTestStatus | null;
+    last_test_at: string | null;
+  };
+  teams: { total: number; enabled: number; verified: number };
+  /** Real (non-test) deliveries over the last `days`. */
+  recent: { days: number; sent: number; failed: number; skipped: number };
+  /** Events held until background processing finishes. */
+  waiting: number;
+  rules: { total: number; enabled: number };
+};
+
+export type TTarsNotificationOption = {
+  value: string;
+  label: string;
+};
+
+export type TTarsNotificationVariable = {
+  key: string;
+  label: string;
+  sample: string | string[];
+};
+
+export type TTarsNotificationEvent = {
+  code: string;
+  category: string;
+  name: string;
+  description: string | null;
+  outcomes: TTarsNotificationOption[];
+  variables: TTarsNotificationVariable[];
+  dynamic_recipients: TTarsNotificationOption[];
+  scope_types: TTarsNotificationScopeType[];
+  is_enabled: boolean;
+  sort_order: number;
+  updated_at: string | null;
+  updated_by: string | null;
+  rule_count: number;
+  enabled_rule_count: number;
+};
+
+/** One step of an SMTP or Teams test, with what the admin can check against their own setup. */
+export type TTarsNotificationTestStep = {
+  step: string;
+  label: string;
+  status: TTarsNotificationStepStatus;
+  detail: string;
+  info: Record<string, TTarsJsonField>;
+  elapsed_ms: number;
+  hint: string;
+};
+
+export type TTarsNotificationTestDetail = {
+  steps: TTarsNotificationTestStep[];
+  error: string | null;
+  to?: string | null;
+  verify_failures?: number;
+};
+
+export type TTarsSmtpConfig = {
+  host: string;
+  port: number;
+  security: TTarsSmtpSecurity;
+  username: string;
+  from_address: string;
+  from_name: string;
+  reply_to: string;
+  verify_tls: boolean;
+  timeout_seconds: number;
+  max_recipients: number;
+  helo_name: string;
+};
+
+/** What pwc_tars keeps of a Teams workflow URL; the URL itself (it carries `sig=`) is never returned. */
+export type TTarsTeamsWorkflow = {
+  host: string;
+  kind: string;
+  region: string;
+  environment: string;
+  workflow_id: string;
+};
+
+type TTarsNotificationChannelBase = {
+  id: string;
+  name: string;
+  description: string | null;
+  has_secret: boolean;
+  is_enabled: boolean;
+  verified_at: string | null;
+  verified_by: string | null;
+  verify_pending: boolean;
+  last_test_at: string | null;
+  last_test_status: TTarsNotificationTestStatus | null;
+  last_test_detail: TTarsNotificationTestDetail | null;
+  created_at: string | null;
+  created_by: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  rule_count: number;
+};
+
+export type TTarsEmailChannel = TTarsNotificationChannelBase & {
+  channel_type: 'email';
+  config: TTarsSmtpConfig;
+};
+
+export type TTarsTeamsChannel = TTarsNotificationChannelBase & {
+  channel_type: 'teams';
+  config: TTarsTeamsWorkflow;
+  /** Labels of the rules that send here; a channel in use cannot be deleted. */
+  rules: string[];
+};
+
+export type TTarsNotificationChannels = {
+  email: TTarsEmailChannel | null;
+  teams: TTarsTeamsChannel[];
+};
+
+export type TTarsEmailChannelInput = {
+  name?: string;
+  description?: string;
+  is_enabled?: boolean;
+  /** Blank keeps the stored password. */
+  password?: string;
+  config?: Partial<TTarsSmtpConfig>;
+};
+
+export type TTarsEmailTestInput = TTarsEmailChannelInput & {
+  /** Sends one test message when set; otherwise only connects and signs in. */
+  to_address?: string;
+};
+
+export type TTarsEmailTestResult = {
+  ok: boolean;
+  error: string | null;
+  steps: TTarsNotificationTestStep[];
+  tested_at: string;
+  /** The form matched the saved settings, so the result was recorded on the channel. */
+  saved_channel: boolean;
+};
+
+export type TTarsTeamsChannelInput = {
+  name?: string;
+  description?: string;
+  is_enabled?: boolean;
+  /** Blank keeps the stored URL. */
+  url?: string;
+};
+
+export type TTarsTeamsUrlInfo = TTarsTeamsWorkflow & { has_signature: boolean };
+
+export type TTarsTeamsTestResult = {
+  ok: boolean;
+  error: string | null;
+  steps: TTarsNotificationTestStep[];
+  tested_at: string;
+  /** The code posted to the channel stays valid until then. */
+  expires_at?: string;
+};
+
+export type TTarsTeamsConfirmResult = {
+  ok: boolean;
+  error?: string | null;
+};
+
+export type TTarsNotificationRecipient =
+  | { type: 'user' | 'group' | 'dynamic'; id: string }
+  | { type: 'email'; value: string };
+
+/** A recipient as the page shows it; `status` is `inactive` for a disabled user or group. */
+export type TTarsNotificationRecipientView = {
+  type: TTarsNotificationRecipientType;
+  id?: string;
+  value?: string;
+  name: string;
+  email?: string | null;
+  status: string;
+  /** A user without an email address receives nothing by mail. */
+  has_email?: boolean;
+  missing?: boolean;
+};
+
+export type TTarsNotificationScopeView = {
+  type: TTarsNotificationScopeType;
+  id: string | null;
+  name?: string | null;
+  knowledge_base_id?: string | null;
+  knowledge_base_name?: string | null;
+  dataset_type?: string | null;
+  dataset_type_label?: string | null;
+  /** The knowledge base or schedule was deleted. */
+  missing?: boolean;
+};
+
+export type TTarsNotificationRule = {
+  id: string;
+  event_code: string;
+  name: string | null;
+  scope_type: TTarsNotificationScopeType;
+  scope_id: string | null;
+  outcomes: string[];
+  notify_mode: TTarsNotificationNotifyMode;
+  send_email: boolean;
+  teams_channel_ids: string[];
+  recipients: TTarsNotificationRecipient[];
+  template_id: string | null;
+  is_enabled: boolean;
+  created_at: string | null;
+  created_by: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  label: string;
+  event_name: string | null;
+  scope: TTarsNotificationScopeView;
+  recipients_display: TTarsNotificationRecipientView[];
+  teams_channels: {
+    id: string;
+    name: string | null;
+    missing: boolean;
+    is_enabled: boolean;
+    verified: boolean;
+  }[];
+};
+
+/** A rule edit sends only what changed; pwc_tars keeps every field left out. */
+export type TTarsNotificationRuleInput = {
+  event_code?: string;
+  name?: string;
+  scope_type?: TTarsNotificationScopeType;
+  scope_id?: string | null;
+  outcomes?: string[];
+  notify_mode?: TTarsNotificationNotifyMode;
+  send_email?: boolean;
+  recipients?: TTarsNotificationRecipient[];
+  teams_channel_ids?: string[];
+  is_enabled?: boolean;
+};
+
+export type TTarsNotificationRuleFilter = {
+  event_code?: string;
+  scope_type?: TTarsNotificationScopeType;
+  scope_id?: string;
+};
+
+export type TTarsNotificationTemplateContent = {
+  subject: string;
+  title: string;
+  summary: string;
+  facts: { label: string; value: string }[];
+  message?: { label: string; value: string };
+  list?: { label: string; items: string };
+  action?: { label: string; url: string };
+  footer?: string;
+};
+
+export type TTarsNotificationTemplate = {
+  id: string;
+  event_code: string;
+  name: string;
+  locale: string;
+  content: TTarsNotificationTemplateContent;
+  is_system: boolean;
+  is_default: boolean;
+  created_at: string | null;
+  created_by: string | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  event_name: string | null;
+};
+
+export type TTarsNotificationTemplateDetail = TTarsNotificationTemplate & {
+  variables: TTarsNotificationVariable[];
+  outcomes: TTarsNotificationOption[];
+};
+
+export type TTarsNotificationPreview = {
+  subject: string;
+  html: string;
+  text: string;
+  /** The Teams Adaptive Card, as posted. */
+  card: TTarsJsonField;
+};
+
+export type TTarsNotificationTemplateTestInput = {
+  to_address?: string;
+  teams_channel_ids?: string[];
+};
+
+export type TTarsNotificationTemplateTestResult = {
+  ok: boolean;
+  results: {
+    channel_type: TTarsNotificationChannelType;
+    recipient: string;
+    ok: boolean;
+    error: string | null;
+    hint: string;
+  }[];
+};
+
+export type TTarsNotificationPage<T, S> = {
+  items: T[];
+  total: number;
+  page: number;
+  page_size: number;
+  /** Counts per status across the whole filtered set, not just this page. */
+  summary: S;
+};
+
+export type TTarsNotificationDispatch = {
+  id: string;
+  event_code: string;
+  event_name: string | null;
+  source_type: string | null;
+  source_id: string | null;
+  outcome: string | null;
+  title: string | null;
+  /** The variables the notification was rendered from. */
+  payload: Record<string, TTarsJsonField>;
+  context: TTarsJsonField;
+  status: TTarsNotificationDispatchStatus;
+  status_message: string | null;
+  wait_until: string | null;
+  sent_count: number;
+  failed_count: number;
+  created_at: string | null;
+  updated_at: string | null;
+  completed_at: string | null;
+};
+
+export type TTarsNotificationLog = {
+  id: string;
+  dispatch_id: string | null;
+  event_code: string | null;
+  rule_ids: string[];
+  channel_id: string | null;
+  channel_type: TTarsNotificationChannelType;
+  recipient: string;
+  recipient_name: string | null;
+  recipient_user_id: string | null;
+  subject: string | null;
+  status: TTarsNotificationLogStatus;
+  error_message: string | null;
+  response_detail: TTarsJsonField;
+  attempt_count: number;
+  is_test: boolean;
+  created_at: string | null;
+  created_by: string | null;
+  sent_at: string | null;
+  updated_at: string | null;
+};
+
+export type TTarsNotificationDispatchDetail = TTarsNotificationDispatch & {
+  wait_detail: TTarsJsonField;
+  logs: TTarsNotificationLog[];
+  rules: { id: string; name: string; missing: boolean }[];
+  /** Failed deliveries a resend would retry. */
+  resendable: number;
+};
+
+export type TTarsNotificationDispatchPage = TTarsNotificationPage<
+  TTarsNotificationDispatch,
+  Record<TTarsNotificationDispatchStatus, number>
+>;
+
+export type TTarsNotificationLogPage = TTarsNotificationPage<
+  TTarsNotificationLog,
+  Record<TTarsNotificationLogStatus, number>
+>;
+
+/** Shared by both record lists; `start` / `end` take a Taipei date (YYYY-MM-DD) or an ISO time. */
+export type TTarsNotificationRecordFilter = {
+  page?: number;
+  page_size?: number;
+  event_code?: string;
+  start?: string;
+  end?: string;
+  keyword?: string;
+};
+
+export type TTarsNotificationDispatchFilter = TTarsNotificationRecordFilter & {
+  /** Comma-separated statuses. */
+  status?: string;
+  outcome?: string;
+};
+
+export type TTarsNotificationLogFilter = TTarsNotificationRecordFilter & {
+  status?: string;
+  channel_type?: TTarsNotificationChannelType;
+  dispatch_id?: string;
+  is_test?: boolean;
+};

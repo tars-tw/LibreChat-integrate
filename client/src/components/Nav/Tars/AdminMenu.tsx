@@ -2,6 +2,7 @@ import { Fragment } from 'react';
 import * as Menu from '@ariakit/react/menu';
 import { useNavigate } from 'react-router-dom';
 import {
+  Bell,
   Boxes,
   CalendarClock,
   ChevronRight,
@@ -198,6 +199,13 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         key: 'admin.system_config',
         adminOnly: true,
         path: '/system-config',
+      },
+      {
+        labelKey: 'com_ui_tars_nav_notifications',
+        icon: Bell,
+        key: 'admin.notifications',
+        adminOnly: true,
+        path: '/admin/notifications',
       },
       {
         labelKey: 'com_ui_tars_nav_model_keys',
