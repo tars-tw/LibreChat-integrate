@@ -116,6 +116,7 @@ describe('McpServerModal OIDC', () => {
       client_secret: '',
       scope: 'openid offline_access',
       audience: '',
+      redirect_uris: [],
     });
   });
 

@@ -141,6 +141,7 @@ export enum QueryKeys {
   tarsAdWhitelist = 'tarsAdWhitelist',
   tarsMcpServers = 'tarsMcpServers',
   tarsMcpUserSettings = 'tarsMcpUserSettings',
+  tarsMcpUserOAuth = 'tarsMcpUserOAuth',
   tarsMemories = 'tarsMemories',
   tarsMcpChatTools = 'tarsMcpChatTools',
   tarsMcpPermissionPrincipals = 'tarsMcpPermissionPrincipals',

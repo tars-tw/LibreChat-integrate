@@ -72,20 +72,20 @@ describe('pwc_tars MCP admin proxy with OIDC servers', () => {
     ...(await sealTarsOidcInput(oidcInput({ client_secret: SECRET }), { policy })),
   });
 
-  const apiRow = async () => ({
-    id: 's3',
-    ...(await sealTarsOidcInput(
-      {
-        name: 'Orders',
-        type: 'openapi' as const,
-        connection_config: {
-          base_url: 'https://orders.example.com',
-          auth: { type: 'oidc', issuer, client_id: 'librechat' },
-        },
-      },
-      { policy },
-    )),
-  });
+  /** pwc_tars pins the provider's endpoints itself when it stores a server it signs users in to. */
+  const apiRow = async () => {
+    const { connection_config } = await sealTarsOidcInput(oidcInput(), { policy });
+    const { client_secret_enc: _sealed, ...auth } = connection_config.auth as Record<
+      string,
+      unknown
+    >;
+    return {
+      id: 's3',
+      name: 'Orders',
+      type: 'openapi' as const,
+      connection_config: { base_url: 'https://orders.example.com', auth },
+    };
+  };
 
   const bearerRow = {
     id: 's2',

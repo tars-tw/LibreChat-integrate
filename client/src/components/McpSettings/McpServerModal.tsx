@@ -67,7 +67,12 @@ interface AuthForm {
   oidcHasClientSecret: boolean;
   oidcScope: string;
   oidcAudience: string;
+  /** Extra pages TARS may send the browser back to after a sign-in, one per line. */
+  oidcRedirectUris: string;
 }
+
+/** This app's own callback page for servers TARS signs users in to; TARS adds it on save. */
+const ownOAuthCallback = () => `${window.location.origin}/tars/mcp/oauth/callback`;
 
 type ServerType = 'openapi' | 'custom_api' | 'external';
 type ExternalTransport = 'streamable_http' | 'stdio';
@@ -115,6 +120,7 @@ const DEFAULT_AUTH: AuthForm = {
   oidcHasClientSecret: false,
   oidcScope: '',
   oidcAudience: '',
+  oidcRedirectUris: '',
 };
 
 /** pwc_tars's executor default (`connection_config.get("timeout", 30)`). */
@@ -147,6 +153,9 @@ function parseAuthForm(config: Record<string, unknown> | null | undefined): Auth
     oidcHasClientSecret: auth.has_client_secret === true,
     oidcScope: String(auth.scope ?? ''),
     oidcAudience: String(auth.audience ?? ''),
+    oidcRedirectUris: (Array.isArray(auth.redirect_uris) ? auth.redirect_uris : [])
+      .filter((uri): uri is string => typeof uri === 'string' && uri !== ownOAuthCallback())
+      .join('\n'),
   };
 }
 
@@ -171,6 +180,10 @@ function buildAuth(form: AuthForm): Record<string, unknown> | undefined {
       client_secret: form.oidcClientSecret,
       scope: form.oidcScope.trim(),
       audience: form.oidcAudience.trim(),
+      redirect_uris: form.oidcRedirectUris
+        .split('\n')
+        .map((uri) => uri.trim())
+        .filter(Boolean),
     };
   }
   return {
@@ -708,12 +721,18 @@ export default function McpServerModal({
           <p className="text-text-secondary text-xs">
             {localize(isExternal ? 'com_ui_tars_mcp_oidc_hint' : 'com_ui_tars_mcp_oidc_api_hint')}
           </p>
-          {form.code.trim() !== '' && startupConfig?.serverDomain != null && (
+          {isExternal && form.code.trim() !== '' && startupConfig?.serverDomain != null && (
             <p className="text-text-secondary text-xs break-all">
               {localize('com_ui_tars_mcp_oidc_redirect_hint')}{' '}
               <code className="text-text-primary">
                 {`${startupConfig.serverDomain.replace(/\/+$/, '')}/api/mcp/${tarsMcpServerName(form.code.trim())}/oauth/callback`}
               </code>
+            </p>
+          )}
+          {!isExternal && (
+            <p className="text-text-secondary text-xs break-all">
+              {localize('com_ui_tars_mcp_oidc_redirect_hint')}{' '}
+              <code className="text-text-primary">{ownOAuthCallback()}</code>
             </p>
           )}
           <div>
@@ -800,6 +819,24 @@ export default function McpServerModal({
               />
             </div>
           </div>
+          {!isExternal && (
+            <div>
+              <FieldLabel
+                htmlFor="tars-mcp-oidc-redirect-uris"
+                label={localize('com_ui_tars_mcp_oidc_redirect_uris')}
+                help={localize('com_ui_tars_mcp_oidc_redirect_uris_help')}
+                portalElement={dialogElement}
+              />
+              <textarea
+                id="tars-mcp-oidc-redirect-uris"
+                rows={2}
+                value={form.auth.oidcRedirectUris}
+                onChange={(e) => setAuth('oidcRedirectUris', e.target.value)}
+                placeholder="https://tars.example.com/mcp/oauth/callback"
+                className={textareaClass}
+              />
+            </div>
+          )}
         </div>
       )}
       {form.auth.type === 'basic' && (

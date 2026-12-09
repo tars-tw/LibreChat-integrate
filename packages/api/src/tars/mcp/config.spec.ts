@@ -16,7 +16,7 @@ import {
   isTarsMcpEnabled,
   tarsMcpSelfUrl,
 } from './config';
-import { isTarsMcpOidcGateway, tarsMcpDirectEntries } from './names';
+import { tarsMcpDirectEntries } from './names';
 
 const BASE_URL = 'http://tars.test';
 
@@ -293,7 +293,7 @@ describe('withTarsMcpConfig with an OIDC server', () => {
   });
 
   it.each(['openapi', 'custom_api'])(
-    'keeps a %s server on the gateway and adds the sign-in to its entry',
+    'keeps a %s server on a plain gateway entry, since pwc_tars holds the sign-in',
     async (type) => {
       process.env.TARS_AUTH_URL = BASE_URL;
       process.env.JWT_SECRET = 'jwt-secret';
@@ -317,15 +317,10 @@ describe('withTarsMcpConfig with an OIDC server', () => {
       const entry = config.mcpConfig?.tars_secure as Record<string, unknown>;
       expect(entry.url).toBe(`${tarsMcpSelfUrl()}/srv-oidc`);
       expect(entry.headers).toMatchObject({ 'X-Tars-Gateway-Key': deriveTarsMcpGatewayKey() });
-      expect(entry.requiresOAuth).toBe(true);
-      expect(entry.oauth).toMatchObject({
-        client_id: 'librechat',
-        token_url: 'https://idp.example.com/token',
-        oidc_issuer: 'https://idp.example.com',
-      });
+      expect(entry).not.toHaveProperty('requiresOAuth');
+      expect(entry).not.toHaveProperty('oauth');
       expect(MCPOptionsSchema.safeParse(entry).success).toBe(true);
       expect(tarsMcpDirectEntries().size).toBe(0);
-      expect(isTarsMcpOidcGateway('srv-oidc')).toBe(true);
     },
   );
 

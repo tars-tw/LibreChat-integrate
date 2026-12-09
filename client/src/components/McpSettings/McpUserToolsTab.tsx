@@ -1,13 +1,33 @@
-import { useState } from 'react';
-import { ChevronDown, ChevronRight, KeyRound } from 'lucide-react';
-import { Switch, Spinner, Checkbox, chipVariants, useToastContext } from '@librechat/client';
-import type { TTarsMcpUserServer, TTarsMcpUserTool } from 'librechat-data-provider';
-import { useTarsMcpUserSettingsQuery, useUpdateTarsMcpUserServerMutation } from '~/data-provider';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronDown, ChevronRight, KeyRound, Link2 } from 'lucide-react';
+import {
+  Button,
+  Switch,
+  Spinner,
+  Checkbox,
+  OGDialog,
+  OGDialogTemplate,
+  chipVariants,
+  useToastContext,
+} from '@librechat/client';
+import type {
+  TTarsMcpOAuthStatus,
+  TTarsMcpUserServer,
+  TTarsMcpUserTool,
+} from 'librechat-data-provider';
+import {
+  useTarsMcpUserOAuthQuery,
+  useTarsMcpUserSettingsQuery,
+  useUpdateTarsMcpUserServerMutation,
+  useStartTarsMcpUserOAuthMutation,
+  useDisconnectTarsMcpUserOAuthMutation,
+} from '~/data-provider';
+import { isDirectOidcUserServer, isTarsOAuthUserServer } from './oidc';
 import McpCredentialsForm from '~/components/Tars/McpCredentialsForm';
+import { openTarsMcpOAuth, watchTarsMcpOAuth } from './oauthLink';
 import McpPaginationControls from './McpPaginationControls';
 import { useClientPagination } from './useClientPagination';
 import ServerTypeBadge from './ServerTypeBadge';
-import { isDirectOidcUserServer } from './oidc';
 import { emptyToolsKey } from './toolStatus';
 import { useLocalize } from '~/hooks';
 
@@ -69,7 +89,71 @@ function ExpandableText({ text }: { text: string }) {
   );
 }
 
-function ServerCard({ server }: { server: TTarsMcpUserServer }) {
+interface OAuthLink {
+  status?: TTarsMcpOAuthStatus;
+  busy: boolean;
+  connect: () => void;
+  disconnect: () => void;
+}
+
+/** The connect / connected chip of a server that runs on the user's own account. */
+function OAuthChip({ link, serverName }: { link: OAuthLink; serverName: string }) {
+  const localize = useLocalize();
+  const [confirming, setConfirming] = useState(false);
+  const connected = link.status?.connected === true;
+  const account = link.status?.account;
+  let label = localize('com_ui_tars_mcp_oauth_connect');
+  if (connected) {
+    label = account
+      ? localize('com_ui_tars_mcp_oauth_connected_as', { account })
+      : localize('com_ui_tars_mcp_oauth_connected');
+  }
+  return (
+    <>
+      <button
+        type="button"
+        onClick={connected ? () => setConfirming(true) : link.connect}
+        disabled={link.busy}
+        title={connected ? localize('com_ui_tars_mcp_oauth_disconnect') : undefined}
+        className={chipVariants({ tone: connected ? 'success' : 'warning' })}
+      >
+        <Link2 className="h-3 w-3" aria-hidden="true" />
+        {label}
+      </button>
+      {confirming && (
+        <OGDialog open={true} onOpenChange={setConfirming}>
+          <OGDialogTemplate
+            title={localize('com_ui_tars_mcp_oauth_disconnect')}
+            showCloseButton={true}
+            className="w-11/12 max-w-md"
+            main={
+              <p className="text-text-secondary text-sm">
+                {localize('com_ui_tars_mcp_oauth_disconnect_confirm', {
+                  server: serverName,
+                  account: account ?? '',
+                })}
+              </p>
+            }
+            buttons={
+              <Button
+                variant="destructive"
+                disabled={link.busy}
+                onClick={() => {
+                  setConfirming(false);
+                  link.disconnect();
+                }}
+              >
+                {localize('com_ui_tars_mcp_oauth_disconnect')}
+              </Button>
+            }
+          />
+        </OGDialog>
+      )}
+    </>
+  );
+}
+
+function ServerCard({ server, oauth }: { server: TTarsMcpUserServer; oauth?: OAuthLink }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
   const [expanded, setExpanded] = useState(false);
@@ -92,6 +176,7 @@ function ServerCard({ server }: { server: TTarsMcpUserServer }) {
   };
 
   const needsCredentials = server.requires_user_credentials && !server.has_credentials;
+  const needsOAuth = oauth != null && oauth.status?.connected !== true;
 
   const enableAfterFirstCredentials = () => {
     if (needsCredentials && !server.user_enabled) {
@@ -134,11 +219,15 @@ function ServerCard({ server }: { server: TTarsMcpUserServer }) {
               : localize('com_ui_tars_mcp_creds_set')}
           </button>
         )}
+        {oauth != null && <OAuthChip link={oauth} serverName={server.name} />}
+        {/* An unlinked server cannot be switched on, but one left on (e.g. after unlinking) can go off */}
         <Switch
           checked={server.user_enabled && !needsCredentials}
           onCheckedChange={toggleServer}
           aria-label={`${server.name} ${localize('com_ui_active')}`}
-          disabled={needsCredentials || updateMutation.isLoading}
+          disabled={
+            needsCredentials || (needsOAuth && !server.user_enabled) || updateMutation.isLoading
+          }
         />
       </div>
 
@@ -203,9 +292,95 @@ function ServerCard({ server }: { server: TTarsMcpUserServer }) {
  * toggles plus credential entry. Every pwc_tars account sees this tab; the
  * management tabs beside it are admin-only.
  */
+/**
+ * Account links for the servers pwc_tars runs on the user's own sign-in. The provider's page opens
+ * in a popup; its callback page reports back here, and the linked server is switched on.
+ */
+function useOAuthLinks(servers: TTarsMcpUserServer[]) {
+  const localize = useLocalize();
+  const { showToast } = useToastContext();
+  const hasOAuth = servers.some(isTarsOAuthUserServer);
+  // Focus refetch covers a browser where neither BroadcastChannel nor storage events arrive
+  const { data: statuses = [], refetch } = useTarsMcpUserOAuthQuery({
+    enabled: hasOAuth,
+    refetchOnWindowFocus: true,
+  });
+  const pending = useRef<TTarsMcpUserServer | null>(null);
+  const showError = (error: unknown) =>
+    showToast({
+      message: (error as Error)?.message || localize('com_ui_tars_mcp_oauth_failed'),
+      status: 'error',
+    });
+
+  const enableServer = useUpdateTarsMcpUserServerMutation({ onError: showError });
+  const start = useStartTarsMcpUserOAuthMutation({
+    onSuccess: (data) => {
+      const url = data.result?.authorization_url;
+      if (!url) {
+        showError(null);
+        return;
+      }
+      if (openTarsMcpOAuth(url)) {
+        showToast({ message: localize('com_ui_tars_mcp_oauth_popup_hint'), status: 'info' });
+      }
+    },
+    onError: showError,
+  });
+  const disconnect = useDisconnectTarsMcpUserOAuthMutation({
+    onSuccess: () =>
+      showToast({ message: localize('com_ui_tars_mcp_oauth_disconnected'), status: 'success' }),
+    onError: showError,
+  });
+
+  useEffect(
+    () =>
+      watchTarsMcpOAuth((notice) => {
+        void refetch();
+        // Only the window that started the link reports it and switches the server on
+        const server = pending.current;
+        if (server == null) {
+          return;
+        }
+        pending.current = null;
+        if (!notice.ok) {
+          showError(new Error(notice.message));
+          return;
+        }
+        showToast({ message: localize('com_ui_tars_mcp_oauth_linked'), status: 'success' });
+        if (!server.user_enabled) {
+          enableServer.mutate({ id: server.id, data: { is_enabled: true } });
+        }
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [refetch],
+  );
+
+  return useMemo(() => {
+    const byId = new Map(statuses.map((status) => [status.id, status]));
+    const busy = start.isLoading || disconnect.isLoading;
+    const links = new Map<string, OAuthLink>();
+    for (const server of servers) {
+      if (!isTarsOAuthUserServer(server)) {
+        continue;
+      }
+      links.set(server.id, {
+        status: byId.get(server.id),
+        busy,
+        connect: () => {
+          pending.current = server;
+          start.mutate(server.id);
+        },
+        disconnect: () => disconnect.mutate(server.id),
+      });
+    }
+    return links;
+  }, [servers, statuses, start, disconnect]);
+}
+
 export default function McpUserToolsTab() {
   const localize = useLocalize();
   const { data: servers = [], isLoading } = useTarsMcpUserSettingsQuery({ refetchOnMount: true });
+  const oauthLinks = useOAuthLinks(servers);
   const {
     page,
     setPage,
@@ -230,7 +405,7 @@ export default function McpUserToolsTab() {
       {pageServers.length > 0 && (
         <div className="space-y-3">
           {pageServers.map((server) => (
-            <ServerCard key={server.id} server={server} />
+            <ServerCard key={server.id} server={server} oauth={oauthLinks.get(server.id)} />
           ))}
         </div>
       )}
