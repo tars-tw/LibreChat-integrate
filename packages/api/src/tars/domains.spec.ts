@@ -254,7 +254,14 @@ describe('plugin_functions merge on create / update', () => {
       }
       if (url.includes('/api/domain_settings/get_domains?id=7')) {
         return buildResponse(200, {
-          sys_domains: [{ ...domain(7, 'Finance'), domain_functions: stored }],
+          sys_domains: [
+            {
+              ...domain(7, 'Finance'),
+              domain_functions: stored,
+              prompt_instruction: 'Answer in Traditional Chinese.',
+              iframe_url: 'https://embed.test/finance',
+            },
+          ],
         });
       }
       if (url.endsWith('/api/domain_settings/create_domain')) {
@@ -307,6 +314,40 @@ describe('plugin_functions merge on create / update', () => {
     });
   });
 
+  it('update keeps the role bindings and the fields pwc_tars would clear when they are left out', async () => {
+    const { bodies } = mockBackend();
+    await updateTarsDomain(
+      'admin',
+      7,
+      {
+        name: 'Finance',
+        plugin_functions: { text_stats: { enabled: true, default_value: false } },
+      },
+      BASE_URL,
+    );
+    expect(bodies.update[0]).toMatchObject({
+      role_ids: '1,2',
+      prompt_instruction: 'Answer in Traditional Chinese.',
+      iframe_url: 'https://embed.test/finance',
+      updated_by: 'admin',
+    });
+  });
+
+  it('update sends the replaced fields the caller gave, empty ones included', async () => {
+    const { bodies } = mockBackend();
+    await updateTarsDomain(
+      'admin',
+      7,
+      { name: 'Finance', role_ids: '', prompt_instruction: 'New', iframe_url: '' },
+      BASE_URL,
+    );
+    expect(bodies.update[0]).toMatchObject({
+      role_ids: '',
+      prompt_instruction: 'New',
+      iframe_url: '',
+    });
+  });
+
   it('update leaves an explicit domain_functions alone', async () => {
     const { bodies, fetchMock } = mockBackend();
     await updateTarsDomain(
@@ -324,7 +365,7 @@ describe('plugin_functions merge on create / update', () => {
   });
 
   it('create lets pwc_tars default the block, then merges the switches with a follow-up update', async () => {
-    const { bodies } = mockBackend();
+    const { bodies, fetchMock } = mockBackend();
     const result = await createTarsDomain(
       'admin',
       {
@@ -335,6 +376,12 @@ describe('plugin_functions merge on create / update', () => {
     );
     expect(bodies.create[0]).toEqual({ name: 'New brain', created_by: 'admin' });
     expect(bodies.update).toHaveLength(1);
+    expect(bodies.update[0]).toMatchObject({
+      role_ids: '1,2',
+      prompt_instruction: '',
+      iframe_url: '',
+    });
+    expect(fetchMock.mock.calls.some(([url]) => String(url).includes('/get_domains'))).toBe(false);
     const merged = JSON.parse((bodies.update[0] as { domain_functions: string }).domain_functions);
     expect(merged['plugin:text_stats'].enabled).toBe(true);
     expect(merged.web_search).toEqual({ enabled: true, default_value: true });
