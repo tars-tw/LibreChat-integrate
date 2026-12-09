@@ -12,6 +12,7 @@ const {
   TARS_SCHEDULE_DATASET_TYPES,
   requireTarsScheduleAccess,
   fetchTarsScheduleLimit,
+  relayTarsScheduleNotification,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -177,6 +178,27 @@ router.put('/schedules/:id/sync-all', async (req, res) => {
     return relayTarsError(res, error, 'Failed to update pwc_tars sync setting');
   }
 });
+
+/**
+ * @route GET|PUT /api/tars/schedules/:id/notification
+ * @desc The schedule's own notification rule; pwc_tars validates the body and words its errors.
+ * @access 知識庫清單 (kb.list) or pwc_tars admin; pwc_tars also checks the knowledge base's managers
+ */
+for (const method of ['get', 'put']) {
+  router[method]('/schedules/:id/notification', async (req, res) => {
+    try {
+      const reply = await relayTarsScheduleNotification(method, {
+        tarsId: req.user.tarsId,
+        scheduleId: req.params.id,
+        body: method === 'put' ? req.body : undefined,
+      });
+      return res.json(reply);
+    } catch (error) {
+      logger.error(`[${method.toUpperCase()} /api/tars/schedules/:id/notification] Failed`, error);
+      return relayTarsError(res, error, 'Failed to reach the notification service');
+    }
+  });
+}
 
 /**
  * @route GET /api/tars/schedule-limit

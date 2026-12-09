@@ -125,3 +125,34 @@ export async function relayTarsNotification<T = unknown>(
   );
   return { data: response?.data ?? null, message: response?.message };
 }
+
+/**
+ * A schedule's own notification rule. Unlike the routes above it is not admin-only:
+ * pwc_tars lets anyone who manages the schedule's knowledge base read and save it, and
+ * keeps the SMTP account and Teams URLs out of what it answers.
+ */
+const SCHEDULE_NOTIFICATION_ROUTES: Record<'get' | 'put', TarsNotificationRoute> = {
+  get: { method: 'get', path: '/schedules/:id' },
+  put: { method: 'put', path: '/schedules/:id' },
+};
+
+export interface TarsScheduleNotificationRequest {
+  /** The acting user; pwc_tars checks they may manage the schedule's knowledge base. */
+  tarsId: string;
+  scheduleId: string;
+  body?: unknown;
+  baseUrl?: string;
+}
+
+/** Reads or saves the notification rule scoped to one schedule. */
+export function relayTarsScheduleNotification<T = unknown>(
+  method: 'get' | 'put',
+  { tarsId, scheduleId, body, baseUrl }: TarsScheduleNotificationRequest,
+): Promise<TTarsNotificationReply<T>> {
+  return relayTarsNotification<T>(SCHEDULE_NOTIFICATION_ROUTES[method], {
+    tarsId,
+    params: { id: scheduleId },
+    body,
+    baseUrl,
+  });
+}
