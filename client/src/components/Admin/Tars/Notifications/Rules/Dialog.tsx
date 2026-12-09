@@ -1,6 +1,5 @@
 import { useId, useMemo, useState } from 'react';
 import {
-  Chip,
   Alert,
   Input,
   Label,
@@ -8,7 +7,6 @@ import {
   Button,
   Switch,
   Spinner,
-  Checkbox,
   OGDialog,
   OGDialogTemplate,
   useToastContext,
@@ -19,33 +17,22 @@ import type {
   TTarsNotificationEvent,
   TTarsNotificationChannels,
   TTarsNotificationScopeType,
-  TTarsNotificationNotifyMode,
 } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from './form';
+import type { EmailReadiness } from './fields';
 import type { TranslationKeys } from '~/hooks';
-import {
-  MODE_LABEL_KEYS,
-  SCOPE_LABEL_KEYS,
-  RULE_NAME_LIMIT,
-  toRuleForm,
-  toRuleInput,
-  ruleProblems,
-} from './form';
+import { SCOPE_LABEL_KEYS, RULE_NAME_LIMIT, toRuleForm, toRuleInput, ruleProblems } from './form';
 import { useTarsKnowledgeBasesQuery, useSaveTarsNotificationRuleMutation } from '~/data-provider';
-import { CHANNEL_STATES, channelState, errorMessage } from '../helpers';
+import { EmailNote, Problem, OutcomesField, TeamsChecklist, NotifyModeField } from './fields';
 import { withPeople } from '~/components/Tars/AssignDialog';
+import { channelState, errorMessage } from '../helpers';
 import RecipientsEditor from './Recipients';
 import Picker from '../../Audit/Picker';
 import { useLocalize } from '~/hooks';
 import { scopeText } from './Row';
 
 const DIALOG_LAYOUT = 'flex max-h-[90dvh] w-11/12 flex-col overflow-hidden md:max-w-3xl';
-
-const MODE_HINT_KEYS: Record<TTarsNotificationNotifyMode, TranslationKeys> = {
-  on_change: 'com_ui_tars_notif_mode_on_change_hint',
-  every: 'com_ui_tars_notif_mode_every_hint',
-};
 
 function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   const titleId = useId();
@@ -65,41 +52,12 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function Problem({ messageKey }: { messageKey?: TranslationKeys }) {
-  const localize = useLocalize();
-  if (messageKey == null) {
-    return null;
-  }
-  return <p className="text-status-error-strong text-xs">{localize(messageKey)}</p>;
-}
-
-/** How mail stands for this rule, when it would not go out as expected. */
-function EmailChannelNote({ email }: { email: TTarsNotificationChannels['email'] }) {
-  const localize = useLocalize();
-  if (email == null) {
-    return (
-      <Alert variant="warning" role="note">
-        {localize('com_ui_tars_notif_rule_email_missing')}
-      </Alert>
-    );
-  }
-  const state = channelState(email);
-  if (state === 'disabled') {
-    return (
-      <Alert variant="warning" role="note">
-        {localize('com_ui_tars_notif_rule_email_disabled')}
-      </Alert>
-    );
-  }
-  if (state !== 'verified') {
-    return (
-      <Alert variant="info" role="note">
-        {localize('com_ui_tars_notif_rule_email_unverified')}
-      </Alert>
-    );
-  }
-  return null;
-}
+/** The SMTP account as the shared mail note reads it. */
+const emailReadiness = (email: TTarsNotificationChannels['email']): EmailReadiness => ({
+  configured: email != null,
+  is_enabled: email?.is_enabled === true,
+  verified: email != null && channelState(email) === 'verified',
+});
 
 /**
  * Adds or edits one rule: which runs notify (scope, outcomes, when), then who hears about
@@ -122,8 +80,6 @@ export default function RuleDialog({
   const save = useSaveTarsNotificationRuleMutation();
   const nameId = useId();
   const scopeId = useId();
-  const outcomesId = useId();
-  const modeId = useId();
   const initial = useMemo(() => toRuleForm(rule, event), [rule, event]);
   const [form, setForm] = useState<RuleForm>(initial.form);
   /** Checked in the people picker but not added with its Add button yet — saved all the same. */
@@ -156,9 +112,6 @@ export default function RuleDialog({
   const problems = ruleProblems(effective);
   const shown: Partial<Record<RuleProblem, TranslationKeys>> = submitted ? problems : {};
   const update = (patch: Partial<RuleForm>) => setForm((current) => ({ ...current, ...patch }));
-
-  const toggleIn = (list: string[], value: string, checked: boolean) =>
-    checked ? [...list.filter((entry) => entry !== value), value] : list.filter((v) => v !== value);
 
   const submit = () => {
     setSubmitted(true);
@@ -275,50 +228,16 @@ export default function RuleDialog({
                 <Problem messageKey={shown.scope} />
               </div>
 
-              <fieldset className="space-y-2" aria-describedby={`${outcomesId}-hint`}>
-                <legend className="text-text-primary text-sm font-medium">
-                  {localize('com_ui_tars_notif_rule_outcomes')}
-                </legend>
-                <div className="flex flex-wrap gap-x-6 gap-y-2">
-                  {event.outcomes.map((outcome) => {
-                    const id = `${outcomesId}-${outcome.value}`;
-                    return (
-                      <div key={outcome.value} className="flex items-center gap-2">
-                        <Checkbox
-                          id={id}
-                          aria-labelledby={`${id}-label`}
-                          checked={form.outcomes.includes(outcome.value)}
-                          onCheckedChange={(checked) =>
-                            update({
-                              outcomes: toggleIn(form.outcomes, outcome.value, checked === true),
-                            })
-                          }
-                        />
-                        <Label id={`${id}-label`} htmlFor={id}>
-                          {outcome.label}
-                        </Label>
-                      </div>
-                    );
-                  })}
-                </div>
-                <Problem messageKey={shown.outcomes} />
-              </fieldset>
-
-              <div className="space-y-2">
-                <Label id={modeId}>{localize('com_ui_tars_notif_rule_mode')}</Label>
-                <Radio
-                  aria-labelledby={modeId}
-                  options={(['on_change', 'every'] as const).map((mode) => ({
-                    value: mode,
-                    label: localize(MODE_LABEL_KEYS[mode]),
-                  }))}
-                  value={form.notifyMode}
-                  onChange={(value) => update({ notifyMode: value as TTarsNotificationNotifyMode })}
-                />
-                <p className="text-text-secondary text-xs">
-                  {localize(MODE_HINT_KEYS[form.notifyMode])}
-                </p>
-              </div>
+              <OutcomesField
+                options={event.outcomes}
+                value={form.outcomes}
+                onChange={(outcomes) => update({ outcomes })}
+                problem={shown.outcomes}
+              />
+              <NotifyModeField
+                value={form.notifyMode}
+                onChange={(notifyMode) => update({ notifyMode })}
+              />
             </Section>
 
             <Section
@@ -338,7 +257,7 @@ export default function RuleDialog({
               </div>
               {form.sendEmail && (
                 <>
-                  <EmailChannelNote email={channels.email} />
+                  <EmailNote email={emailReadiness(channels.email)} />
                   {initial.dropped > 0 && (
                     <Alert variant="info" role="note">
                       {localize('com_ui_tars_notif_rule_dropped', {
@@ -365,42 +284,17 @@ export default function RuleDialog({
               title={localize('com_ui_tars_notif_rule_teams')}
               hint={localize('com_ui_tars_notif_rule_teams_hint')}
             >
-              {channels.teams.length === 0 ? (
-                <p className="border-border-medium text-text-secondary rounded-lg border border-dashed px-4 py-4 text-center text-sm">
-                  {localize('com_ui_tars_notif_rule_teams_empty')}
-                </p>
-              ) : (
-                <ul className="space-y-2">
-                  {channels.teams.map((channel) => {
-                    const id = `${nameId}-teams-${channel.id}`;
-                    const state = CHANNEL_STATES[channelState(channel)];
-                    return (
-                      <li
-                        key={channel.id}
-                        className="border-border-light flex items-center gap-3 rounded-lg border px-3 py-2"
-                      >
-                        <Checkbox
-                          id={id}
-                          aria-labelledby={`${id}-label`}
-                          checked={form.teams.includes(channel.id)}
-                          onCheckedChange={(checked) =>
-                            update({ teams: toggleIn(form.teams, channel.id, checked === true) })
-                          }
-                        />
-                        <Label id={`${id}-label`} htmlFor={id} className="min-w-0 flex-1">
-                          <span className="block truncate">{channel.name}</span>
-                          {channel.description != null && channel.description !== '' && (
-                            <span className="text-text-secondary block truncate text-xs">
-                              {channel.description}
-                            </span>
-                          )}
-                        </Label>
-                        <Chip tone={state.tone}>{localize(state.labelKey)}</Chip>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
+              <TeamsChecklist
+                channels={channels.teams.map((channel) => ({
+                  id: channel.id,
+                  name: channel.name,
+                  description: channel.description,
+                  state: channelState(channel),
+                }))}
+                value={form.teams}
+                onChange={(teams) => update({ teams })}
+                emptyText={localize('com_ui_tars_notif_rule_teams_empty')}
+              />
               <Problem messageKey={shown.delivery} />
             </Section>
 

@@ -50,7 +50,7 @@ export type RuleForm = {
 };
 
 /** A new rule reports problems only: a run that goes from failed back to success still notifies. */
-const defaultOutcomes = (event: TTarsNotificationEvent): string[] => {
+export const defaultOutcomes = (event: Pick<TTarsNotificationEvent, 'outcomes'>): string[] => {
   const all = event.outcomes.map((outcome) => outcome.value);
   const problems = all.filter((value) => value !== 'success');
   return problems.length > 0 ? problems : all;
@@ -62,7 +62,7 @@ const defaultOutcomes = (event: TTarsNotificationEvent): string[] => {
  */
 export function toRuleForm(
   rule: TTarsNotificationRule | null,
-  event: TTarsNotificationEvent,
+  event: Pick<TTarsNotificationEvent, 'outcomes'>,
 ): { form: RuleForm; dropped: number } {
   if (rule == null) {
     return {

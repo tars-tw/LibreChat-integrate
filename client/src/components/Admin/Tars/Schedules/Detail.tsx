@@ -17,6 +17,7 @@ import {
   formatLocalDisplay,
 } from './helpers';
 import { useUpdateTarsScheduleSyncAllMutation } from '~/data-provider';
+import ScheduleNotificationBlock from './Notification/Summary';
 import ConfirmDialog from '../Knowledge/Detail/ConfirmDialog';
 import { Block, Field, Fields } from '../Operations/Detail';
 import { formatDateTime } from '../Users/helpers';
@@ -332,6 +333,8 @@ export default function ScheduleSheet({
             </div>
           )}
         </Block>
+
+        {state !== 'orphan' && <ScheduleNotificationBlock scheduleId={schedule.id} />}
       </div>
 
       {editing && <ScheduleEditDialog schedule={schedule} onClose={() => setEditing(false)} />}

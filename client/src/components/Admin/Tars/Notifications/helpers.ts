@@ -56,6 +56,17 @@ export function channelState(channel: TTarsEmailChannel | TTarsTeamsChannel): Ch
   return channel.verified_at != null ? 'verified' : 'unverified';
 }
 
+/** The same states from the summary a schedule's settings carry (no test history there). */
+export const channelSummaryState = (channel: {
+  is_enabled: boolean;
+  verified: boolean;
+}): ChannelState => {
+  if (!channel.is_enabled) {
+    return 'disabled';
+  }
+  return channel.verified ? 'verified' : 'unverified';
+};
+
 /** Reads the `{error}` our relay answers with, so the admin sees pwc_tars's own reason. */
 export const errorMessage = (error: unknown): string | undefined =>
   (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
