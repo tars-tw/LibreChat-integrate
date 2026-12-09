@@ -1,7 +1,9 @@
 import type {
+  TTarsJsonField,
   TTarsPrincipalInfo,
   TTarsNotificationRule,
   TTarsNotificationEvent,
+  TTarsNotificationOutcome,
   TTarsNotificationRecipient,
   TTarsNotificationRuleInput,
   TTarsNotificationScopeType,
@@ -17,11 +19,42 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export const isEmail = (value: string): boolean => EMAIL_PATTERN.test(value);
 
-export const OUTCOME_TONES: Record<string, ChipTone> = {
-  success: 'success',
-  warning: 'warning',
-  failed: 'error',
-};
+/** pwc_tars's notification colors as chip tones. */
+const TONE_CHIPS = new Map<string, ChipTone>([
+  ['success', 'success'],
+  ['warning', 'warning'],
+  ['failed', 'error'],
+  ['info', 'info'],
+]);
+
+const chipOf = (tone: TTarsJsonField | undefined): ChipTone | undefined =>
+  typeof tone === 'string' ? TONE_CHIPS.get(tone.toLowerCase()) : undefined;
+
+/** A result's chip: the color its event gives it, else the one its value names (older pwc_tars). */
+export const outcomeTone = (outcome: Pick<TTarsNotificationOutcome, 'value' | 'tone'>): ChipTone =>
+  chipOf(outcome.tone) ?? chipOf(outcome.value) ?? 'neutral';
+
+/**
+ * The color a notification went out in: pwc_tars reads the `status` variable first, then `tone`;
+ * a record from before results had colors falls back to its result.
+ */
+export const payloadTone = (
+  payload: Record<string, TTarsJsonField>,
+  outcome: string | null,
+): ChipTone =>
+  chipOf(payload.status) ?? chipOf(payload.tone) ?? chipOf(outcome ?? undefined) ?? 'neutral';
+
+type RuleEvent = Pick<TTarsNotificationEvent, 'outcomes' | 'fixed_notify_mode'>;
+
+/** When the event decides when its rules notify (a single result never changes); else `null`. */
+export const fixedNotifyMode = (event: RuleEvent): TTarsNotificationNotifyMode | null =>
+  event.fixed_notify_mode ?? null;
+
+/** How a rule's timing reads: an event that fixes it says so in its own words. */
+export function modeLabelKey(event: RuleEvent, mode: TTarsNotificationNotifyMode): TranslationKeys {
+  const fixed = fixedNotifyMode(event);
+  return fixed != null ? FIXED_MODE_LABEL_KEYS[fixed] : MODE_LABEL_KEYS[mode];
+}
 
 export const SCOPE_LABEL_KEYS: Record<TTarsNotificationScopeType, TranslationKeys> = {
   all: 'com_ui_tars_notif_scope_all',
@@ -32,6 +65,11 @@ export const SCOPE_LABEL_KEYS: Record<TTarsNotificationScopeType, TranslationKey
 export const MODE_LABEL_KEYS: Record<TTarsNotificationNotifyMode, TranslationKeys> = {
   on_change: 'com_ui_tars_notif_mode_on_change',
   every: 'com_ui_tars_notif_mode_every',
+};
+
+const FIXED_MODE_LABEL_KEYS: Record<TTarsNotificationNotifyMode, TranslationKeys> = {
+  on_change: 'com_ui_tars_notif_mode_on_change',
+  every: 'com_ui_tars_notif_mode_fixed_every',
 };
 
 /** What the rule dialog edits; people are users and groups from the directory. */
@@ -62,8 +100,9 @@ export const defaultOutcomes = (event: Pick<TTarsNotificationEvent, 'outcomes'>)
  */
 export function toRuleForm(
   rule: TTarsNotificationRule | null,
-  event: Pick<TTarsNotificationEvent, 'outcomes'>,
+  event: RuleEvent,
 ): { form: RuleForm; dropped: number } {
+  const fixedMode = fixedNotifyMode(event);
   if (rule == null) {
     return {
       dropped: 0,
@@ -72,7 +111,7 @@ export function toRuleForm(
         scopeType: 'all',
         scopeId: null,
         outcomes: defaultOutcomes(event),
-        notifyMode: 'on_change',
+        notifyMode: fixedMode ?? 'on_change',
         sendEmail: true,
         people: [],
         dynamic: [],
@@ -112,7 +151,7 @@ export function toRuleForm(
       scopeType: rule.scope_type,
       scopeId: rule.scope_id,
       outcomes: rule.outcomes,
-      notifyMode: rule.notify_mode,
+      notifyMode: fixedMode ?? rule.notify_mode,
       sendEmail: rule.send_email,
       people,
       dynamic,
