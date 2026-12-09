@@ -5,7 +5,13 @@ import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from '../../Notifications/Rules/form';
 import type { NotificationValue } from './form';
 import type { TranslationKeys } from '~/hooks';
-import { Problem, EmailNote, TimingFields, TeamsChecklist } from '../../Notifications/Rules/fields';
+import {
+  Problem,
+  EmailNote,
+  RequiredMark,
+  TimingFields,
+  TeamsChecklist,
+} from '../../Notifications/Rules/fields';
 import RecipientsEditor from '../../Notifications/Rules/Recipients';
 import { channelSummaryState } from '../../Notifications/helpers';
 import { useLocalize } from '~/hooks';
@@ -50,13 +56,24 @@ export function OtherRules({ data }: { data: TTarsScopedNotification }) {
   );
 }
 
-function Part({ title, hint, children }: { title: string; hint: string; children: ReactNode }) {
+function Part({
+  title,
+  hint,
+  required = false,
+  children,
+}: {
+  title: string;
+  hint: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
   const titleId = useId();
   return (
     <section aria-labelledby={titleId} className="space-y-2">
       <div>
         <h4 id={titleId} className="text-text-primary text-sm font-medium">
           {title}
+          {required && <RequiredMark />}
         </h4>
         <p className="text-text-secondary text-xs">{hint}</p>
       </div>
@@ -166,6 +183,7 @@ export default function ScheduleNotificationFields({
           <Part
             title={localize('com_ui_tars_notif_rule_teams')}
             hint={localize('com_ui_tars_notif_rule_teams_hint')}
+            required={!form.sendEmail}
           >
             <TeamsChecklist
               channels={data.teams_channels.map((channel) => ({

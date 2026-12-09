@@ -7,6 +7,7 @@ import type {
   TTarsNotificationOption,
 } from 'librechat-data-provider';
 import { AssigneeEditor } from '~/components/Tars/AssignDialog';
+import { RequiredMark } from './fields';
 import { useLocalize } from '~/hooks';
 import { isEmail } from './form';
 
@@ -168,6 +169,15 @@ export default function RecipientsEditor({
 
   return (
     <div className="space-y-5">
+      <div>
+        <p className="text-text-primary text-sm font-medium">
+          {localize('com_ui_tars_notif_rule_recipients')}
+          <RequiredMark />
+        </p>
+        <p className="text-text-secondary text-xs">
+          {localize('com_ui_tars_notif_rule_recipients_hint')}
+        </p>
+      </div>
       {dynamicOptions.length > 0 && (
         <fieldset className="space-y-2" aria-describedby={`${dynamicId}-hint`}>
           <legend className="text-text-primary text-sm font-medium">
