@@ -37,6 +37,7 @@ export * from './types/subagents';
 export * from './types/background';
 export * from './types/pullRequest';
 export * from './types/tars';
+export * from './types/notification';
 
 export type TMessages = TMessage[];
 
