@@ -11,8 +11,8 @@ import {
 } from '@librechat/client';
 import type { TTarsSmtpConfig, TTarsEmailChannel } from 'librechat-data-provider';
 import { useTestTarsEmailChannelMutation } from '~/data-provider';
-import { useLocalize, useAuthContext } from '~/hooks';
 import { errorMessage } from '../helpers';
+import { useLocalize } from '~/hooks';
 import TestSteps from '../Steps';
 
 /**
@@ -29,8 +29,7 @@ export function EmailProbe({
   password?: string;
 }) {
   const localize = useLocalize();
-  const { user } = useAuthContext();
-  const [to, setTo] = useState(user?.email ?? '');
+  const [to, setTo] = useState('');
   const test = useTestTarsEmailChannelMutation();
   const result = test.data?.data;
 
@@ -83,8 +82,10 @@ export function EmailProbe({
           <Input
             id="tars-notif-smtp-test-to"
             type="email"
+            name="tars-notif-smtp-test-to"
+            autoComplete="off"
             className="min-w-[14rem] flex-1"
-            placeholder="name@example.com"
+            placeholder={localize('com_ui_tars_notif_smtp_test_to_placeholder')}
             value={to}
             onChange={(event) => setTo(event.target.value)}
           />
