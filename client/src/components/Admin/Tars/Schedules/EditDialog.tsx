@@ -1,5 +1,4 @@
 import { useId, useState } from 'react';
-import { RotateCw } from 'lucide-react';
 import {
   Alert,
   Button,
@@ -12,9 +11,9 @@ import type { TTarsSchedule } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from './Settings';
 import { useTarsScheduleLimitQuery, useUpdateTarsScheduleMutation } from '~/data-provider';
 import useScheduleNotification from './Notification/useNotification';
-import ScheduleNotificationFields from './Notification/Fields';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { errorMessage } from '../Notifications/helpers';
+import NotificationPanel from './Notification/Panel';
 import { toLocalInput } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -23,50 +22,6 @@ const sameSettings = (a: ScheduleSettingsValue, b: ScheduleSettingsValue): boole
   a.frequencyUnit === b.frequencyUnit &&
   a.startTime === b.startTime &&
   a.endTime === b.endTime;
-
-/** The schedule's notification settings, or why they are not shown yet. */
-function NotificationPart({
-  notification,
-  submitted,
-}: {
-  notification: ReturnType<typeof useScheduleNotification>;
-  submitted: boolean;
-}) {
-  const localize = useLocalize();
-  const { query, data, value } = notification;
-  if (query.isLoading) {
-    return (
-      <div className="flex h-16 items-center justify-center">
-        <Spinner />
-      </div>
-    );
-  }
-  if (data == null || value == null) {
-    return (
-      <Alert variant="error" role="alert">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span>
-            {errorMessage(query.error) ?? localize('com_ui_tars_sched_notif_load_failed')}
-          </span>
-          <Button variant="outline" size="sm" onClick={() => void query.refetch()}>
-            <RotateCw className="size-3.5" aria-hidden />
-            {localize('com_ui_refresh')}
-          </Button>
-        </div>
-      </Alert>
-    );
-  }
-  return (
-    <ScheduleNotificationFields
-      data={data}
-      value={value}
-      onChange={notification.setValue}
-      onPendingChange={notification.setPending}
-      problems={submitted ? notification.problems : {}}
-      dropped={notification.dropped}
-    />
-  );
-}
 
 /**
  * Changes a schedule's cadence and its notification settings.
@@ -178,7 +133,7 @@ export default function ScheduleEditDialog({
               <h3 id={headingId} className="text-text-primary text-sm font-semibold">
                 {localize('com_ui_tars_sched_notif')}
               </h3>
-              <NotificationPart notification={notification} submitted={submitted} />
+              <NotificationPanel notification={notification} submitted={submitted} />
             </section>
           </div>
         }

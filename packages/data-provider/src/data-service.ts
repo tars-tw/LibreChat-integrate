@@ -2377,6 +2377,11 @@ export const saveTarsScheduleNotification = (
 ): NotificationReply<t.TTarsScheduleNotification> =>
   request.put(endpoints.tarsScheduleNotification(id), data);
 
+export const getTarsScheduleNotificationOptions = (
+  knowledgeBaseId: string,
+): NotificationReply<t.TTarsScheduleNotificationOptions> =>
+  request.get(endpoints.tarsScheduleNotificationOptions(knowledgeBaseId));
+
 export const getTarsNotificationOverview = (): NotificationReply<t.TTarsNotificationOverview> =>
   request.get(endpoints.tarsNotificationOverview());
 

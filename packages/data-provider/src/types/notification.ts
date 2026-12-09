@@ -290,30 +290,6 @@ export type TTarsNotificationRuleFilter = {
  * open to whoever may manage the schedule's knowledge base. Teams destinations come by
  * name and state only; the workflow URL never leaves pwc_tars.
  */
-export type TTarsScheduleNotification = {
-  schedule: {
-    id: string;
-    name: string | null;
-    knowledge_base_id: string | null;
-    knowledge_base_name: string | null;
-    dataset_type: string | null;
-    dataset_type_label: string | null;
-  };
-  /** The one rule scoped to this schedule, or `null` before it is first saved. */
-  rule: TTarsNotificationRule | null;
-  event: Pick<
-    TTarsNotificationEvent,
-    'code' | 'name' | 'is_enabled' | 'outcomes' | 'dynamic_recipients'
-  >;
-  notifications_enabled: boolean;
-  email: { configured: boolean; is_enabled: boolean; verified: boolean };
-  teams_channels: { id: string; name: string; is_enabled: boolean; verified: boolean }[];
-  /** Enabled rules an admin keeps for every knowledge base or this one; they notify too. */
-  other_rules: { id: string; label: string; scope_type: TTarsNotificationScopeType }[];
-  /** Admins only; anyone else's save keeps the outside addresses already on the rule. */
-  can_add_external_email: boolean;
-};
-
 /** Turning it off sends `is_enabled: false` alone: the rule is disabled and keeps the rest. */
 export type TTarsScheduleNotificationInput = {
   is_enabled: boolean;
@@ -322,6 +298,51 @@ export type TTarsScheduleNotificationInput = {
   send_email?: boolean;
   recipients?: TTarsNotificationRecipient[];
   teams_channel_ids?: string[];
+};
+
+/** A new rule's starting values, in the shape a save sends; recipients are dynamic ones only. */
+export type TTarsNotificationRuleDefaults = Required<
+  Omit<TTarsScheduleNotificationInput, 'is_enabled'>
+>;
+
+/**
+ * One object's own notification rule as pwc_tars answers it (its `scoped_rule.py`), for the
+ * people who manage that object: what they may choose from, never the SMTP account or a
+ * Teams URL. Each kind of object adds itself beside it, as a schedule does.
+ */
+export type TTarsScopedNotification = {
+  /** The one rule scoped to this object, or `null` before it is first saved. */
+  rule: TTarsNotificationRule | null;
+  event: Pick<
+    TTarsNotificationEvent,
+    'code' | 'name' | 'is_enabled' | 'outcomes' | 'dynamic_recipients'
+  >;
+  /** Absent from a pwc_tars older than the 新增排程 notification step. */
+  defaults?: TTarsNotificationRuleDefaults;
+  notifications_enabled: boolean;
+  email: { configured: boolean; is_enabled: boolean; verified: boolean };
+  teams_channels: { id: string; name: string; is_enabled: boolean; verified: boolean }[];
+  /** Enabled rules an admin keeps for everything or a parent scope; they notify too. */
+  other_rules: { id: string; label: string; scope_type: TTarsNotificationScopeType }[];
+  /** Admins only; anyone else's save keeps the outside addresses already on the rule. */
+  can_add_external_email: boolean;
+};
+
+export type TTarsScheduleNotification = TTarsScopedNotification & {
+  schedule: {
+    id: string;
+    name: string | null;
+    knowledge_base_id: string | null;
+    knowledge_base_name: string | null;
+    dataset_type: string | null;
+    dataset_type_label: string | null;
+  };
+};
+
+/** For a schedule not created yet, read by its knowledge base: nothing is saved so far. */
+export type TTarsScheduleNotificationOptions = TTarsScopedNotification & {
+  schedule: null;
+  rule: null;
 };
 
 export type TTarsNotificationTemplateContent = {

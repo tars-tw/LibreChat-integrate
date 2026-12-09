@@ -11,6 +11,7 @@ import {
   Spinner,
   useToastContext,
 } from '@librechat/client';
+import type { TTarsSchedule } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from './Settings';
 import {
   useTarsSchedulesQuery,
@@ -19,15 +20,18 @@ import {
   useCreateTarsScheduleMutation,
   useTarsKnowledgeBaseDatasetsQuery,
 } from '~/data-provider';
+import { useNewScheduleNotification } from './Notification/useNotification';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import ScheduleSettings, { settingsInvalid } from './Settings';
+import { errorMessage } from '../Notifications/helpers';
+import NotificationPanel from './Notification/Panel';
 import { scheduleSources } from './sources';
 import SourcePicker from './SourcePicker';
 import { defaultStart } from './helpers';
 import { useLocalize } from '~/hooks';
 
-/** A numbered heading, so the three choices read in the order they depend on each other. */
+/** A numbered heading, so the choices read in the order they depend on each other. */
 function Step({
   index,
   id,
@@ -66,6 +70,10 @@ function Step({
  * Every source is listed, a scheduled one disabled with the reason beside it;
  * a document group is matched and sent by its import, since pwc_tars refuses a
  * group imported twice without knowing which import is meant.
+ *
+ * Notifications are optional and off to begin with. pwc_tars keeps them as a rule
+ * scoped to the schedule, so they are saved once the schedule exists; if that save
+ * fails the schedule stays, and the toast says to finish them in 編輯.
  */
 export default function ScheduleCreateDialog({
   knowledgeBaseId: initialKnowledgeBaseId,
@@ -84,6 +92,8 @@ export default function ScheduleCreateDialog({
 
   const [knowledgeBaseId, setKnowledgeBaseId] = useState(initialKnowledgeBaseId ?? '');
   const [picked, setPicked] = useState('');
+  const [submitted, setSubmitted] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [value, setValue] = useState<ScheduleSettingsValue>(() => ({
     frequency: '1',
     frequencyUnit: 'day',
@@ -123,41 +133,66 @@ export default function ScheduleCreateDialog({
     datasetsQuery.data?.knowledge_base?.name ??
     '';
 
-  const createMutation = useCreateTarsScheduleMutation({
-    onSuccess: () => {
-      showToast({ message: localize('com_ui_tars_sched_created'), status: 'success' });
-      onClose();
-    },
-    onError: (error: unknown) => {
-      const reason = (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
-      showToast({
-        message: reason ?? localize('com_ui_tars_sched_create_failed'),
-        status: 'error',
-      });
-    },
-  });
+  const createMutation = useCreateTarsScheduleMutation();
+  const notification = useNewScheduleNotification(knowledgeBaseId);
 
   /** Not offered until the limit is known, so a too-short interval cannot slip through. */
   const canCreate =
-    chosen != null &&
-    minMinutes != null &&
-    !settingsInvalid(value, minMinutes) &&
-    !createMutation.isLoading;
+    chosen != null && minMinutes != null && !settingsInvalid(value, minMinutes) && !saving;
 
-  const create = () => {
-    if (chosen == null) {
+  /** The toast once the schedule exists: whether its notifications were saved too, and if not why. */
+  const createdToast = async (
+    schedule: TTarsSchedule | null,
+  ): Promise<{ message: string; status: 'success' | 'warning' }> => {
+    if (!notification.enabled) {
+      return { message: localize('com_ui_tars_sched_created'), status: 'success' };
+    }
+    let reason: string | undefined;
+    try {
+      if (schedule != null) {
+        await notification.commit(schedule.id);
+        return { message: localize('com_ui_tars_sched_created'), status: 'success' };
+      }
+    } catch (error) {
+      reason = errorMessage(error);
+    }
+    return {
+      message:
+        reason != null
+          ? localize('com_ui_tars_sched_created_notif_failed_reason', { 0: reason })
+          : localize('com_ui_tars_sched_created_notif_failed'),
+      status: 'warning',
+    };
+  };
+
+  const create = async () => {
+    setSubmitted(true);
+    if (chosen == null || notification.invalid) {
       return;
     }
-    createMutation.mutate({
-      datasetId: chosen.datasetId,
-      datasetType: chosen.type,
-      associationId: chosen.associationId,
-      knowledgeBaseId,
-      frequency: Number(value.frequency),
-      frequencyUnit: value.frequencyUnit,
-      startTime: value.startTime,
-      endTime: value.endTime === '' ? undefined : value.endTime,
-    });
+    setSaving(true);
+    let schedule: TTarsSchedule | null;
+    try {
+      ({ schedule } = await createMutation.mutateAsync({
+        datasetId: chosen.datasetId,
+        datasetType: chosen.type,
+        associationId: chosen.associationId,
+        knowledgeBaseId,
+        frequency: Number(value.frequency),
+        frequencyUnit: value.frequencyUnit,
+        startTime: value.startTime,
+        endTime: value.endTime === '' ? undefined : value.endTime,
+      }));
+    } catch (error) {
+      setSaving(false);
+      showToast({
+        message: errorMessage(error) ?? localize('com_ui_tars_sched_create_failed'),
+        status: 'error',
+      });
+      return;
+    }
+    showToast(await createdToast(schedule));
+    onClose();
   };
 
   const sourcesBody = () => {
@@ -238,17 +273,17 @@ export default function ScheduleCreateDialog({
   };
 
   return (
-    <OGDialog open={true} onOpenChange={(open) => !open && !createMutation.isLoading && onClose()}>
+    <OGDialog open={true} onOpenChange={(open) => !open && !saving && onClose()}>
       <OGDialogTemplate
         title={localize('com_ui_tars_sched_new')}
         description={localize('com_ui_tars_sched_new_desc')}
-        /* Overflow stays visible so a list can drop below this short dialog instead of being
-           clipped by its scroll box; a screen too short for the dialog scrolls it again. */
-        className="w-11/12 overflow-visible md:max-w-2xl [@media(max-height:960px)]:overflow-y-auto"
+        /* The body scrolls between a fixed header and button row: turned on, the
+           notification step makes the dialog taller than most screens. */
+        className="flex max-h-[90dvh] w-11/12 flex-col overflow-hidden md:max-w-2xl"
         showCloseButton={true}
-        mainClassName="min-w-0"
+        mainClassName="min-h-0 min-w-0 flex-1 overflow-y-auto"
         main={
-          <div className="min-w-0 space-y-5">
+          <div className="min-w-0 space-y-5 pr-1 pb-2">
             <section className="space-y-2">
               <Step
                 index={1}
@@ -300,11 +335,27 @@ export default function ScheduleCreateDialog({
                 fileCount={limitQuery.data?.file_count}
               />
             </section>
+
+            <section className="space-y-2">
+              <Step
+                index={4}
+                id={`${ids}-notification`}
+                label={localize('com_ui_tars_sched_notif')}
+                required={false}
+              />
+              {knowledgeBaseId === '' ? (
+                <p className="border-border-light text-text-secondary rounded-lg border border-dashed px-3 py-6 text-center text-sm">
+                  {localize('com_ui_tars_sched_notif_pick_kb_first')}
+                </p>
+              ) : (
+                <NotificationPanel notification={notification} submitted={submitted} />
+              )}
+            </section>
           </div>
         }
         buttons={
-          <Button variant="submit" disabled={!canCreate} onClick={create}>
-            {createMutation.isLoading ? <Spinner className="size-4" /> : localize('com_ui_create')}
+          <Button variant="submit" disabled={!canCreate} onClick={() => void create()}>
+            {saving ? <Spinner className="size-4" /> : localize('com_ui_create')}
           </Button>
         }
       />
