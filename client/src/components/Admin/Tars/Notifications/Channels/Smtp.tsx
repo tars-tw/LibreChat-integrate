@@ -197,6 +197,8 @@ export default function SmtpDialog({
       <Input
         id={`tars-notif-smtp-${key}`}
         type={options.type ?? 'text'}
+        name={`tars-notif-smtp-${key}`}
+        autoComplete="off"
         className="mt-1"
         placeholder={options.placeholder}
         value={String(form[key])}
