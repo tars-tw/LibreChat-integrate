@@ -9,6 +9,7 @@ import {
   TARS_NOTIFICATION_SLOW_TIMEOUT_MS,
   relayTarsNotification,
   relayTarsScheduleNotification,
+  relayTarsScheduleNotificationOptions,
 } from './notification';
 import type { JwtPayload } from 'jsonwebtoken';
 import type { TarsNotificationRoute } from './notification';
@@ -171,6 +172,46 @@ describe('relayTarsScheduleNotification', () => {
     expect(tarsErrorReply(error, 'fallback')).toEqual({
       status: 403,
       error: '沒有權限設定這個排程的通知',
+    });
+  });
+});
+
+describe('relayTarsScheduleNotificationOptions', () => {
+  it('reads the settings for a schedule not created yet by its knowledge base', async () => {
+    const result = await relayTarsScheduleNotificationOptions({
+      tarsId: 'manager-1',
+      knowledgeBaseId: 'kb 1&x=2',
+    });
+
+    expect(result).toEqual({ data: { ok: 1 }, message: '已新增' });
+    const { url, init } = lastCall();
+    const sent = new URL(url);
+    expect(`${sent.origin}${sent.pathname}`).toBe(`${BASE_URL}/api/notification/schedules/options`);
+    expect(Object.fromEntries(sent.searchParams)).toEqual({ knowledge_base_id: 'kb 1&x=2' });
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+    const token = String((init.headers as Record<string, string>).Authorization).replace(
+      'Bearer ',
+      '',
+    );
+    expect((jwt.verify(token, SECRET, { algorithms: ['HS256'] }) as JwtPayload).user_id).toBe(
+      'manager-1',
+    );
+  });
+
+  it("relays a refusal with pwc_tars's wording", async () => {
+    fetchSpy.mockResolvedValue(
+      reply(403, { success: false, message: '沒有權限設定這個知識庫的排程通知' }),
+    );
+
+    const error = await relayTarsScheduleNotificationOptions({
+      tarsId: 'staff-1',
+      knowledgeBaseId: 'kb-1',
+    }).catch((caught: unknown) => caught);
+
+    expect(tarsErrorReply(error, 'fallback')).toEqual({
+      status: 403,
+      error: '沒有權限設定這個知識庫的排程通知',
     });
   });
 });

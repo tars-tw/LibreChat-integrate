@@ -4,6 +4,7 @@ import type {
   TTarsNotificationRule,
   TTarsScheduleNotification,
   TTarsNotificationEvent,
+  TTarsScheduleNotificationOptions,
   TTarsNotificationReply,
   TTarsNotificationLogPage,
   TTarsNotificationPreview,
@@ -151,5 +152,26 @@ export const useTarsScheduleNotificationQuery = (
       select: (reply) => reply.data,
       refetchOnWindowFocus: false,
       enabled: enabled && scheduleId !== '',
+    },
+  );
+
+/**
+ * The notification settings 新增排程 offers before the schedule exists, for the knowledge
+ * base it will belong to. Open to that knowledge base's managers, like the schedule's own.
+ */
+export const useTarsScheduleNotificationOptionsQuery = (
+  knowledgeBaseId: string,
+): QueryObserverResult<TTarsScheduleNotificationOptions | null> =>
+  useQuery<
+    TTarsNotificationReply<TTarsScheduleNotificationOptions>,
+    unknown,
+    TTarsScheduleNotificationOptions | null
+  >(
+    [QueryKeys.tarsScheduleNotificationOptions, knowledgeBaseId],
+    () => dataService.getTarsScheduleNotificationOptions(knowledgeBaseId),
+    {
+      select: (reply) => reply.data,
+      refetchOnWindowFocus: false,
+      enabled: knowledgeBaseId !== '',
     },
   );
