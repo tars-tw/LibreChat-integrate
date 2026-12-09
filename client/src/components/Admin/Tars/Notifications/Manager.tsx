@@ -17,12 +17,13 @@ import {
 import NotificationSettingsDialog from './Settings';
 import NotificationSummary from './Summary';
 import { errorMessage } from './helpers';
+import TemplatesTab from './Templates';
 import LoadFailed from './LoadFailed';
 import { useLocalize } from '~/hooks';
 import ChannelsTab from './Channels';
 import RulesTab from './Rules';
 
-/** 通知設定: the overview cards and module switches, then the channel and rule tabs. */
+/** 通知設定: the overview cards and module switches, then the channel, rule and template tabs. */
 export default function NotificationsManager() {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -101,12 +102,18 @@ export default function NotificationsManager() {
           <TabsTrigger value="rules" variant="underline">
             {localize('com_ui_tars_notif_tab_rules')}
           </TabsTrigger>
+          <TabsTrigger value="templates" variant="underline">
+            {localize('com_ui_tars_notif_tab_templates')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="channels" flush className="mt-4">
           <ChannelsTab />
         </TabsContent>
         <TabsContent value="rules" flush className="mt-4">
           <RulesTab />
+        </TabsContent>
+        <TabsContent value="templates" flush className="mt-4">
+          <TemplatesTab />
         </TabsContent>
       </Tabs>
 
