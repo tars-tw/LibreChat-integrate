@@ -1464,6 +1464,24 @@ export type TTarsMcpUserServer = {
 
 export type TTarsMcpUserSettingsResponse = { servers: TTarsMcpUserServer[] };
 
+/** The user's own account link to a server pwc_tars runs on the user's OAuth sign-in. */
+export type TTarsMcpOAuthStatus = {
+  id?: string;
+  name?: string;
+  code?: string | null;
+  connected: boolean;
+  account?: string | null;
+  scope?: string | null;
+  expires_at?: string | null;
+  has_refresh_token?: boolean;
+};
+
+export type TTarsMcpUserOAuthResponse = { servers: TTarsMcpOAuthStatus[] };
+
+export type TTarsMcpOAuthStartResponse = {
+  result?: { authorization_url: string; expires_in?: number };
+};
+
 export type TTarsMcpUserServerUpdate = {
   is_enabled?: boolean;
   tool_config?: Record<string, boolean>;

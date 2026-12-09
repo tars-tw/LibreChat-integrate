@@ -64,6 +64,8 @@ import type {
   TTarsMcpServersResponse,
   TTarsMcpDomainServer,
   TTarsMcpUserSettingsResponse,
+  TTarsMcpOAuthStatus,
+  TTarsMcpUserOAuthResponse,
   TTarsMcpPermission,
   TTarsMcpPrincipalType,
   TTarsMcpPermissionsResponse,
@@ -759,6 +761,21 @@ export const useTarsMcpUserSettingsQuery = (
   return useQuery<TTarsMcpUserSettingsResponse, unknown, TTarsMcpUserServer[]>(
     [QueryKeys.tarsMcpUserSettings],
     () => dataService.getTarsMcpUserSettings(),
+    {
+      select: (data) => data.servers ?? [],
+      ...adminQueryOptions,
+      ...config,
+    },
+  );
+};
+
+/** The user's own account links to servers pwc_tars runs on the user's OAuth sign-in. */
+export const useTarsMcpUserOAuthQuery = (
+  config?: UseQueryOptions<TTarsMcpUserOAuthResponse, unknown, TTarsMcpOAuthStatus[]>,
+): QueryObserverResult<TTarsMcpOAuthStatus[]> => {
+  return useQuery<TTarsMcpUserOAuthResponse, unknown, TTarsMcpOAuthStatus[]>(
+    [QueryKeys.tarsMcpUserOAuth],
+    () => dataService.getTarsMcpUserOAuth(),
     {
       select: (data) => data.servers ?? [],
       ...adminQueryOptions,

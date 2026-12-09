@@ -2673,6 +2673,25 @@ export const clearTarsMcpUserCredentials = (id: string): Promise<{ success: bool
   return request.delete(endpoints.tarsMcpUserServerCredentials(id));
 };
 
+export const getTarsMcpUserOAuth = (): Promise<t.TTarsMcpUserOAuthResponse> => {
+  return request.get(endpoints.tarsMcpUserOAuth());
+};
+
+export const startTarsMcpUserOAuth = (id: string): Promise<t.TTarsMcpOAuthStartResponse> => {
+  return request.post(endpoints.tarsMcpUserOAuthAuthorize(id), {});
+};
+
+export const completeTarsMcpUserOAuth = (data: {
+  code: string;
+  state: string;
+}): Promise<{ result?: t.TTarsMcpOAuthStatus }> => {
+  return request.post(endpoints.tarsMcpUserOAuthToken(), data);
+};
+
+export const disconnectTarsMcpUserOAuth = (id: string): Promise<{ success: boolean }> => {
+  return request.delete(endpoints.tarsMcpUserOAuthServer(id));
+};
+
 /**
  * Unified marketplace agents endpoint with query string controls
  */

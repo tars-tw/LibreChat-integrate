@@ -11,8 +11,8 @@ import {
   buildTarsOidcEntry,
   sealTarsOidcInput,
   testTarsOidcServer,
-  tarsOidcGatewayAuth,
   redactTarsOidcServer,
+  tarsMcpOAuthRedirectUri,
   isTarsDirectOidcServer,
   isTarsDirectOidcSetting,
   discoverTarsOidcProvider,
@@ -346,9 +346,14 @@ describe('sealTarsOidcInput for servers pwc_tars executes', () => {
     },
   });
 
+  afterEach(() => {
+    delete process.env.DOMAIN_CLIENT;
+  });
+
   it.each(['openapi', 'custom_api'] as const)(
-    'keeps the rest of a %s config beside the sealed auth block',
+    'forwards a %s config for pwc_tars to seal, with this LibreChat as a redirect target',
     async (type) => {
+      process.env.DOMAIN_CLIENT = 'https://chat.example.com/';
       const provider = await startProvider(goodDocument);
       const sealed = await sealTarsOidcInput(apiInput(provider.issuer, type), {
         policy: provider.policy,
@@ -359,13 +364,32 @@ describe('sealTarsOidcInput for servers pwc_tars executes', () => {
         openapi_url: 'https://orders.example.com/openapi.json',
         headers: { 'X-Tenant': '{{TARS_CURRENT_LOGINID}}' },
       });
-      const auth = connection.auth as Record<string, string>;
-      expect(auth).not.toHaveProperty('client_secret');
-      expect(decryptV3(auth.client_secret_enc)).toBe('s3cret');
-      expect(auth.token_url).toBe(`${provider.issuer}/token`);
+      const auth = connection.auth as Record<string, unknown>;
+      // pwc_tars seals the secret with its own key and pins the endpoints itself
+      expect(auth.client_secret).toBe('s3cret');
+      expect(auth).not.toHaveProperty('client_secret_enc');
+      expect(auth).not.toHaveProperty('token_url');
+      expect(auth.redirect_uris).toEqual(['https://chat.example.com/tars/mcp/oauth/callback']);
       provider.close();
     },
   );
+
+  it('asks for the secret again when the issuer changes', async () => {
+    const provider = await startProvider(goodDocument);
+    const previous = {
+      id: 's',
+      type: 'openapi',
+      connection_config: {
+        auth: { type: 'oidc', issuer: 'https://old.example.com', has_client_secret: true },
+      },
+    };
+    const input = apiInput(provider.issuer, 'openapi');
+    (input.connection_config.auth as Record<string, unknown>).client_secret = '';
+    await expect(sealTarsOidcInput(input, { policy: provider.policy, previous })).rejects.toThrow(
+      'Client Secret',
+    );
+    provider.close();
+  });
 
   it.each([[''], [undefined]])(
     'refuses a spec with no API URL (%p), whose host would come from the spec unchecked',
@@ -392,66 +416,22 @@ describe('sealTarsOidcInput for servers pwc_tars executes', () => {
   });
 });
 
-describe('tarsOidcGatewayAuth', () => {
-  const storedApi = async (type: string) => {
-    const provider = await startProvider(goodDocument);
-    const sealed = await sealTarsOidcInput(
-      {
-        name: 'Orders',
-        type: 'openapi' as const,
-        connection_config: {
-          base_url: 'https://orders.example.com',
-          auth: { type: 'oidc', issuer: provider.issuer, client_id: 'librechat' },
-        },
-      },
-      { policy: provider.policy },
+describe('servers pwc_tars signs users in to', () => {
+  it('builds the callback URL from DOMAIN_CLIENT', () => {
+    expect(tarsMcpOAuthRedirectUri('https://chat.example.com/')).toBe(
+      'https://chat.example.com/tars/mcp/oauth/callback',
     );
-    return { provider, server: { id: 's', type, connection_config: sealed.connection_config } };
-  };
+    expect(tarsMcpOAuthRedirectUri('')).toBeNull();
+    expect(tarsMcpOAuthRedirectUri(undefined)).toBeNull();
+  });
 
-  it('adds the same sign-in as a direct entry', async () => {
-    const { provider, server } = await storedApi('openapi');
-    expect(tarsOidcGatewayAuth(server, provider.policy)).toEqual({
-      requiresOAuth: true,
-      oauth: expect.objectContaining({
-        client_id: 'librechat',
-        token_url: `${provider.issuer}/token`,
-        oidc_issuer: provider.issuer,
-        oidc_jwks_uri: `${provider.issuer}/jwks`,
-        code_challenge_methods_supported: ['S256'],
-      }),
+  it("keeps pwc_tars's has-secret flag when the row carries no ciphertext", () => {
+    const row = {
+      connection_config: { auth: { type: 'oidc', issuer: 'https://idp', has_client_secret: true } },
+    };
+    expect(redactTarsOidcServer(row).connection_config?.auth).toMatchObject({
+      has_client_secret: true,
     });
-    provider.close();
-  });
-
-  it('skips a direct server, which is reached without the gateway', async () => {
-    const { provider, server } = await storedApi('external');
-    expect(tarsOidcGatewayAuth(server, provider.policy)).toBeNull();
-    provider.close();
-  });
-
-  it('skips a stored API URL that would carry the token over plain http', async () => {
-    const { provider, server } = await storedApi('openapi');
-    const connection = { ...server.connection_config, base_url: 'http://orders.example.com' };
-    expect(
-      tarsOidcGatewayAuth({ ...server, connection_config: connection }, provider.policy),
-    ).toBeNull();
-    provider.close();
-  });
-
-  it('skips a stored row with no API URL, e.g. one written from pwc_tars', async () => {
-    const { provider, server } = await storedApi('openapi');
-    const { base_url: _baseUrl, ...connection } = server.connection_config;
-    expect(
-      tarsOidcGatewayAuth({ ...server, connection_config: connection }, provider.policy),
-    ).toBeNull();
-    provider.close();
-  });
-
-  it('leaves a server without OIDC alone', () => {
-    expect(
-      tarsOidcGatewayAuth({ id: 's', type: 'openapi', connection_config: { base_url: 'x' } }),
-    ).toBeNull();
   });
 });
 

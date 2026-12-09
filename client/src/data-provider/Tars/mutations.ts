@@ -53,6 +53,8 @@ import type {
   TTarsMcpServerInput,
   TTarsMcpBatchDeleteResult,
   TTarsMcpUserServerUpdate,
+  TTarsMcpOAuthStatus,
+  TTarsMcpOAuthStartResponse,
   TTarsMcpPrincipalType,
   TTarsMcpPermissionSaveResult,
   TTarsMcpPermissionSavePayload,
@@ -1164,6 +1166,49 @@ export const useUpdateTarsMcpUserServerMutation = (
       },
     },
   );
+};
+
+/** Starts linking the user's own account; the caller opens the returned provider URL. */
+export const useStartTarsMcpUserOAuthMutation = (
+  options?: UseMutationOptions<TTarsMcpOAuthStartResponse, unknown, string>,
+): UseMutationResult<TTarsMcpOAuthStartResponse, unknown, string> =>
+  useMutation((id: string) => dataService.startTarsMcpUserOAuth(id), options);
+
+/** Finishes a link with what the provider returned to the callback page. */
+export const useCompleteTarsMcpUserOAuthMutation = (
+  options?: UseMutationOptions<
+    { result?: TTarsMcpOAuthStatus },
+    unknown,
+    { code: string; state: string }
+  >,
+): UseMutationResult<
+  { result?: TTarsMcpOAuthStatus },
+  unknown,
+  { code: string; state: string }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation((data) => dataService.completeTarsMcpUserOAuth(data), {
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries([QueryKeys.tarsMcpUserOAuth]);
+      invalidateTarsMcp(queryClient);
+      options?.onSuccess?.(...args);
+    },
+  });
+};
+
+export const useDisconnectTarsMcpUserOAuthMutation = (
+  options?: UseMutationOptions<{ success: boolean }, unknown, string>,
+): UseMutationResult<{ success: boolean }, unknown, string> => {
+  const queryClient = useQueryClient();
+  return useMutation((id: string) => dataService.disconnectTarsMcpUserOAuth(id), {
+    ...options,
+    onSuccess: (...args) => {
+      queryClient.invalidateQueries([QueryKeys.tarsMcpUserOAuth]);
+      invalidateTarsMcp(queryClient);
+      options?.onSuccess?.(...args);
+    },
+  });
 };
 
 export const useSaveTarsMcpUserCredentialsMutation = (

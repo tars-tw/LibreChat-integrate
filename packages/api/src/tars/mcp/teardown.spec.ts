@@ -116,7 +116,7 @@ describe('pwc_tars OIDC token teardown', () => {
       expect(target.serverConfig).toBeUndefined();
     });
 
-    it('can revoke the tokens of an API pwc_tars executes, through its gateway entry', async () => {
+    it('only clears leftover local tokens of an API pwc_tars executes, which holds its sign-ins', async () => {
       const server = oidcServer();
       const { auth } = server.connection_config as Record<string, unknown>;
       stubServerList([
@@ -129,10 +129,8 @@ describe('pwc_tars OIDC token teardown', () => {
 
       const [target] = await readTarsOidcTeardownTargets(['s1']);
 
-      expect(target.serverConfig).toMatchObject({
-        requiresOAuth: true,
-        oauth: { client_id: 'client-1', client_secret: 'secret' },
-      });
+      expect(target.serverConfig).not.toHaveProperty('oauth');
+      expect(target.serverConfig).not.toHaveProperty('requiresOAuth');
     });
 
     it('rejects when pwc_tars cannot answer, so the change does not go ahead blind', async () => {

@@ -72,6 +72,12 @@ const loadResponseReview = () =>
     Component: m.default,
   }));
 
+/** Where the provider returns after a user links an account for a pwc_tars MCP server. */
+const loadTarsMcpOAuthCallback = () =>
+  importWithRecovery(() => import('./TarsMcpOAuthCallback')).then((m) => ({
+    Component: m.default,
+  }));
+
 /** Where a provider returns after an install; nothing of it is needed until someone connects. */
 const loadEventsConnect = () =>
   importWithRecovery(() => import('./EventsConnect')).then((m) => ({ Component: m.default }));
@@ -237,6 +243,12 @@ export const router = createBrowserRouter(
     {
       path: 'channels/link',
       element: <ChannelLinkRoute />,
+      errorElement: <RouteErrorBoundary />,
+    },
+    {
+      // Must match TARS_MCP_OAUTH_CALLBACK_PATH in packages/api (the redirect URI pwc_tars allows)
+      path: 'tars/mcp/oauth/callback',
+      lazy: loadTarsMcpOAuthCallback,
       errorElement: <RouteErrorBoundary />,
     },
     {

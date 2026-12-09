@@ -792,6 +792,11 @@ export const tarsMcpUserTools = () => `${BASE_URL}/api/tars/mcp/user/tools`;
 export const tarsMcpUserServer = (id: string) =>
   `${BASE_URL}/api/tars/mcp/user/servers/${encodeURIComponent(id)}`;
 export const tarsMcpUserServerCredentials = (id: string) => `${tarsMcpUserServer(id)}/credentials`;
+export const tarsMcpUserOAuth = () => `${BASE_URL}/api/tars/mcp/user/oauth`;
+export const tarsMcpUserOAuthServer = (id: string) =>
+  `${tarsMcpUserOAuth()}/${encodeURIComponent(id)}`;
+export const tarsMcpUserOAuthAuthorize = (id: string) => `${tarsMcpUserOAuthServer(id)}/authorize`;
+export const tarsMcpUserOAuthToken = () => `${tarsMcpUserOAuth()}/token`;
 
 export const mcp = {
   tools: `${BASE_URL}/api/mcp/tools`,

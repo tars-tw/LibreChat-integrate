@@ -9,7 +9,13 @@ jest.mock('@librechat/data-schemas', () => ({
 
 import type { TarsAvailableToolRow } from './client';
 import type { TarsMcpUserServer } from './user';
-import { filterVisibleTarsMcpConfigs, getUserTarsMcpTools, withTarsDirectTools } from './user';
+import {
+  withTarsDirectTools,
+  getUserTarsMcpTools,
+  startUserTarsMcpOAuth,
+  completeUserTarsMcpOAuth,
+  filterVisibleTarsMcpConfigs,
+} from './user';
 import { clearTarsMcpEntryNames } from './names';
 
 const BASE_URL = 'http://tars.test';
@@ -587,5 +593,53 @@ describe('withTarsDirectTools', () => {
     );
     expect(failed[0].tools).toEqual([]);
     expect(failed[0].tools_status).toBe('error');
+  });
+});
+
+describe("signing in to a server pwc_tars runs on the user's own account", () => {
+  const calls: { url: URL; init?: RequestInit }[] = [];
+
+  beforeEach(() => {
+    calls.length = 0;
+    process.env.TARS_AUTH_URL = BASE_URL;
+    process.env.TARS_JWT_SECRET = 'spec-secret';
+    process.env.DOMAIN_CLIENT = 'https://chat.example.com';
+    jest.spyOn(global, 'fetch').mockImplementation(async (input, init) => {
+      calls.push({ url: new URL(String(input)), init });
+      return jsonResponse(
+        envelope({ authorization_url: 'https://idp/authorize', connected: true }),
+      );
+    });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    delete process.env.TARS_AUTH_URL;
+    delete process.env.TARS_JWT_SECRET;
+    delete process.env.DOMAIN_CLIENT;
+  });
+
+  it("starts as the user, sending this LibreChat's callback page", async () => {
+    await startUserTarsMcpOAuth(USER_ID, 's graph');
+
+    expect(calls[0].url.pathname).toBe('/api/mcp/oauth/servers/s%20graph/authorize');
+    expect((calls[0].init?.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({
+      redirect_uri: 'https://chat.example.com/tars/mcp/oauth/callback',
+    });
+  });
+
+  it('refuses to start without DOMAIN_CLIENT', async () => {
+    delete process.env.DOMAIN_CLIENT;
+    await expect(startUserTarsMcpOAuth(USER_ID, 's1')).rejects.toThrow('DOMAIN_CLIENT');
+    expect(calls).toHaveLength(0);
+  });
+
+  it("hands the provider's answer to pwc_tars as the user", async () => {
+    await completeUserTarsMcpOAuth(USER_ID, 'code-1', 'state-1');
+
+    expect(calls[0].url.pathname).toBe('/api/mcp/oauth/token');
+    expect((calls[0].init?.headers as Record<string, string>).Authorization).toMatch(/^Bearer /);
+    expect(JSON.parse(String(calls[0].init?.body))).toEqual({ code: 'code-1', state: 'state-1' });
   });
 });
