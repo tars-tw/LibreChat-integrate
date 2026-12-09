@@ -214,7 +214,8 @@ export type TTarsNotificationRecipientView = {
   type: TTarsNotificationRecipientType;
   id?: string;
   value?: string;
-  name: string;
+  /** `null` once the user or group was deleted (`status: 'missing'`). */
+  name: string | null;
   email?: string | null;
   status: string;
   /** A user without an email address receives nothing by mail. */

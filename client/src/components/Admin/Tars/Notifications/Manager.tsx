@@ -20,8 +20,9 @@ import { errorMessage } from './helpers';
 import LoadFailed from './LoadFailed';
 import { useLocalize } from '~/hooks';
 import ChannelsTab from './Channels';
+import RulesTab from './Rules';
 
-/** 通知設定: the overview cards and module switches, then the channel tab. */
+/** 通知設定: the overview cards and module switches, then the channel and rule tabs. */
 export default function NotificationsManager() {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -97,9 +98,15 @@ export default function NotificationsManager() {
           <TabsTrigger value="channels" variant="underline">
             {localize('com_ui_tars_notif_tab_channels')}
           </TabsTrigger>
+          <TabsTrigger value="rules" variant="underline">
+            {localize('com_ui_tars_notif_tab_rules')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="channels" flush className="mt-4">
           <ChannelsTab />
+        </TabsContent>
+        <TabsContent value="rules" flush className="mt-4">
+          <RulesTab />
         </TabsContent>
       </Tabs>
 
