@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { Chip, Alert, Label, Radio, Checkbox } from '@librechat/client';
+import { useId, useCallback } from 'react';
+import { Chip, Alert, Label, Radio, Checkbox, useToastContext } from '@librechat/client';
 import type {
   TTarsNotificationEvent,
   TTarsNotificationOption,
@@ -19,12 +19,55 @@ const MODE_HINT_KEYS: Record<TTarsNotificationNotifyMode, TranslationKeys> = {
 export const toggleIn = (list: string[], value: string, checked: boolean): string[] =>
   checked ? [...list.filter((entry) => entry !== value), value] : list.filter((v) => v !== value);
 
+/** The red star after a required field's label; screen readers hear 「必填」 instead. */
+export function RequiredMark() {
+  const localize = useLocalize();
+  return (
+    <>
+      <span className="text-status-error-strong ml-0.5" aria-hidden>
+        *
+      </span>
+      <span className="sr-only">{localize('com_ui_field_required')}</span>
+    </>
+  );
+}
+
+/** Marked so a dialog can scroll to the first one when a save is refused. */
 export function Problem({ messageKey }: { messageKey?: TranslationKeys }) {
   const localize = useLocalize();
   if (messageKey == null) {
     return null;
   }
-  return <p className="text-status-error-strong text-xs">{localize(messageKey)}</p>;
+  return (
+    <p className="text-status-error-strong text-xs" data-problem="">
+      {localize(messageKey)}
+    </p>
+  );
+}
+
+/**
+ * For a save refused over missing fields: a toast saying what is missing, then the first
+ * problem scrolled into view once it has rendered. Returns whether the save was refused.
+ */
+export function useRefuseIncomplete() {
+  const localize = useLocalize();
+  const { showToast } = useToastContext();
+  return useCallback(
+    (problems: Partial<Record<string, TranslationKeys>>, container: ParentNode | null): boolean => {
+      const keys = Object.values(problems).filter((key): key is TranslationKeys => key != null);
+      if (keys.length === 0) {
+        return false;
+      }
+      showToast({ message: keys.map((key) => localize(key)).join(' '), status: 'warning' });
+      requestAnimationFrame(() =>
+        container
+          ?.querySelector('[data-problem]')
+          ?.scrollIntoView({ block: 'center', behavior: 'smooth' }),
+      );
+      return true;
+    },
+    [localize, showToast],
+  );
 }
 
 /** Which results of a run notify. */
@@ -45,6 +88,7 @@ export function OutcomesField({
     <fieldset className="space-y-2">
       <legend className="text-text-primary text-sm font-medium">
         {localize('com_ui_tars_notif_rule_outcomes')}
+        <RequiredMark />
       </legend>
       <div className="flex flex-wrap gap-x-6 gap-y-2">
         {options.map((outcome) => {
