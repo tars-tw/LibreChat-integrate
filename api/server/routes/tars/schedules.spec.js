@@ -7,6 +7,7 @@ jest.mock('@librechat/api', () => ({
   requireTarsScheduleAccess: jest.fn((_req, _res, next) => next()),
   fetchTarsScheduleLimit: jest.fn(),
   relayTarsScheduleNotification: jest.fn(),
+  relayTarsScheduleNotificationOptions: jest.fn(),
 }));
 
 jest.mock('~/server/middleware', () => ({
@@ -21,6 +22,7 @@ const {
   fetchTarsScheduleLimit,
   requireTarsScheduleAccess,
   relayTarsScheduleNotification,
+  relayTarsScheduleNotificationOptions,
   invalidateTarsManagedKnowledgeBasesCache,
 } = require('@librechat/api');
 const schedulesRouter = require('./schedules');
@@ -137,5 +139,75 @@ describe('/api/tars/schedules/:id/notification', () => {
     const res = await as(request(app).get('/api/tars/schedules/s-1/notification'), ['kb.list']);
     expect(res.status).toBe(403);
     expect(res.body).toEqual({ error: '沒有權限設定這個排程的通知' });
+  });
+});
+
+describe('GET /api/tars/schedule-notification-options', () => {
+  const getAs = (path, menuKeys) =>
+    request(app)
+      .get(path)
+      .set(
+        'x-test-user',
+        JSON.stringify({ tarsId: 'u-1', tarsRoleId: 109, tarsAdminMenuKeys: menuKeys }),
+      );
+
+  beforeEach(() => {
+    process.env.TARS_AUTH_URL = 'http://tars.test';
+    invalidateTarsManagedKnowledgeBasesCache();
+    requireTarsScheduleAccess.mockClear();
+    relayTarsScheduleNotificationOptions
+      .mockReset()
+      .mockResolvedValue({ data: { schedule: null, rule: null }, message: undefined });
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({ success: true, data: { all: false, knowledge_base_ids: [] } }),
+    });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('reads as the user, after the knowledge-base check sees the knowledge base', async () => {
+    for (const keys of [['kb.schedules'], ['kb.list']]) {
+      const res = await getAs('/api/tars/schedule-notification-options?knowledgeBaseId=kb-1', keys);
+      expect(res.status).toBe(200);
+      expect(res.body).toEqual({ data: { schedule: null, rule: null } });
+    }
+    expect(relayTarsScheduleNotificationOptions).toHaveBeenCalledWith({
+      tarsId: 'u-1',
+      knowledgeBaseId: 'kb-1',
+    });
+    const checked = requireTarsScheduleAccess.mock.calls.map(([req]) => req.query?.knowledgeBaseId);
+    expect(checked).toEqual(['kb-1', 'kb-1']);
+  });
+
+  it('needs the knowledge base the schedule will belong to', async () => {
+    const res = await getAs('/api/tars/schedule-notification-options', ['kb.list']);
+    expect(res.status).toBe(400);
+    expect(relayTarsScheduleNotificationOptions).not.toHaveBeenCalled();
+  });
+
+  it('refuses a user holding neither page', async () => {
+    const res = await getAs('/api/tars/schedule-notification-options?knowledgeBaseId=kb-1', [
+      'chat',
+    ]);
+    expect(res.status).toBe(403);
+    expect(relayTarsScheduleNotificationOptions).not.toHaveBeenCalled();
+  });
+
+  it("passes pwc_tars's refusal through", async () => {
+    const { TarsRequestError } = jest.requireActual('@librechat/api');
+    relayTarsScheduleNotificationOptions.mockRejectedValue(
+      new TarsRequestError(
+        403,
+        '/api/notification/schedules/options',
+        '沒有權限設定這個知識庫的排程通知',
+      ),
+    );
+    const res = await getAs('/api/tars/schedule-notification-options?knowledgeBaseId=kb-1', [
+      'kb.list',
+    ]);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: '沒有權限設定這個知識庫的排程通知' });
   });
 });

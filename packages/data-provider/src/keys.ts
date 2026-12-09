@@ -79,6 +79,7 @@ export enum QueryKeys {
   tarsSchedules = 'tarsSchedules',
   tarsScheduleLimit = 'tarsScheduleLimit',
   tarsScheduleNotification = 'tarsScheduleNotification',
+  tarsScheduleNotificationOptions = 'tarsScheduleNotificationOptions',
   tarsDatabases = 'tarsDatabases',
   tarsFileSystems = 'tarsFileSystems',
   tarsWebsites = 'tarsWebsites',
