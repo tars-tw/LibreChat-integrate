@@ -158,7 +158,6 @@ export function tarsPdfReaderOf(req: ServerRequest | undefined): PdfReader | und
       langflowServiceFetch<TarsDocumentParseData>(PARSE_PATH, {
         body: { ...body },
         timeoutMs: config.timeoutMs,
-        librechatUserId: req.user?.id,
         tarsUserId: tarsId,
       }),
     /* No message or pwc_tars conversation names an upload yet, so the usage is the user's alone. */
