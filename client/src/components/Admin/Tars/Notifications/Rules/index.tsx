@@ -1,5 +1,5 @@
 import { useMemo, useState, useLayoutEffect, useRef } from 'react';
-import { Bell, Plus, ShieldAlert, CalendarClock } from 'lucide-react';
+import { Bell, Plus, Server, ShieldAlert, CalendarClock } from 'lucide-react';
 import {
   Chip,
   Alert,
@@ -58,6 +58,15 @@ const CATEGORY_LOOKS = new Map<string, EventLook>([
       tint: 'bg-series-5/15',
       color: 'text-series-5',
       labelKey: 'com_ui_tars_notif_category_auth',
+    },
+  ],
+  [
+    'system',
+    {
+      icon: Server,
+      tint: 'bg-series-1/15',
+      color: 'text-series-1',
+      labelKey: 'com_ui_tars_notif_category_system',
     },
   ],
 ]);
