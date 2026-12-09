@@ -6,12 +6,12 @@ import { discardBody, readLimitedText } from '~/mcp/oauth/body';
 import { isMCPDomainAllowed, isOAuthUrlAllowed } from '~/auth';
 
 /**
- * pwc_tars MCP servers protected by an OIDC provider. pwc_tars keeps the definition and the
- * assignments, but cannot hold a user's token, so LibreChat's own MCP OAuth stack signs the
- * user in and keeps the tokens. An `external` server is then reached directly, and its token
- * never leaves LibreChat. An `openapi` or `custom_api` server is still executed by pwc_tars:
- * the gateway hands it the user's access token for that one call, and pwc_tars sends it to the
- * API without storing it. Everything an admin enters here reaches `processMCPEnv`, which
+ * pwc_tars MCP servers protected by an OIDC provider. An `external` server is reached directly:
+ * LibreChat's own MCP OAuth stack signs the user in and its token never leaves LibreChat. An
+ * `openapi` or `custom_api` server is executed by pwc_tars, which runs the whole sign-in itself
+ * and keeps each user's tokens, so one sign-in serves both pwc_tars's chat and LibreChat; for
+ * those, LibreChat only forwards the admin's settings and finishes the browser leg of the
+ * sign-in ({@link TARS_MCP_OAUTH_CALLBACK_PATH}). Everything an admin enters here reaches `processMCPEnv`, which
  * expands `${ENV}` and `{{LIBRECHAT_*}}` for trusted YAML, so placeholders are refused both
  * when saving and when injecting (a row can also be written from pwc_tars's own UI).
  */
@@ -31,6 +31,17 @@ const PLACEHOLDER_PATTERN = /\$\{|\{\{/;
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
 
 export const TARS_MCP_AUTH_OIDC = 'oidc';
+
+/** The client page the provider returns to after a pwc_tars-held sign-in. */
+export const TARS_MCP_OAUTH_CALLBACK_PATH = '/tars/mcp/oauth/callback';
+
+/** Where this LibreChat asks the provider to send the user back, or `null` without `DOMAIN_CLIENT`. */
+export function tarsMcpOAuthRedirectUri(
+  domainClient: string | undefined = process.env.DOMAIN_CLIENT,
+): string | null {
+  const base = domainClient?.trim().replace(/\/+$/, '');
+  return base ? `${base}${TARS_MCP_OAUTH_CALLBACK_PATH}` : null;
+}
 
 /** Server types pwc_tars executes itself, on the access token the gateway hands it per call. */
 const GATEWAY_OIDC_SERVER_TYPES: ReadonlySet<string> = new Set(['openapi', 'custom_api']);
@@ -75,7 +86,7 @@ export interface TarsOidcProvider {
   allowsRefreshGrant: boolean;
 }
 
-/** The fields {@link buildTarsOidcEntry} and {@link tarsOidcGatewayAuth} read off a server row. */
+/** The fields {@link buildTarsOidcEntry} reads off a server row. */
 interface TarsOidcServerRow {
   id: string;
   type?: string;
@@ -339,11 +350,21 @@ export async function sealTarsOidcInput<
     return input;
   }
   const policy = options.policy ?? {};
+  const type = input.type ?? options.previous?.type;
   const connection = await sealOidcConnection(
     input.connection_config as Record<string, unknown>,
-    input.type ?? options.previous?.type,
+    type,
     policy,
   );
+  if (type != null && GATEWAY_OIDC_SERVER_TYPES.has(type)) {
+    return {
+      ...input,
+      connection_config: {
+        ...connection,
+        auth: forwardGatewayAuth(auth, policy, options.previous),
+      },
+    };
+  }
 
   const issuer = requireText(auth.issuer, 'issuer');
   const provider = await discoverTarsOidcProvider(issuer, policy, options.fetchFn);
@@ -363,6 +384,41 @@ export async function sealTarsOidcInput<
     ...(audience ? { audience } : {}),
   };
   return { ...input, connection_config: { ...connection, auth: sealed } };
+}
+
+/**
+ * The auth block of a server pwc_tars signs users in to, as pwc_tars takes it: pwc_tars pins the
+ * endpoints and seals the secret itself, so the secret goes on as entered (a blank one keeps the
+ * stored one), and this LibreChat's callback page joins the allowed redirect URIs.
+ */
+function forwardGatewayAuth(
+  auth: Record<string, unknown>,
+  policy: TarsOidcPolicy,
+  previous?: TarsOidcServerRow | null,
+): Record<string, unknown> {
+  const issuer = requireSecureUrl(auth.issuer, 'issuer', policy);
+  const secret = optionalText(auth.client_secret, 'client_secret');
+  const stored = readOidcAuth(previous?.connection_config);
+  if (!secret && stored?.has_client_secret === true && stored.issuer !== issuer) {
+    throw new TarsOidcConfigError('變更 issuer 時必須重新輸入 Client Secret');
+  }
+  const entered = Array.isArray(auth.redirect_uris) ? auth.redirect_uris : [];
+  const own = tarsMcpOAuthRedirectUri();
+  const redirectUris = [
+    ...new Set([
+      ...entered.map((uri) => requireSecureUrl(uri, 'redirect_uris', policy)),
+      ...(own ? [own] : []),
+    ]),
+  ];
+  const scope = optionalText(auth.scope, 'scope');
+  return {
+    type: TARS_MCP_AUTH_OIDC,
+    issuer,
+    client_id: requireText(auth.client_id, 'client_id'),
+    redirect_uris: redirectUris,
+    ...(scope ? { scope } : {}),
+    ...(secret ? { client_secret: secret } : {}),
+  };
 }
 
 /**
@@ -418,11 +474,14 @@ export function redactTarsOidcServer<
     return server;
   }
   const { client_secret_enc: sealed, client_secret: _plain, ...rest } = auth;
+  // pwc_tars already hides the secret of a server it signs users in to and reports the flag itself
+  const hasSecret =
+    (typeof sealed === 'string' && sealed !== '') || auth.has_client_secret === true;
   return {
     ...server,
     connection_config: {
       ...server.connection_config,
-      auth: { ...rest, has_client_secret: typeof sealed === 'string' && sealed !== '' },
+      auth: { ...rest, has_client_secret: hasSecret },
     },
   };
 }
@@ -462,31 +521,6 @@ export function buildTarsOidcEntry(
       ...base,
       oauth: buildOidcOAuth(auth, policy),
     } as MCPOptions;
-  } catch (error) {
-    logSkippedServer(server.id, error);
-    return null;
-  }
-}
-
-/**
- * The sign-in an `openapi` or `custom_api` OIDC server adds to its gateway entry, or `null` when
- * the stored row cannot be trusted. The entry still points at the gateway, which forwards the
- * access token its MCP client sends to pwc_tars for that call alone.
- */
-export function tarsOidcGatewayAuth(
-  server: TarsOidcServerRow,
-  policy: TarsOidcPolicy = {},
-): Pick<MCPOptions, 'requiresOAuth' | 'oauth'> | null {
-  const auth = readOidcAuth(server.connection_config);
-  if (!auth) {
-    return null;
-  }
-  try {
-    if (server.type == null || !GATEWAY_OIDC_SERVER_TYPES.has(server.type)) {
-      throw new TarsOidcConfigError('此類型的伺服器不透過閘道使用 OIDC');
-    }
-    requireSecureUrl(server.connection_config?.base_url, 'API base_url', policy);
-    return { requiresOAuth: true, oauth: buildOidcOAuth(auth, policy) };
   } catch (error) {
     logSkippedServer(server.id, error);
     return null;
