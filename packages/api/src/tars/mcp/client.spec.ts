@@ -57,12 +57,14 @@ const mockFetchRoutes = (routes: RouteMap) =>
 
 beforeEach(() => {
   process.env.TARS_AUTH_URL = BASE_URL;
+  process.env.TARS_JWT_SECRET = 'spec-secret';
   invalidateTarsMcpToolsCache();
 });
 
 afterEach(() => {
   jest.restoreAllMocks();
   delete process.env.TARS_AUTH_URL;
+  delete process.env.TARS_JWT_SECRET;
   delete process.env.TARS_MCP_EXECUTE_TIMEOUT_MS;
 });
 

@@ -1,12 +1,15 @@
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { act, render, screen, fireEvent } from '@testing-library/react';
 import '@testing-library/jest-dom/extend-expect';
 import type { TTarsMcpUserServer } from 'librechat-data-provider';
 import McpUserToolsTab from '../McpUserToolsTab';
 
 const mockSave = jest.fn();
 const mockUpdate = jest.fn();
+const mockStart = jest.fn();
+const mockDisconnect = jest.fn();
 let mockServers: TTarsMcpUserServer[] = [];
+let mockOAuth: { id: string; connected: boolean; account?: string }[] = [];
 
 jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string) => key,
@@ -19,6 +22,17 @@ jest.mock('@librechat/client', () => ({
 
 jest.mock('~/data-provider', () => ({
   useTarsMcpUserSettingsQuery: () => ({ data: mockServers, isLoading: false }),
+  useTarsMcpUserOAuthQuery: () => ({ data: mockOAuth, refetch: jest.fn() }),
+  useStartTarsMcpUserOAuthMutation: (options: {
+    onSuccess: (data: { result: { authorization_url: string } }) => void;
+  }) => ({
+    mutate: (id: string) => {
+      mockStart(id);
+      options.onSuccess({ result: { authorization_url: 'https://idp.example.com/authorize' } });
+    },
+    isLoading: false,
+  }),
+  useDisconnectTarsMcpUserOAuthMutation: () => ({ mutate: mockDisconnect, isLoading: false }),
   useUpdateTarsMcpUserServerMutation: () => ({ mutate: mockUpdate, isLoading: false }),
   useClearTarsMcpUserCredentialsMutation: () => ({ mutate: jest.fn(), isLoading: false }),
   useSaveTarsMcpUserCredentialsMutation: (options: { onSuccess: () => void }) => ({
@@ -131,6 +145,7 @@ describe('McpUserToolsTab', () => {
 
   it('shows an OIDC API server like any other, since TARS lists its tools', () => {
     mockServers = [server({ type: 'openapi', auth_type: 'oidc', user_enabled: true })];
+    mockOAuth = [{ id: 's1', connected: true }];
     render(<McpUserToolsTab />);
 
     expect(screen.getByText('com_ui_tars_mcp_server_tool_count')).toBeInTheDocument();
@@ -174,5 +189,104 @@ describe('McpUserToolsTab', () => {
       id: 's1',
       data: { tool_config: { health: true, get_user_id: true } },
     });
+  });
+});
+
+describe('McpUserToolsTab account links', () => {
+  const apiServer = (overrides: Partial<TTarsMcpUserServer> = {}) =>
+    server({
+      type: 'openapi',
+      auth_type: 'oidc',
+      requires_user_credentials: false,
+      ...overrides,
+    });
+
+  beforeEach(() => {
+    mockUpdate.mockClear();
+    mockStart.mockClear();
+    mockDisconnect.mockClear();
+    jest.spyOn(window, 'open').mockReturnValue({} as Window);
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  const announce = (value: unknown) =>
+    act(() => {
+      window.dispatchEvent(
+        new StorageEvent('storage', { key: 'tars-mcp-oauth', newValue: JSON.stringify(value) }),
+      );
+    });
+
+  it('locks an unlinked server that is off and starts the sign-in from its chip', () => {
+    mockServers = [apiServer({ user_enabled: false })];
+    mockOAuth = [{ id: 's1', connected: false }];
+    render(<McpUserToolsTab />);
+
+    expect(serverSwitch()).not.toBeChecked();
+    expect(serverSwitch()).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_mcp_oauth_connect' }));
+
+    expect(mockStart).toHaveBeenCalledWith('s1');
+    expect(window.open).toHaveBeenCalledWith(
+      'https://idp.example.com/authorize',
+      'tars-mcp-oauth',
+      expect.any(String),
+    );
+  });
+
+  it('lets an unlinked server that is still on be switched off', () => {
+    mockServers = [apiServer({ user_enabled: true })];
+    mockOAuth = [{ id: 's1', connected: false }];
+    render(<McpUserToolsTab />);
+
+    expect(serverSwitch()).toBeChecked();
+    expect(serverSwitch()).toBeEnabled();
+    fireEvent.click(serverSwitch());
+
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 's1', data: { is_enabled: false } });
+  });
+
+  it('switches the server on once the callback page announces the link', () => {
+    mockServers = [apiServer({ user_enabled: false })];
+    mockOAuth = [{ id: 's1', connected: false }];
+    render(<McpUserToolsTab />);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_mcp_oauth_connect' }));
+
+    announce({ ok: true, at: 1 });
+    // The same announcement over the second transport is not handled twice
+    announce({ ok: true, at: 1 });
+
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 's1', data: { is_enabled: true } });
+  });
+
+  it('ignores an announcement when this window started no link, and malformed ones', () => {
+    mockServers = [apiServer({ user_enabled: false })];
+    mockOAuth = [{ id: 's1', connected: false }];
+    render(<McpUserToolsTab />);
+
+    announce({ ok: true, at: 2 });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_mcp_oauth_connect' }));
+    announce({ ok: 'yes' });
+
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('asks before disconnecting a linked server', () => {
+    mockServers = [apiServer({ user_enabled: true })];
+    mockOAuth = [{ id: 's1', connected: true, account: 'alice@contoso.com' }];
+    render(<McpUserToolsTab />);
+
+    expect(serverSwitch()).toBeChecked();
+    expect(serverSwitch()).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_mcp_oauth_connected_as' }));
+    expect(mockDisconnect).not.toHaveBeenCalled();
+
+    const confirm = screen
+      .getAllByRole('button', { name: 'com_ui_tars_mcp_oauth_disconnect' })
+      .find((button) => button.textContent === 'com_ui_tars_mcp_oauth_disconnect');
+    fireEvent.click(confirm as HTMLElement);
+
+    expect(mockDisconnect).toHaveBeenCalledWith('s1');
   });
 });

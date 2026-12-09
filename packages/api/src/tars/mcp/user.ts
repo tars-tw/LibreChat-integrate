@@ -10,7 +10,12 @@ import {
   cachedTarsMcpVisibility,
   invalidateTarsMcpToolsCache,
 } from './client';
-import { isTarsDirectOidcSetting, tarsDirectEnabledTools } from './oidc';
+import {
+  TarsOidcConfigError,
+  isTarsDirectOidcSetting,
+  tarsDirectEnabledTools,
+  tarsMcpOAuthRedirectUri,
+} from './oidc';
 import { listDirectCatalogTools, readDirectCatalogs } from './catalog';
 import { filterVisibleWorkflowMcpConfigs } from '~/langflow/config';
 import { isTarsMcpEnabled } from './config';
@@ -416,6 +421,72 @@ export async function clearUserTarsMcpCredentials(
   await tarsMcpFetch('/api/mcp/user-settings/credentials', {
     method: 'DELETE',
     body: { user_id: tarsUserId, server_id: serverId },
+  });
+  invalidateTarsMcpToolsCache();
+}
+
+/** The user's sign-in to one pwc_tars server that runs on the user's own OAuth account. */
+export interface TarsMcpOAuthStatus {
+  id?: string;
+  name?: string;
+  code?: string | null;
+  connected: boolean;
+  account?: string | null;
+  scope?: string | null;
+  expires_at?: string | null;
+  has_refresh_token?: boolean;
+}
+
+/** Every OAuth server with the user's sign-in state; pwc_tars reads the user off the signed bearer. */
+export async function listUserTarsMcpOAuth(tarsUserId: string): Promise<TarsMcpOAuthStatus[]> {
+  return (
+    (await tarsMcpFetch<TarsMcpOAuthStatus[]>('/api/mcp/oauth/servers', { asUser: tarsUserId })) ??
+    []
+  );
+}
+
+/** Starts a sign-in; returns the provider URL the browser opens. */
+export async function startUserTarsMcpOAuth(
+  tarsUserId: string,
+  serverId: string,
+): Promise<{ authorization_url: string; expires_in?: number } | undefined> {
+  const redirectUri = tarsMcpOAuthRedirectUri();
+  if (!redirectUri) {
+    throw new TarsOidcConfigError('未設定 DOMAIN_CLIENT，無法連結帳號');
+  }
+  return tarsMcpFetch(`/api/mcp/oauth/servers/${encodeURIComponent(serverId)}/authorize`, {
+    method: 'POST',
+    body: { redirect_uri: redirectUri },
+    asUser: tarsUserId,
+  });
+}
+
+/**
+ * Finishes a sign-in with what the provider sent back to the callback page. pwc_tars refuses a
+ * sign-in another user started, so a forwarded link cannot attach someone else's account.
+ */
+export async function completeUserTarsMcpOAuth(
+  tarsUserId: string,
+  code: string,
+  state: string,
+): Promise<TarsMcpOAuthStatus | undefined> {
+  const result = await tarsMcpFetch<TarsMcpOAuthStatus>('/api/mcp/oauth/token', {
+    method: 'POST',
+    body: { code, state },
+    asUser: tarsUserId,
+    timeoutMs: 30_000,
+  });
+  invalidateTarsMcpToolsCache();
+  return result;
+}
+
+export async function disconnectUserTarsMcpOAuth(
+  tarsUserId: string,
+  serverId: string,
+): Promise<void> {
+  await tarsMcpFetch(`/api/mcp/oauth/servers/${encodeURIComponent(serverId)}`, {
+    method: 'DELETE',
+    asUser: tarsUserId,
   });
   invalidateTarsMcpToolsCache();
 }

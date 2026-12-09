@@ -10,14 +10,8 @@ import {
   recordTarsMcpEntryName,
   derivedTarsMcpEntryName,
   recordTarsMcpDirectEntry,
-  recordTarsMcpOidcGateway,
 } from './names';
-import {
-  isTarsOidcServer,
-  buildTarsOidcEntry,
-  tarsOidcGatewayAuth,
-  isTarsDirectOidcServer,
-} from './oidc';
+import { buildTarsOidcEntry, isTarsDirectOidcServer } from './oidc';
 import { PROXIED_SERVER_TYPES, tarsMcpFetch } from './client';
 import { hostPortFromUrl } from '~/auth/allowedAddresses';
 import { isTarsConfigured } from '~/tars/client';
@@ -102,8 +96,8 @@ function buildServerEntry(
 
 /**
  * The entry of an OIDC server, or `null` when its stored row cannot be trusted. An `external` one
- * points at the real server; an `openapi` or `custom_api` one stays on the gateway and gains the
- * sign-in, so its MCP client carries the user's access token to the gateway on every call.
+ * points at the real server and LibreChat signs the user in. An `openapi` or `custom_api` one is a
+ * plain gateway entry: pwc_tars holds the user's sign-in and runs the call on it.
  */
 export function buildTarsOidcServerEntry(
   server: TarsMcpServerDetail,
@@ -113,12 +107,11 @@ export function buildTarsOidcServerEntry(
   if (isTarsDirectOidcServer(server)) {
     return buildTarsOidcEntry(server, entryDisplay(server), policy);
   }
-  const auth = tarsOidcGatewayAuth(server, policy);
-  if (!auth) {
-    return null;
-  }
-  const url = `${tarsMcpSelfUrl()}/${encodeURIComponent(server.id)}`;
-  return { ...buildServerEntry(url, gatewayKey, server), ...auth } as MCPOptions;
+  return buildServerEntry(
+    `${tarsMcpSelfUrl()}/${encodeURIComponent(server.id)}`,
+    gatewayKey,
+    server,
+  );
 }
 
 /** Display fields every entry shares, whichever way its tools are reached. */
@@ -222,8 +215,7 @@ export async function withTarsMcpConfig(appConfig: AppConfig): Promise<AppConfig
       logger.warn(`[tars-mcp] mcpConfig already defines "${name}"; skipping injection (YAML wins)`);
       continue;
     }
-    const oidc = isTarsOidcServer(server);
-    const entry = oidc
+    const entry = isTarsDirectOidcServer(server)
       ? buildTarsOidcServerEntry(
           server,
           {
@@ -241,8 +233,6 @@ export async function withTarsMcpConfig(appConfig: AppConfig): Promise<AppConfig
     recordTarsMcpEntryName(server.id, name);
     if (isTarsDirectOidcServer(server)) {
       recordTarsMcpDirectEntry(name, server.id);
-    } else if (oidc) {
-      recordTarsMcpOidcGateway(server.id);
     }
     injected += 1;
   }
