@@ -74,12 +74,18 @@ export const useTarsNotificationTemplateQuery = (id: string | null) =>
     { enabled: id != null },
   );
 
-/** Rendered from the template's sample values; a POST on pwc_tars, but it changes nothing. */
-export const useTarsNotificationPreviewQuery = (id: string | null) =>
+/**
+ * Rendered from the template's sample values, with `variables` laid over them (to show
+ * another result); a POST on pwc_tars, but it changes nothing.
+ */
+export const useTarsNotificationPreviewQuery = (
+  id: string | null,
+  variables?: Record<string, string | string[]>,
+) =>
   useNotificationQuery<TTarsNotificationPreview>(
-    ['preview', id],
-    () => dataService.previewTarsNotificationTemplate(id ?? ''),
-    { enabled: id != null },
+    ['preview', id, variables ?? null],
+    () => dataService.previewTarsNotificationTemplate(id ?? '', variables),
+    { enabled: id != null, keepPreviousData: true },
   );
 
 export const useTarsNotificationDispatchesQuery = (filter: TTarsNotificationDispatchFilter) =>
