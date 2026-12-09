@@ -11,6 +11,7 @@ import type { TTarsSchedule } from 'librechat-data-provider';
 import type { ScheduleSettingsValue } from './Settings';
 import { useTarsScheduleLimitQuery, useUpdateTarsScheduleMutation } from '~/data-provider';
 import useScheduleNotification from './Notification/useNotification';
+import { useRefuseIncomplete } from '../Notifications/Rules/fields';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { errorMessage } from '../Notifications/helpers';
 import NotificationPanel from './Notification/Panel';
@@ -62,13 +63,14 @@ export default function ScheduleEditDialog({
   const minMinutes = limitQuery.data?.min_minutes;
   const updateMutation = useUpdateTarsScheduleMutation();
   const notification = useScheduleNotification(schedule.id);
+  const refuseIncomplete = useRefuseIncomplete();
 
   /** Not saveable until the limit is known, so a too-short interval cannot slip through. */
   const invalid = minMinutes == null || settingsInvalid(value, minMinutes);
 
   const save = async () => {
     setSubmitted(true);
-    if (invalid || notification.invalid) {
+    if (invalid || refuseIncomplete(notification.problems, document)) {
       return;
     }
     const cadenceChanged = !sameSettings(initial, value);

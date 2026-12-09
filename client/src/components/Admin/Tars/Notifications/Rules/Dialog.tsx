@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react';
+import { useId, useRef, useMemo, useState } from 'react';
 import {
   Alert,
   Input,
@@ -22,9 +22,16 @@ import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from './form';
 import type { EmailReadiness } from './fields';
 import type { TranslationKeys } from '~/hooks';
+import {
+  Problem,
+  EmailNote,
+  RequiredMark,
+  TimingFields,
+  TeamsChecklist,
+  useRefuseIncomplete,
+} from './fields';
 import { SCOPE_LABEL_KEYS, RULE_NAME_LIMIT, toRuleForm, toRuleInput, ruleProblems } from './form';
 import { useTarsKnowledgeBasesQuery, useSaveTarsNotificationRuleMutation } from '~/data-provider';
-import { EmailNote, Problem, TeamsChecklist, TimingFields } from './fields';
 import { withPeople } from '~/components/Tars/AssignDialog';
 import { channelState, errorMessage } from '../helpers';
 import RecipientsEditor from './Recipients';
@@ -34,7 +41,17 @@ import { scopeText } from './Row';
 
 const DIALOG_LAYOUT = 'flex max-h-[90dvh] w-11/12 flex-col overflow-hidden md:max-w-3xl';
 
-function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Section({
+  title,
+  hint,
+  required = false,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
   const titleId = useId();
   return (
     <section
@@ -44,6 +61,7 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
       <div>
         <h3 id={titleId} className="text-text-primary text-sm font-semibold">
           {title}
+          {required && <RequiredMark />}
         </h3>
         {hint != null && <p className="text-text-secondary text-xs">{hint}</p>}
       </div>
@@ -85,6 +103,8 @@ export default function RuleDialog({
   /** Checked in the people picker but not added with its Add button yet — saved all the same. */
   const [pending, setPending] = useState<TPrincipal[]>([]);
   const [submitted, setSubmitted] = useState(false);
+  const mainRef = useRef<HTMLDivElement>(null);
+  const refuseIncomplete = useRefuseIncomplete();
 
   const scheduleScope = rule?.scope_type === 'schedule';
   const scopeChoices = event.scope_types.filter(
@@ -115,7 +135,7 @@ export default function RuleDialog({
 
   const submit = () => {
     setSubmitted(true);
-    if (Object.keys(problems).length > 0) {
+    if (refuseIncomplete(problems, mainRef.current)) {
       return;
     }
     const data = toRuleInput(effective, event.code);
@@ -150,7 +170,7 @@ export default function RuleDialog({
         className={DIALOG_LAYOUT}
         mainClassName="min-h-0 flex-1 overflow-y-auto"
         main={
-          <div className="space-y-5 pr-1 pb-2">
+          <div ref={mainRef} className="space-y-5 pr-1 pb-2">
             <Section title={localize('com_ui_tars_notif_rule_basic')}>
               <div className="grid items-end gap-4 md:grid-cols-[minmax(0,1fr)_auto]">
                 <div>
@@ -215,19 +235,24 @@ export default function RuleDialog({
                       </p>
                     )}
                     {form.scopeType === 'knowledge_base' && (
-                      <Picker
-                        id={`${scopeId}-kb`}
-                        label={localize('com_ui_tars_notif_rule_kb')}
-                        options={knowledgeOptions}
-                        selected={form.scopeId != null ? [form.scopeId] : []}
-                        onChange={(values) => update({ scopeId: values[0] ?? null })}
-                        placeholder={localize(
-                          knowledgeBases.isLoading
-                            ? 'com_ui_loading'
-                            : 'com_ui_tars_notif_rule_pick_kb',
-                        )}
-                        single
-                      />
+                      <div className="space-y-1">
+                        <Label htmlFor={`${scopeId}-kb`}>
+                          {localize('com_ui_tars_notif_rule_kb')}
+                          <RequiredMark />
+                        </Label>
+                        <Picker
+                          id={`${scopeId}-kb`}
+                          options={knowledgeOptions}
+                          selected={form.scopeId != null ? [form.scopeId] : []}
+                          onChange={(values) => update({ scopeId: values[0] ?? null })}
+                          placeholder={localize(
+                            knowledgeBases.isLoading
+                              ? 'com_ui_loading'
+                              : 'com_ui_tars_notif_rule_pick_kb',
+                          )}
+                          single
+                        />
+                      </div>
                     )}
                   </>
                 )}
@@ -287,6 +312,7 @@ export default function RuleDialog({
             <Section
               title={localize('com_ui_tars_notif_rule_teams')}
               hint={localize('com_ui_tars_notif_rule_teams_hint')}
+              required={!form.sendEmail}
             >
               <TeamsChecklist
                 channels={channels.teams.map((channel) => ({

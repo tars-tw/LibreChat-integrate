@@ -1,17 +1,5 @@
-import { useTranslation } from 'react-i18next';
 import { Chip, Button, Switch, useToastContext } from '@librechat/client';
-import {
-  Mail,
-  User,
-  Users,
-  AtSign,
-  Pencil,
-  Trash2,
-  Sparkles,
-  CircleAlert,
-  TriangleAlert,
-  MessagesSquare,
-} from 'lucide-react';
+import { Mail, Pencil, Trash2, CircleAlert, TriangleAlert, MessagesSquare } from 'lucide-react';
 import type {
   TTarsNotificationRule,
   TTarsNotificationEvent,
@@ -20,10 +8,8 @@ import type {
   TTarsNotificationRecipientView,
 } from 'librechat-data-provider';
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
 import type { ChipTone } from '../helpers';
 import { useSaveTarsNotificationRuleMutation } from '~/data-provider';
-import { formatDateTime } from '../../Users/helpers';
 import { outcomeTone, modeLabelKey } from './form';
 import { errorMessage } from '../helpers';
 import { useLocalize } from '~/hooks';
@@ -31,8 +17,8 @@ import { cn } from '~/utils';
 
 type Localize = ReturnType<typeof useLocalize>;
 
-/** Shown before the rest are folded into a count. */
-const VISIBLE_RECIPIENTS = 6;
+/** Names shown in a row before the rest are folded into a count. */
+const VISIBLE_NAMES = 2;
 
 /** Where a rule applies, in words: every knowledge base, one, or one schedule. */
 export function scopeText(scope: TTarsNotificationScopeView, localize: Localize): string {
@@ -57,60 +43,11 @@ export function scopeText(scope: TTarsNotificationScopeView, localize: Localize)
   });
 }
 
-const RECIPIENT_ICONS: Record<TTarsNotificationRecipientView['type'], LucideIcon> = {
-  user: User,
-  group: Users,
-  dynamic: Sparkles,
-  email: AtSign,
-};
-
 function recipientName(item: TTarsNotificationRecipientView, localize: Localize): string {
   if (item.status === 'missing') {
     return localize('com_ui_tars_notif_recipient_deleted');
   }
   return item.name ?? item.value ?? item.id ?? '';
-}
-
-function Token({
-  icon: Icon,
-  label,
-  muted = false,
-}: {
-  icon: LucideIcon;
-  label: string;
-  muted?: boolean;
-}) {
-  return (
-    <li
-      className={cn(
-        'border-border-light bg-surface-secondary flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs',
-        muted ? 'text-text-tertiary line-through' : 'text-text-primary',
-      )}
-    >
-      <Icon className="size-3 shrink-0" aria-hidden />
-      <span className="truncate">{label}</span>
-    </li>
-  );
-}
-
-function Delivery({
-  icon: Icon,
-  label,
-  children,
-}: {
-  icon: LucideIcon;
-  label: string;
-  children: ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-start gap-x-2 gap-y-1">
-      <span className="text-text-secondary flex shrink-0 items-center gap-1 pt-0.5 text-xs">
-        <Icon className="size-3.5" aria-hidden />
-        {label}
-      </span>
-      <ul className="flex min-w-0 flex-1 flex-wrap gap-1.5">{children}</ul>
-    </div>
-  );
 }
 
 type Warning = { tone: Exclude<ChipTone, 'neutral' | 'success'>; text: string };
@@ -195,9 +132,53 @@ const WARNING_STYLES: Record<Warning['tone'], readonly [LucideIcon, string]> = {
   info: [CircleAlert, 'text-status-info'],
 };
 
+/** Who a rule reaches, in one line: the first few names and how many more. */
+function namesLine(names: string[], localize: Localize): string {
+  const shown = names.slice(0, VISIBLE_NAMES).join('、');
+  const hidden = names.length - VISIBLE_NAMES;
+  return hidden > 0
+    ? `${shown} ${localize('com_ui_tars_notif_rule_more', { 0: String(hidden) })}`
+    : shown;
+}
+
+function DeliveryLine({
+  icon: Icon,
+  label,
+  names,
+}: {
+  icon: LucideIcon;
+  label: string;
+  names: string[];
+}) {
+  const localize = useLocalize();
+  return (
+    <p className="flex min-w-0 items-center gap-1.5 text-xs" title={names.join('、')}>
+      <Icon className="text-text-tertiary size-3.5 shrink-0" aria-label={label} />
+      <span className="text-text-primary truncate">{namesLine(names, localize)}</span>
+    </p>
+  );
+}
+
+/** The column heads of the rule list, for wide screens; each row says the same in its cells. */
+export function RuleListHead() {
+  const localize = useLocalize();
+  return (
+    <div
+      aria-hidden
+      className="text-text-tertiary border-border-light hidden gap-x-4 border-b px-4 py-2 text-xs font-medium md:grid md:grid-cols-[2.75rem_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.3fr)_5rem]"
+    >
+      <span>{localize('com_ui_tars_notif_col_enabled')}</span>
+      <span>{localize('com_ui_tars_notif_col_rule')}</span>
+      <span>{localize('com_ui_tars_notif_col_outcomes')}</span>
+      <span>{localize('com_ui_tars_notif_col_targets')}</span>
+      <span className="text-right">{localize('com_ui_tars_notif_col_actions')}</span>
+    </div>
+  );
+}
+
 /**
- * One rule: where it applies and on which results, who gets mail, which Teams
- * destinations get a card, and anything that would stop part of it from arriving.
+ * One rule in a line: its switch, name and scope, the results it reports, who it reaches,
+ * and the worst thing that would stop part of it from arriving. Clicking the name edits it.
  */
 export default function RuleRow({
   rule,
@@ -213,13 +194,18 @@ export default function RuleRow({
   onDelete: () => void;
 }) {
   const localize = useLocalize();
-  const { i18n } = useTranslation();
   const { showToast } = useToastContext();
   const save = useSaveTarsNotificationRuleMutation();
   const outcomes = new Map(event.outcomes.map((outcome) => [outcome.value, outcome]));
   const warnings = ruleWarnings(rule, email, localize);
-  const recipients = rule.recipients_display;
-  const hidden = recipients.length - VISIBLE_RECIPIENTS;
+  const recipients = rule.send_email
+    ? rule.recipients_display.map((item) => recipientName(item, localize))
+    : [];
+  const teams = rule.teams_channels.map(
+    (channel) => channel.name ?? localize('com_ui_tars_notif_recipient_deleted'),
+  );
+  const [WarningIcon, warningColor] =
+    warnings.length > 0 ? WARNING_STYLES[warnings[0].tone] : WARNING_STYLES.info;
 
   const toggle = (checked: boolean) =>
     save.mutate(
@@ -236,103 +222,84 @@ export default function RuleRow({
   return (
     <li
       className={cn(
-        'border-border-light bg-surface-primary flex flex-wrap items-start gap-x-4 gap-y-3 rounded-xl border p-4',
+        'hover:bg-surface-hover grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 px-4 py-3 transition-colors md:grid-cols-[2.75rem_minmax(0,1.7fr)_minmax(0,1fr)_minmax(0,1.3fr)_5rem]',
         !rule.is_enabled && 'opacity-70',
       )}
     >
-      <div className="min-w-[16rem] flex-1 space-y-2">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-text-primary font-medium">{rule.label}</span>
-            {!rule.is_enabled && (
-              <Chip tone="neutral">{localize('com_ui_tars_notif_rule_off')}</Chip>
-            )}
-          </div>
-          <p className="text-text-secondary text-sm">{scopeText(rule.scope, localize)}</p>
-        </div>
+      <Switch
+        aria-label={localize('com_ui_tars_notif_rule_toggle', { 0: rule.label })}
+        checked={rule.is_enabled}
+        disabled={save.isLoading}
+        onCheckedChange={toggle}
+      />
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          {rule.outcomes.map((value) => {
-            const outcome = outcomes.get(value) ?? { value, label: value };
-            return (
-              <Chip key={value} tone={outcomeTone(outcome)}>
-                {outcome.label}
-              </Chip>
-            );
-          })}
-          <span className="text-text-secondary text-xs">
-            · {localize(modeLabelKey(event, rule.notify_mode))}
-          </span>
-        </div>
-
-        {rule.send_email && (
-          <Delivery icon={Mail} label={localize('com_ui_tars_notif_rule_by_email')}>
-            {recipients.slice(0, VISIBLE_RECIPIENTS).map((item, index) => (
-              <Token
-                key={`${item.type}-${item.id ?? item.value ?? index}`}
-                icon={RECIPIENT_ICONS[item.type]}
-                label={recipientName(item, localize)}
-                muted={item.status !== 'active'}
-              />
-            ))}
-            {hidden > 0 && (
-              <li className="text-text-secondary px-1 text-xs">
-                {localize('com_ui_tars_notif_rule_more', { 0: String(hidden) })}
-              </li>
-            )}
-          </Delivery>
-        )}
-        {rule.teams_channels.length > 0 && (
-          <Delivery icon={MessagesSquare} label={localize('com_ui_tars_notif_rule_by_teams')}>
-            {rule.teams_channels.map((channel) => (
-              <Token
-                key={channel.id}
-                icon={MessagesSquare}
-                label={channel.name ?? localize('com_ui_tars_notif_recipient_deleted')}
-                muted={channel.missing || !channel.is_enabled}
-              />
-            ))}
-          </Delivery>
-        )}
-
+      <button
+        type="button"
+        onClick={onEdit}
+        className="focus-visible:ring-ring-primary min-w-0 rounded-md text-left focus-visible:ring-2 focus-visible:outline-none"
+      >
+        <span className="text-text-primary block truncate text-sm font-medium hover:underline">
+          {rule.label}
+        </span>
+        <span className="text-text-secondary block truncate text-xs">
+          {scopeText(rule.scope, localize)} · {localize(modeLabelKey(event, rule.notify_mode))}
+        </span>
         {warnings.length > 0 && (
-          <ul className="space-y-1">
-            {warnings.map((warning) => {
-              const [Icon, color] = WARNING_STYLES[warning.tone];
-              return (
-                <li key={warning.text} className="flex items-start gap-1.5 text-xs">
-                  <Icon className={cn('mt-px size-3.5 shrink-0', color)} aria-hidden />
-                  <span className="text-text-secondary">{warning.text}</span>
-                </li>
-              );
-            })}
-          </ul>
+          <span
+            className="mt-0.5 flex min-w-0 items-center gap-1 text-xs"
+            title={warnings.map((warning) => warning.text).join('\n')}
+          >
+            <WarningIcon className={cn('size-3.5 shrink-0', warningColor)} aria-hidden />
+            <span className="text-text-secondary truncate">{warnings[0].text}</span>
+            {warnings.length > 1 && (
+              <span className="text-text-tertiary shrink-0">+{warnings.length - 1}</span>
+            )}
+          </span>
         )}
+      </button>
 
-        {rule.updated_at != null && (
-          <p className="text-text-tertiary text-xs">
-            {localize('com_ui_tars_notif_rule_updated', {
-              0: formatDateTime(rule.updated_at, i18n.language),
-            })}
-          </p>
+      <div className="col-span-3 flex flex-wrap items-center gap-1 md:col-span-1">
+        {rule.outcomes.map((value) => {
+          const outcome = outcomes.get(value) ?? { value, label: value };
+          return (
+            <Chip key={value} tone={outcomeTone(outcome)}>
+              {outcome.label}
+            </Chip>
+          );
+        })}
+      </div>
+
+      <div className="col-span-3 min-w-0 space-y-0.5 md:col-span-1">
+        {recipients.length > 0 && (
+          <DeliveryLine
+            icon={Mail}
+            label={localize('com_ui_tars_notif_rule_by_email')}
+            names={recipients}
+          />
+        )}
+        {teams.length > 0 && (
+          <DeliveryLine
+            icon={MessagesSquare}
+            label={localize('com_ui_tars_notif_rule_by_teams')}
+            names={teams}
+          />
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <Switch
-          aria-label={localize('com_ui_tars_notif_rule_toggle', { 0: rule.label })}
-          checked={rule.is_enabled}
-          disabled={save.isLoading}
-          onCheckedChange={toggle}
-        />
-        <Button variant="outline" size="sm" onClick={onEdit}>
-          <Pencil className="icon-sm mr-1" aria-hidden />
-          {localize('com_ui_edit')}
+      <div className="col-start-3 row-start-1 flex items-center justify-end gap-0.5 md:col-start-auto md:row-start-auto">
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={localize('com_ui_tars_notif_rule_edit_named', { 0: rule.label })}
+          title={localize('com_ui_edit')}
+          onClick={onEdit}
+        >
+          <Pencil className="icon-sm" aria-hidden />
         </Button>
         <Button
           variant="ghost"
           size="icon"
-          aria-label={localize('com_ui_delete')}
+          aria-label={localize('com_ui_tars_notif_rule_delete_named', { 0: rule.label })}
           title={localize('com_ui_delete')}
           onClick={onDelete}
         >
