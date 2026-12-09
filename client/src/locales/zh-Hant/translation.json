@@ -3268,6 +3268,7 @@
   "com_ui_tars_notif_smtp_test_form": "測試這組設定",
   "com_ui_tars_notif_smtp_test_title": "測試 SMTP",
   "com_ui_tars_notif_smtp_test_to": "寄測試信到",
+  "com_ui_tars_notif_smtp_test_to_placeholder": "請輸入要收測試信的 Email",
   "com_ui_tars_notif_smtp_test_send": "寄出測試信",
   "com_ui_tars_notif_smtp_test_connect": "只測試連線與登入",
   "com_ui_tars_notif_smtp_test_hint": "寄出測試信並收到後才算驗證完成；只測試登入能確認帳密正確，但無法確認信件送得到。",
