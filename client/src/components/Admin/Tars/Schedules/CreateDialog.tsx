@@ -22,6 +22,7 @@ import {
 } from '~/data-provider';
 import { useNewScheduleNotification } from './Notification/useNotification';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import { useRefuseIncomplete } from '../Notifications/Rules/fields';
 import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { errorMessage } from '../Notifications/helpers';
@@ -135,6 +136,7 @@ export default function ScheduleCreateDialog({
 
   const createMutation = useCreateTarsScheduleMutation();
   const notification = useNewScheduleNotification(knowledgeBaseId);
+  const refuseIncomplete = useRefuseIncomplete();
 
   /** Not offered until the limit is known, so a too-short interval cannot slip through. */
   const canCreate =
@@ -167,7 +169,7 @@ export default function ScheduleCreateDialog({
 
   const create = async () => {
     setSubmitted(true);
-    if (chosen == null || notification.invalid) {
+    if (chosen == null || refuseIncomplete(notification.problems, document)) {
       return;
     }
     setSaving(true);
