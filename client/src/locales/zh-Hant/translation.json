@@ -3367,6 +3367,7 @@
   "com_ui_tars_notif_category_auth": "帳號安全",
   "com_ui_tars_notif_category_knowledge_base": "知識庫",
   "com_ui_tars_notif_category_other": "其他",
+  "com_ui_tars_notif_category_system": "系統",
   "com_ui_tars_notif_col_actions": "操作",
   "com_ui_tars_notif_col_enabled": "啟用",
   "com_ui_tars_notif_col_outcomes": "結果",
