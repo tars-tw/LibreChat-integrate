@@ -23,8 +23,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { ChipTone } from '../helpers';
 import { useSaveTarsNotificationRuleMutation } from '~/data-provider';
-import { MODE_LABEL_KEYS, OUTCOME_TONES } from './form';
 import { formatDateTime } from '../../Users/helpers';
+import { outcomeTone, modeLabelKey } from './form';
 import { errorMessage } from '../helpers';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -216,7 +216,7 @@ export default function RuleRow({
   const { i18n } = useTranslation();
   const { showToast } = useToastContext();
   const save = useSaveTarsNotificationRuleMutation();
-  const outcomeLabels = new Map(event.outcomes.map((outcome) => [outcome.value, outcome.label]));
+  const outcomes = new Map(event.outcomes.map((outcome) => [outcome.value, outcome]));
   const warnings = ruleWarnings(rule, email, localize);
   const recipients = rule.recipients_display;
   const hidden = recipients.length - VISIBLE_RECIPIENTS;
@@ -252,13 +252,16 @@ export default function RuleRow({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          {rule.outcomes.map((outcome) => (
-            <Chip key={outcome} tone={OUTCOME_TONES[outcome] ?? 'neutral'}>
-              {outcomeLabels.get(outcome) ?? outcome}
-            </Chip>
-          ))}
+          {rule.outcomes.map((value) => {
+            const outcome = outcomes.get(value) ?? { value, label: value };
+            return (
+              <Chip key={value} tone={outcomeTone(outcome)}>
+                {outcome.label}
+              </Chip>
+            );
+          })}
           <span className="text-text-secondary text-xs">
-            · {localize(MODE_LABEL_KEYS[rule.notify_mode])}
+            · {localize(modeLabelKey(event, rule.notify_mode))}
           </span>
         </div>
 

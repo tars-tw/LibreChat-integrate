@@ -19,7 +19,7 @@ import {
 } from '~/data-provider';
 import { sourceText, payloadRows, dispatchState } from './helpers';
 import { formatDateTime } from '../../Users/helpers';
-import { OUTCOME_TONES } from '../Rules/form';
+import { payloadTone } from '../Rules/form';
 import { errorMessage } from '../helpers';
 import LoadFailed from '../LoadFailed';
 import Sheet from '../../Audit/Sheet';
@@ -115,7 +115,7 @@ function Body({ detail }: { detail: TTarsNotificationDispatchDetail }) {
         </Field>
         {detail.outcome != null && (
           <Field label={localize('com_ui_tars_notif_tpl_outcome')}>
-            <Chip tone={OUTCOME_TONES[detail.outcome] ?? 'neutral'}>
+            <Chip tone={payloadTone(detail.payload, detail.outcome)}>
               {typeof detail.payload.status_label === 'string'
                 ? detail.payload.status_label
                 : detail.outcome}

@@ -5,13 +5,7 @@ import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from '../../Notifications/Rules/form';
 import type { NotificationValue } from './form';
 import type { TranslationKeys } from '~/hooks';
-import {
-  Problem,
-  EmailNote,
-  OutcomesField,
-  TeamsChecklist,
-  NotifyModeField,
-} from '../../Notifications/Rules/fields';
+import { Problem, EmailNote, TimingFields, TeamsChecklist } from '../../Notifications/Rules/fields';
 import RecipientsEditor from '../../Notifications/Rules/Recipients';
 import { channelSummaryState } from '../../Notifications/helpers';
 import { useLocalize } from '~/hooks';
@@ -121,15 +115,13 @@ export default function ScheduleNotificationFields({
 
       {value.enabled && (
         <div className="border-border-light space-y-5 rounded-lg border p-3">
-          <OutcomesField
-            options={data.event.outcomes}
-            value={form.outcomes}
-            onChange={(outcomes) => update({ outcomes })}
+          <TimingFields
+            event={data.event}
+            outcomes={form.outcomes}
+            notifyMode={form.notifyMode}
+            onOutcomesChange={(outcomes) => update({ outcomes })}
+            onNotifyModeChange={(notifyMode) => update({ notifyMode })}
             problem={problems.outcomes}
-          />
-          <NotifyModeField
-            value={form.notifyMode}
-            onChange={(notifyMode) => update({ notifyMode })}
           />
 
           <Part

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, ListChecks, CalendarClock } from 'lucide-react';
+import { Bell, Plus, ListChecks, ShieldAlert, CalendarClock } from 'lucide-react';
 import {
   Chip,
   Alert,
@@ -17,6 +17,7 @@ import type {
   TTarsNotificationChannels,
   TTarsNotificationScopeType,
 } from 'librechat-data-provider';
+import type { LucideIcon } from 'lucide-react';
 import {
   useTarsNotificationRulesQuery,
   useTarsNotificationEventsQuery,
@@ -31,8 +32,19 @@ import { errorMessage } from '../helpers';
 import LoadFailed from '../LoadFailed';
 import { useLocalize } from '~/hooks';
 import RuleDialog from './Dialog';
+import { cn } from '~/utils';
 
 type ScopeFilter = 'any' | TTarsNotificationScopeType;
+
+type EventLook = { icon: LucideIcon; tint: string; color: string };
+
+/** Each event category's mark (pwc_tars `notification_event.category`). */
+const CATEGORY_LOOKS = new Map<string, EventLook>([
+  ['knowledge_base', { icon: CalendarClock, tint: 'bg-series-3/15', color: 'text-series-3' }],
+  ['auth', { icon: ShieldAlert, tint: 'bg-series-5/15', color: 'text-series-5' }],
+]);
+
+const OTHER_LOOK: EventLook = { icon: Bell, tint: 'bg-series-8/15', color: 'text-series-8' };
 
 const SCOPE_FILTERS: ScopeFilter[] = ['any', 'all', 'knowledge_base', 'schedule'];
 
@@ -69,6 +81,8 @@ function EventSection({
   const { showToast } = useToastContext();
   const setEnabled = useSetTarsNotificationEventMutation();
   const headingId = `tars-notif-event-${event.code}`;
+  const look = CATEGORY_LOOKS.get(event.category) ?? OTHER_LOOK;
+  const Icon = look.icon;
 
   const toggle = (checked: boolean) =>
     setEnabled.mutate(
@@ -85,8 +99,10 @@ function EventSection({
   return (
     <section aria-labelledby={headingId} className="space-y-3">
       <div className="border-border-light bg-surface-secondary flex flex-wrap items-center gap-x-4 gap-y-3 rounded-xl border p-4">
-        <span className="bg-series-3/15 flex size-9 shrink-0 items-center justify-center rounded-lg">
-          <CalendarClock className="text-series-3 size-4.5" aria-hidden />
+        <span
+          className={cn('flex size-9 shrink-0 items-center justify-center rounded-lg', look.tint)}
+        >
+          <Icon className={cn('size-4.5', look.color)} aria-hidden />
         </span>
         <div className="min-w-[12rem] flex-1 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">

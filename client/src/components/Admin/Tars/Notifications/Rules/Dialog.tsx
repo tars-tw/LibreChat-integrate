@@ -24,7 +24,7 @@ import type { EmailReadiness } from './fields';
 import type { TranslationKeys } from '~/hooks';
 import { SCOPE_LABEL_KEYS, RULE_NAME_LIMIT, toRuleForm, toRuleInput, ruleProblems } from './form';
 import { useTarsKnowledgeBasesQuery, useSaveTarsNotificationRuleMutation } from '~/data-provider';
-import { EmailNote, Problem, OutcomesField, TeamsChecklist, NotifyModeField } from './fields';
+import { EmailNote, Problem, TeamsChecklist, TimingFields } from './fields';
 import { withPeople } from '~/components/Tars/AssignDialog';
 import { channelState, errorMessage } from '../helpers';
 import RecipientsEditor from './Recipients';
@@ -194,20 +194,26 @@ export default function RuleDialog({
                   </p>
                 ) : (
                   <>
-                    <Radio
-                      aria-labelledby={scopeId}
-                      options={scopeChoices.map((type) => ({
-                        value: type,
-                        label: localize(SCOPE_LABEL_KEYS[type]),
-                      }))}
-                      value={form.scopeType}
-                      onChange={(value) =>
-                        update({
-                          scopeType: value as TTarsNotificationScopeType,
-                          scopeId: value === rule?.scope_type ? rule.scope_id : null,
-                        })
-                      }
-                    />
+                    {scopeChoices.length > 1 ? (
+                      <Radio
+                        aria-labelledby={scopeId}
+                        options={scopeChoices.map((type) => ({
+                          value: type,
+                          label: localize(SCOPE_LABEL_KEYS[type]),
+                        }))}
+                        value={form.scopeType}
+                        onChange={(value) =>
+                          update({
+                            scopeType: value as TTarsNotificationScopeType,
+                            scopeId: value === rule?.scope_type ? rule.scope_id : null,
+                          })
+                        }
+                      />
+                    ) : (
+                      <p className="text-text-primary text-sm">
+                        {localize(SCOPE_LABEL_KEYS[form.scopeType])}
+                      </p>
+                    )}
                     {form.scopeType === 'knowledge_base' && (
                       <Picker
                         id={`${scopeId}-kb`}
@@ -228,15 +234,13 @@ export default function RuleDialog({
                 <Problem messageKey={shown.scope} />
               </div>
 
-              <OutcomesField
-                options={event.outcomes}
-                value={form.outcomes}
-                onChange={(outcomes) => update({ outcomes })}
+              <TimingFields
+                event={event}
+                outcomes={form.outcomes}
+                notifyMode={form.notifyMode}
+                onOutcomesChange={(outcomes) => update({ outcomes })}
+                onNotifyModeChange={(notifyMode) => update({ notifyMode })}
                 problem={shown.outcomes}
-              />
-              <NotifyModeField
-                value={form.notifyMode}
-                onChange={(notifyMode) => update({ notifyMode })}
               />
             </Section>
 
