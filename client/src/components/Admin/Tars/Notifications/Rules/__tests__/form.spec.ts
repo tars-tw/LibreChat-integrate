@@ -1,5 +1,13 @@
 import type { TTarsNotificationRule, TTarsNotificationEvent } from 'librechat-data-provider';
-import { isEmail, toRuleForm, toRuleInput, ruleProblems } from '../form';
+import {
+  isEmail,
+  toRuleForm,
+  toRuleInput,
+  outcomeTone,
+  payloadTone,
+  modeLabelKey,
+  ruleProblems,
+} from '../form';
 
 const event: TTarsNotificationEvent = {
   code: 'kb_schedule.finished',
@@ -23,6 +31,20 @@ const event: TTarsNotificationEvent = {
   updated_by: null,
   rule_count: 1,
   enabled_rule_count: 1,
+};
+
+const locked: TTarsNotificationEvent = {
+  ...event,
+  code: 'auth.account_locked',
+  category: 'auth',
+  name: '帳號被鎖定',
+  outcomes: [{ value: 'locked', label: '已鎖定', tone: 'warning' }],
+  dynamic_recipients: [
+    { value: 'system_admins', label: '系統管理員' },
+    { value: 'target_user', label: '帳號本人' },
+  ],
+  scope_types: ['all'],
+  fixed_notify_mode: 'every',
 };
 
 const rule: TTarsNotificationRule = {
@@ -106,6 +128,28 @@ describe('notification rule form', () => {
       is_enabled: false,
     });
     expect(toRuleInput({ ...form, scopeType: 'all' }, event.code).scope_id).toBeNull();
+  });
+
+  it('takes the timing an event fixes, for new and saved rules alike', () => {
+    expect(toRuleForm(null, locked).form).toMatchObject({
+      outcomes: ['locked'],
+      notifyMode: 'every',
+    });
+    const saved = { ...rule, event_code: locked.code, notify_mode: 'on_change' as const };
+    expect(toRuleForm(saved, locked).form.notifyMode).toBe('every');
+    expect(toRuleForm(saved, event).form.notifyMode).toBe('on_change');
+    expect(modeLabelKey(locked, 'on_change')).toBe('com_ui_tars_notif_mode_fixed_every');
+    expect(modeLabelKey(event, 'every')).toBe('com_ui_tars_notif_mode_every');
+  });
+
+  it('colors results from the event, else from the result itself', () => {
+    expect(outcomeTone(locked.outcomes[0])).toBe('warning');
+    expect(outcomeTone({ value: 'failed' })).toBe('error');
+    expect(outcomeTone({ value: 'locked' })).toBe('neutral');
+    expect(payloadTone({ status: 'failed', tone: 'success' }, 'failed')).toBe('error');
+    expect(payloadTone({ tone: 'warning' }, 'locked')).toBe('warning');
+    expect(payloadTone({}, 'success')).toBe('success');
+    expect(payloadTone({ status: 'constructor' }, 'locked')).toBe('neutral');
   });
 
   it('asks for what pwc_tars would refuse', () => {
