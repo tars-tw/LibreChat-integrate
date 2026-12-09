@@ -21,9 +21,10 @@ import TemplatesTab from './Templates';
 import LoadFailed from './LoadFailed';
 import { useLocalize } from '~/hooks';
 import ChannelsTab from './Channels';
+import RecordsTab from './Records';
 import RulesTab from './Rules';
 
-/** 通知設定: the overview cards and module switches, then the channel, rule and template tabs. */
+/** 通知設定: the overview cards and module switches, then the channel, rule, template and record tabs. */
 export default function NotificationsManager() {
   const localize = useLocalize();
   const { showToast } = useToastContext();
@@ -105,6 +106,9 @@ export default function NotificationsManager() {
           <TabsTrigger value="templates" variant="underline">
             {localize('com_ui_tars_notif_tab_templates')}
           </TabsTrigger>
+          <TabsTrigger value="records" variant="underline">
+            {localize('com_ui_tars_notif_tab_records')}
+          </TabsTrigger>
         </TabsList>
         <TabsContent value="channels" flush className="mt-4">
           <ChannelsTab />
@@ -114,6 +118,9 @@ export default function NotificationsManager() {
         </TabsContent>
         <TabsContent value="templates" flush className="mt-4">
           <TemplatesTab />
+        </TabsContent>
+        <TabsContent value="records" flush className="mt-4">
+          <RecordsTab />
         </TabsContent>
       </Tabs>
 

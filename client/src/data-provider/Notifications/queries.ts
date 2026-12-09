@@ -28,7 +28,11 @@ type Fetch<T> = () => Promise<TTarsNotificationReply<T>>;
 function useNotificationQuery<T>(
   key: QueryKey,
   fetch: Fetch<T>,
-  options: { enabled?: boolean; keepPreviousData?: boolean } = {},
+  options: {
+    enabled?: boolean;
+    keepPreviousData?: boolean;
+    refetchInterval?: (data: T | null | undefined) => number | false;
+  } = {},
 ): QueryObserverResult<T | null> {
   return useQuery<TTarsNotificationReply<T>, unknown, T | null>(
     [QueryKeys.tarsNotifications, ...key],
@@ -88,23 +92,41 @@ export const useTarsNotificationPreviewQuery = (
     { enabled: id != null, keepPreviousData: true },
   );
 
+/** The lists are read again every few seconds while a row on show is still being sent. */
+const RECORD_POLL_MS = 5000;
+
 export const useTarsNotificationDispatchesQuery = (filter: TTarsNotificationDispatchFilter) =>
   useNotificationQuery<TTarsNotificationDispatchPage>(
     ['dispatches', filter],
     () => dataService.getTarsNotificationDispatches(filter),
-    { keepPreviousData: true },
+    {
+      keepPreviousData: true,
+      refetchInterval: (data) =>
+        data?.items.some((item) => item.status === 'pending' || item.status === 'sending')
+          ? RECORD_POLL_MS
+          : false,
+    },
   );
 
+/** While one is still being sent (a resend included) it is read again every few seconds. */
 export const useTarsNotificationDispatchQuery = (id: string | null) =>
   useNotificationQuery<TTarsNotificationDispatchDetail>(
     ['dispatch', id],
     () => dataService.getTarsNotificationDispatch(id ?? ''),
-    { enabled: id != null },
+    {
+      enabled: id != null,
+      refetchInterval: (data) =>
+        data?.status === 'pending' || data?.status === 'sending' ? 3000 : false,
+    },
   );
 
 export const useTarsNotificationLogsQuery = (filter: TTarsNotificationLogFilter) =>
   useNotificationQuery<TTarsNotificationLogPage>(
     ['logs', filter],
     () => dataService.getTarsNotificationLogs(filter),
-    { keepPreviousData: true },
+    {
+      keepPreviousData: true,
+      refetchInterval: (data) =>
+        data?.items.some((item) => item.status === 'pending') ? RECORD_POLL_MS : false,
+    },
   );
