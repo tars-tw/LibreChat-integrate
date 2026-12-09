@@ -77,6 +77,7 @@ const QUERY_KEYS = [
   'is_test',
   'scope_type',
   'scope_id',
+  'knowledge_base_id',
 ] as const;
 
 type RequestQuery = Record<string, string | string[] | object | undefined>;
@@ -153,6 +154,35 @@ export function relayTarsScheduleNotification<T = unknown>(
     tarsId,
     params: { id: scheduleId },
     body,
+    baseUrl,
+  });
+}
+
+const SCHEDULE_NOTIFICATION_OPTIONS_ROUTE: TarsNotificationRoute = {
+  method: 'get',
+  path: '/schedules/options',
+};
+
+export interface TarsScheduleNotificationOptionsRequest {
+  /** The acting user; pwc_tars checks they may manage the knowledge base. */
+  tarsId: string;
+  knowledgeBaseId: string;
+  baseUrl?: string;
+}
+
+/**
+ * What a schedule's notification settings start from before the schedule exists, read by
+ * the knowledge base it will belong to: the same shape, with no schedule and no rule. The
+ * settings are saved through {@link relayTarsScheduleNotification} once it is created.
+ */
+export function relayTarsScheduleNotificationOptions<T = unknown>({
+  tarsId,
+  knowledgeBaseId,
+  baseUrl,
+}: TarsScheduleNotificationOptionsRequest): Promise<TTarsNotificationReply<T>> {
+  return relayTarsNotification<T>(SCHEDULE_NOTIFICATION_OPTIONS_ROUTE, {
+    tarsId,
+    query: { knowledge_base_id: knowledgeBaseId },
     baseUrl,
   });
 }

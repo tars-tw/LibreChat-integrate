@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { Alert, Label, Switch } from '@librechat/client';
-import type { TPrincipal, TTarsScheduleNotification } from 'librechat-data-provider';
+import type { TPrincipal, TTarsScopedNotification } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from '../../Notifications/Rules/form';
 import type { NotificationValue } from './form';
@@ -17,7 +17,7 @@ import { channelSummaryState } from '../../Notifications/helpers';
 import { useLocalize } from '~/hooks';
 
 /** What keeps every rule from sending, whatever this one says. */
-export function Blockers({ data }: { data: TTarsScheduleNotification }) {
+export function Blockers({ data }: { data: TTarsScopedNotification }) {
   const localize = useLocalize();
   const keys: TranslationKeys[] = [];
   if (!data.notifications_enabled) {
@@ -40,8 +40,8 @@ export function Blockers({ data }: { data: TTarsScheduleNotification }) {
   );
 }
 
-/** Admin rules for every knowledge base or this one also notify about this schedule. */
-export function OtherRules({ data }: { data: TTarsScheduleNotification }) {
+/** Admin rules for every knowledge base or the schedule's own also notify about it. */
+export function OtherRules({ data }: { data: TTarsScopedNotification }) {
   const localize = useLocalize();
   if (data.other_rules.length === 0) {
     return null;
@@ -84,7 +84,7 @@ export default function ScheduleNotificationFields({
   problems,
   dropped,
 }: {
-  data: TTarsScheduleNotification;
+  data: TTarsScopedNotification;
   value: NotificationValue;
   onChange: (value: NotificationValue) => void;
   onPendingChange: (people: TPrincipal[]) => void;

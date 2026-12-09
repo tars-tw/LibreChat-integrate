@@ -1,4 +1,9 @@
-import type { TTarsNotificationRule, TTarsScheduleNotification } from 'librechat-data-provider';
+import type {
+  TTarsNotificationRule,
+  TTarsScheduleNotification,
+  TTarsNotificationRuleDefaults,
+  TTarsScheduleNotificationOptions,
+} from 'librechat-data-provider';
 import {
   toNotificationValue,
   toNotificationInput,
@@ -37,6 +42,23 @@ const settings = (rule: TTarsNotificationRule | null = null): TTarsScheduleNotif
   can_add_external_email: false,
 });
 
+/** What pwc_tars suggests for a new schedule rule. */
+const DEFAULTS: TTarsNotificationRuleDefaults = {
+  outcomes: ['warning', 'failed'],
+  notify_mode: 'on_change',
+  send_email: true,
+  recipients: [{ type: 'dynamic', id: 'schedule_creator' }],
+  teams_channel_ids: [],
+};
+
+/** 新增排程: the same settings read by the knowledge base, before the schedule exists. */
+const options = (): TTarsScheduleNotificationOptions => ({
+  ...settings(),
+  schedule: null,
+  rule: null,
+  defaults: DEFAULTS,
+});
+
 const rule: TTarsNotificationRule = {
   id: 'r-1',
   event_code: 'kb_schedule.finished',
@@ -71,7 +93,7 @@ const rule: TTarsNotificationRule = {
 };
 
 describe('schedule notification form', () => {
-  it('starts off with the suggested setup when the schedule has no rule', () => {
+  it('starts off with the suggested setup when pwc_tars sends no defaults', () => {
     const { value, dropped } = toNotificationValue(settings());
     expect(dropped).toBe(0);
     expect(value.enabled).toBe(false);
@@ -83,9 +105,46 @@ describe('schedule notification form', () => {
       people: [],
       teams: [],
       scopeType: 'schedule',
-      scopeId: 's-1',
+      scopeId: null,
     });
     expect(toNotificationInput(value)).toEqual({ is_enabled: false });
+  });
+
+  it("starts from pwc_tars's defaults, leaving out what the settings no longer offer", () => {
+    const { value } = toNotificationValue({
+      ...settings(),
+      defaults: {
+        outcomes: ['failed'],
+        notify_mode: 'every',
+        send_email: false,
+        recipients: [
+          { type: 'dynamic', id: 'kb_managers' },
+          { type: 'dynamic', id: 'retired' },
+        ],
+        teams_channel_ids: ['t-1', 'gone'],
+      },
+    });
+    expect(value.enabled).toBe(false);
+    expect(toNotificationInput({ ...value, enabled: true })).toEqual({
+      is_enabled: true,
+      outcomes: ['failed'],
+      notify_mode: 'every',
+      send_email: false,
+      recipients: [{ type: 'dynamic', id: 'kb_managers' }],
+      teams_channel_ids: ['t-1'],
+    });
+  });
+
+  it('sends the suggested rule for a schedule about to be created', () => {
+    const data = options();
+    const { value, dropped } = toNotificationValue(data);
+    expect(dropped).toBe(0);
+    expect(value.enabled).toBe(false);
+    const on = { ...value, enabled: true };
+    expect(notificationProblems(on)).toEqual({});
+    expect(toNotificationInput(on)).toEqual({ ...DEFAULTS, is_enabled: true });
+    expect(notificationChanged(data, value, value)).toBe(false);
+    expect(notificationChanged(data, value, on)).toBe(true);
   });
 
   it('reads an existing rule and leaves out people who no longer exist', () => {
