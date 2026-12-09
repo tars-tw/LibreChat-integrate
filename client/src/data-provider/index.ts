@@ -9,6 +9,7 @@ export * from './Marketplace';
 export * from './Files';
 export * from './Langfuse';
 export * from './Insights';
+export * from './Notifications';
 /* Memories */
 export * from './Memories';
 export * from './Messages';
