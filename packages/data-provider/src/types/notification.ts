@@ -285,6 +285,45 @@ export type TTarsNotificationRuleFilter = {
   scope_id?: string;
 };
 
+/**
+ * A schedule's own notification settings (pwc_tars `GET /api/notification/schedules/<id>`),
+ * open to whoever may manage the schedule's knowledge base. Teams destinations come by
+ * name and state only; the workflow URL never leaves pwc_tars.
+ */
+export type TTarsScheduleNotification = {
+  schedule: {
+    id: string;
+    name: string | null;
+    knowledge_base_id: string | null;
+    knowledge_base_name: string | null;
+    dataset_type: string | null;
+    dataset_type_label: string | null;
+  };
+  /** The one rule scoped to this schedule, or `null` before it is first saved. */
+  rule: TTarsNotificationRule | null;
+  event: Pick<
+    TTarsNotificationEvent,
+    'code' | 'name' | 'is_enabled' | 'outcomes' | 'dynamic_recipients'
+  >;
+  notifications_enabled: boolean;
+  email: { configured: boolean; is_enabled: boolean; verified: boolean };
+  teams_channels: { id: string; name: string; is_enabled: boolean; verified: boolean }[];
+  /** Enabled rules an admin keeps for every knowledge base or this one; they notify too. */
+  other_rules: { id: string; label: string; scope_type: TTarsNotificationScopeType }[];
+  /** Admins only; anyone else's save keeps the outside addresses already on the rule. */
+  can_add_external_email: boolean;
+};
+
+/** Turning it off sends `is_enabled: false` alone: the rule is disabled and keeps the rest. */
+export type TTarsScheduleNotificationInput = {
+  is_enabled: boolean;
+  outcomes?: string[];
+  notify_mode?: TTarsNotificationNotifyMode;
+  send_email?: boolean;
+  recipients?: TTarsNotificationRecipient[];
+  teams_channel_ids?: string[];
+};
+
 export type TTarsNotificationTemplateContent = {
   subject: string;
   title: string;

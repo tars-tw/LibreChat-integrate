@@ -2366,6 +2366,17 @@ export const updateTarsSysConfig = (
 /* 通知設定 — pwc_tars `/api/notification`, admin only. Every reply is `{ data, message }`. */
 type NotificationReply<T> = Promise<t.TTarsNotificationReply<T>>;
 
+export const getTarsScheduleNotification = (
+  id: string,
+): NotificationReply<t.TTarsScheduleNotification> =>
+  request.get(endpoints.tarsScheduleNotification(id));
+
+export const saveTarsScheduleNotification = (
+  id: string,
+  data: t.TTarsScheduleNotificationInput,
+): NotificationReply<t.TTarsScheduleNotification> =>
+  request.put(endpoints.tarsScheduleNotification(id), data);
+
 export const getTarsNotificationOverview = (): NotificationReply<t.TTarsNotificationOverview> =>
   request.get(endpoints.tarsNotificationOverview());
 

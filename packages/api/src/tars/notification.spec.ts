@@ -8,6 +8,7 @@ import {
   TARS_NOTIFICATION_ROUTES,
   TARS_NOTIFICATION_SLOW_TIMEOUT_MS,
   relayTarsNotification,
+  relayTarsScheduleNotification,
 } from './notification';
 import type { JwtPayload } from 'jsonwebtoken';
 import type { TarsNotificationRoute } from './notification';
@@ -43,7 +44,8 @@ afterEach(() => {
 });
 
 const lastCall = (): { url: string; init: RequestInit } => {
-  const [url, init] = fetchSpy.mock.calls.at(-1) as [string, RequestInit];
+  const calls = fetchSpy.mock.calls;
+  const [url, init] = calls[calls.length - 1] as [string, RequestInit];
   return { url, init };
 };
 
@@ -118,6 +120,57 @@ describe('relayTarsNotification', () => {
     expect(tarsErrorReply(error, 'fallback')).toEqual({
       status: 409,
       error: '還有 1 條通知規則使用這個 Teams 目的地（HR）',
+    });
+  });
+});
+
+describe('relayTarsScheduleNotification', () => {
+  it("reads a schedule's rule as the acting user", async () => {
+    const result = await relayTarsScheduleNotification('get', {
+      tarsId: 'manager-1',
+      scheduleId: 's-1',
+    });
+
+    expect(result).toEqual({ data: { ok: 1 }, message: '已新增' });
+    const { url, init } = lastCall();
+    expect(url).toBe(`${BASE_URL}/api/notification/schedules/s-1`);
+    expect(init.method).toBe('GET');
+    expect(init.body).toBeUndefined();
+    const token = String((init.headers as Record<string, string>).Authorization).replace(
+      'Bearer ',
+      '',
+    );
+    expect((jwt.verify(token, SECRET, { algorithms: ['HS256'] }) as JwtPayload).user_id).toBe(
+      'manager-1',
+    );
+  });
+
+  it('saves with the body pwc_tars validates and keeps the id inside the path', async () => {
+    await relayTarsScheduleNotification('put', {
+      tarsId: 'manager-1',
+      scheduleId: '../rules/x',
+      body: { is_enabled: false },
+    });
+
+    const { url, init } = lastCall();
+    expect(url).toBe(`${BASE_URL}/api/notification/schedules/..%2Frules%2Fx`);
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body as string)).toEqual({ is_enabled: false });
+  });
+
+  it("relays a refusal with pwc_tars's wording", async () => {
+    fetchSpy.mockResolvedValue(
+      reply(403, { success: false, message: '沒有權限設定這個排程的通知' }),
+    );
+
+    const error = await relayTarsScheduleNotification('get', {
+      tarsId: 'staff-1',
+      scheduleId: 's-1',
+    }).catch((caught: unknown) => caught);
+
+    expect(tarsErrorReply(error, 'fallback')).toEqual({
+      status: 403,
+      error: '沒有權限設定這個排程的通知',
     });
   });
 });

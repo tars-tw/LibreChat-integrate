@@ -4,8 +4,9 @@ const request = require('supertest');
 jest.mock('@librechat/api', () => ({
   ...jest.requireActual('@librechat/api'),
   isTarsConfigured: () => true,
-  requireTarsScheduleAccess: (_req, _res, next) => next(),
+  requireTarsScheduleAccess: jest.fn((_req, _res, next) => next()),
   fetchTarsScheduleLimit: jest.fn(),
+  relayTarsScheduleNotification: jest.fn(),
 }));
 
 jest.mock('~/server/middleware', () => ({
@@ -18,11 +19,13 @@ jest.mock('~/server/middleware', () => ({
 
 const {
   fetchTarsScheduleLimit,
+  requireTarsScheduleAccess,
+  relayTarsScheduleNotification,
   invalidateTarsManagedKnowledgeBasesCache,
 } = require('@librechat/api');
 const schedulesRouter = require('./schedules');
 
-const app = express().use('/api/tars', schedulesRouter);
+const app = express().use(express.json()).use('/api/tars', schedulesRouter);
 
 const LIMIT_QUERY =
   '/api/tars/schedule-limit?knowledgeBaseId=kb-1&datasetType=file_system&datasetId=fs-1&associationId=a-1';
@@ -67,5 +70,72 @@ describe('GET /api/tars/schedule-limit', () => {
   it('refuses a user holding neither page', async () => {
     expect((await getLimitAs(['audit.messages'])).status).toBe(403);
     expect(fetchTarsScheduleLimit).not.toHaveBeenCalled();
+  });
+});
+
+describe('/api/tars/schedules/:id/notification', () => {
+  const as = (req, menuKeys) =>
+    req.set(
+      'x-test-user',
+      JSON.stringify({ tarsId: 'u-1', tarsRoleId: 109, tarsAdminMenuKeys: menuKeys }),
+    );
+
+  beforeEach(() => {
+    process.env.TARS_AUTH_URL = 'http://tars.test';
+    invalidateTarsManagedKnowledgeBasesCache();
+    requireTarsScheduleAccess.mockClear();
+    relayTarsScheduleNotification
+      .mockReset()
+      .mockResolvedValue({ data: { rule: null }, message: undefined });
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({ success: true, data: { all: false, knowledge_base_ids: [] } }),
+    });
+  });
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it('reads and saves as the user, after the schedule check sees the schedule id', async () => {
+    const read = await as(request(app).get('/api/tars/schedules/s-1/notification'), [
+      'kb.schedules',
+    ]);
+    expect(read.status).toBe(200);
+    expect(read.body).toEqual({ data: { rule: null } });
+
+    const saved = await as(
+      request(app).put('/api/tars/schedules/s-1/notification').send({ is_enabled: false }),
+      ['kb.list'],
+    );
+    expect(saved.status).toBe(200);
+    expect(relayTarsScheduleNotification).toHaveBeenNthCalledWith(1, 'get', {
+      tarsId: 'u-1',
+      scheduleId: 's-1',
+      body: undefined,
+    });
+    expect(relayTarsScheduleNotification).toHaveBeenNthCalledWith(2, 'put', {
+      tarsId: 'u-1',
+      scheduleId: 's-1',
+      body: { is_enabled: false },
+    });
+    const ids = requireTarsScheduleAccess.mock.calls.map(([req]) => req.params?.id);
+    expect(ids.length).toBeGreaterThanOrEqual(2);
+    expect(ids.every((id) => id === 's-1')).toBe(true);
+  });
+
+  it('refuses a user holding neither page', async () => {
+    const res = await as(request(app).get('/api/tars/schedules/s-1/notification'), ['chat']);
+    expect(res.status).toBe(403);
+    expect(relayTarsScheduleNotification).not.toHaveBeenCalled();
+  });
+
+  it("passes pwc_tars's refusal through", async () => {
+    const { TarsRequestError } = jest.requireActual('@librechat/api');
+    relayTarsScheduleNotification.mockRejectedValue(
+      new TarsRequestError(403, '/api/notification/schedules/s-1', '沒有權限設定這個排程的通知'),
+    );
+    const res = await as(request(app).get('/api/tars/schedules/s-1/notification'), ['kb.list']);
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: '沒有權限設定這個排程的通知' });
   });
 });

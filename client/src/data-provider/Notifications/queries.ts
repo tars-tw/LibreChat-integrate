@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { QueryKeys, dataService } from 'librechat-data-provider';
 import type {
   TTarsNotificationRule,
+  TTarsScheduleNotification,
   TTarsNotificationEvent,
   TTarsNotificationReply,
   TTarsNotificationLogPage,
@@ -128,5 +129,27 @@ export const useTarsNotificationLogsQuery = (filter: TTarsNotificationLogFilter)
       keepPreviousData: true,
       refetchInterval: (data) =>
         data?.items.some((item) => item.status === 'pending') ? RECORD_POLL_MS : false,
+    },
+  );
+
+/**
+ * A schedule's own notification settings. Open to whoever manages the schedule's knowledge
+ * base, so it lives outside the admin page's key and its one-shot invalidation.
+ */
+export const useTarsScheduleNotificationQuery = (
+  scheduleId: string,
+  { enabled = true }: { enabled?: boolean } = {},
+): QueryObserverResult<TTarsScheduleNotification | null> =>
+  useQuery<
+    TTarsNotificationReply<TTarsScheduleNotification>,
+    unknown,
+    TTarsScheduleNotification | null
+  >(
+    [QueryKeys.tarsScheduleNotification, scheduleId],
+    () => dataService.getTarsScheduleNotification(scheduleId),
+    {
+      select: (reply) => reply.data,
+      refetchOnWindowFocus: false,
+      enabled: enabled && scheduleId !== '',
     },
   );

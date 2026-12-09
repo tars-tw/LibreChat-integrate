@@ -518,6 +518,7 @@ export const tarsSchedule = (id: string) =>
 export const tarsScheduleAction = (id: string, action: 'run' | 'stop' | 'restart') =>
   `${tarsSchedule(id)}/${action}`;
 export const tarsScheduleSyncAll = (id: string) => `${tarsSchedule(id)}/sync-all`;
+export const tarsScheduleNotification = (id: string) => `${tarsSchedule(id)}/notification`;
 export const tarsKnowledgeBaseDatasetsBatchDelete = (id: string) =>
   `${tarsKb(id)}/datasets/batch-delete`;
 export const tarsKnowledgeBaseWebsites = (id: string) => `${tarsKb(id)}/websites`;

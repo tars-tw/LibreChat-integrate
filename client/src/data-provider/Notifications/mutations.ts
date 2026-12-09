@@ -15,6 +15,8 @@ import type {
   TTarsTeamsConfirmResult,
   TTarsNotificationSettings,
   TTarsNotificationRuleInput,
+  TTarsScheduleNotification,
+  TTarsScheduleNotificationInput,
   TTarsNotificationTemplateTestInput,
   TTarsNotificationTemplateTestResult,
 } from 'librechat-data-provider';
@@ -116,3 +118,21 @@ export const useResendTarsNotificationMutation = () =>
   useNotificationMutation<{ id: string; logIds?: string[] }, { count: number }>(({ id, logIds }) =>
     dataService.resendTarsNotification(id, logIds),
   );
+
+/**
+ * Saves a schedule's own rule. The reply is the schedule's settings as they now stand, so
+ * it replaces the cached read; the admin page's rule list changes with it.
+ */
+export const useSaveTarsScheduleNotificationMutation = () => {
+  const queryClient = useQueryClient();
+  return useMutation<
+    TTarsNotificationReply<TTarsScheduleNotification>,
+    unknown,
+    { scheduleId: string; data: TTarsScheduleNotificationInput }
+  >(({ scheduleId, data }) => dataService.saveTarsScheduleNotification(scheduleId, data), {
+    onSuccess: (reply, { scheduleId }) => {
+      queryClient.setQueryData([QueryKeys.tarsScheduleNotification, scheduleId], reply);
+      queryClient.invalidateQueries([QueryKeys.tarsNotifications]);
+    },
+  });
+};

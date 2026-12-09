@@ -113,6 +113,22 @@ function ExternalEmails({
   );
 }
 
+/** Outside addresses an admin put on the rule, shown to someone who cannot change them. */
+function KeptEmails({ emails }: { emails: string[] }) {
+  const localize = useLocalize();
+  if (emails.length === 0) {
+    return null;
+  }
+  return (
+    <p className="text-text-secondary text-xs">
+      {localize('com_ui_tars_notif_rule_external_kept', {
+        0: String(emails.length),
+        1: emails.join('、'),
+      })}
+    </p>
+  );
+}
+
 /**
  * Who receives the mail: people the event names for each run (a knowledge base's
  * managers, the schedule's creator), users and groups from the directory, and outside
@@ -127,6 +143,7 @@ export default function RecipientsEditor({
   onPendingChange,
   emails,
   onEmailsChange,
+  canEditEmails = true,
 }: {
   dynamicOptions: TTarsNotificationOption[];
   dynamic: string[];
@@ -136,6 +153,8 @@ export default function RecipientsEditor({
   onPendingChange: (people: TPrincipal[]) => void;
   emails: string[];
   onEmailsChange: (emails: string[]) => void;
+  /** Off for anyone but an admin: pwc_tars keeps the addresses already there and refuses new ones. */
+  canEditEmails?: boolean;
 }) {
   const localize = useLocalize();
   const dynamicId = useId();
@@ -186,7 +205,11 @@ export default function RecipientsEditor({
         emptyText={localize('com_ui_tars_notif_rule_people_empty')}
       />
 
-      <ExternalEmails emails={emails} onChange={onEmailsChange} />
+      {canEditEmails ? (
+        <ExternalEmails emails={emails} onChange={onEmailsChange} />
+      ) : (
+        <KeptEmails emails={emails} />
+      )}
     </div>
   );
 }
