@@ -63,6 +63,25 @@ export interface TarsTokenUserUsage {
   };
 }
 
+/** Providers a quota is set on, plus `other` for every model that is none of them (vLLM and the like). */
+export interface TarsTokenProviderTotals {
+  openai: number;
+  gemini: number;
+  anthropic: number;
+  other: number;
+}
+
+/**
+ * One person's usage for the period split by provider (`cal_users_usage_by_provider`):
+ * counted by user id alone, background processing included, as the personal report counts it.
+ */
+export interface TarsTokenPersonProviderUsage {
+  user_id: string;
+  log_count: number;
+  total_tokens: number;
+  usage_by_provider: TarsTokenProviderTotals;
+}
+
 /** One person's period totals plus the day-by-day series behind them. */
 export interface TarsTokenUserUsageDetail {
   user_id: string;
@@ -199,6 +218,30 @@ export async function fetchTarsTokenReportMembers(
       openai: user.usage_by_provider?.openai ?? 0,
       gemini: user.usage_by_provider?.gemini ?? 0,
       anthropic: user.usage_by_provider?.anthropic ?? 0,
+    },
+  }));
+}
+
+/** Each named person's usage for the period, split by provider. */
+export async function fetchTarsTokenReportProviders(
+  range: TarsTokenReportRange,
+  userIds: string[],
+  baseUrl?: string,
+): Promise<TarsTokenPersonProviderUsage[]> {
+  const data = await postReport<{ user_usage?: TarsTokenPersonProviderUsage[] }>(
+    '/get_users_token_by_provider',
+    { ...range, user_ids: userIds },
+    baseUrl,
+  );
+  return (data?.user_usage ?? []).map((user) => ({
+    user_id: String(user.user_id),
+    log_count: user.log_count ?? 0,
+    total_tokens: user.total_tokens ?? 0,
+    usage_by_provider: {
+      openai: user.usage_by_provider?.openai ?? 0,
+      gemini: user.usage_by_provider?.gemini ?? 0,
+      anthropic: user.usage_by_provider?.anthropic ?? 0,
+      other: user.usage_by_provider?.other ?? 0,
     },
   }));
 }

@@ -20,6 +20,7 @@ const {
   fetchTarsTokenReportExport,
   fetchTarsTokenReportMembers,
   fetchTarsTokenReportOverview,
+  fetchTarsTokenReportProviders,
   langflowServiceFetch,
   getTarsEmbeddingUsageConfig,
   parseTarsEmbeddingUsageRequest,
@@ -407,6 +408,32 @@ router.post('/token/report/members', async (req, res) => {
   } catch (err) {
     logger.error('[POST /api/tars/token/report/members] Failed', err);
     return relayTarsError(res, err, 'Failed to fetch member token usage');
+  }
+});
+
+/**
+ * @route POST /api/tars/token/report/providers
+ * @desc Each named person's usage for the period, split by provider and counted
+ *       by user id alone (the personal report's count), for the quota list.
+ * @access Menu grant (audit.tokens)
+ */
+router.post('/token/report/providers', async (req, res) => {
+  const { range, error } = rangeOf(req.body);
+  if (error != null) {
+    return res.status(400).json({ error });
+  }
+  const userIds = Array.isArray(req.body?.user_ids)
+    ? [...new Set(req.body.user_ids.filter((id) => id != null && id !== '').map(String))]
+    : [];
+  if (userIds.length === 0) {
+    return res.status(400).json({ error: 'At least one user is required' });
+  }
+  try {
+    const usage = await fetchTarsTokenReportProviders(range, userIds);
+    return res.json({ usage });
+  } catch (err) {
+    logger.error('[POST /api/tars/token/report/providers] Failed', err);
+    return relayTarsError(res, err, 'Failed to fetch token usage by provider');
   }
 });
 

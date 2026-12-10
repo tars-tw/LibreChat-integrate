@@ -2626,6 +2626,25 @@ export type TTarsTokenUserUsage = {
   };
 };
 
+/** Providers a quota is set on, plus `other` for every model that is none of them (vLLM and the like). */
+export type TTarsTokenProviderTotals = {
+  openai: number;
+  gemini: number;
+  anthropic: number;
+  other: number;
+};
+
+/**
+ * One person's usage for the period split by provider: counted by user id alone,
+ * background processing included, the same count as the personal report.
+ */
+export type TTarsTokenPersonProviderUsage = {
+  user_id: string;
+  log_count: number;
+  total_tokens: number;
+  usage_by_provider: TTarsTokenProviderTotals;
+};
+
 /** One person's period totals plus the day-by-day series behind them. */
 export type TTarsTokenUserUsageDetail = {
   user_id: string;
@@ -2697,8 +2716,13 @@ export type TTarsTokenReportUserQuery = TTarsTokenReportRange & {
   user_id: string;
 };
 
+export type TTarsTokenReportProvidersQuery = TTarsTokenReportRange & {
+  user_ids: string[];
+};
+
 export type TTarsTokenReportMembersResponse = { members: TTarsTokenUserUsage[] };
 export type TTarsTokenReportUserResponse = { usage: TTarsTokenUserUsageDetail | null };
+export type TTarsTokenReportProvidersResponse = { usage: TTarsTokenPersonProviderUsage[] };
 
 /**
  * Embedding token usage (pwc_tars `embedding_usage_log`). Kept apart from the
