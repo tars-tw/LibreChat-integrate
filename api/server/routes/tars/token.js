@@ -29,8 +29,18 @@ const {
 const { requireJwtAuth, requireTarsMenuAccess, configMiddleware } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
 
-/** Admins, and anyone whose role (own or an enabled group's) was given this page. */
-const requireTokenAudit = requireTarsMenuAccess('audit.tokens');
+/**
+ * Two pages share these routes: Token 稽核 (`audit.tokens`) reads the usage report, Token
+ * 額度設定 (`admin.token_quotas`) edits personal and default quotas. Admins pass every gate;
+ * anyone else needs the page's own grant, on their role or an enabled group's.
+ */
+const TOKEN_REPORT_KEY = 'audit.tokens';
+const TOKEN_QUOTAS_KEY = 'admin.token_quotas';
+
+/** What both pages read: pickers, the quota list and defaults (the report's member ceilings), recent usage. */
+const requireTokenPage = requireTarsMenuAccess(TOKEN_REPORT_KEY, TOKEN_QUOTAS_KEY);
+const requireTokenReport = requireTarsMenuAccess(TOKEN_REPORT_KEY);
+const requireTokenQuotas = requireTarsMenuAccess(TOKEN_QUOTAS_KEY);
 
 const router = express.Router();
 
@@ -133,13 +143,13 @@ router.get(
   },
 );
 
-router.use('/token', requireJwtAuth, requireTokenAudit);
+router.use('/token', requireJwtAuth, requireTokenPage);
 
 /**
  * @route GET /api/tars/token/prepare-data
  * @desc User groups (with the brains their roles grant) and every brain, for the
  *       quota form's linked pickers.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (audit.tokens or admin.token_quotas)
  */
 router.get('/token/prepare-data', async (req, res) => {
   try {
@@ -153,7 +163,7 @@ router.get('/token/prepare-data', async (req, res) => {
 /**
  * @route GET /api/tars/token/users
  * @desc Search pwc_tars users for the personal-quota picker (upstream caps at 20).
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (audit.tokens or admin.token_quotas)
  */
 router.get('/token/users', async (req, res) => {
   try {
@@ -168,9 +178,9 @@ router.get('/token/users', async (req, res) => {
 /**
  * @route GET /api/tars/token/configs
  * @desc Group-level quota rules, optionally narrowed by brain, group or provider.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (admin.token_quotas)
  */
-router.get('/token/configs', async (req, res) => {
+router.get('/token/configs', requireTokenQuotas, async (req, res) => {
   try {
     const configs = await fetchTarsTokenConfigs(
       filtersOf(req.query, ['domain_id', 'user_group_id', 'provider', 'is_active']),
@@ -182,7 +192,7 @@ router.get('/token/configs', async (req, res) => {
   }
 });
 
-router.post('/token/configs', async (req, res) => {
+router.post('/token/configs', requireTokenQuotas, async (req, res) => {
   const { domain_id: domainId, user_group_id: groupId } = req.body ?? {};
   if (!domainId || !groupId) {
     return res.status(400).json({ error: 'A specialized brain and a user group are required' });
@@ -196,7 +206,7 @@ router.post('/token/configs', async (req, res) => {
   }
 });
 
-router.put('/token/configs/:configId', async (req, res) => {
+router.put('/token/configs/:configId', requireTokenQuotas, async (req, res) => {
   try {
     const config = await updateTarsTokenConfig(
       actorOf(req),
@@ -210,7 +220,7 @@ router.put('/token/configs/:configId', async (req, res) => {
   }
 });
 
-router.delete('/token/configs/:configId', async (req, res) => {
+router.delete('/token/configs/:configId', requireTokenQuotas, async (req, res) => {
   try {
     await deleteTarsTokenConfig(req.params.configId);
     return res.json({ success: true });
@@ -223,7 +233,7 @@ router.delete('/token/configs/:configId', async (req, res) => {
 /**
  * @route GET /api/tars/token/quotas
  * @desc Per-person quota overrides, with the consumption pwc_tars counts against them.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (audit.tokens or admin.token_quotas)
  */
 router.get('/token/quotas', async (req, res) => {
   try {
@@ -237,7 +247,7 @@ router.get('/token/quotas', async (req, res) => {
   }
 });
 
-router.post('/token/quotas', async (req, res) => {
+router.post('/token/quotas', requireTokenQuotas, async (req, res) => {
   const { user_id: userId, provider } = req.body ?? {};
   if (!userId || !provider) {
     return res.status(400).json({ error: 'A user and a provider are required' });
@@ -265,9 +275,9 @@ const BATCH_QUOTA_FIELDS = [
 /**
  * @route PUT /api/tars/token/quotas/batch
  * @desc Set personal quotas for several users and/or groups at once.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (admin.token_quotas)
  */
-router.put('/token/quotas/batch', async (req, res) => {
+router.put('/token/quotas/batch', requireTokenQuotas, async (req, res) => {
   const { principals, providers } = req.body ?? {};
   if (!Array.isArray(principals) || principals.length === 0) {
     return res.status(400).json({ error: 'At least one user or group is required' });
@@ -290,9 +300,9 @@ router.put('/token/quotas/batch', async (req, res) => {
 /**
  * @route POST /api/tars/token/quotas/batch-delete
  * @desc Delete several personal quotas by id; those people fall back to the default.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (admin.token_quotas)
  */
-router.post('/token/quotas/batch-delete', async (req, res) => {
+router.post('/token/quotas/batch-delete', requireTokenQuotas, async (req, res) => {
   const ids = Array.isArray(req.body?.ids)
     ? req.body.ids.filter((id) => typeof id === 'string' && id !== '')
     : [];
@@ -308,7 +318,7 @@ router.post('/token/quotas/batch-delete', async (req, res) => {
   }
 });
 
-router.put('/token/quotas/:quotaId', async (req, res) => {
+router.put('/token/quotas/:quotaId', requireTokenQuotas, async (req, res) => {
   try {
     const quota = await updateTarsTokenUserQuota(
       actorOf(req),
@@ -322,7 +332,7 @@ router.put('/token/quotas/:quotaId', async (req, res) => {
   }
 });
 
-router.delete('/token/quotas/:quotaId', async (req, res) => {
+router.delete('/token/quotas/:quotaId', requireTokenQuotas, async (req, res) => {
   try {
     await deleteTarsTokenUserQuota(req.params.quotaId);
     return res.json({ success: true });
@@ -335,7 +345,7 @@ router.delete('/token/quotas/:quotaId', async (req, res) => {
 /**
  * @route GET /api/tars/token/system-defaults
  * @desc The per-provider fallback rules — config rows with neither brain nor group.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (audit.tokens or admin.token_quotas)
  */
 router.get('/token/system-defaults', async (req, res) => {
   try {
@@ -348,7 +358,7 @@ router.get('/token/system-defaults', async (req, res) => {
 });
 
 /** Upserts by provider — pwc_tars creates the row when no default exists yet. */
-router.put('/token/system-defaults', async (req, res) => {
+router.put('/token/system-defaults', requireTokenQuotas, async (req, res) => {
   if (!req.body?.provider) {
     return res.status(400).json({ error: 'A provider is required' });
   }
@@ -370,7 +380,7 @@ router.put('/token/system-defaults', async (req, res) => {
  *       splits. POST because pwc_tars takes the range in the body.
  * @access Menu grant (audit.tokens)
  */
-router.post('/token/report/overview', async (req, res) => {
+router.post('/token/report/overview', requireTokenReport, async (req, res) => {
   const { range, error } = rangeOf(req.body);
   if (error != null) {
     return res.status(400).json({ error });
@@ -391,7 +401,7 @@ router.post('/token/report/overview', async (req, res) => {
  * @desc Member totals inside the given user groups.
  * @access Menu grant (audit.tokens)
  */
-router.post('/token/report/members', async (req, res) => {
+router.post('/token/report/members', requireTokenReport, async (req, res) => {
   const { range, error } = rangeOf(req.body);
   if (error != null) {
     return res.status(400).json({ error });
@@ -415,7 +425,7 @@ router.post('/token/report/members', async (req, res) => {
  * @route POST /api/tars/token/report/providers
  * @desc Each named person's usage for the period, split by provider and counted
  *       by user id alone (the personal report's count), for the quota list.
- * @access Menu grant (audit.tokens)
+ * @access Menu grant (audit.tokens or admin.token_quotas)
  */
 router.post('/token/report/providers', async (req, res) => {
   const { range, error } = rangeOf(req.body);
@@ -442,7 +452,7 @@ router.post('/token/report/providers', async (req, res) => {
  * @desc One person's period totals and their day-by-day series.
  * @access Menu grant (audit.tokens)
  */
-router.post('/token/report/user', async (req, res) => {
+router.post('/token/report/user', requireTokenReport, async (req, res) => {
   const { range, error } = rangeOf(req.body);
   if (error != null) {
     return res.status(400).json({ error });
@@ -465,7 +475,7 @@ router.post('/token/report/user', async (req, res) => {
  *       account's totals, and the raw usage log.
  * @access Menu grant (audit.tokens)
  */
-router.post('/token/report/export', async (req, res) => {
+router.post('/token/report/export', requireTokenReport, async (req, res) => {
   const { range, error } = rangeOf(req.body);
   if (error != null) {
     return res.status(400).json({ error });
@@ -487,7 +497,7 @@ router.post('/token/report/export', async (req, res) => {
  *       quota.
  * @access Menu grant (audit.tokens, checked here; pwc_tars only checks the service key)
  */
-router.get('/token/embedding/summary', configMiddleware, async (req, res) => {
+router.get('/token/embedding/summary', requireTokenReport, configMiddleware, async (req, res) => {
   const { range, error: rangeError } = rangeOf(req.query);
   if (rangeError != null) {
     return res.status(400).json({ error: rangeError });

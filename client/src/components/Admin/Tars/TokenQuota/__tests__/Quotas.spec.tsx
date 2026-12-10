@@ -177,6 +177,20 @@ describe('Quotas', () => {
       ).not.toBeInTheDocument();
     });
 
+    it('shows the figure alone to someone who may not read the report', () => {
+      mockQuotas = [quota({ id: 'q-1', provider: 'openai' })];
+      mockRecent.data = [usage('3', { openai: 1200 })];
+      render(<Quotas options={undefined} />);
+
+      const cell = recentCell(within(list()).getByRole('listitem'));
+      expect(within(cell).getByText('1,200')).toBeVisible();
+      expect(within(cell).queryByRole('button', { name: /1,200/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/com_ui_tars_quota_recent_info_open/)).not.toBeInTheDocument();
+      expect(
+        within(cell).queryByRole('button', { name: /com_ui_tars_quota_recent_info_open/ }),
+      ).not.toBeInTheDocument();
+    });
+
     it('shows a spinner while reading, and a dash plus a retry when the read failed', async () => {
       const user = userEvent.setup();
       mockQuotas = [quota({})];

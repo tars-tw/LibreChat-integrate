@@ -74,7 +74,8 @@ const CELL = '@5xl:order-none @5xl:px-3 @5xl:py-3';
  * finds the ones near or over; selecting rows brings up the bulk actions.
  * Nobody with a personal quota falls back to the system default, which the
  * empty state says. Beside each ceiling sits the person's last 30 days on that
- * row's provider, counted as the report counts it; a figure opens that report.
+ * row's provider, counted as the report counts it; a figure opens that report
+ * when `onOpenPersonReport` is given (the viewer may read Token 稽核).
  */
 export default function Quotas({
   options,
@@ -452,7 +453,7 @@ export default function Quotas({
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_provider')}</span>
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_usage')}</span>
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_rule')}</span>
-                  <RecentHeader period={recentPeriod} />
+                  <RecentHeader period={recentPeriod} linked={onOpenPersonReport != null} />
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_status')}</span>
                   <span className="px-3 py-2 text-right">{localize('com_ui_actions')}</span>
                 </div>
@@ -564,7 +565,10 @@ export default function Quotas({
                               CELL,
                             )}
                           >
-                            <RecentLabel period={recentPeriod} />{' '}
+                            <RecentLabel
+                              period={recentPeriod}
+                              linked={onOpenPersonReport != null}
+                            />{' '}
                             <RecentCell
                               value={recent}
                               status={recentStatus}
