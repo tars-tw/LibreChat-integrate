@@ -1,5 +1,6 @@
-import { initialReportFilters, reportFiltersReady } from '../Report/Filters';
-import { personalLimitApplies } from '../helpers';
+import { initialReportFilters, reportFiltersReady, recentPersonFilters } from '../Report/Filters';
+import { quotaPerson, rowProviderUsage, personalLimitApplies } from '../helpers';
+import { presetRange } from '../../Audit/helpers';
 import { readableLimit } from '../LimitInput';
 import { quotaState } from '../Provider';
 
@@ -58,5 +59,52 @@ describe('personalLimitApplies', () => {
     expect(personalLimitApplies(-1, 3000000)).toBe(true);
     expect(personalLimitApplies(1000, null)).toBe(true);
     expect(personalLimitApplies(null, null)).toBe(false);
+  });
+});
+
+describe('last 30 days on a quota row', () => {
+  const usage = {
+    user_id: '3',
+    log_count: 4,
+    total_tokens: 1234,
+    usage_by_provider: { openai: 1000, gemini: 200, anthropic: 0, other: 34 },
+  };
+
+  it("reads the row's own provider, never the person's total", () => {
+    expect(rowProviderUsage(usage, 'openai')).toBe(1000);
+    expect(rowProviderUsage(usage, 'gemini')).toBe(200);
+    expect(rowProviderUsage(usage, 'anthropic')).toBe(0);
+  });
+
+  it('has nothing to read for an unread person or a provider not split out', () => {
+    expect(rowProviderUsage(undefined, 'openai')).toBeUndefined();
+    expect(rowProviderUsage(usage, 'other')).toBeUndefined();
+    expect(rowProviderUsage(usage, null)).toBeUndefined();
+  });
+
+  it("turns a quota's owner into the report's person, and a row without one into nothing", () => {
+    const row = {
+      user_id: '3',
+      username: 'ada',
+      display_name: 'Ada',
+      email: 'ada@example.com',
+      user_group_id: 'g1,g2',
+    } as Parameters<typeof quotaPerson>[0];
+    expect(quotaPerson(row)).toEqual({
+      id: '3',
+      username: 'ada',
+      display_name: 'Ada',
+      email: 'ada@example.com',
+      allowed_domains: [],
+      group_id: 'g1,g2',
+    });
+    expect(quotaPerson({ ...row, user_id: null })).toBeNull();
+  });
+
+  it("opens the report on that person's last 30 days, ready to search", () => {
+    const person = quotaPerson({ user_id: '3' } as Parameters<typeof quotaPerson>[0]);
+    const filters = recentPersonFilters(person!);
+    expect(filters).toEqual({ ...presetRange('month30'), scope: 'person', groupIds: [], person });
+    expect(reportFiltersReady(filters)).toBe(true);
   });
 });

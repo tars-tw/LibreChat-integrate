@@ -1,7 +1,7 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from '@testing-library/react';
-import type { TTarsTokenUserQuota } from 'librechat-data-provider';
+import type { TTarsTokenUserQuota, TTarsTokenPersonProviderUsage } from 'librechat-data-provider';
 import Quotas from '../Quotas';
 
 jest.mock('~/hooks', () => ({
@@ -41,10 +41,34 @@ const quota = (overrides: Partial<TTarsTokenUserQuota>): TTarsTokenUserQuota => 
 });
 
 let mockQuotas: TTarsTokenUserQuota[] = [];
+const mockRefetch = jest.fn();
+let mockRecent: {
+  data: TTarsTokenPersonProviderUsage[] | undefined;
+  isFetching: boolean;
+  isError: boolean;
+  refetch: () => void;
+} = { data: [], isFetching: false, isError: false, refetch: mockRefetch };
+const mockRecentQuery = jest.fn();
+
+const usage = (
+  userId: string,
+  byProvider: Partial<TTarsTokenPersonProviderUsage['usage_by_provider']>,
+): TTarsTokenPersonProviderUsage => {
+  const usageByProvider = { openai: 0, gemini: 0, anthropic: 0, other: 0, ...byProvider };
+  return {
+    user_id: userId,
+    log_count: 1,
+    total_tokens: Object.values(usageByProvider).reduce((sum, value) => sum + value, 0),
+    usage_by_provider: usageByProvider,
+  };
+};
 
 jest.mock('~/data-provider', () => ({
   useTarsTokenQuotasQuery: () => ({ data: mockQuotas, isLoading: false }),
-  useTarsTokenReportMembersQuery: () => ({ data: [] }),
+  useTarsTokenReportProvidersQuery: (query: unknown) => {
+    mockRecentQuery(query);
+    return mockRecent;
+  },
   useDeleteTarsTokenQuotaMutation: () => ({ mutate: jest.fn(), isLoading: false }),
   useBatchDeleteTarsTokenQuotasMutation: () => ({ mutate: jest.fn(), isLoading: false }),
 }));
@@ -56,6 +80,9 @@ const list = () => screen.getByRole('list', { name: 'com_ui_tars_quota_tab_users
 
 describe('Quotas', () => {
   beforeEach(() => {
+    mockRecent = { data: [], isFetching: false, isError: false, refetch: mockRefetch };
+    mockRecentQuery.mockClear();
+    mockRefetch.mockClear();
     mockQuotas = [
       quota({}),
       quota({ id: 'q-2', user_id: '4', username: 'bo', used_amount: 850 }),
@@ -100,5 +127,91 @@ describe('Quotas', () => {
     await user.click(within(list()).getAllByRole('checkbox')[0]);
     expect(screen.getByText('com_ui_tars_audit_selected_count:1')).toBeVisible();
     expect(screen.getByRole('button', { name: /com_ui_tars_quota_batch_delete/ })).toBeVisible();
+  });
+
+  describe('last 30 days column', () => {
+    const recentCell = (row: HTMLElement) =>
+      within(row).getByText(/com_ui_tars_quota_recent_card/).parentElement as HTMLElement;
+
+    it('asks once for everyone listed and shows each row its own provider', () => {
+      mockQuotas = [
+        quota({ id: 'q-1', user_id: '3', provider: 'openai' }),
+        quota({ id: 'q-2', user_id: '3', provider: 'gemini' }),
+        quota({ id: 'q-3', user_id: '4', username: 'bo', provider: 'anthropic' }),
+      ];
+      mockRecent.data = [
+        usage('3', { openai: 600000, gemini: 300, other: 9000 }),
+        usage('4', { openai: 5 }),
+      ];
+      render(<Quotas options={undefined} />);
+
+      expect(mockRecentQuery).toHaveBeenLastCalledWith(
+        expect.objectContaining({ user_ids: ['3', '4'] }),
+      );
+      const rows = within(list()).getAllByRole('listitem');
+      expect(within(recentCell(rows[0])).getByText('600,000')).toBeVisible();
+      expect(within(recentCell(rows[1])).getByText('300')).toBeVisible();
+      expect(within(recentCell(rows[2])).getByText('0')).toBeVisible();
+    });
+
+    it("opens the person's report from a figure, and offers nothing to open for a zero", async () => {
+      const user = userEvent.setup();
+      const onOpenPersonReport = jest.fn();
+      mockQuotas = [
+        quota({ id: 'q-1', provider: 'openai' }),
+        quota({ id: 'q-2', provider: 'gemini' }),
+      ];
+      mockRecent.data = [usage('3', { openai: 1200 })];
+      render(<Quotas options={undefined} onOpenPersonReport={onOpenPersonReport} />);
+
+      const rows = within(list()).getAllByRole('listitem');
+      await user.click(within(recentCell(rows[0])).getByRole('button', { name: /1,200/ }));
+      expect(onOpenPersonReport).toHaveBeenCalledWith(
+        expect.objectContaining({ id: '3', username: 'ada', email: 'ada@example.com' }),
+      );
+      expect(within(recentCell(rows[1])).getByText('0')).toBeVisible();
+      expect(
+        within(recentCell(rows[1])).queryByRole('button', {
+          name: /com_ui_tars_quota_recent_open/,
+        }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows the figure alone to someone who may not read the report', () => {
+      mockQuotas = [quota({ id: 'q-1', provider: 'openai' })];
+      mockRecent.data = [usage('3', { openai: 1200 })];
+      render(<Quotas options={undefined} />);
+
+      const cell = recentCell(within(list()).getByRole('listitem'));
+      expect(within(cell).getByText('1,200')).toBeVisible();
+      expect(within(cell).queryByRole('button', { name: /1,200/ })).not.toBeInTheDocument();
+      expect(screen.queryByText(/com_ui_tars_quota_recent_info_open/)).not.toBeInTheDocument();
+      expect(
+        within(cell).queryByRole('button', { name: /com_ui_tars_quota_recent_info_open/ }),
+      ).not.toBeInTheDocument();
+    });
+
+    it('shows a spinner while reading, and a dash plus a retry when the read failed', async () => {
+      const user = userEvent.setup();
+      mockQuotas = [quota({})];
+      mockRecent = { data: undefined, isFetching: true, isError: false, refetch: mockRefetch };
+      const { rerender } = render(<Quotas options={undefined} />);
+      expect(
+        within(recentCell(within(list()).getByRole('listitem'))).getByRole('status'),
+      ).toBeInTheDocument();
+
+      expect(screen.queryByText('com_ui_tars_quota_recent_failed')).not.toBeInTheDocument();
+
+      mockRecent = { data: undefined, isFetching: false, isError: true, refetch: mockRefetch };
+      rerender(<Quotas options={undefined} />);
+      expect(
+        within(recentCell(within(list()).getByRole('listitem'))).getByLabelText(
+          'com_ui_tars_quota_recent_error',
+        ),
+      ).toBeInTheDocument();
+      expect(screen.getByText('com_ui_tars_quota_recent_failed')).toBeVisible();
+      await user.click(screen.getByRole('button', { name: /com_ui_retry/ }));
+      expect(mockRefetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

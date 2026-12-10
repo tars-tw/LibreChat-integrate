@@ -20,18 +20,6 @@ export const dayLabels = (date: string, locale: string): { short: string; full: 
   };
 };
 
-/**
- * The trailing 30 days, used by the quota tabs to show recent consumption next
- * to the ceilings they set. Callers must memoize it — a fresh object each render
- * would re-key the query.
- */
-export const recentReportRange = (): { start_date: string; end_date: string } => {
-  const today = new Date();
-  const monthAgo = new Date(today);
-  monthAgo.setDate(today.getDate() - 30);
-  return { start_date: toDateInput(monthAgo), end_date: toDateInput(today) };
-};
-
 export const toDateInput = (date: Date): string =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(
     date.getDate(),

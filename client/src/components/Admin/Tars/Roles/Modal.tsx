@@ -57,6 +57,8 @@ export default function RoleModal({
   const isEdit = role != null;
   /** pwc_tars keeps exactly one default role: the current one changes only by marking another. */
   const isCurrentDefault = role?.is_default_role === true;
+  /** An admin role opens every page by being admin, so its menus are shown, not edited. */
+  const isAdminRole = role?.is_admin_role === true;
   const [form, setForm] = useState<FormState>(() => toFormState(role));
   const [showValidationErrors, setShowValidationErrors] = useState(false);
 
@@ -96,7 +98,9 @@ export default function RoleModal({
     const input: TTarsRoleInput = {
       name,
       description: form.description.trim(),
-      librechatMenuKeys: idsToCsv([...form.menuKeys]) ?? '',
+      librechatMenuKeys: role?.is_admin_role
+        ? (role.librechat_menu_keys ?? '')
+        : (idsToCsv([...form.menuKeys]) ?? ''),
       isEnabled: form.enabled,
       isDefaultRole: form.isDefault,
     };
@@ -153,6 +157,7 @@ export default function RoleModal({
             </div>
 
             <MenuTree
+              locked={isAdminRole}
               selected={form.menuKeys}
               onChange={(menuKeys) => setForm((prev) => ({ ...prev, menuKeys }))}
             />

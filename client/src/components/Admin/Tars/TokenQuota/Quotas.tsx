@@ -1,8 +1,18 @@
 import { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Plus, Gauge, Inbox, Pencil, Trash2, OctagonAlert, TriangleAlert } from 'lucide-react';
+import {
+  Plus,
+  Gauge,
+  Inbox,
+  Pencil,
+  Trash2,
+  RefreshCw,
+  OctagonAlert,
+  TriangleAlert,
+} from 'lucide-react';
 import {
   Chip,
+  Alert,
   Radio,
   Button,
   Spinner,
@@ -11,28 +21,37 @@ import {
   OGDialogTemplate,
   useToastContext,
 } from '@librechat/client';
-import type { TTarsTokenUserQuota, TTarsTokenPrepareData } from 'librechat-data-provider';
+import type {
+  TTarsTokenUser,
+  TTarsTokenUserQuota,
+  TTarsTokenPrepareData,
+  TTarsTokenPersonProviderUsage,
+} from 'librechat-data-provider';
 import type { TokenResetType } from './helpers';
+import type { RecentStatus } from './Recent';
 import {
   RESET_TYPES,
   RESET_LABEL_KEYS,
   capOf,
   personName,
+  quotaPerson,
   usesResetDay,
   isActiveQuota,
   formatThreshold,
   effectiveLimitOf,
   readableCeiling,
+  rowProviderUsage,
   isQuotaOverridden,
 } from './helpers';
 import {
   useTarsTokenQuotasQuery,
   useDeleteTarsTokenQuotaMutation,
-  useTarsTokenReportMembersQuery,
+  useTarsTokenReportProvidersQuery,
   useBatchDeleteTarsTokenQuotasMutation,
 } from '~/data-provider';
 import { QuotaMeter, quotaState, ProviderBadge } from './Provider';
-import { formatTokens, recentReportRange } from './Report/helpers';
+import { RecentCell, RecentLabel, RecentHeader } from './Recent';
+import { presetRange } from '../Audit/helpers';
 import TokenQuotaInfo from './TokenQuotaInfo';
 import { useLocalize } from '~/hooks';
 import QuotaModal from './QuotaModal';
@@ -45,7 +64,7 @@ type UsageFilter = 'all' | 'warning' | 'exceeded';
 
 /** The list's columns once it is wide enough; below that each quota is a card. */
 const WIDE_GRID =
-  '@5xl:grid @5xl:grid-cols-[3rem_minmax(10rem,1.4fr)_minmax(6rem,1fr)_6.5rem_minmax(11rem,1.4fr)_7.5rem_6rem_5rem_5.5rem] @5xl:items-center';
+  '@5xl:grid @5xl:grid-cols-[3rem_minmax(10rem,1.4fr)_minmax(6rem,1fr)_6.5rem_minmax(11rem,1.4fr)_7.5rem_8rem_5rem_5.5rem] @5xl:items-center';
 const CELL = '@5xl:order-none @5xl:px-3 @5xl:py-3';
 
 /**
@@ -54,9 +73,17 @@ const CELL = '@5xl:order-none @5xl:px-3 @5xl:py-3';
  * in green, amber past the warning share, red past the ceiling. A quick filter
  * finds the ones near or over; selecting rows brings up the bulk actions.
  * Nobody with a personal quota falls back to the system default, which the
- * empty state says.
+ * empty state says. Beside each ceiling sits the person's last 30 days on that
+ * row's provider, counted as the report counts it; a figure opens that report
+ * when `onOpenPersonReport` is given (the viewer may read Token 稽核).
  */
-export default function Quotas({ options }: { options: TTarsTokenPrepareData | undefined }) {
+export default function Quotas({
+  options,
+  onOpenPersonReport,
+}: {
+  options: TTarsTokenPrepareData | undefined;
+  onOpenPersonReport?: (person: TTarsTokenUser) => void;
+}) {
   const localize = useLocalize();
   const { i18n } = useTranslation();
   const { showToast } = useToastContext();
@@ -89,25 +116,37 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
   const { data: quotas = [], isLoading } = useTarsTokenQuotasQuery(filters);
 
   /**
-   * Recent consumption beside each ceiling. This is the report's own count over
-   * the trailing 30 days, which is not the same number as `used_amount`.
+   * Each listed person's last 30 days by provider, counted by user id alone as
+   * the personal report counts it — not `used_amount`, which is this cycle's
+   * spend against the ceiling. Read for everyone listed, so filtering re-reads nothing.
    */
-  const recentRange = useMemo(recentReportRange, []);
-  const allGroupIds = useMemo(() => (options?.groups ?? []).map((group) => group.id), [options]);
-
-  const membersQuery = useTarsTokenReportMembersQuery(
-    allGroupIds.length === 0 ? null : { ...recentRange, user_group_ids: allGroupIds },
+  const recentPeriod = useMemo(() => presetRange('month30'), []);
+  const quotaUserIds = useMemo(
+    () => [...new Set(quotas.flatMap((quota) => quotaPerson(quota)?.id ?? []))].sort(),
+    [quotas],
   );
-
+  const recentQuery = useTarsTokenReportProvidersQuery(
+    quotaUserIds.length === 0
+      ? null
+      : {
+          start_date: recentPeriod.start,
+          end_date: recentPeriod.end,
+          user_ids: quotaUserIds,
+        },
+  );
   const recentUsage = useMemo(() => {
-    const usage = new Map<string, number>();
-
-    for (const member of membersQuery.data ?? []) {
-      usage.set(String(member.user_id ?? ''), member.total_tokens);
+    const usage = new Map<string, TTarsTokenPersonProviderUsage>();
+    for (const person of recentQuery.data ?? []) {
+      usage.set(person.user_id, person);
     }
-
     return usage;
-  }, [membersQuery.data]);
+  }, [recentQuery.data]);
+  let recentStatus: RecentStatus = 'ready';
+  if (recentQuery.isFetching) {
+    recentStatus = 'loading';
+  } else if (recentQuery.isError) {
+    recentStatus = 'error';
+  }
 
   /** Group dropdown options */
   const groupOptions = useMemo(
@@ -376,6 +415,18 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
             )}
           </div>
 
+          {recentStatus === 'error' && (
+            <Alert variant="warning" role="status">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>{localize('com_ui_tars_quota_recent_failed')}</span>
+                <Button variant="outline" size="sm" onClick={() => recentQuery.refetch()}>
+                  <RefreshCw className="size-4" aria-hidden="true" />
+                  {localize('com_ui_retry')}
+                </Button>
+              </div>
+            </Alert>
+          )}
+
           {visibleQuotas.length === 0 ? (
             <div className="text-text-secondary flex flex-col items-center gap-3 py-12 text-sm">
               <Inbox className="size-6" aria-hidden="true" />
@@ -402,9 +453,7 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_provider')}</span>
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_usage')}</span>
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_rule')}</span>
-                  <span className="px-3 py-2 text-right">
-                    {localize('com_ui_tars_quota_recent_col')}
-                  </span>
+                  <RecentHeader period={recentPeriod} linked={onOpenPersonReport != null} />
                   <span className="px-3 py-2">{localize('com_ui_tars_quota_col_status')}</span>
                   <span className="px-3 py-2 text-right">{localize('com_ui_actions')}</span>
                 </div>
@@ -412,7 +461,11 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
                   {paginatedQuotas.map((quota) => {
                     const limit = capOf(effectiveLimitOf(quota));
                     const active = isActiveQuota(quota);
-                    const recent = recentUsage.get(String(quota.user_id ?? ''));
+                    const person = quotaPerson(quota);
+                    const recent = rowProviderUsage(
+                      person == null ? undefined : recentUsage.get(person.id),
+                      quota.provider,
+                    );
                     const name = personName(quota, '—');
                     const isSelected = selected.has(quota.id);
                     return (
@@ -512,10 +565,21 @@ export default function Quotas({ options }: { options: TTarsTokenPrepareData | u
                               CELL,
                             )}
                           >
-                            <span className="text-text-secondary @5xl:hidden">
-                              {`${localize('com_ui_tars_quota_recent_col')} `}
-                            </span>
-                            {recent == null ? '—' : formatTokens(recent)}
+                            <RecentLabel
+                              period={recentPeriod}
+                              linked={onOpenPersonReport != null}
+                            />{' '}
+                            <RecentCell
+                              value={recent}
+                              status={recentStatus}
+                              person={name}
+                              period={recentPeriod}
+                              onOpen={
+                                person == null || onOpenPersonReport == null
+                                  ? undefined
+                                  : () => onOpenPersonReport(person)
+                              }
+                            />
                           </div>
                           <div className={cn('order-4', CELL)}>
                             <Chip tone={active ? 'success' : 'neutral'}>

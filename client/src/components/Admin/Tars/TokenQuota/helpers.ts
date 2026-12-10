@@ -1,9 +1,41 @@
-import type { TTarsTokenUserQuota } from 'librechat-data-provider';
+import type {
+  TTarsTokenUser,
+  TTarsTokenUserQuota,
+  TTarsTokenPersonProviderUsage,
+} from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { pickerLabel } from '../Audit/Picker';
 
 /** The providers pwc_tars meters separately; `system` is its catch-all bucket. */
 export const TOKEN_PROVIDERS = ['openai', 'gemini', 'anthropic'] as const;
+
+type TokenProvider = (typeof TOKEN_PROVIDERS)[number];
+
+const isTokenProvider = (provider: string | null | undefined): provider is TokenProvider =>
+  TOKEN_PROVIDERS.includes(provider as TokenProvider);
+
+/**
+ * A person's usage on one quota row's own provider. Undefined when the person
+ * was not read, or the row is on a provider pwc_tars does not split out.
+ */
+export const rowProviderUsage = (
+  usage: TTarsTokenPersonProviderUsage | undefined,
+  provider: string | null | undefined,
+): number | undefined =>
+  usage == null || !isTokenProvider(provider) ? undefined : usage.usage_by_provider[provider];
+
+/** A quota's owner in the shape the report's person scope takes; null for a row with no user. */
+export const quotaPerson = (quota: TTarsTokenUserQuota): TTarsTokenUser | null =>
+  quota.user_id == null || quota.user_id === ''
+    ? null
+    : {
+        id: String(quota.user_id),
+        username: quota.username ?? null,
+        display_name: quota.display_name ?? null,
+        email: quota.email ?? null,
+        allowed_domains: [],
+        group_id: quota.user_group_id ?? null,
+      };
 
 export type TokenResetType = 'never' | 'daily' | 'monthly' | 'yearly';
 
@@ -124,4 +156,21 @@ export const personIdentity = (
     .filter((part): part is string => part != null && part !== '')
     .join(' · ');
   return { primary, secondary: secondary === '' ? null : secondary };
+};
+
+/** Token 稽核 (the usage report) and the menu grant that opens it. */
+export const TOKEN_REPORT_PATH = '/audit/tokens';
+export const TOKEN_REPORT_MENU_KEY = 'audit.tokens';
+
+/** Router state Token 額度設定 sends to open one person's last 30 days on Token 稽核. */
+export type TokenReportState = { tokenReportPerson: TTarsTokenUser };
+
+export const personReportState = (person: TTarsTokenUser): TokenReportState => ({
+  tokenReportPerson: person,
+});
+
+/** The person a navigation asked the report to open on; null for any other arrival. */
+export const personFromReportState = (state: unknown): TTarsTokenUser | null => {
+  const person = (state as Partial<TokenReportState> | null)?.tokenReportPerson;
+  return person != null && typeof person.id === 'string' && person.id !== '' ? person : null;
 };

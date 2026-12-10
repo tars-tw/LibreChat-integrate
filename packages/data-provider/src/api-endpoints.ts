@@ -697,6 +697,7 @@ export const tarsTokenSystemDefaults = () => `${BASE_URL}/api/tars/token/system-
 export const tarsTokenReportOverview = () => `${BASE_URL}/api/tars/token/report/overview`;
 export const tarsTokenReportMembers = () => `${BASE_URL}/api/tars/token/report/members`;
 export const tarsTokenReportUser = () => `${BASE_URL}/api/tars/token/report/user`;
+export const tarsTokenReportProviders = () => `${BASE_URL}/api/tars/token/report/providers`;
 export const tarsTokenReportExport = () => `${BASE_URL}/api/tars/token/report/export`;
 export const tarsMyTokenQuotas = () => `${BASE_URL}/api/tars/me/token-quotas`;
 export const tarsEmbeddingUsageSummary = (query: Record<string, string>) =>
