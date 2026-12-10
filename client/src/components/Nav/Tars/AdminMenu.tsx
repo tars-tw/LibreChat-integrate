@@ -11,6 +11,7 @@ import {
   Coins,
   Database,
   FolderOpen,
+  Gauge,
   Globe,
   History,
   Info,
@@ -55,6 +56,11 @@ export type AdminMenuNode = {
    * ignored.
    */
   adminOnly?: boolean;
+  /**
+   * Siblings that share a value sit together in their submenu, with a separator where the
+   * value changes between two visible entries. Unset on every sibling means one group.
+   */
+  group?: string;
   children?: AdminMenuNode[];
 };
 
@@ -190,6 +196,7 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         labelKey: 'com_ui_tars_nav_system_settings',
         icon: Settings,
         key: 'admin.system_settings',
+        group: 'system',
         adminOnly: true,
         path: '/admin/system-settings',
       },
@@ -197,6 +204,7 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         labelKey: 'com_ui_tars_sys_config',
         icon: SlidersHorizontal,
         key: 'admin.system_config',
+        group: 'system',
         adminOnly: true,
         path: '/system-config',
       },
@@ -204,6 +212,7 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         labelKey: 'com_ui_tars_nav_notifications',
         icon: Bell,
         key: 'admin.notifications',
+        group: 'system',
         adminOnly: true,
         path: '/admin/notifications',
       },
@@ -211,19 +220,29 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         labelKey: 'com_ui_tars_nav_model_keys',
         icon: KeySquare,
         key: 'admin.model_keys',
+        group: 'models',
         adminOnly: true,
         path: '/admin/model-keys',
+      },
+      {
+        labelKey: 'com_ui_tars_nav_token_quotas',
+        icon: Gauge,
+        key: 'admin.token_quotas',
+        group: 'models',
+        path: '/admin/token-quotas',
       },
       {
         labelKey: 'com_ui_tars_nav_issues',
         icon: MessageSquareWarning,
         key: 'admin.issues',
+        group: 'support',
         path: '/admin/issues',
       },
       {
         labelKey: 'com_ui_tars_nav_about',
         icon: Info,
         key: 'admin.about',
+        group: 'support',
         path: '/admin/about',
       },
     ],
@@ -336,6 +355,10 @@ export function SubmenuGroup({
   );
 }
 
+function AdminMenuSeparator() {
+  return <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />;
+}
+
 function AdminMenuItem({ node, onNavigate }: { node: AdminMenuNode; onNavigate?: () => void }) {
   const localize = useLocalize();
   const navigate = useNavigate();
@@ -345,8 +368,11 @@ function AdminMenuItem({ node, onNavigate }: { node: AdminMenuNode; onNavigate?:
   if (node.children?.length) {
     return (
       <SubmenuGroup icon={Icon} label={label}>
-        {node.children.map((child) => (
-          <AdminMenuItem key={child.labelKey} node={child} onNavigate={onNavigate} />
+        {node.children.map((child, index, siblings) => (
+          <Fragment key={child.labelKey}>
+            {index > 0 && child.group !== siblings[index - 1].group && <AdminMenuSeparator />}
+            <AdminMenuItem node={child} onNavigate={onNavigate} />
+          </Fragment>
         ))}
       </SubmenuGroup>
     );
@@ -380,9 +406,7 @@ export default function AdminMenu({ onNavigate }: { onNavigate?: () => void }) {
       {visibleMenu.map((node) => (
         <Fragment key={node.labelKey}>
           <AdminMenuItem node={node} onNavigate={onNavigate} />
-          {node.labelKey === 'com_ui_tars_nav_audit' && (
-            <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
-          )}
+          {node.labelKey === 'com_ui_tars_nav_audit' && <AdminMenuSeparator />}
         </Fragment>
       ))}
     </>

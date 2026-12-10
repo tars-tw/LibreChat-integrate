@@ -18,7 +18,7 @@ describe('admin-only menu keys', () => {
     );
   });
 
-  it('leaves every other page grantable: data sources, model management, audits, issues', () => {
+  it('leaves every other page grantable: data sources, model management, audits, token quotas, issues', () => {
     expect(GRANTABLE_MENU_KEYS.size + ADMIN_ONLY_MENU_KEYS.size).toBe(ADMIN_MENU_KEYS.size);
     for (const key of [
       'kb.list',
@@ -35,6 +35,7 @@ describe('admin-only menu keys', () => {
       'audit.tokens',
       'audit.governance',
       'admin.issues',
+      'admin.token_quotas',
     ]) {
       expect(GRANTABLE_MENU_KEYS.has(key)).toBe(true);
     }
