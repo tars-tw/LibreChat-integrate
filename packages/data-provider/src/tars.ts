@@ -993,6 +993,32 @@ export const tarsConfigSchema = z.object({
         .default(['text/csv', 'application/csv', 'text/tab-separated-values']),
     })
     .prefault({}),
+  /** PDFs read into text by pwc_tars's knowledge-base reader (`POST
+   *  /api/langflow-service/documents/parse`) wherever LibreChat parses a document for a model
+   *  that takes documents as text (a vLLM model): the text layer and tables as a knowledge base
+   *  reads them, figures and scanned pages by a vision model through the gateway. When pwc_tars
+   *  cannot answer, the PDF's text layer is read here. Off by default. */
+  documentParsing: z
+    .object({
+      enabled: z.boolean().default(false),
+      /** The pwc_tars model that reads figures and scans; unset, the chat's own model when
+       *  pwc_tars lists it, else pwc_tars's default. */
+      model: z.string().trim().min(1).optional(),
+      /** Pages per document the model may read, the earliest first; `0` leaves it to pwc_tars's
+       *  `PDF_VISION_MAX_PAGES`. */
+      maxVisionPages: z.number().int().min(0).max(1000).default(10),
+      /** How long an upload waits for pwc_tars before reading the text layer here instead. */
+      timeoutMs: z.number().int().min(5000).max(900_000).default(180_000),
+      /** How long a document's reading is reused for the same file and model, so a document
+       *  read again on each turn is sent once. `0` keeps nothing. */
+      cacheTtlMs: z
+        .number()
+        .int()
+        .min(0)
+        .max(7 * 24 * 60 * 60 * 1000)
+        .default(6 * 60 * 60 * 1000),
+    })
+    .prefault({}),
   /** pwc_tars's personal memory (Memory Assist): recalled before each turn, updated after it. */
   memoryAssist: z
     .object({
@@ -1059,6 +1085,7 @@ export type TTarsMemoryAssistConfig = z.infer<typeof tarsConfigSchema>['memoryAs
 export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflowFiles'];
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
+export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];
 
 /** Resource `_meta` key an MCP server (pwc_tars for attachment responses) sets on a part it sends
  *  as a file, so it is saved whatever `tars.mcpFiles.textTypes` lists. */
