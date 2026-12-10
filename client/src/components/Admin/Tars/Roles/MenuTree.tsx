@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { disabledFillClasses } from '@librechat/client';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import { Lock, ChevronDown, ChevronRight } from 'lucide-react';
 import type { AdminMenuNode } from '~/components/Nav/Tars/AdminMenu';
 import {
+  ADMIN_MENU_KEYS,
   ADMIN_MENU_TREE,
   adminMenuLeafKeys,
   adminMenuNodeKeys,
@@ -28,6 +29,7 @@ function branchLabelKeys(nodes: AdminMenuNode[]): string[] {
 function MenuNode({
   node,
   depth,
+  locked,
   selected,
   expanded,
   onToggleSelect,
@@ -35,6 +37,7 @@ function MenuNode({
 }: {
   node: AdminMenuNode;
   depth: number;
+  locked: boolean;
   selected: Set<string>;
   expanded: Set<string>;
   onToggleSelect: (keys: string[], checked: boolean) => void;
@@ -43,23 +46,29 @@ function MenuNode({
   const localize = useLocalize();
   const label = localize(node.labelKey);
   const Icon = node.icon;
-  const keys = useMemo(
-    () => adminMenuNodeKeys(node).filter((key) => GRANTABLE_MENU_KEYS.has(key)),
-    [node],
+  const nodeKeys = useMemo(() => adminMenuNodeKeys(node), [node]);
+  const grantableKeys = useMemo(
+    () => nodeKeys.filter((key) => GRANTABLE_MENU_KEYS.has(key)),
+    [nodeKeys],
   );
-  const checkedCount = keys.filter((key) => selected.has(key)).length;
+  /** A locked (admin) role holds every page, admin-only ones included. */
+  const keys = locked ? nodeKeys : grantableKeys;
+  const checkedCount = locked ? keys.length : keys.filter((key) => selected.has(key)).length;
   const allChecked = keys.length > 0 && checkedCount === keys.length;
   const partial = checkedCount > 0 && !allChecked;
   const hasChildren = (node.children?.length ?? 0) > 0;
   const isOpen = expanded.has(node.labelKey);
   /** Nothing beneath it can be granted: every page here is admin-only. */
-  const adminOnly = keys.length === 0;
+  const adminOnly = grantableKeys.length === 0;
+  const muted = adminOnly && !locked;
+  const blockedCursor = muted ? 'cursor-not-allowed' : 'cursor-default';
+  const cursorClass = locked || adminOnly ? blockedCursor : 'cursor-pointer';
 
   return (
     <div>
       <div
         className={`group hover:bg-surface-hover flex items-center gap-1.5 rounded-md pr-2 ${
-          allChecked ? 'bg-brand-primary-subtle/40' : ''
+          allChecked && !locked ? 'bg-brand-primary-subtle/40' : ''
         }`}
       >
         {hasChildren ? (
@@ -81,16 +90,14 @@ function MenuNode({
         )}
 
         <label
-          className={`flex min-w-0 flex-1 items-center gap-2 py-1 text-sm ${
-            adminOnly ? 'cursor-not-allowed' : 'cursor-pointer'
-          }`}
-          title={adminOnly ? localize('com_ui_tars_roles_menus_admin_only_hint') : undefined}
+          className={`flex min-w-0 flex-1 items-center gap-2 py-1 text-sm ${cursorClass}`}
+          title={muted ? localize('com_ui_tars_roles_menus_admin_only_hint') : undefined}
         >
           <input
             type="checkbox"
             className={`border-border-xheavy text-brand-primary focus-visible:ring-text-primary h-4 w-4 shrink-0 rounded-sm focus-visible:ring-2 focus-visible:outline-none disabled:opacity-50 ${disabledFillClasses}`}
             checked={allChecked}
-            disabled={adminOnly}
+            disabled={locked || adminOnly}
             ref={(input) => {
               if (input) {
                 input.indeterminate = partial;
@@ -100,7 +107,7 @@ function MenuNode({
           />
           {Icon && <Icon className="icon-sm text-text-secondary shrink-0" aria-hidden="true" />}
           <span
-            className={`truncate ${adminOnly ? 'text-text-secondary' : 'text-text-primary'} ${
+            className={`truncate ${muted ? 'text-text-secondary' : 'text-text-primary'} ${
               depth === 0 ? 'font-medium' : ''
             }`}
           >
@@ -130,6 +137,7 @@ function MenuNode({
               key={child.labelKey}
               node={child}
               depth={depth + 1}
+              locked={locked}
               selected={selected}
               expanded={expanded}
               onToggleSelect={onToggleSelect}
@@ -149,12 +157,16 @@ function MenuNode({
  * when its descendants are partly selected. Branches collapse independently so
  * a large menu stays scannable, and each branch's own row keeps showing its
  * selected/total count even while collapsed. Inside a height-capped flex column
- * the list takes the remaining space and scrolls on its own.
+ * the list takes the remaining space and scrolls on its own. A `locked` tree is
+ * the admin role's: it holds every page by being admin, so the tree shows all of
+ * them checked and offers nothing to change.
  */
 export default function MenuTree({
+  locked = false,
   selected,
   onChange,
 }: {
+  locked?: boolean;
   selected: Set<string>;
   onChange: (next: Set<string>) => void;
 }) {
@@ -203,7 +215,9 @@ export default function MenuTree({
             {localize('com_ui_tars_roles_menus')}
           </span>
           <span className="text-text-secondary text-xs">
-            {localize('com_ui_tars_roles_menus_selected', { count: selected.size })}
+            {locked
+              ? localize('com_ui_tars_roles_menus_admin_all', { count: ADMIN_MENU_KEYS.size })
+              : localize('com_ui_tars_roles_menus_selected', { count: selected.size })}
           </span>
         </div>
         <div className="flex items-center gap-3 text-xs">
@@ -216,23 +230,32 @@ export default function MenuTree({
               ? localize('com_ui_tars_roles_menus_collapse_all')
               : localize('com_ui_tars_roles_menus_expand_all')}
           </button>
-          <button
-            type="button"
-            onClick={() => onChange(allSelected ? new Set() : new Set(allKeys))}
-            className="text-text-secondary hover:text-text-primary underline-offset-2 hover:underline"
-          >
-            {allSelected
-              ? localize('com_ui_tars_roles_menus_clear')
-              : localize('com_ui_tars_roles_menus_all')}
-          </button>
+          {!locked && (
+            <button
+              type="button"
+              onClick={() => onChange(allSelected ? new Set() : new Set(allKeys))}
+              className="text-text-secondary hover:text-text-primary underline-offset-2 hover:underline"
+            >
+              {allSelected
+                ? localize('com_ui_tars_roles_menus_clear')
+                : localize('com_ui_tars_roles_menus_all')}
+            </button>
+          )}
         </div>
       </div>
+      {locked && (
+        <p className="bg-surface-secondary text-text-secondary flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs">
+          <Lock className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+          <span>{localize('com_ui_tars_roles_menus_admin_locked')}</span>
+        </p>
+      )}
       <div className="border-border-light min-h-40 flex-1 overflow-y-auto rounded-lg border p-2">
         {ADMIN_MENU_TREE.map((node) => (
           <MenuNode
             key={node.labelKey}
             node={node}
             depth={0}
+            locked={locked}
             selected={selected}
             expanded={expanded}
             onToggleSelect={handleToggleSelect}
@@ -240,10 +263,12 @@ export default function MenuTree({
           />
         ))}
       </div>
-      <div className="text-text-secondary space-y-0.5 text-xs">
-        <p>{localize('com_ui_tars_roles_menus_hint')}</p>
-        <p>{localize('com_ui_tars_roles_menus_admin_only_hint')}</p>
-      </div>
+      {!locked && (
+        <div className="text-text-secondary space-y-0.5 text-xs">
+          <p>{localize('com_ui_tars_roles_menus_hint')}</p>
+          <p>{localize('com_ui_tars_roles_menus_admin_only_hint')}</p>
+        </div>
+      )}
     </div>
   );
 }
