@@ -34,15 +34,24 @@ const OVERVIEW_PREVIEW = 5;
  * scope shows that person's own usage instead. Quotas belong to people, so
  * ceilings appear only against a person; groups are read for spending alone.
  */
-export default function Report({ options }: { options: TTarsTokenPrepareData | undefined }) {
+export default function Report({
+  options,
+  initial = null,
+}: {
+  options: TTarsTokenPrepareData | undefined;
+  /** Filters to open on, already searched; another page sends someone here this way. */
+  initial?: ReportFilterState | null;
+}) {
   const localize = useLocalize();
   const { i18n } = useTranslation();
   const locale = i18n.language;
   const { showToast } = useToastContext();
 
-  const [filters, setFilters] = useState<ReportFilterState>(initialReportFilters);
-  const [submitted, setSubmitted] = useState<ReportFilterState | null>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [filters, setFilters] = useState<ReportFilterState>(
+    () => initial ?? initialReportFilters(),
+  );
+  const [submitted, setSubmitted] = useState<ReportFilterState | null>(initial);
+  const [collapsed, setCollapsed] = useState(initial != null);
   const [tab, setTab] = useState<ReportTab>('overview');
   const [group, setGroup] = useState<{ id: string; name: string } | null>(null);
   const [exporting, setExporting] = useState(false);

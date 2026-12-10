@@ -118,6 +118,7 @@ export enum QueryKeys {
   tarsTokenReportOverview = 'tarsTokenReportOverview',
   tarsTokenReportMembers = 'tarsTokenReportMembers',
   tarsTokenReportUser = 'tarsTokenReportUser',
+  tarsTokenReportProviders = 'tarsTokenReportProviders',
   tarsEmbeddingUsageSummary = 'tarsEmbeddingUsageSummary',
   tarsMessageEmbeddingUsage = 'tarsMessageEmbeddingUsage',
   tarsTickets = 'tarsTickets',
