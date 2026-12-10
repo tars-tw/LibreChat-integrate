@@ -374,7 +374,7 @@
   },
   "client/src/components/Admin/Tars/TokenQuota/Manager.tsx": {
     "shadcn/no-restyle": {
-      "count": 3
+      "count": 2
     }
   },
   "client/src/components/Admin/Tars/TokenQuota/TokenQuotaInfo.tsx": {

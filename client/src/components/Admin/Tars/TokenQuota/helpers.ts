@@ -157,3 +157,20 @@ export const personIdentity = (
     .join(' · ');
   return { primary, secondary: secondary === '' ? null : secondary };
 };
+
+/** Token 稽核 (the usage report) and the menu grant that opens it. */
+export const TOKEN_REPORT_PATH = '/audit/tokens';
+export const TOKEN_REPORT_MENU_KEY = 'audit.tokens';
+
+/** Router state Token 額度設定 sends to open one person's last 30 days on Token 稽核. */
+export type TokenReportState = { tokenReportPerson: TTarsTokenUser };
+
+export const personReportState = (person: TTarsTokenUser): TokenReportState => ({
+  tokenReportPerson: person,
+});
+
+/** The person a navigation asked the report to open on; null for any other arrival. */
+export const personFromReportState = (state: unknown): TTarsTokenUser | null => {
+  const person = (state as Partial<TokenReportState> | null)?.tokenReportPerson;
+  return person != null && typeof person.id === 'string' && person.id !== '' ? person : null;
+};

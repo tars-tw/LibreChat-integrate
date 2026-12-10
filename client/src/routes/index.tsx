@@ -212,6 +212,11 @@ const loadTokenQuotaView = () =>
     Component: m.TokenQuotaView,
   }));
 
+const loadTokenQuotaSettingsView = () =>
+  import('~/components/Admin/Tars/TokenQuota').then((m) => ({
+    Component: m.TokenQuotaSettingsView,
+  }));
+
 const placeholderRoute = (path: string, titleKey: TranslationKeys) => ({
   path,
   element: <AdminPlaceholder titleKey={titleKey} />,
@@ -508,6 +513,10 @@ export const router = createBrowserRouter(
                 {
                   path: 'admin/model-keys',
                   lazy: loadModelKeysView,
+                },
+                {
+                  path: 'admin/token-quotas',
+                  lazy: loadTokenQuotaSettingsView,
                 },
                 {
                   path: 'admin/notifications',
