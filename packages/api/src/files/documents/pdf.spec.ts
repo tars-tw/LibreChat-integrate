@@ -3,7 +3,9 @@ import { fork } from 'node:child_process';
 import type { PdfExtractionResult } from './pdf.helper';
 
 /** Native Node preserves pdf.js's ESM import without changing the workspace's CJS Jest setup. */
-function extractPdfs(mode: 'serial' | 'concurrent' | 'errors'): Promise<PdfExtractionResult[]> {
+function extractPdfs(
+  mode: 'serial' | 'concurrent' | 'errors' | 'cjk',
+): Promise<PdfExtractionResult[]> {
   return new Promise((resolve, reject) => {
     const child = fork(path.join(__dirname, 'pdf.helper.ts'), [mode], {
       execArgv: ['-r', 'ts-node/register/transpile-only'],
@@ -58,6 +60,12 @@ describe('real PDF document extraction', () => {
     const results = await extractPdfs('concurrent');
     expect(results).toHaveLength(20);
     expectComplete(results);
+  });
+
+  it('reads a non-embedded CJK font and returns lines in reading order', async () => {
+    const [result] = await extractPdfs('cjk');
+    expect(result.error).toBeUndefined();
+    expect(result.text).toBe('發票號碼： WW82662299\n買方： 鈺創科技\n總計 841,192\n');
   });
 
   it('rejects invalid, textless and oversized PDFs instead of reporting success', async () => {

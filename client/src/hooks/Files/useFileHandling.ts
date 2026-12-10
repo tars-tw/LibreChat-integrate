@@ -688,7 +688,29 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       }
     }
 
-    if (!agent_id) {
+    if (!isAssistantsEndpoint(endpointType ?? endpoint)) {
+      if (!agent_id) {
+        formData.append('message_file', 'true');
+      }
+      if (!agent_id && conversation?.model) {
+        formData.append('model', conversation.model);
+      }
+      const tool_resource = extendedFile.tool_resource;
+      if (tool_resource != null) {
+        formData.append('tool_resource', tool_resource);
+      }
+      if (conversation?.agent_id != null && formData.get('agent_id') == null) {
+        formData.append('agent_id', conversation.agent_id);
+      }
+
+      uploadWithRecovery(formData, extendedFile, uploadLifecycle);
+      return;
+    }
+
+    const convoModel = conversation?.model ?? '';
+    const convoAssistantId = conversation?.assistant_id ?? '';
+
+    if (!assistant_id) {
       formData.append('message_file', 'true');
     }
     if (extendedFile.tool_resource != null) {
