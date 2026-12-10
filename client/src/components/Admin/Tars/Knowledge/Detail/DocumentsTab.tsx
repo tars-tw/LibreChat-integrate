@@ -12,12 +12,12 @@ import {
   useRetryTarsStuckDocumentMutation,
   useRetryTarsStuckDocumentsMutation,
 } from '~/data-provider';
-import { docStatusMeta, formatCount, matchesName } from './helpers';
 import DocumentDetailsDialog from './DocumentDetailsDialog';
 import Pagination, { usePagination } from '../Pagination';
 import { useLocalize, useTarsAdminAccess } from '~/hooks';
 import DownloadDialog, { DownloadChip } from './Download';
 import DocumentRowActions from './DocumentRowActions';
+import { formatCount, matchesName } from './helpers';
 import { formatDateTime } from '../../Users/helpers';
 import SourceIcon, { sourceLabel } from './Source';
 import LevelDialog, { LevelChip } from './Level';
@@ -25,7 +25,7 @@ import ConfirmDialog from './ConfirmDialog';
 import RenameDialog from './RenameDialog';
 import UploadDialog from './UploadDialog';
 import { relayedError } from '../helpers';
-import StatusBadge from './StatusBadge';
+import DocStatus from './DocStatus';
 import Toolbar from './Toolbar';
 const ALL_SOURCES = '__all__';
 
@@ -240,7 +240,7 @@ export default function DocumentsTab({
                     <SourceIcon source={doc.file_source} />
                   </td>
                   <td className="px-3 py-1.5">
-                    <StatusBadge meta={docStatusMeta(doc.status)} />
+                    <DocStatus doc={doc} />
                   </td>
                   <td className="px-3 py-1.5">
                     <LevelChip levels={levels} levelId={doc.data_security_level_id} />
