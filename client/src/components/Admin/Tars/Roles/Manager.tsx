@@ -46,7 +46,7 @@ import {
   previewNames,
   formatDateTime,
 } from '../Users/helpers';
-import { adminMenuLeafKeys } from '~/components/Nav/Tars/AdminMenu';
+import { ADMIN_MENU_KEYS, GRANTABLE_MENU_KEYS } from '~/components/Nav/Tars/AdminMenu';
 import { StatusBadge } from '../Users/Fields';
 import RoleUsageModal from './UsageModal';
 import RoleDetailsModal from './Details';
@@ -87,7 +87,6 @@ export default function RoleManager() {
 
   const roles = useMemo(() => data?.roles ?? [], [data?.roles]);
   const createDomainIds = useMemo(() => newRoleDomainIds(data?.domains ?? []), [data?.domains]);
-  const menuTotal = useMemo(() => adminMenuLeafKeys().length, []);
 
   const [usageView, setUsageView] = useState<{
     role: TTarsRoleDetail;
@@ -150,8 +149,11 @@ export default function RoleManager() {
     setSortAsc(true);
   };
 
+  /** An admin role opens every page; any other role counts against what can be granted. */
   const menuSummary = (role: TTarsRoleDetail): string =>
-    `${roleMenuKeys(role).length}/${menuTotal}`;
+    role.is_admin_role
+      ? localize('com_ui_tars_roles_menus_admin_summary', { count: ADMIN_MENU_KEYS.size })
+      : `${roleMenuKeys(role).length}/${GRANTABLE_MENU_KEYS.size}`;
 
   /** Admin and default roles are refused by the server; the button says why up front. */
   const deleteBlockedReason = (role: TTarsRoleDetail): string | null => {
