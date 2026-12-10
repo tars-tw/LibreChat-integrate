@@ -3,7 +3,8 @@ import { pathToFileURL } from 'node:url';
 import { execFileSync } from 'node:child_process';
 
 export function unsafeSymlinks(cwd = process.cwd()) {
-  const git = (...args) => execFileSync('git', args, { cwd, encoding: 'utf8' });
+  const git = (...args) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
   const links = new Map();
   // Read Git modes and blobs, including on checkouts with core.symlinks=false.
   for (const entry of git('ls-files', '--stage', '-z').split('\0')) {

@@ -3,7 +3,7 @@ const {
   getS3URL,
   saveURLToS3WithMetadata,
   ImageService,
-  parseDocument,
+  parseDocumentWithTars,
   uploadFileToS3,
   saveBufferToS3,
   getS3FileStream,
@@ -308,7 +308,7 @@ const documentParserStrategy = () => ({
   deleteFile: null,
   /** @type {typeof getLocalFileStream | null} */
   getDownloadStream: null,
-  handleFileUpload: parseDocument,
+  handleFileUpload: parseDocumentWithTars,
 });
 
 // Strategy Selector
