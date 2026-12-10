@@ -65,6 +65,8 @@ export enum QueryKeys {
   tarsChatKnowledgeBases = 'tarsChatKnowledgeBases',
   tarsSchedules = 'tarsSchedules',
   tarsScheduleLimit = 'tarsScheduleLimit',
+  tarsScheduleNotification = 'tarsScheduleNotification',
+  tarsScheduleNotificationOptions = 'tarsScheduleNotificationOptions',
   tarsDatabases = 'tarsDatabases',
   tarsFileSystems = 'tarsFileSystems',
   tarsWebsites = 'tarsWebsites',
@@ -83,6 +85,8 @@ export enum QueryKeys {
   tarsModelPermissions = 'tarsModelPermissions',
   tarsPrompts = 'tarsPrompts',
   tarsSysConfigs = 'tarsSysConfigs',
+  /** `[key, part, ...args]`; invalidating `[key]` refreshes the whole 通知設定 page. */
+  tarsNotifications = 'tarsNotifications',
   tarsUsers = 'tarsUsers',
   tarsUserGroups = 'tarsUserGroups',
   tarsRoles = 'tarsRoles',

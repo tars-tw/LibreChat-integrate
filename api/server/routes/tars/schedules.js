@@ -12,6 +12,8 @@ const {
   TARS_SCHEDULE_DATASET_TYPES,
   requireTarsScheduleAccess,
   fetchTarsScheduleLimit,
+  relayTarsScheduleNotification,
+  relayTarsScheduleNotificationOptions,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsMenuAccess } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -177,6 +179,59 @@ router.put('/schedules/:id/sync-all', async (req, res) => {
     return relayTarsError(res, error, 'Failed to update pwc_tars sync setting');
   }
 });
+
+/**
+ * @route GET|PUT /api/tars/schedules/:id/notification
+ * @desc The schedule's own notification rule; pwc_tars validates the body and words its errors.
+ * @access 知識庫清單 (kb.list) or pwc_tars admin; pwc_tars also checks the knowledge base's managers
+ */
+for (const method of ['get', 'put']) {
+  router[method]('/schedules/:id/notification', async (req, res) => {
+    try {
+      const reply = await relayTarsScheduleNotification(method, {
+        tarsId: req.user.tarsId,
+        scheduleId: req.params.id,
+        body: method === 'put' ? req.body : undefined,
+      });
+      return res.json(reply);
+    } catch (error) {
+      logger.error(`[${method.toUpperCase()} /api/tars/schedules/:id/notification] Failed`, error);
+      return relayTarsError(res, error, 'Failed to reach the notification service');
+    }
+  });
+}
+
+/**
+ * @route GET /api/tars/schedule-notification-options
+ * @desc The notification settings a schedule starts from in 新增排程, before it exists,
+ *       read by the knowledge base it will belong to. Outside `/schedules` for the same
+ *       reason as `/schedule-limit`; they are saved through `/schedules/:id/notification`.
+ * @access 知識庫清單 (kb.list) or 排程維護 (kb.schedules), as on `/schedules`, or pwc_tars admin;
+ *         pwc_tars also checks the knowledge base's managers
+ */
+router.get(
+  '/schedule-notification-options',
+  requireJwtAuth,
+  requireTarsMenuAccess('kb.list', 'kb.schedules'),
+  requireTarsScheduleAccess,
+  async (req, res) => {
+    const { knowledgeBaseId } = req.query;
+    if (typeof knowledgeBaseId !== 'string' || knowledgeBaseId === '') {
+      return res.status(400).json({ error: 'knowledgeBaseId is required' });
+    }
+
+    try {
+      const reply = await relayTarsScheduleNotificationOptions({
+        tarsId: req.user.tarsId,
+        knowledgeBaseId,
+      });
+      return res.json(reply);
+    } catch (error) {
+      logger.error('[GET /api/tars/schedule-notification-options] Failed', error);
+      return relayTarsError(res, error, 'Failed to reach the notification service');
+    }
+  },
+);
 
 /**
  * @route GET /api/tars/schedule-limit
