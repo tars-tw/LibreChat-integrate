@@ -1,28 +1,24 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Mail, Send, Pencil, Trash2, ChevronDown } from 'lucide-react';
+import { Send, ChevronDown } from 'lucide-react';
 import {
   Chip,
   Alert,
   Button,
-  Switch,
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
   useToastContext,
 } from '@librechat/client';
 import type { TTarsEmailChannel } from 'librechat-data-provider';
-import {
-  useSaveTarsEmailChannelMutation,
-  useDeleteTarsEmailChannelMutation,
-} from '~/data-provider';
+import type { OpenChannelDialog } from './Dialogs';
 import { CHANNEL_STATES, channelState, errorMessage, securityLabelKey } from '../helpers';
-import ConfirmDialog from '../../Knowledge/Detail/ConfirmDialog';
+import { useSaveTarsEmailChannelMutation } from '~/data-provider';
 import { formatDateTime } from '../../Users/helpers';
-import { EmailTestDialog } from './Probe';
+import ChannelActions from './Actions';
 import { useLocalize } from '~/hooks';
 import TestSteps from '../Steps';
-import SmtpDialog from './Smtp';
+import ChannelIcon from './Icon';
 import { cn } from '~/utils';
 
 /** One labelled fact about the account, as a definition-list row. */
@@ -88,24 +84,27 @@ function LastTest({ channel }: { channel: TTarsEmailChannel }) {
 }
 
 /**
- * The SMTP account every email notification goes out through: its address and server,
- * whether a test message has been seen arriving, and the last test step by step.
- * After a save that leaves it unverified, the test opens by itself.
+ * The SMTP account every email notification goes out through, as one row of the channel
+ * list: sender, server and state up front, the rest of the account and the last test
+ * step by step under 「詳細資料」.
  */
-export default function EmailSection({ channel }: { channel: TTarsEmailChannel | null }) {
+export default function EmailRow({
+  channel,
+  open,
+}: {
+  channel: TTarsEmailChannel;
+  open: OpenChannelDialog;
+}) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
-  const [editing, setEditing] = useState(false);
-  const [testing, setTesting] = useState<TTarsEmailChannel | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  const [showDetails, setShowDetails] = useState(false);
   const save = useSaveTarsEmailChannelMutation();
-  const remove = useDeleteTarsEmailChannelMutation();
-
-  const onError = (error: unknown) =>
-    showToast({
-      message: errorMessage(error) ?? localize('com_ui_tars_admin_error'),
-      status: 'error',
-    });
+  const { config } = channel;
+  const state = CHANNEL_STATES[channelState(channel)];
+  const sender =
+    config.from_name !== '' ? `${config.from_name} <${config.from_address}>` : config.from_address;
+  const failure =
+    channel.last_test_status === 'failed' ? channel.last_test_detail?.error : undefined;
 
   const toggle = (checked: boolean) =>
     save.mutate(
@@ -118,152 +117,84 @@ export default function EmailSection({ channel }: { channel: TTarsEmailChannel |
             ),
             status: 'success',
           }),
-        onError,
+        onError: (error) =>
+          showToast({
+            message: errorMessage(error) ?? localize('com_ui_tars_admin_error'),
+            status: 'error',
+          }),
       },
     );
-
-  const confirmDelete = () =>
-    remove.mutate(undefined, {
-      onSuccess: () => {
-        showToast({ message: localize('com_ui_tars_notif_deleted'), status: 'success' });
-        setDeleting(false);
-      },
-      onError,
-    });
-
-  const header = (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 id="tars-notif-email-heading" className="text-text-primary text-base font-semibold">
-          {localize('com_ui_tars_notif_card_email')}
-        </h2>
-        <p className="text-text-secondary text-sm">{localize('com_ui_tars_notif_email_intro')}</p>
-      </div>
-      {channel == null && (
-        <Button variant="submit" onClick={() => setEditing(true)}>
-          <Mail className="icon-sm mr-1" aria-hidden />
-          {localize('com_ui_tars_notif_smtp_add')}
-        </Button>
-      )}
-    </div>
-  );
-
-  const body = () => {
-    if (channel == null) {
-      return (
-        <div className="border-border-medium text-text-secondary flex flex-col items-center gap-2 rounded-xl border border-dashed px-4 py-8 text-center text-sm">
-          <Mail className="text-text-tertiary size-8" aria-hidden />
-          <p>{localize('com_ui_tars_notif_smtp_empty')}</p>
-        </div>
-      );
-    }
-    const { config } = channel;
-    const state = CHANNEL_STATES[channelState(channel)];
-    const sender =
-      config.from_name !== ''
-        ? `${config.from_name} <${config.from_address}>`
-        : config.from_address;
-
-    return (
-      <div className="border-border-light bg-surface-primary space-y-4 rounded-xl border p-4">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-          <span className="bg-status-info-subtle flex size-9 shrink-0 items-center justify-center rounded-lg">
-            <Mail className="text-status-info size-4.5" aria-hidden />
-          </span>
-          <div className="min-w-0 flex-1">
-            <p className="text-text-primary truncate font-medium" title={sender}>
-              {sender}
-            </p>
-            <p className="text-text-secondary truncate text-xs">{`${config.host}:${config.port}`}</p>
-          </div>
-          <Chip tone={state.tone}>{localize(state.labelKey)}</Chip>
-          <div className="flex items-center gap-2">
-            <Switch
-              aria-label={localize('com_ui_tars_notif_channel_toggle')}
-              checked={channel.is_enabled}
-              disabled={save.isLoading}
-              onCheckedChange={toggle}
-            />
-            <Button variant="outline" size="sm" onClick={() => setTesting(channel)}>
-              <Send className="icon-sm mr-1" aria-hidden />
-              {localize('com_ui_tars_notif_test')}
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
-              <Pencil className="icon-sm mr-1" aria-hidden />
-              {localize('com_ui_edit')}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon"
-              aria-label={localize('com_ui_delete')}
-              title={localize('com_ui_delete')}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 className="icon-sm text-status-error" aria-hidden />
-            </Button>
-          </div>
-        </div>
-
-        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 lg:grid-cols-4">
-          <Fact label={localize('com_ui_tars_notif_smtp_security')}>
-            {localize(securityLabelKey(config.security))}
-          </Fact>
-          <Fact label={localize('com_ui_tars_notif_smtp_username')}>
-            {config.username !== '' ? config.username : localize('com_ui_tars_notif_smtp_no_auth')}
-          </Fact>
-          <Fact label={localize('com_ui_tars_notif_smtp_reply_to')}>
-            {config.reply_to !== '' ? config.reply_to : '—'}
-          </Fact>
-          <Fact label={localize('com_ui_tars_notif_rules_using')}>
-            {localize('com_ui_tars_notif_rule_count', { 0: String(channel.rule_count) })}
-          </Fact>
-        </dl>
-
-        {channel.is_enabled && channel.verified_at == null && (
-          <Alert variant="warning" role="note">
-            {localize('com_ui_tars_notif_smtp_unverified')}
-          </Alert>
-        )}
-
-        <LastTest channel={channel} />
-      </div>
-    );
-  };
 
   return (
-    <section aria-labelledby="tars-notif-email-heading" className="space-y-3">
-      {header}
-      {body()}
-
-      {editing && (
-        <SmtpDialog
-          channel={channel}
-          onClose={() => setEditing(false)}
-          onSaved={(saved) => {
-            setEditing(false);
-            if (saved.is_enabled && saved.verified_at == null) {
-              setTesting(saved);
-            }
-          }}
-        />
-      )}
-      {testing != null && <EmailTestDialog channel={testing} onClose={() => setTesting(null)} />}
-      {deleting && channel != null && (
-        <ConfirmDialog
-          title={localize('com_ui_tars_notif_smtp_delete_title')}
-          message={localize('com_ui_tars_notif_smtp_delete_message')}
-          note={
-            channel.rule_count > 0
-              ? localize('com_ui_tars_notif_smtp_delete_note', { 0: String(channel.rule_count) })
-              : undefined
-          }
-          confirmLabel={localize('com_ui_delete')}
-          destructive
-          isBusy={remove.isLoading}
-          onConfirm={confirmDelete}
-          onClose={() => setDeleting(false)}
-        />
-      )}
-    </section>
+    <li className="border-border-light bg-surface-primary rounded-xl border p-4">
+      <Collapsible open={showDetails} onOpenChange={setShowDetails}>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-3">
+          <ChannelIcon kind="email" />
+          <div className="min-w-[12rem] flex-1 space-y-1">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <span className="text-text-primary min-w-0 truncate font-medium" title={sender}>
+                {sender}
+              </span>
+              <Chip tone={state.tone}>{localize(state.labelKey)}</Chip>
+            </div>
+            <p className="text-text-tertiary truncate text-xs">
+              {`${localize('com_ui_tars_notif_card_email')} · ${config.host}:${config.port}`}
+            </p>
+            <p className="text-text-secondary text-xs">
+              {channel.rule_count > 0
+                ? localize('com_ui_tars_notif_email_rules', { 0: String(channel.rule_count) })
+                : localize('com_ui_tars_notif_teams_no_rules')}
+            </p>
+            {channel.is_enabled && channel.verified_at == null && failure == null && (
+              <p className="text-status-warning text-xs">
+                {localize('com_ui_tars_notif_smtp_unverified')}
+              </p>
+            )}
+            {failure != null && <p className="text-status-error text-xs">{failure}</p>}
+            <CollapsibleTrigger asChild>
+              <Button variant="quiet" size="xs" className="-ml-2">
+                <ChevronDown
+                  className={cn('icon-sm transition-transform', showDetails && 'rotate-180')}
+                  aria-hidden
+                />
+                {localize(
+                  showDetails ? 'com_ui_tars_notif_details_hide' : 'com_ui_tars_notif_details_show',
+                )}
+              </Button>
+            </CollapsibleTrigger>
+          </div>
+          <ChannelActions
+            enabled={channel.is_enabled}
+            busy={save.isLoading}
+            onToggle={toggle}
+            primary={{
+              label: localize('com_ui_tars_notif_test'),
+              icon: <Send className="icon-sm mr-1" aria-hidden />,
+              onClick: () => open({ kind: 'emailTest', channel }),
+            }}
+            onEdit={() => open({ kind: 'smtp', channel })}
+            onDelete={() => open({ kind: 'emailDelete', channel })}
+          />
+        </div>
+        <CollapsibleContent className="mt-3">
+          <div className="border-border-light space-y-3 border-t pt-3">
+            <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-3">
+              <Fact label={localize('com_ui_tars_notif_smtp_security')}>
+                {localize(securityLabelKey(config.security))}
+              </Fact>
+              <Fact label={localize('com_ui_tars_notif_smtp_username')}>
+                {config.username !== ''
+                  ? config.username
+                  : localize('com_ui_tars_notif_smtp_no_auth')}
+              </Fact>
+              <Fact label={localize('com_ui_tars_notif_smtp_reply_to')}>
+                {config.reply_to !== '' ? config.reply_to : '—'}
+              </Fact>
+            </dl>
+            <LastTest channel={channel} />
+          </div>
+        </CollapsibleContent>
+      </Collapsible>
+    </li>
   );
 }
