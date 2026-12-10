@@ -43,6 +43,11 @@ function createPdf(name: string, pages: number, depth = 0): Buffer {
       objects[i] = objects[i].replace('/Parent 2 0 R', `/Parent ${start + depth - 1} 0 R`);
     }
   }
+  return serializePdf(objects);
+}
+
+/** Writes `objects` (index 0 unused, 1 the catalog) as a PDF with a valid xref table. */
+function serializePdf(objects: string[]): Buffer {
   let pdf = '%PDF-1.7\n';
   const offsets = [0];
   for (let i = 1; i < objects.length; i++) {
@@ -57,6 +62,39 @@ function createPdf(name: string, pages: number, depth = 0): Buffer {
     .join('');
   pdf += `trailer\n<< /Size ${objects.length} /Root 1 0 R >>\nstartxref\n${startXref}\n%%EOF\n`;
   return Buffer.from(pdf, 'ascii');
+}
+
+const utf16Hex = (text: string): string =>
+  Buffer.from(text, 'utf16le').swap16().toString('hex').toUpperCase();
+
+/**
+ * One page in the font Taiwanese e-invoices use without embedding it (`MSung-Light` through the
+ * predefined `UniCNS-UTF16-H` CMap), drawn out of reading order: bottom line first, each line's
+ * right half before its left, and one line split into two touching runs.
+ */
+export function createCjkInvoicePdf(): Buffer {
+  const runs: Array<[number, number, string]> = [
+    [72, 680, '總計'],
+    [300, 680, '841,192'],
+    [160, 720, 'WW82662299'],
+    [72, 720, '發票號碼：'],
+    [324, 700, '科技'],
+    [300, 700, '鈺創'],
+    [72, 700, '買方：'],
+  ];
+  const content = runs
+    .map(([x, y, text]) => `BT /F1 12 Tf ${x} ${y} Td <${utf16Hex(text)}> Tj ET`)
+    .join('\n');
+  return serializePdf([
+    '',
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [6 0 R] /Count 1 >>',
+    '<< /Type /Font /Subtype /Type0 /BaseFont /MSung-Light /Encoding /UniCNS-UTF16-H /DescendantFonts [4 0 R] >>',
+    '<< /Type /Font /Subtype /CIDFontType0 /BaseFont /MSung-Light /CIDSystemInfo << /Registry (Adobe) /Ordering (CNS1) /Supplement 0 >> /FontDescriptor 5 0 R >>',
+    '<< /Type /FontDescriptor /FontName /MSung-Light /Flags 6 /FontBBox [0 -200 1000 900] /ItalicAngle 0 /Ascent 880 /Descent -120 /CapHeight 880 /StemV 93 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents 7 0 R >>',
+    `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
+  ]);
 }
 
 async function main(): Promise<void> {
@@ -90,7 +128,11 @@ async function main(): Promise<void> {
       }
     };
     const results: PdfExtractionResult[] = [];
-    if (process.argv[2] === 'errors') {
+    if (process.argv[2] === 'cjk') {
+      const filePath = path.join(directory, 'cjk.pdf');
+      await fs.writeFile(filePath, createCjkInvoicePdf());
+      results.push(await extract({ name: 'cjk', pages: 1, path: filePath }));
+    } else if (process.argv[2] === 'errors') {
       for (const name of ['blank', 'invalid', 'oversized']) {
         const filePath = path.join(directory, `${name}.pdf`);
         await fs.writeFile(filePath, name === 'invalid' ? 'not a PDF' : createPdf('blank', 1));

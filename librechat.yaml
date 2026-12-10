@@ -243,6 +243,16 @@ mcpServers:
 # pwc_tars personal memory (Memory Assist). Every field is optional and defaults to the
 # value shown. Do not also configure the native `memory:` block.
 tars:
+  # PDFs parsed for a model that takes documents as text (vLLM) are read by pwc_tars's
+  # knowledge-base reader: text layer and tables as a knowledge base reads them, figures and
+  # scanned pages by a vision model through the gateway. pwc_tars down or slow → the PDF's text
+  # layer is read here. Usage is reported to pwc_tars as the user's `attachment` usage. With
+  # `model` unset, the chat's own model reads the figures (it must accept images).
+  documentParsing:
+    enabled: true
+    # model: 'Qwen3.6-35B-A3B'
+    maxVisionPages: 10       # pages per document the model may read, earliest first (0 = pwc_tars's PDF_VISION_MAX_PAGES)
+    timeoutMs: 180000        # how long an upload waits for pwc_tars before reading the text layer here
   memoryAssist:
     enabled: true            # false also turns off the panel and /api/tars/memory
     contextTimeoutMs: 6000   # how long a turn waits for the recall (500-30000 ms)
