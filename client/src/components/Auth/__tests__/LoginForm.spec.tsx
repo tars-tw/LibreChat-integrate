@@ -216,6 +216,45 @@ test('signs in with local credentials once the SSO option is unchecked', async (
   });
 });
 
+test('accepts an AD password shorter than 8 characters with the SSO option checked', async () => {
+  const { getByLabelText, queryByText } = render(
+    <Login
+      onSubmit={mockLogin}
+      startupConfig={ldapStartupConfig}
+      error={undefined}
+      setError={jest.fn()}
+    />,
+  );
+  await userEvent.type(getByLabelText(/email/i), 'ad.user');
+  await userEvent.type(getByLabelText(/^password$/i), 'short1');
+  await userEvent.click(getByTestId(document.body, 'login-button'));
+
+  expect(queryByText(/Password must be at least 8 characters/i)).not.toBeInTheDocument();
+  expect(mockLogin).toHaveBeenLastCalledWith({
+    email: 'ad.user',
+    password: 'short1',
+    use_sso: true,
+  });
+});
+
+test('still requires 8 characters for a local sign-in with the SSO option unchecked', async () => {
+  const { getByLabelText, getByRole, getByText } = render(
+    <Login
+      onSubmit={mockLogin}
+      startupConfig={ldapStartupConfig}
+      error={undefined}
+      setError={jest.fn()}
+    />,
+  );
+  await userEvent.click(getByRole('checkbox', { name: /sso/i }));
+  await userEvent.type(getByLabelText(/email/i), 'local.user');
+  await userEvent.type(getByLabelText(/^password$/i), 'short1');
+  await userEvent.click(getByTestId(document.body, 'login-button'));
+
+  expect(getByText(/Password must be at least 8 characters/i)).toBeInTheDocument();
+  expect(mockLogin).not.toHaveBeenCalled();
+});
+
 test('shows no SSO option without an LDAP SSO config', () => {
   const { queryByRole } = render(
     <Login
