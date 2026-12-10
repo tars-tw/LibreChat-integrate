@@ -40,7 +40,7 @@ import { formatDateTime } from '../../Users/helpers';
 import LevelDialog, { LevelChip } from './Level';
 import ConfirmDialog from './ConfirmDialog';
 import RenameDialog from './RenameDialog';
-import StatusBadge from './StatusBadge';
+import DocStatus from './DocStatus';
 
 /** Every filterable status, worst-first so the files most worth a look sort to the top. */
 const STATUS_FILTERS = [
@@ -409,7 +409,7 @@ export default function GroupDocumentsDialog({
                             </span>
                           </td>
                           <td className="px-3 py-1.5">
-                            <StatusBadge meta={docStatusMeta(doc.status)} />
+                            <DocStatus doc={doc} />
                           </td>
                           <td className="px-3 py-1.5">
                             <LevelChip levels={levels} levelId={doc.data_security_level_id} />
