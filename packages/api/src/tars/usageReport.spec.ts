@@ -152,6 +152,27 @@ describe('tars usage reports', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('reports reading an upload under no message, which no other kind may skip', async () => {
+      await reportTarsUsage('42', {
+        refType: 'attachment',
+        model: 'Qwen3.6-35B-A3B',
+        usage: [{ input_tokens: 1200, output_tokens: 300 }],
+      });
+      await reportTarsUsage('42', { refType: 'title', usage: [{ input_tokens: 9 }] });
+
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(lastCall(fetchMock).body).toEqual({
+        ref_type: 'attachment',
+        message_id: null,
+        conversation_id: null,
+        model_name: 'Qwen3.6-35B-A3B',
+        domain_id: null,
+        prompt_tokens: 1200,
+        completion_tokens: 300,
+        request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
+      });
+    });
+
     it('sends nothing when pwc_tars is not configured', async () => {
       delete process.env.TARS_AUTH_URL;
 

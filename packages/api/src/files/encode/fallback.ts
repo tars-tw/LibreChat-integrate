@@ -24,6 +24,7 @@ import { parseDocumentBuffer, canParseDocumentMimeType } from '~/files/documents
 import { assertModelBoundContent } from '~/middleware/modelBoundContent';
 import { UninspectableFileError } from '~/protection/files';
 import { processTextWithTokenLimit } from '~/utils/text';
+import { tarsPdfReaderOf } from '~/tars/files/parse';
 import { runGuardedEncode } from './memoryGuard';
 import { countTokens } from '~/utils/tokenizer';
 
@@ -76,7 +77,12 @@ async function extractStoredText(
       extract: async () =>
         isNativelyReadableText(mimetype)
           ? { text: buffer.toString('utf8') }
-          : parseDocumentBuffer({ buffer, mimetype, originalname: file.filename ?? 'document' }),
+          : parseDocumentBuffer({
+              buffer,
+              mimetype,
+              originalname: file.filename ?? 'document',
+              readPdf: tarsPdfReaderOf(req),
+            }),
     });
     return extracted?.text ?? undefined;
   } catch (error) {

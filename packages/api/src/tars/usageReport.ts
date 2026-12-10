@@ -13,7 +13,16 @@ import { deferTarsWrite } from './outbox';
 import { sumTarsUsage } from './trace';
 
 /** pwc_tars `token_usage_log.ref_type` of a usage report. */
-export type TarsUsageRefType = 'chat' | 'title' | 'activity_label' | 'subagent' | 'compaction';
+export type TarsUsageRefType =
+  | 'chat'
+  | 'title'
+  | 'activity_label'
+  | 'subagent'
+  | 'compaction'
+  | 'attachment';
+
+/** Usage that belongs to no message, such as reading an upload before any message names it. */
+const MESSAGELESS_REF_TYPES: ReadonlySet<TarsUsageRefType> = new Set(['attachment']);
 
 /**
  * `AgentClient.recordCollectedUsage` contexts the chat mirror never carries, by the `ref_type`
@@ -49,7 +58,8 @@ export interface TarsUsageReport {
   refType: TarsUsageRefType;
   /** The saved LibreChat agent the usage ran for. */
   agentId?: string | null;
-  /** The response message the usage belongs to (the mirrored message's id). */
+  /** The response message the usage belongs to (the mirrored message's id); none for an
+   *  `attachment` report. */
   messageId?: string | null;
   /** LibreChat's conversation id; pwc_tars swaps in its own once the message exists. */
   conversationId?: string | null;
@@ -63,7 +73,7 @@ export interface TarsUsageReport {
 /** The body of pwc_tars `POST /api/message/record_usage`. */
 export interface TarsUsageReportBody {
   ref_type: TarsUsageRefType;
-  message_id: string;
+  message_id: string | null;
   conversation_id: string | null;
   model_name: string | null;
   domain_id: string | null;
@@ -106,7 +116,10 @@ export async function reportTarsUsage(
   baseUrl?: string,
 ): Promise<void> {
   try {
-    if (!report || !isTarsConfigured(baseUrl) || !tarsId || !report.messageId) {
+    if (!report || !isTarsConfigured(baseUrl) || !tarsId) {
+      return;
+    }
+    if (!report.messageId && !MESSAGELESS_REF_TYPES.has(report.refType)) {
       return;
     }
     const { messageTokens, responseTokens } = sumTarsUsage(report.usage);
@@ -117,7 +130,7 @@ export async function reportTarsUsage(
       tarsId,
       body: {
         ref_type: report.refType,
-        message_id: report.messageId,
+        message_id: report.messageId || null,
         conversation_id: report.conversationId ?? null,
         model_name: report.model || null,
         domain_id: report.domainId ?? null,
@@ -132,7 +145,7 @@ export async function reportTarsUsage(
     } catch (error) {
       if (!(await deferTarsWrite('usage', delivery, error))) {
         logger.warn(
-          `[tars-usage] Could not report ${report.refType} usage of message ${report.messageId} to pwc_tars`,
+          `[tars-usage] Could not report ${report.refType} usage${report.messageId ? ` of message ${report.messageId}` : ''} to pwc_tars`,
           error,
         );
       }

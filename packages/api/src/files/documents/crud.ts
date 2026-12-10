@@ -1,6 +1,5 @@
 import * as fs from 'fs';
 import yauzl from 'yauzl';
-import { logger } from '@librechat/data-schemas';
 import {
   megabyte,
   FileSources,
@@ -8,16 +7,19 @@ import {
   presentationMimeTypes,
 } from 'librechat-data-provider';
 import type { SpreadsheetParsing } from 'librechat-data-provider';
-import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import type { MistralOCRUploadResult, ServerRequest } from '~/types';
 import { spreadsheetToText } from './spreadsheet';
 import { assertSafeZipSize } from './zipSafety';
 import { wordBinaryToText } from './doc';
+import { pdfBufferToText } from './pdf';
 import { contentToText } from './odt';
 import { docxToText } from './docx';
 import { pptxToText } from './html';
 
 type FileParseFn = (file: Express.Multer.File) => Promise<string>;
+
+/** Reads a PDF into text, or gives undefined to have its text layer read locally. Never throws. */
+export type PdfReader = (buffer: Buffer, filename: string) => Promise<string | undefined>;
 
 const DOCUMENT_PARSER_MAX_FILE_SIZE = 15 * megabyte;
 const ODF_MAX_DECOMPRESSED_SIZE = 50 * megabyte;
@@ -32,11 +34,14 @@ const ODP_MIME_TYPE = 'application/vnd.oasis.opendocument.presentation';
 export async function parseDocument({
   file,
   req,
+  readPdf,
 }: {
   file: Express.Multer.File;
   req?: Pick<ServerRequest, 'config'>;
+  /** Reads a PDF elsewhere first; when it gives no text, the PDF's text layer is read here. */
+  readPdf?: PdfReader;
 }): Promise<MistralOCRUploadResult> {
-  const parseFn = getParserForMimeType(file.mimetype, req?.config?.spreadsheetParsing);
+  const parseFn = getParserForMimeType(file.mimetype, req?.config?.spreadsheetParsing, readPdf);
   if (!parseFn) {
     throw new Error(`Unsupported file type in document parser: ${file.mimetype}`);
   }
@@ -72,13 +77,15 @@ export function parseDocumentBuffer({
   buffer,
   mimetype,
   originalname,
+  readPdf,
 }: {
   buffer: Buffer;
   mimetype: string;
   originalname: string;
+  readPdf?: PdfReader;
 }): Promise<MistralOCRUploadResult> {
   const file = { buffer, mimetype, originalname, size: buffer.length } as Express.Multer.File;
-  return parseDocument({ file });
+  return parseDocument({ file, readPdf });
 }
 
 /** Whether {@link parseDocument} has a parser for this MIME type. */
@@ -95,9 +102,14 @@ function readUpload(file: Express.Multer.File): Promise<Buffer> {
 function getParserForMimeType(
   mimetype: string,
   configured?: Partial<SpreadsheetParsing>,
+  readPdf?: PdfReader,
 ): FileParseFn | undefined {
   if (mimetype === 'application/pdf') {
-    return pdfToText;
+    return async (file) => {
+      const buffer = await readUpload(file);
+      const read = await readPdf?.(buffer, file.originalname);
+      return read?.trim() ? read : pdfBufferToText(buffer);
+    };
   }
   if (mimetype === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') {
     return wordDocToText;
@@ -121,37 +133,6 @@ function getParserForMimeType(
     return (file) => pptxToText(file.buffer ?? file.path);
   }
   return undefined;
-}
-
-/** Parses PDF, returns text inside. */
-async function pdfToText(file: Express.Multer.File): Promise<string> {
-  // Imported inline so that Jest can test other routes without failing due to loading ESM
-  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
-
-  const data = new Uint8Array(await readUpload(file));
-  const loadingTask = getDocument({ data });
-  try {
-    const pdf = await loadingTask.promise;
-
-    let fullText = '';
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i);
-      const textContent = await page.getTextContent();
-      const pageText = textContent.items
-        .filter((item): item is TextItem => !('type' in item))
-        .map((item) => item.str)
-        .join(' ');
-      fullText += pageText + '\n';
-    }
-
-    return fullText;
-  } finally {
-    /* Frees the document and its in-process worker, loaded or not, which a turn's text
-     * fallback would otherwise leave behind on every request; teardown never masks the result. */
-    await loadingTask.destroy().catch((error: unknown) => {
-      logger.debug('[parseDocument] PDF teardown failed', error);
-    });
-  }
 }
 
 /** Parses Word document, returns text inside, with each table as CSV rows. */

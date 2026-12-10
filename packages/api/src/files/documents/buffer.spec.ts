@@ -1,7 +1,7 @@
 import path from 'path';
 import * as fs from 'fs';
+import { mockPdfjs, mockPdfPage, mockPdfTextItems, buildMinimalPdfBuffer } from './pdf.fixture';
 import { parseDocumentBuffer, canParseDocumentMimeType } from './crud';
-import { buildMinimalPdfBuffer, mockPdfjs } from './pdf.fixture';
 
 jest.mock('pdfjs-dist/legacy/build/pdf.mjs', () => mockPdfjs());
 
@@ -96,6 +96,53 @@ describe('parseDocumentBuffer() & canParseDocumentMimeType()', () => {
     ).rejects.toThrow('No text found in document');
   });
 
+  test('parseDocumentBuffer() reads Kangxi radical look-alikes as the ideographs they stand for', async () => {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    jest.mocked(pdfjs.getDocument).mockReturnValueOnce({
+      promise: Promise.resolve({
+        numPages: 1,
+        getPage: async () => mockPdfPage(mockPdfTextItems(['⽇期：⼀⽉⼆⽇', 'ＡＢ（全形）'])),
+      }),
+      destroy: jest.fn(async () => undefined),
+    } as never);
+
+    const result = await parseDocumentBuffer({
+      buffer: buildMinimalPdfBuffer('ignored'),
+      mimetype: 'application/pdf',
+      originalname: 'radicals.pdf',
+    });
+
+    expect(result.text).toBe('日期：一月二日 ＡＢ（全形）\n');
+  });
+
+  test('parseDocumentBuffer() takes a PDF reader’s text and reads the text layer only without one', async () => {
+    const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+    const getDocument = jest.mocked(pdfjs.getDocument);
+    getDocument.mockClear();
+    const buffer = buildMinimalPdfBuffer('Text layer');
+    const readPdf = jest.fn(async () => 'Read elsewhere, figures included');
+
+    const read = await parseDocumentBuffer({
+      buffer,
+      mimetype: 'application/pdf',
+      originalname: 'report.pdf',
+      readPdf,
+    });
+    expect(read.text).toBe('Read elsewhere, figures included');
+    expect(readPdf).toHaveBeenCalledWith(buffer, 'report.pdf');
+    expect(getDocument).not.toHaveBeenCalled();
+
+    for (const answer of [undefined, '  \n']) {
+      const local = await parseDocumentBuffer({
+        buffer,
+        mimetype: 'application/pdf',
+        originalname: 'report.pdf',
+        readPdf: async () => answer,
+      });
+      expect(local.text).toBe('Text layer\n');
+    }
+  });
+
   test('parseDocumentBuffer() destroys the pdfjs task on success and failure, tolerating teardown errors', async () => {
     const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const getDocumentMock = jest.mocked(pdfjs.getDocument);
@@ -121,11 +168,8 @@ describe('parseDocumentBuffer() & canParseDocumentMimeType()', () => {
     getDocumentMock.mockReturnValueOnce({
       promise: Promise.resolve({
         numPages: 1,
-        getPage: async () => ({
-          getTextContent: async () => ({
-            items: [{ type: 'beginMarkedContent' }, { str: 'Recovered text' }],
-          }),
-        }),
+        getPage: async () =>
+          mockPdfPage([{ type: 'beginMarkedContent' }, ...mockPdfTextItems(['Recovered text'])]),
       }),
       destroy: failingDestroy,
     } as never);

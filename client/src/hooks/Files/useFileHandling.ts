@@ -652,6 +652,9 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       if (!agent_id) {
         formData.append('message_file', 'true');
       }
+      if (!agent_id && conversation?.model) {
+        formData.append('model', conversation.model);
+      }
       const tool_resource = extendedFile.tool_resource;
       if (tool_resource != null) {
         formData.append('tool_resource', tool_resource);
