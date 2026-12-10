@@ -1,6 +1,7 @@
 import {
   folderTrail,
   listingRootOf,
+  docFailureNote,
   bindingFolderOf,
   fileListingError,
   fileListingCutShort,
@@ -114,5 +115,39 @@ describe('folderTrail', () => {
     ]);
     expect(folderTrail('reports', '')).toEqual([]);
     expect(folderTrail('reports', 'reports')).toEqual([]);
+  });
+});
+
+describe('docFailureNote', () => {
+  const note = (
+    status: number,
+    file_metadata: Parameters<typeof docFailureNote>[0]['file_metadata'],
+  ) => docFailureNote({ status, file_metadata }, localize);
+
+  it('names the time limit a timed-out document ran past', () => {
+    expect(
+      note(4, {
+        failure_reason: 'processing_timeout',
+        failure_detail: { timeout_minutes: 45 },
+      }),
+    ).toEqual({
+      label: 'com_ui_tars_kb_failure_timeout',
+      detail: 'com_ui_tars_kb_failure_timeout_detail 45',
+    });
+    expect(note(4, { failure_reason: 'processing_timeout' })?.detail).toBe(
+      'com_ui_tars_kb_failure_timeout_detail 60',
+    );
+  });
+
+  it('explains a document whose process ended part way through', () => {
+    expect(note(4, { failure_reason: 'processing_interrupted' })?.label).toBe(
+      'com_ui_tars_kb_failure_interrupted',
+    );
+  });
+
+  it('says nothing for a parse failure, an unknown reason, or a document that is not failed', () => {
+    expect(note(4, null)).toBeNull();
+    expect(note(4, { failure_reason: 'something_else' })).toBeNull();
+    expect(note(2, { failure_reason: 'processing_timeout' })).toBeNull();
   });
 });

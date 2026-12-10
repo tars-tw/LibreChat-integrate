@@ -1,8 +1,8 @@
 import { Button, OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { TTarsDocument } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
+import { docFailureNote, docStatusMeta } from './helpers';
 import { formatDateTime } from '../../Users/helpers';
-import { docStatusMeta } from './helpers';
 import StatusBadge from './StatusBadge';
 import { sourceLabel } from './Source';
 import { useLocalize } from '~/hooks';
@@ -24,6 +24,7 @@ export default function DocumentDetailsDialog({
   onClose: () => void;
 }) {
   const localize = useLocalize();
+  const failure = docFailureNote(document, localize);
 
   const row = (label: string, value: ReactNode) => (
     <tr className="border-border-light border-t">
@@ -47,6 +48,7 @@ export default function DocumentDetailsDialog({
                   localize('com_ui_tars_kb_status'),
                   <StatusBadge meta={docStatusMeta(document.status)} />,
                 )}
+                {failure != null && row(localize('com_ui_tars_kb_failure_reason'), failure.detail)}
                 {row(
                   localize('com_ui_tars_kb_ds_created_at'),
                   formatDateTime(document.created_at, locale),
