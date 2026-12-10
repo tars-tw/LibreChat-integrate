@@ -1,10 +1,12 @@
 import { TARS_FILE_SERVER_TIMEOUT } from 'librechat-data-provider';
 import type {
+  TTarsDocumentFailureReason,
   TTarsFileSystemFileListing,
   TTarsFileSystemSyncResult,
   TTarsDatasetFileSystemLink,
   TTarsDatasetWebsite,
   TTarsDatasetLimits,
+  TTarsDocument,
 } from 'librechat-data-provider';
 import type { TranslationKeys, useLocalize } from '~/hooks';
 import { relayedError, relayedStatus } from '../helpers';
@@ -55,6 +57,46 @@ export const docStatusMeta = (status: number | null | undefined): StatusMeta =>
 
 export const isProcessing = (status: number | null | undefined): boolean =>
   status === DOC_STATUS.uploaded || status === DOC_STATUS.processing;
+
+/** pwc_tars's default `DOCUMENT_PROCESSING_TIMEOUT_MINUTES`, for a record that names no limit. */
+const DEFAULT_PROCESSING_TIMEOUT_MINUTES = 60;
+
+const FAILURE_KEYS: Record<
+  TTarsDocumentFailureReason,
+  { label: TranslationKeys; detail: TranslationKeys }
+> = {
+  processing_timeout: {
+    label: 'com_ui_tars_kb_failure_timeout',
+    detail: 'com_ui_tars_kb_failure_timeout_detail',
+  },
+  processing_interrupted: {
+    label: 'com_ui_tars_kb_failure_interrupted',
+    detail: 'com_ui_tars_kb_failure_interrupted_detail',
+  },
+};
+
+export interface DocFailureNote {
+  label: string;
+  detail: string;
+}
+
+/**
+ * Why a failed document stopped, when pwc_tars gave up on it rather than the
+ * parser failing: it ran past the time limit, or the process handling it ended.
+ */
+export const docFailureNote = (
+  doc: Pick<TTarsDocument, 'status' | 'file_metadata'>,
+  localize: Localize,
+): DocFailureNote | null => {
+  const reason = doc.file_metadata?.failure_reason;
+  if (doc.status !== DOC_STATUS.failed || reason == null || !(reason in FAILURE_KEYS)) {
+    return null;
+  }
+  const keys = FAILURE_KEYS[reason as TTarsDocumentFailureReason];
+  const minutes =
+    doc.file_metadata?.failure_detail?.timeout_minutes ?? DEFAULT_PROCESSING_TIMEOUT_MINUTES;
+  return { label: localize(keys.label), detail: localize(keys.detail, { 0: String(minutes) }) };
+};
 
 /**
  * Websites and document groups use a different scale from documents: pwc_tars

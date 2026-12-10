@@ -966,6 +966,20 @@ export type TTarsScheduleUpdate = {
   endTime?: string;
 };
 
+/**
+ * Why pwc_tars gave up on a document that raised no parse error of its own:
+ * it ran past sys_config `DOCUMENT_PROCESSING_TIMEOUT_MINUTES`, or the process
+ * handling it ended part way through.
+ */
+export type TTarsDocumentFailureReason = 'processing_timeout' | 'processing_interrupted';
+
+/** The parts of a document's `file_metadata` the admin pages read. */
+export type TTarsDocumentMetadata = {
+  /** A `TTarsDocumentFailureReason`, or another value an older pwc_tars wrote. */
+  failure_reason?: string | null;
+  failure_detail?: { timeout_minutes?: number | null; stalled_since?: string | null } | null;
+};
+
 /** A document inside a knowledge base (pwc_tars `Document.to_dict()`). */
 export type TTarsDocument = {
   id: string;
@@ -983,6 +997,8 @@ export type TTarsDocument = {
   tokens?: number | null;
   tags?: string | null;
   file_path?: string | null;
+  /** Parser output plus, on a failed document, why it stopped (`failure_reason`). */
+  file_metadata?: TTarsDocumentMetadata | null;
   chunk_size?: number | null;
   overlap_size?: number | null;
   file_source?: string | null;
