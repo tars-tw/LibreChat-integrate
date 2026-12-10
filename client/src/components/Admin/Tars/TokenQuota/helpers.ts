@@ -1,9 +1,41 @@
-import type { TTarsTokenUserQuota } from 'librechat-data-provider';
+import type {
+  TTarsTokenUser,
+  TTarsTokenUserQuota,
+  TTarsTokenPersonProviderUsage,
+} from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import { pickerLabel } from '../Audit/Picker';
 
 /** The providers pwc_tars meters separately; `system` is its catch-all bucket. */
 export const TOKEN_PROVIDERS = ['openai', 'gemini', 'anthropic'] as const;
+
+type TokenProvider = (typeof TOKEN_PROVIDERS)[number];
+
+const isTokenProvider = (provider: string | null | undefined): provider is TokenProvider =>
+  TOKEN_PROVIDERS.includes(provider as TokenProvider);
+
+/**
+ * A person's usage on one quota row's own provider. Undefined when the person
+ * was not read, or the row is on a provider pwc_tars does not split out.
+ */
+export const rowProviderUsage = (
+  usage: TTarsTokenPersonProviderUsage | undefined,
+  provider: string | null | undefined,
+): number | undefined =>
+  usage == null || !isTokenProvider(provider) ? undefined : usage.usage_by_provider[provider];
+
+/** A quota's owner in the shape the report's person scope takes; null for a row with no user. */
+export const quotaPerson = (quota: TTarsTokenUserQuota): TTarsTokenUser | null =>
+  quota.user_id == null || quota.user_id === ''
+    ? null
+    : {
+        id: String(quota.user_id),
+        username: quota.username ?? null,
+        display_name: quota.display_name ?? null,
+        email: quota.email ?? null,
+        allowed_domains: [],
+        group_id: quota.user_group_id ?? null,
+      };
 
 export type TokenResetType = 'never' | 'daily' | 'monthly' | 'yearly';
 

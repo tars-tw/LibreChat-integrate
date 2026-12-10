@@ -1865,6 +1865,12 @@ export const getTarsTokenReportUser = (
   return request.post(endpoints.tarsTokenReportUser(), query);
 };
 
+export const getTarsTokenReportProviders = (
+  query: t.TTarsTokenReportProvidersQuery,
+): Promise<t.TTarsTokenReportProvidersResponse> => {
+  return request.post(endpoints.tarsTokenReportProviders(), query);
+};
+
 export const getTarsTokenReportExport = (
   range: t.TTarsTokenReportRange,
 ): Promise<t.TTarsTokenReportExport> => {

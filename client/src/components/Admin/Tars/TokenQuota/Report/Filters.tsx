@@ -40,6 +40,14 @@ export const initialReportFilters = (): ReportFilterState => ({
   person: null,
 });
 
+/** One person over the last 30 days: the period the quota list's usage column covers. */
+export const recentPersonFilters = (person: TTarsTokenUser): ReportFilterState => ({
+  ...presetRange('month30'),
+  scope: 'person',
+  groupIds: [],
+  person,
+});
+
 /** Whether the filters can be searched: a real range, and a pick for a narrowed scope. */
 export const reportFiltersReady = (filters: ReportFilterState): boolean =>
   filters.start !== '' &&

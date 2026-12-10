@@ -12,6 +12,7 @@ import {
   fetchTarsTokenReportExport,
   fetchTarsTokenReportMembers,
   fetchTarsTokenReportOverview,
+  fetchTarsTokenReportProviders,
 } from './reports';
 
 const BASE_URL = 'http://tars.test';
@@ -149,6 +150,37 @@ describe('token report service', () => {
     fetchMock.mockResolvedValue(buildResponse(200, { data: {} }));
     await fetchTarsTokenReportUser(RANGE, '7', BASE_URL);
     expect(bodyOf(fetchMock)).toEqual({ ...RANGE, user_id: '7' });
+  });
+
+  it('asks for each person by id and fills a provider pwc_tars left out with zero', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(
+      buildResponse(200, {
+        success: true,
+        data: {
+          user_usage: [
+            {
+              user_id: 7,
+              log_count: 3,
+              total_tokens: 900,
+              usage_by_provider: { openai: 600, gemini: 300 },
+            },
+          ],
+        },
+      }),
+    );
+
+    const usage = await fetchTarsTokenReportProviders(RANGE, ['7', '9'], BASE_URL);
+
+    expect(urlOf(fetchMock)).toContain('/api/reports/get_users_token_by_provider');
+    expect(bodyOf(fetchMock)).toEqual({ ...RANGE, user_ids: ['7', '9'] });
+    expect(usage).toEqual([
+      {
+        user_id: '7',
+        log_count: 3,
+        total_tokens: 900,
+        usage_by_provider: { openai: 600, gemini: 300, anthropic: 0, other: 0 },
+      },
+    ]);
   });
 
   it('returns null when pwc_tars has no summary for the user', async () => {
