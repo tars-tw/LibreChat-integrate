@@ -1,10 +1,14 @@
 import { useMemo } from 'react';
-import { Star } from 'lucide-react';
+import { Lock, Star } from 'lucide-react';
 import { OGDialog, OGDialogTemplate } from '@librechat/client';
 import type { TTarsRoleDetail } from 'librechat-data-provider';
 import type { AdminMenuNode } from '~/components/Nav/Tars/AdminMenu';
 import type { RoleUsage } from './helpers';
-import { ADMIN_MENU_TREE, adminMenuNodeKeys } from '~/components/Nav/Tars/AdminMenu';
+import {
+  ADMIN_MENU_KEYS,
+  ADMIN_MENU_TREE,
+  adminMenuNodeKeys,
+} from '~/components/Nav/Tars/AdminMenu';
 import { isRoleEnabled, roleMenuKeys } from './helpers';
 import { formatDateTime } from '../Users/helpers';
 import { StatusBadge } from '../Users/Fields';
@@ -53,7 +57,12 @@ export default function RoleDetailsModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
-  const granted = useMemo(() => new Set(roleMenuKeys(role)), [role]);
+  const isAdminRole = role.is_admin_role === true;
+  /** An admin role opens every page by being admin, whatever it stores. */
+  const granted = useMemo(
+    () => (isAdminRole ? new Set(ADMIN_MENU_KEYS) : new Set(roleMenuKeys(role))),
+    [isAdminRole, role],
+  );
 
   return (
     <OGDialog open={true} onOpenChange={onOpenChange}>
@@ -86,6 +95,12 @@ export default function RoleDetailsModal({
               <p className="text-text-secondary mb-1 text-xs font-medium">
                 {localize('com_ui_tars_roles_menus')}
               </p>
+              {isAdminRole && (
+                <p className="bg-surface-secondary text-text-secondary mb-2 flex items-start gap-1.5 rounded-lg px-3 py-2 text-xs">
+                  <Lock className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                  <span>{localize('com_ui_tars_roles_menus_admin_locked')}</span>
+                </p>
+              )}
               <div className="border-border-light rounded-lg border p-3">
                 {ADMIN_MENU_TREE.map((node) => (
                   <GrantedBranch key={node.labelKey} node={node} granted={granted} />
