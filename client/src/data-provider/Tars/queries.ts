@@ -100,6 +100,8 @@ import type {
   TTarsTokenReportMembersResponse,
   TTarsTokenReportUserQuery,
   TTarsTokenReportUserResponse,
+  TTarsTokenReportProvidersQuery,
+  TTarsTokenReportProvidersResponse,
   TTarsMyTokenQuotasResponse,
   TTarsEmbeddingUsageQuery,
   TTarsEmbeddingUsageSummary,
@@ -1413,6 +1415,37 @@ export const useTarsTokenReportMembersQuery = (
       enabled: query != null && query.user_group_ids.length > 0,
       select: (data) => data.members ?? [],
       keepPreviousData: true,
+      ...adminQueryOptions,
+      ...config,
+    },
+  );
+};
+
+/**
+ * Admin: each listed person's usage for a period split by provider, counted by
+ * user id alone like the personal report. Feeds the quota list's 近 30 天用量;
+ * one retry only, since the column waits on it and the list offers its own retry.
+ */
+export const useTarsTokenReportProvidersQuery = (
+  query: TTarsTokenReportProvidersQuery | null,
+  config?: UseQueryOptions<
+    TTarsTokenReportProvidersResponse,
+    unknown,
+    TTarsTokenReportProvidersResponse['usage']
+  >,
+): QueryObserverResult<TTarsTokenReportProvidersResponse['usage']> => {
+  return useQuery<
+    TTarsTokenReportProvidersResponse,
+    unknown,
+    TTarsTokenReportProvidersResponse['usage']
+  >(
+    [QueryKeys.tarsTokenReportProviders, query],
+    () => dataService.getTarsTokenReportProviders(query as TTarsTokenReportProvidersQuery),
+    {
+      enabled: query != null && query.user_ids.length > 0,
+      select: (data) => data.usage ?? [],
+      keepPreviousData: true,
+      retry: 1,
       ...adminQueryOptions,
       ...config,
     },
