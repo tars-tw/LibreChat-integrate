@@ -111,12 +111,15 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error, 
       ? undefined
       : (value) => validateEmail(value, localize('com_auth_email_pattern')),
   });
+  /** An AD password follows the company's own policy, so only a local sign-in checks the length. */
   const passwordField = register('password', {
     required: localize('com_auth_password_required'),
-    minLength: {
-      value: startupConfig?.minPasswordLength || 8,
-      message: localize('com_auth_password_min_length'),
-    },
+    minLength: useSsoChecked
+      ? undefined
+      : {
+          value: startupConfig?.minPasswordLength || 8,
+          message: localize('com_auth_password_min_length'),
+        },
     maxLength: { value: 128, message: localize('com_auth_password_max_length') },
   });
   const usernameLabel = useUsernameLogin
