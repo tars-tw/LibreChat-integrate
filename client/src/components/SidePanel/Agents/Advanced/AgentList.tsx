@@ -1,7 +1,7 @@
 import { useMemo, useContext, createContext } from 'react';
 import { X, PlusCircle } from 'lucide-react';
-import { EModelEndpoint } from 'librechat-data-provider';
 import { Button, ControlCombobox } from '@librechat/client';
+import { EModelEndpoint, isTarsLangflowAgentId } from 'librechat-data-provider';
 import type { Agent, TMessage, ModelSpecHandoffTarget } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { OptionWithIcon } from '~/common';
@@ -36,7 +36,9 @@ interface UseSelectableAgentsParams {
 
 /**
  * Builds the list of agents this agent can collaborate with (everything except
- * itself and any excluded ids), plus a lookup for a single agent's details.
+ * itself, any excluded ids and Workflow agents mirrored from Langflow flows, as the
+ * builder's agent select leaves them out), plus a lookup for a single agent's details.
+ * The lookup still resolves Workflow agents, so an earlier pick stays listed and removable.
  */
 export function useSelectableAgents({
   currentAgentId,
@@ -59,6 +61,7 @@ export function useSelectableAgents({
       .filter((agent) => {
         if (!agent?.id) return false;
         if (agent.id === currentAgentId) return false;
+        if (isTarsLangflowAgentId(agent.id)) return false;
         return !excludeSet.has(agent.id);
       })
       .map(
