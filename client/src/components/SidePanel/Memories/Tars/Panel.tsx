@@ -18,8 +18,8 @@ import { PanelContent, PanelFooter, PanelHeader } from '~/components/ui';
 import { useAuthContext, useHasAccess, useLocalize } from '~/hooks';
 import MemoryCardSkeleton from '../MemoryCardSkeleton';
 import TarsMemoryClearButton from './ClearButton';
-import TarsMemoryAddDialog from './AddDialog';
 import { toTarsMemoryRows } from './validate';
+import ProfileDialog from './Profile/Dialog';
 import AdminSettings from '../AdminSettings';
 import TarsMemoryCard from './Card';
 import useMode from './useMode';
@@ -116,9 +116,12 @@ export default function TarsMemoryPanel() {
     });
   }, [rows, activeType, searchQuery]);
 
+  const profileActionLabel = localize(
+    hasUpdateAccess ? 'com_ui_tars_memory_profile_title' : 'com_ui_tars_memory_profile_add_title',
+  );
   /** Read off the unfiltered list: a search must not lower the count toward the limit. */
-  const heldItems = useMemo(
-    () => (data ?? []).find((memory) => memory.memory_type === 'profile')?.items ?? [],
+  const profile = useMemo(
+    () => (data ?? []).find((memory) => memory.memory_type === 'profile'),
     [data],
   );
 
@@ -190,17 +193,24 @@ export default function TarsMemoryPanel() {
               />
             )}
             {hasCreateAccess && !disabled && (
-              <TarsMemoryAddDialog heldItems={heldItems} open={addOpen} onOpenChange={setAddOpen}>
+              <ProfileDialog
+                profile={profile}
+                isLoading={isLoading}
+                canUpdate={hasUpdateAccess}
+                open={addOpen}
+                onOpenChange={setAddOpen}
+                trackDialog={trackDialog}
+              >
                 <OGDialogTrigger asChild>
                   <TooltipAnchor
-                    description={localize('com_ui_tars_memory_add')}
+                    description={profileActionLabel}
                     side="bottom"
                     render={
                       <Button
                         variant="ghost"
                         size="icon"
                         className="size-8 shrink-0"
-                        aria-label={localize('com_ui_tars_memory_add')}
+                        aria-label={profileActionLabel}
                         onClick={() => setAddOpen(true)}
                       >
                         <Plus className="size-4" aria-hidden="true" />
@@ -208,7 +218,7 @@ export default function TarsMemoryPanel() {
                     }
                   />
                 </OGDialogTrigger>
-              </TarsMemoryAddDialog>
+              </ProfileDialog>
             )}
           </div>
         }
