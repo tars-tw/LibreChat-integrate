@@ -3,6 +3,11 @@ import type {
   TTarsNotificationLog,
   TTarsNotificationDispatch,
   TTarsNotificationLogStatus,
+  TTarsNotificationChannelType,
+  TTarsNotificationRecordFilter,
+  TTarsNotificationDispatchState,
+  TTarsNotificationEventCounts,
+  TTarsNotificationChannelCounts,
   TTarsNotificationDispatchStatus,
 } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
@@ -26,70 +31,103 @@ export const LOG_STATUSES: Record<TTarsNotificationLogStatus, Status> = {
   skipped: { labelKey: 'com_ui_tars_notif_log_skipped', tone: 'neutral' },
 };
 
-/**
- * How one notification ended, as the list shows it: a finished one that reached only
- * some of its recipients reads as partly failed, one that reached none as failed.
- */
-export function dispatchState(dispatch: TTarsNotificationDispatch): Status {
-  if (dispatch.status === 'done' && dispatch.failed_count > 0) {
-    return dispatch.sent_count > 0
-      ? { labelKey: 'com_ui_tars_notif_dispatch_partial', tone: 'warning' }
-      : { labelKey: 'com_ui_tars_notif_dispatch_failed', tone: 'error' };
+const ACTIVE_STATUSES = new Set<TTarsNotificationDispatchStatus>(['waiting', 'pending', 'sending']);
+
+/** pwc_tars's grouping (`list_dispatches` `state`), for a record that comes without it: the detail. */
+export function sendingState(dispatch: TTarsNotificationDispatch): TTarsNotificationDispatchState {
+  if (dispatch.state != null) {
+    return dispatch.state;
   }
-  return DISPATCH_STATUSES[dispatch.status] ?? DISPATCH_STATUSES.pending;
+  if (ACTIVE_STATUSES.has(dispatch.status)) {
+    return 'active';
+  }
+  if (dispatch.status === 'done' && dispatch.failed_count > 0) {
+    return 'failed';
+  }
+  return dispatch.status === 'done' && dispatch.sent_count > 0 ? 'sent' : 'skipped';
 }
 
-/** The status cards over the notification list; one card can cover several statuses. */
-export type DispatchGroup = 'all' | 'waiting' | 'sending' | 'done' | 'skipped';
+/**
+ * How one notification's sending went, in words: still going (waiting or sending), reached
+ * everyone, partly or wholly failed, or skipped. `sent` is what reached someone, through the
+ * channel filtered on when there is one.
+ */
+export function dispatchState(
+  dispatch: TTarsNotificationDispatch,
+  sent: number = dispatch.sent_count,
+): Status {
+  switch (sendingState(dispatch)) {
+    case 'active':
+      return DISPATCH_STATUSES[dispatch.status] ?? DISPATCH_STATUSES.pending;
+    case 'failed':
+      return sent > 0
+        ? { labelKey: 'com_ui_tars_notif_dispatch_partial', tone: 'warning' }
+        : { labelKey: 'com_ui_tars_notif_dispatch_failed', tone: 'error' };
+    case 'sent':
+      return { labelKey: 'com_ui_tars_notif_sending_sent', tone: 'success' };
+    default:
+      return DISPATCH_STATUSES.skipped;
+  }
+}
 
-export const DISPATCH_GROUPS: {
-  value: Exclude<DispatchGroup, 'all'>;
+/** The status cards over the notification list, after 全部. */
+export const SENDING_STATES: {
+  value: TTarsNotificationDispatchState;
   labelKey: TranslationKeys;
   tone: ChipTone;
-  statuses: TTarsNotificationDispatchStatus[];
 }[] = [
-  {
-    value: 'waiting',
-    labelKey: 'com_ui_tars_notif_dispatch_waiting',
-    tone: 'info',
-    statuses: ['waiting'],
-  },
-  {
-    value: 'sending',
-    labelKey: 'com_ui_tars_notif_dispatch_sending',
-    tone: 'warning',
-    statuses: ['pending', 'sending'],
-  },
-  {
-    value: 'done',
-    labelKey: 'com_ui_tars_notif_dispatch_done',
-    tone: 'success',
-    statuses: ['done'],
-  },
-  {
-    value: 'skipped',
-    labelKey: 'com_ui_tars_notif_dispatch_skipped',
-    tone: 'neutral',
-    statuses: ['skipped'],
-  },
+  { value: 'sent', labelKey: 'com_ui_tars_notif_sending_sent', tone: 'success' },
+  { value: 'failed', labelKey: 'com_ui_tars_notif_sending_failed', tone: 'error' },
+  { value: 'skipped', labelKey: 'com_ui_tars_notif_sending_skipped', tone: 'neutral' },
+  { value: 'active', labelKey: 'com_ui_tars_notif_sending_active', tone: 'info' },
 ];
 
-/** The `status` pwc_tars reads for a card: its statuses comma-separated, none for all. */
-export function groupStatus(group: DispatchGroup): string | undefined {
-  return DISPATCH_GROUPS.find((entry) => entry.value === group)?.statuses.join(',');
+/** 通知方式: everything, one channel type, or one Teams destination (`teams:<id>`). */
+export type ChannelFilter = 'all' | TTarsNotificationChannelType | `teams:${string}`;
+
+const TEAMS_PREFIX = 'teams:';
+
+export const teamsFilter = (channelId: string): ChannelFilter => `${TEAMS_PREFIX}${channelId}`;
+
+/** The `channel_type` / `channel_id` pwc_tars reads for a 通知方式 choice. */
+export function channelQuery(
+  filter: ChannelFilter,
+): Pick<TTarsNotificationRecordFilter, 'channel_type' | 'channel_id'> {
+  if (filter === 'all') {
+    return {};
+  }
+  if (filter.startsWith(TEAMS_PREFIX)) {
+    return { channel_type: 'teams', channel_id: filter.slice(TEAMS_PREFIX.length) };
+  }
+  return { channel_type: filter as TTarsNotificationChannelType };
 }
 
-/** How many a card counts, from pwc_tars's per-status summary; all adds every status up. */
-export function groupCount(
-  summary: Partial<Record<TTarsNotificationDispatchStatus, number>> | undefined,
-  group: DispatchGroup,
-): number {
-  const statuses =
-    group === 'all'
-      ? (Object.keys(DISPATCH_STATUSES) as TTarsNotificationDispatchStatus[])
-      : (DISPATCH_GROUPS.find((entry) => entry.value === group)?.statuses ?? []);
-  return statuses.reduce((sum, status) => sum + (summary?.[status] ?? 0), 0);
+/**
+ * One channel's deliveries as a row shows them: how many it was meant to reach (skipped ones
+ * aside) and the tone of how that went.
+ */
+export function channelTally(counts: TTarsNotificationChannelCounts): {
+  reached: number;
+  tone: ChipTone;
+} {
+  const reached = counts.sent + counts.failed + counts.pending;
+  if (counts.failed > 0) {
+    return { reached, tone: 'error' };
+  }
+  if (reached === 0) {
+    return { reached, tone: 'neutral' };
+  }
+  return { reached, tone: counts.pending > 0 ? 'info' : 'success' };
 }
+
+/** A state's word in a list row, colored by tone. */
+export const TONE_TEXT: Record<ChipTone, string> = {
+  success: 'text-status-success',
+  error: 'text-status-error',
+  warning: 'text-status-warning',
+  info: 'text-status-info',
+  neutral: 'text-text-tertiary',
+};
 
 /** A card's square behind the icon and the icon's color, by tone. */
 export const TONE_TINTS: Record<ChipTone, readonly [string, string]> = {
@@ -108,6 +146,26 @@ export function sourceText(dispatch: TTarsNotificationDispatch): string {
 }
 
 export type RecordRange = '7' | '30' | '90' | 'all';
+
+/** The filters both record lists share, kept by the tab so switching lists keeps them. */
+export type RecordFilters = { event: string; channel: ChannelFilter; range: RecordRange };
+
+export type LogStatusFilter = 'all' | TTarsNotificationLogStatus;
+export type LogKindFilter = 'all' | 'live' | 'test';
+
+/**
+ * A summary card's way into the tab: 收件明細 of live sends with one status over its period.
+ * `nonce` tells two clicks on the same card apart, so each one opens the tab afresh.
+ */
+export type RecordJump = { status: TTarsNotificationLogStatus; range: RecordRange; nonce: number };
+
+/** What the tab hands either list: the shared filters, and where to report the event counts. */
+export type RecordListProps = {
+  filters: RecordFilters;
+  onFilters: (patch: Partial<RecordFilters>) => void;
+  onCounts: (counts: TTarsNotificationEventCounts | undefined) => void;
+  onOpen: (dispatchId: string) => void;
+};
 
 export const RECORD_RANGES: { value: RecordRange; labelKey: TranslationKeys }[] = [
   { value: '7', labelKey: 'com_ui_tars_notif_range_7' },

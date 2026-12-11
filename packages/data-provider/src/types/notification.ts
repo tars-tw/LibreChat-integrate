@@ -25,6 +25,15 @@ export type TTarsNotificationDispatchStatus =
   | 'done'
   | 'skipped';
 export type TTarsNotificationLogStatus = 'pending' | 'sent' | 'failed' | 'skipped';
+
+/** How a notification's sending went, as 發送紀錄 groups it (pwc_tars `list_dispatches` `state`). */
+export type TTarsNotificationDispatchState = 'active' | 'sent' | 'failed' | 'skipped';
+
+/** One notification's deliveries through one channel, by status. */
+export type TTarsNotificationChannelCounts = Record<TTarsNotificationLogStatus, number>;
+
+/** Per event code: how many records the other filters leave, and how many of them failed. */
+export type TTarsNotificationEventCounts = Record<string, { total: number; failed: number }>;
 export type TTarsSmtpSecurity = 'starttls' | 'ssl' | 'none';
 
 export type TTarsNotificationSettings = {
@@ -454,6 +463,12 @@ export type TTarsNotificationDispatch = {
   created_at: string | null;
   updated_at: string | null;
   completed_at: string | null;
+  /** List rows only: how its sending went, through the channel filtered on when there is one. */
+  state?: TTarsNotificationDispatchState;
+  /** List rows only: its deliveries per channel. */
+  channels?: Partial<Record<TTarsNotificationChannelType, TTarsNotificationChannelCounts>>;
+  /** List rows only: why its first failed delivery failed. */
+  first_error?: string | null;
 };
 
 export type TTarsNotificationLog = {
@@ -489,12 +504,20 @@ export type TTarsNotificationDispatchDetail = TTarsNotificationDispatch & {
 export type TTarsNotificationDispatchPage = TTarsNotificationPage<
   TTarsNotificationDispatch,
   Record<TTarsNotificationDispatchStatus, number>
->;
+> & {
+  /** Counts per sending state, before the state filter. */
+  states?: Record<TTarsNotificationDispatchState, number>;
+  /** Per event, before the event and state filters: the numbers beside 發送紀錄's events. */
+  by_event?: TTarsNotificationEventCounts;
+};
 
 export type TTarsNotificationLogPage = TTarsNotificationPage<
   TTarsNotificationLog,
   Record<TTarsNotificationLogStatus, number>
->;
+> & {
+  /** Per event, before the event and status filters. */
+  by_event?: TTarsNotificationEventCounts;
+};
 
 /** Shared by both record lists; `start` / `end` take a Taipei date (YYYY-MM-DD) or an ISO time. */
 export type TTarsNotificationRecordFilter = {
@@ -504,17 +527,21 @@ export type TTarsNotificationRecordFilter = {
   start?: string;
   end?: string;
   keyword?: string;
+  channel_type?: TTarsNotificationChannelType;
+  /** One channel: a Teams destination, or the SMTP channel. */
+  channel_id?: string;
 };
 
 export type TTarsNotificationDispatchFilter = TTarsNotificationRecordFilter & {
   /** Comma-separated statuses. */
   status?: string;
+  /** Comma-separated sending states. */
+  state?: string;
   outcome?: string;
 };
 
 export type TTarsNotificationLogFilter = TTarsNotificationRecordFilter & {
   status?: string;
-  channel_type?: TTarsNotificationChannelType;
   dispatch_id?: string;
   is_test?: boolean;
 };

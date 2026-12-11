@@ -76,6 +76,8 @@ const QUERY_KEYS = [
   'end',
   'keyword',
   'channel_type',
+  'channel_id',
+  'state',
   'dispatch_id',
   'is_test',
   'scope_type',

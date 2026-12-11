@@ -14,6 +14,7 @@ import {
 import type { TTarsNotificationDispatchDetail } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import {
+  useTarsNotificationEventsQuery,
   useTarsNotificationDispatchQuery,
   useResendTarsNotificationMutation,
 } from '~/data-provider';
@@ -74,11 +75,19 @@ function Body({ detail }: { detail: TTarsNotificationDispatchDetail }) {
   const { i18n } = useTranslation();
   const { showToast } = useToastContext();
   const resend = useResendTarsNotificationMutation();
+  const events = useTarsNotificationEventsQuery();
   const [picked, setPicked] = useState<string[]>([]);
   const state = dispatchState(detail);
   const failed = useMemo(() => detail.logs.filter((log) => log.status === 'failed'), [detail.logs]);
   const source = sourceText(detail);
   const knowledgeBase = detail.payload.knowledge_base_name;
+  const statusLabel = detail.payload.status_label;
+  const outcomeLabel =
+    typeof statusLabel === 'string' && statusLabel !== ''
+      ? statusLabel
+      : (events.data
+          ?.find((event) => event.code === detail.event_code)
+          ?.outcomes.find((option) => option.value === detail.outcome)?.label ?? detail.outcome);
 
   const sendAgain = (logIds?: string[]) =>
     resend.mutate(
@@ -114,12 +123,8 @@ function Body({ detail }: { detail: TTarsNotificationDispatchDetail }) {
           </span>
         </Field>
         {detail.outcome != null && (
-          <Field label={localize('com_ui_tars_notif_tpl_outcome')}>
-            <Chip tone={payloadTone(detail.payload, detail.outcome)}>
-              {typeof detail.payload.status_label === 'string'
-                ? detail.payload.status_label
-                : detail.outcome}
-            </Chip>
+          <Field label={localize('com_ui_tars_notif_record_outcome')}>
+            <Chip tone={payloadTone(detail.payload, detail.outcome)}>{outcomeLabel}</Chip>
           </Field>
         )}
         {detail.status_message != null && detail.status_message !== '' && (

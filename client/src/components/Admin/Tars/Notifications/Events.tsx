@@ -1,5 +1,5 @@
 import { useRef, useState, useLayoutEffect } from 'react';
-import { Bell, Server, ShieldAlert, CalendarClock } from 'lucide-react';
+import { Bell, Layers, Server, ShieldAlert, CalendarClock } from 'lucide-react';
 import type { TTarsNotificationEvent } from 'librechat-data-provider';
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -73,16 +73,27 @@ function groupByCategory(events: TTarsNotificationEvent[]) {
  * Every event, grouped by category, with whether it sends at all and what the tab adds
  * (`badge`: a rule count, a customized mark). A phone gets the same buttons as one scrolling row.
  */
+const itemClass = (current: boolean) =>
+  cn(
+    'focus-visible:ring-ring-primary flex shrink-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none md:w-full md:shrink',
+    current
+      ? 'border-border-medium bg-surface-active-alt text-text-primary'
+      : 'text-text-secondary hover:bg-surface-hover border-transparent',
+  );
+
 export default function EventNav({
   events,
   selected,
   onSelect,
   badge,
+  all,
 }: {
   events: TTarsNotificationEvent[];
   selected: string;
   onSelect: (code: string) => void;
   badge?: (event: TTarsNotificationEvent) => ReactNode;
+  /** A first item covering every event, selected as `''` (發送紀錄's 全部事件). */
+  all?: { label: string; badge?: ReactNode };
 }) {
   const localize = useLocalize();
   return (
@@ -90,6 +101,22 @@ export default function EventNav({
       aria-label={localize('com_ui_tars_notif_events')}
       className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1 md:sticky md:top-4 md:mx-0 md:flex-col md:gap-4 md:self-start md:overflow-visible md:px-0 md:pb-0"
     >
+      {all != null && (
+        <div className="contents md:block">
+          <button
+            type="button"
+            aria-current={selected === '' ? 'true' : undefined}
+            onClick={() => onSelect('')}
+            className={itemClass(selected === '')}
+          >
+            <span className="bg-surface-tertiary flex size-7 shrink-0 items-center justify-center rounded-md">
+              <Layers className="text-text-secondary size-4" aria-hidden />
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium">{all.label}</span>
+            {all.badge}
+          </button>
+        </div>
+      )}
       {groupByCategory(events).map(([category, items]) => {
         const look = CATEGORY_LOOKS.get(category) ?? OTHER_LOOK;
         return (
@@ -106,12 +133,7 @@ export default function EventNav({
                   type="button"
                   aria-current={current ? 'true' : undefined}
                   onClick={() => onSelect(event.code)}
-                  className={cn(
-                    'focus-visible:ring-ring-primary flex shrink-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left text-sm transition-colors focus-visible:ring-2 focus-visible:outline-none md:w-full md:shrink',
-                    current
-                      ? 'border-border-medium bg-surface-active-alt text-text-primary'
-                      : 'text-text-secondary hover:bg-surface-hover border-transparent',
-                  )}
+                  className={itemClass(current)}
                 >
                   <span
                     className={cn(
