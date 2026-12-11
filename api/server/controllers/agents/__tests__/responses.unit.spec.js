@@ -3250,7 +3250,9 @@ describe('createResponse controller', () => {
       const api = require('@librechat/api');
       api.initializeAgent.mockResolvedValueOnce({
         id: 'agent-123',
+        endpoint: 'anthropic',
         model: 'claude-3',
+        maxContextTokens: 200_000,
         model_parameters: {},
         toolRegistry: {},
         edges: [],
@@ -3272,6 +3274,9 @@ describe('createResponse controller', () => {
         expect.objectContaining({
           agentIds: ['agent-123'],
           attachmentsByAgentId: expect.any(Map),
+          endpointsByAgentId: new Map([
+            ['agent-123', { endpoint: 'anthropic', contextTokens: 200_000 }],
+          ]),
           req,
         }),
       );

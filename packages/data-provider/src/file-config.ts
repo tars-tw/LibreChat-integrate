@@ -642,6 +642,10 @@ const defaultSkillImportSizeLimit = mbToBytes(50);
 const defaultTokenLimit = 100000;
 const defaultContextSizeLimit = mbToBytes(128);
 const defaultContextCharLimit = 1_000_000;
+
+/** Default share of an agent's context window one message's attachment text may take. */
+export const DEFAULT_LONG_FILES_CONTEXT_RATIO = 0.5;
+
 const assistantsFileConfig = {
   fileLimit: 10,
   fileSizeLimit: defaultSizeLimit,
@@ -701,6 +705,10 @@ export const fileConfig = {
   fileTokenLimit: defaultTokenLimit,
   fileContextSizeLimit: defaultContextSizeLimit,
   fileContextCharLimit: defaultContextCharLimit,
+  longFiles: {
+    enabled: false,
+    contextRatio: DEFAULT_LONG_FILES_CONTEXT_RATIO,
+  },
   clientImageResize: {
     enabled: false,
     maxWidth: 1900,
@@ -781,6 +789,17 @@ export const pptxMetafileConfigSchema = z.object({
 
 export type TPptxMetafileConfig = z.infer<typeof pptxMetafileConfigSchema>;
 
+/**
+ * Long attachments are cut to fit the model instead of refusing the turn: the attachment text
+ * an agent cannot prune (a message's files and the agent's own File Context) shares
+ * `contextRatio` of its context window, and the turn-wide `fileContextCharLimit` stops refusing
+ * (older messages are pruned by the run's own budget).
+ */
+export const longFilesConfigSchema = z.object({
+  enabled: z.boolean().optional(),
+  contextRatio: z.number().gt(0).max(1).optional(),
+});
+
 export const fileConfigSchema = z.object({
   /** Enable only after every replica and rollback target reads retained file destinations. */
   retainedFileCleanup: z.boolean().optional(),
@@ -797,6 +816,7 @@ export const fileConfigSchema = z.object({
   fileTokenLimit: z.number().min(0).optional(),
   fileContextSizeLimit: z.number().min(0).optional(),
   fileContextCharLimit: z.number().min(0).optional(),
+  longFiles: longFilesConfigSchema.optional(),
   codeEnvLivenessSafeWindowMs: z.number().min(0).optional(),
   legacySearchProbeTimeoutMs: z.number().min(1).optional(),
   imageGeneration: z
@@ -1465,6 +1485,10 @@ function buildMergedFileConfig(dynamic: DynamicFileConfig | undefined): FileConf
 
   if (dynamic.fileContextCharLimit !== undefined) {
     mergedConfig.fileContextCharLimit = dynamic.fileContextCharLimit;
+  }
+
+  if (dynamic.longFiles !== undefined) {
+    mergedConfig.longFiles = { ...mergedConfig.longFiles, ...dynamic.longFiles };
   }
 
   if (dynamic.skills?.importCleanupConcurrency !== undefined) {

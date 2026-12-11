@@ -172,6 +172,17 @@ fileConfig:
   # that copy too. Off (upstream default), such files fail with "部分檔案無法刪除".
   # Safe here: one LibreChat instance, and Code Interpreter is always deployed.
   retainedFileCleanup: true
+  # Long attachments are cut to fit the model instead of refusing the turn ("This turn exceeds
+  # the configured extracted document text limit"): a message's attachment text and the agent's
+  # own context files share half the agent's context window, and fileContextCharLimit no
+  # longer refuses.
+  longFiles:
+    enabled: true
+    contextRatio: 0.5
+  # Per-file token cap (upstream default 100000). With longFiles on, each known model is still
+  # bounded by contextRatio of its window; 128000 lets models up to ~256k context use their full
+  # 50% share for a single file while keeping a safer ceiling whenever a window is unknown.
+  fileTokenLimit: 128000
   defaultLLMDeliveryPath:
     overrides:
       text/csv: none

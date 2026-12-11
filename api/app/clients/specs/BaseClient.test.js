@@ -3528,6 +3528,15 @@ describe('BaseClient', () => {
         expect(routedCsv.llmDeliveryPath).toBe('none');
       });
 
+      test('keeps the attachments a message replays with for sizing its file text', async () => {
+        TestClient.fileWindowAttachments = undefined;
+        const message = await replayCsv({ executeCode: false, fileSearch: false });
+        const replayed = { ...routedCsv, llmDeliveryPath: 'text' };
+
+        expect(TestClient.fileWindowAttachments.get('msg-csv')).toEqual([replayed]);
+        expect(message.files[0]).not.toHaveProperty('text');
+      });
+
       test('replays the stored text once the endpoint routes the type to text', async () => {
         const message = await replayCsv(
           { executeCode: true, fileSearch: false },

@@ -9058,6 +9058,155 @@ describe('AgentClient - titleConvo', () => {
       expect(mockAgent.additional_instructions).toContain('Direct primary context');
     });
 
+    describe('fileConfig.longFiles', () => {
+      const longText = Array.from({ length: 3000 }, (_, index) => `word${index}`).join(' ');
+      const userTurn = {
+        messageId: 'msg-1',
+        parentMessageId: null,
+        sender: 'User',
+        text: 'Summarize the file.',
+        isCreatedByUser: true,
+      };
+
+      it('refuses a turn over fileContextCharLimit while longFiles is off', async () => {
+        mockReq.config.fileConfig = { fileContextCharLimit: 100 };
+        client.options.attachments = [makeTextFile('long-file', 'long.txt', longText)];
+
+        await expect(client.buildMessages([userTurn], 'msg-1', {})).rejects.toMatchObject({
+          code: 'AGENT_ATTACHMENT_LIMIT_EXCEEDED',
+          limitType: 'extracted_text',
+        });
+      });
+
+      it('admits the turn and fits the request file to the client context window', async () => {
+        mockReq.config.fileConfig = { fileContextCharLimit: 100, longFiles: { enabled: true } };
+        client.maxContextTokens = 400;
+        client.options.attachments = [makeTextFile('long-file', 'long.txt', longText)];
+
+        const result = await client.buildMessages([userTurn], 'msg-1', {});
+
+        const prompt = String(result.prompt[0].content);
+        expect(prompt).toContain('word0 word1');
+        expect(prompt).toContain('[Truncated: "long.txt"');
+        expect(prompt).not.toContain('word2999');
+      });
+
+      it("fits an agent's own context file to that agent's context window", async () => {
+        mockReq.config.fileConfig = { longFiles: { enabled: true } };
+        mockAgent.maxContextTokens = 400;
+        client.options.agentContextAttachmentsByAgentId = new Map([
+          ['primary-agent', [makeTextFile('scoped-long', 'scoped.txt', longText)]],
+        ]);
+        client.agentConfigs = new Map();
+
+        await client.buildMessages([userTurn], 'msg-1', {});
+
+        expect(mockAgent.additional_instructions).toContain('[Truncated: "scoped.txt"');
+        expect(mockAgent.additional_instructions).not.toContain('word2999');
+      });
+
+      /** Characters kept of a cut file, read from its truncation notice. */
+      const keptChars = (text) => Number(/only the first (\d+) of/.exec(String(text))?.[1]);
+
+      it("splits one window between the request file and the agent's own context file", async () => {
+        mockReq.config.fileConfig = { longFiles: { enabled: true } };
+        client.maxContextTokens = 800;
+        mockAgent.maxContextTokens = 800;
+        client.options.attachments = [makeTextFile('long-file', 'long.txt', longText)];
+        client.options.agentContextAttachmentsByAgentId = new Map([
+          ['primary-agent', [makeTextFile('scoped-long', 'scoped.txt', longText)]],
+        ]);
+        client.agentConfigs = new Map();
+
+        const result = await client.buildMessages([userTurn], 'msg-1', {});
+
+        const promptKept = keptChars(result.prompt[0].content);
+        const scopedKept = keptChars(mockAgent.additional_instructions);
+        expect(promptKept).toBeGreaterThan(0);
+        expect(scopedKept).toBeGreaterThan(0);
+        expect(promptKept + scopedKept).toBeLessThanOrEqual(4 * 400);
+      });
+
+      it('fits a request file to the smallest window among the agents reading the history', async () => {
+        mockReq.config.fileConfig = { longFiles: { enabled: true } };
+        client.maxContextTokens = 4096;
+        client.agentConfigs = new Map([
+          ['added-agent', { ...mockAgent, id: 'added-agent', maxContextTokens: 400 }],
+        ]);
+        client.options.attachments = [makeTextFile('long-file', 'long.txt', longText)];
+
+        const result = await client.buildMessages([userTurn], 'msg-1', {});
+
+        expect(keptChars(result.prompt[0].content)).toBeLessThanOrEqual(4 * 200);
+      });
+
+      it("sizes an earlier message's text and documents from the attachments it was loaded with", async () => {
+        mockReq.config.fileConfig = {
+          endpoints: { vLLM: { supportsFileParts: false } },
+          longFiles: { enabled: true },
+        };
+        mockAgent.endpoint = 'vLLM';
+        mockAgent.provider = 'openAI';
+        client.maxContextTokens = 800;
+        const textAttachment = makeTextFile('old-text', 'old.txt', longText);
+        const document = {
+          ...makeUploadedFile('old-doc', 'old.pdf', 'application/pdf'),
+          text: longText,
+          textFormat: 'text',
+        };
+        const message = {
+          messageId: 'earlier',
+          files: [{ file_id: 'old-text' }, { file_id: 'old-doc' }],
+        };
+
+        client.noteFileWindowAttachments(message, [textAttachment, document]);
+        await client.addFileContextToMessage(message, [textAttachment]);
+        await client.addDocuments(message, [document]);
+
+        const textKept = keptChars(message.fileContext);
+        const documentKept = keptChars(message.documents?.[0]?.text);
+        expect(textKept).toBeGreaterThan(0);
+        expect(documentKept).toBeGreaterThan(0);
+        expect(textKept + documentKept).toBeLessThanOrEqual(4 * 400);
+      });
+
+      it("fits a lazily resolved agent's own context file to that agent's window", async () => {
+        mockReq.config.fileConfig = { longFiles: { enabled: true } };
+        const resolvedChild = {
+          id: 'lazy-long-child',
+          endpoint: EModelEndpoint.openAI,
+          provider: EModelEndpoint.openAI,
+          instructions: 'Lazy child instructions',
+          model_parameters: { model: 'gpt-4' },
+          tools: [],
+          maxContextTokens: 400,
+          agentContextAttachments: [makeTextFile('lazy-long', 'lazy.txt', longText)],
+        };
+        const descriptor = {
+          id: resolvedChild.id,
+          resolve: jest.fn().mockResolvedValue(resolvedChild),
+        };
+        mockAgent.lazySubagentConfigs = [descriptor];
+        client.agentConfigs = new Map();
+
+        await client.buildMessages([userTurn], 'msg-1', {});
+        await descriptor.resolve({ signal: new AbortController().signal });
+
+        expect(resolvedChild.additional_instructions).toContain('[Truncated: "lazy.txt"');
+        expect(keptChars(resolvedChild.additional_instructions)).toBeLessThanOrEqual(4 * 200);
+      });
+
+      it('tolerates missing client options and honors an instance getAttachmentDeliveryPath override', () => {
+        expect(AgentClient.prototype.getFileTextWindow.call({}, userTurn)).toBeUndefined();
+
+        const deliveryOverride = jest.fn(() => 'text');
+        client.getAttachmentDeliveryPath = deliveryOverride;
+        const sample = makeTextFile('override-file', 'override.txt', 'hello');
+        expect(client.getFileWindowContext().deliveryPathOf(sample)).toBe('text');
+        expect(deliveryOverride).toHaveBeenCalledWith(sample);
+      });
+    });
+
     it('hydrates a pure lazy subagent with its own File Context when selected', async () => {
       const childContext = makeTextFile('child-context', 'child.txt', 'Pure child private context');
       const resolvedChild = {
@@ -12226,6 +12375,94 @@ describe('AgentClient - resumeCompletion content protection', () => {
 
     expect(context.options.agent.additional_instructions).toContain('Resume-only private context');
     expect(mockCreateRun).toHaveBeenCalledTimes(1);
+  });
+
+  it("shares the resumed agent's window between its own context file and the turn's files", async () => {
+    mockGetAgentCheckpointer.mockResolvedValue({
+      getTuple: jest.fn().mockResolvedValue({
+        checkpoint: { channel_values: { messages: [] } },
+      }),
+    });
+    mockCreateRun.mockResolvedValue({
+      resume: jest.fn().mockResolvedValue(undefined),
+      getCalibrationRatio: jest.fn(() => 0),
+    });
+    const longText = Array.from({ length: 3000 }, (_, index) => `word${index}`).join(' ');
+    const textFile = (file_id, filename) => ({
+      file_id,
+      filename,
+      source: 'text',
+      type: 'text/plain',
+      text: longText,
+      bytes: longText.length,
+    });
+    const context = makeContext(undefined);
+    context.options.req.config.fileConfig = { longFiles: { enabled: true } };
+    context.options.req.body.fileTokenLimit = 100_000;
+    context.options.agent.maxContextTokens = 800;
+    context.maxContextTokens = 800;
+    context.options.agentContextAttachmentsByAgentId = new Map([
+      ['agent-123', [textFile('resume-scoped', 'scoped.txt')]],
+    ]);
+    const alone = makeContext(undefined);
+    alone.options.req.config.fileConfig = context.options.req.config.fileConfig;
+    alone.options.req.body.fileTokenLimit = 100_000;
+    alone.options.agent.maxContextTokens = 800;
+    alone.maxContextTokens = 800;
+    alone.options.agentContextAttachmentsByAgentId =
+      context.options.agentContextAttachmentsByAgentId;
+    context.options.attachments = [textFile('resume-shared', 'shared.txt')];
+
+    await AgentClient.prototype.resumeCompletion.call(context, { resumeValue: {} });
+    await AgentClient.prototype.resumeCompletion.call(alone, { resumeValue: {} });
+
+    const keptChars = (text) => Number(/only the first (\d+) of/.exec(String(text))?.[1]);
+    const shared = keptChars(context.options.agent.additional_instructions);
+    expect(shared).toBeGreaterThan(0);
+    expect(keptChars(alone.options.agent.additional_instructions)).toBeGreaterThan(shared);
+  });
+
+  it("fits a lazy resume agent's own context file to that agent's window", async () => {
+    mockGetAgentCheckpointer.mockResolvedValue({
+      getTuple: jest.fn().mockResolvedValue({
+        checkpoint: { channel_values: { messages: [] } },
+      }),
+    });
+    const longText = Array.from({ length: 3000 }, (_, index) => `word${index}`).join(' ');
+    const resolvedChild = {
+      id: 'lazy-secondary',
+      endpoint: 'openAI',
+      provider: 'openAI',
+      model_parameters: { model: 'gpt-4' },
+      tools: [],
+      maxContextTokens: 400,
+      agentContextAttachments: [
+        {
+          file_id: 'lazy-own',
+          filename: 'lazy.txt',
+          source: 'text',
+          type: 'text/plain',
+          text: longText,
+          bytes: longText.length,
+        },
+      ],
+    };
+    const descriptor = {
+      id: 'lazy-secondary',
+      resolve: jest.fn().mockResolvedValue(resolvedChild),
+    };
+    const context = makeContext(undefined);
+    context.options.agent.endpoint = 'openAI';
+    context.options.agent.lazySubagentConfigs = [descriptor];
+    context.options.req.config.fileConfig = { longFiles: { enabled: true } };
+    mockCreateRun.mockImplementation(async () => ({
+      resume: jest.fn(async () => descriptor.resolve({ signal: new AbortController().signal })),
+      getCalibrationRatio: jest.fn(() => 0),
+    }));
+
+    await AgentClient.prototype.resumeCompletion.call(context, { resumeValue: {} });
+
+    expect(resolvedChild.additional_instructions).toContain('[Truncated: "lazy.txt"');
   });
 
   it('reapplies shared attachment limits after a lazy resume agent resolves', async () => {

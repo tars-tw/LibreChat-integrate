@@ -576,6 +576,8 @@ export async function encodeAndFormatDocuments(
     /** The other agents that read the same history: chain, handoff and added conversation. */
     recipients?: Iterable<DocumentRecipient>;
     onMissingFile?: MissingAttachmentHandler;
+    /** The agent's context window; sizes the text fallback's budget under `fileConfig.longFiles`. */
+    contextTokens?: number | null;
   },
   getStrategyFunctions: (source: string) => StrategyFunctions,
 ): Promise<DocumentResult> {

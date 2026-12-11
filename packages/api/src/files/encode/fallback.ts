@@ -1,11 +1,13 @@
 import { logger } from '@librechat/data-schemas';
 import {
+  FileSources,
   mergeFileConfig,
   hasPlainTextContent,
   getEndpointFileConfig,
   isNativelyReadableText,
   resolveSupportsFileParts,
 } from 'librechat-data-provider';
+import type { TurnDeliveryFile } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { Providers } from '@librechat/agents';
 import type {
@@ -14,6 +16,12 @@ import type {
   StrategyFunctions,
   OpenAITextDocumentBlock,
 } from '~/types';
+import {
+  presliceForTokens,
+  formatTruncationRange,
+  formatTruncationNotice,
+  resolveFileTextBudget,
+} from '~/files/budget';
 import {
   getFileStream,
   getConfiguredFileSizeLimit,
@@ -30,15 +38,17 @@ import { countTokens } from '~/utils/tokenizer';
 interface DocumentParams {
   provider: Providers;
   endpoint?: string;
+  /** The agent's context window, which sizes the documents' shared budget under `longFiles`. */
+  contextTokens?: number | null;
 }
 
 /** Whether the endpoint refuses OpenAI `file` / `input_file` parts (`supportsFileParts: false`,
  *  e.g. vLLM), so its documents have to be sent as extracted text. */
 export function usesDocumentTextFallback(
-  req: ServerRequest,
+  req: ServerRequest | null | undefined,
   { provider, endpoint }: DocumentParams,
 ): boolean {
-  if (!req.config?.fileConfig) {
+  if (!req?.config?.fileConfig) {
     return false;
   }
   const fileConfig = mergeFileConfig(req.config.fileConfig);
@@ -51,6 +61,39 @@ export function usesDocumentTextFallback(
       fileConfig,
     }) === false
   );
+}
+
+/** A file as the text fallback judges it. */
+export type TextFallbackFile = Pick<TurnDeliveryFile, 'type' | 'text' | 'textFormat'> & {
+  source?: string | null;
+};
+
+const MEDIA_TYPE = /^(image|video|audio)\//;
+
+/** Whether the text fallback has a way to turn `file` into text. */
+function isTextFallbackReadable(file: TextFallbackFile): boolean {
+  const type = file.type ?? '';
+  return (
+    hasPlainTextContent(file) || isNativelyReadableText(type) || canParseDocumentMimeType(type)
+  );
+}
+
+/**
+ * Whether `processAttachments` could hand `file` to the text fallback as a document: it is not
+ * delivered as text, it is not media, and the fallback can read it. Errs toward yes, since the
+ * answer only decides whether a turn's attachment budget is shared with documents.
+ */
+export function isTextFallbackCandidate(
+  file: TextFallbackFile,
+  deliveryPath: string | null | undefined,
+): boolean {
+  if (deliveryPath === 'text' || deliveryPath === 'none') {
+    return false;
+  }
+  if ((file.source ?? FileSources.local) === FileSources.text || MEDIA_TYPE.test(file.type ?? '')) {
+    return false;
+  }
+  return isTextFallbackReadable(file);
 }
 
 function fileLabelOf(req: ServerRequest, file: IMongoFile, error?: unknown) {
@@ -92,13 +135,48 @@ async function extractStoredText(
   }
 }
 
-/** Applies content protection, then the per-file token limit the text path applies
- *  (`extractFileContext`); the turn's character cap is cut first, since no admitted turn holds
- *  more, so a multi-MB extract is not tokenized only to be sliced. */
+/** Each document's equal share of the message's budget, so the documents together fit the
+ *  model when `fileConfig.longFiles` is on; undefined keeps the per-file `fileTokenLimit`. */
+function shareOfBudget(
+  req: ServerRequest,
+  contextTokens: number | null | undefined,
+  fileCount: number,
+): number | undefined {
+  const fileConfig = mergeFileConfig(req.config?.fileConfig);
+  const budget = resolveFileTextBudget({
+    fileConfig,
+    tokenLimit: req.body?.fileTokenLimit ?? fileConfig.fileTokenLimit,
+    contextTokens,
+  });
+  if (!budget || fileCount <= 0) {
+    return undefined;
+  }
+  return Math.max(1, Math.min(budget.perFileTokens, Math.floor(budget.totalTokens / fileCount)));
+}
+
+/** The start of `text` that could fit before tokenizing: the document's budget share under
+ *  `fileConfig.longFiles` (as `fitTextsToBudget` cuts), else the turn's character cap, which no
+ *  admitted turn exceeds without `longFiles`. */
+function presliceDocumentText(
+  text: string,
+  budgetTokens: number | undefined,
+  charLimit: number | undefined,
+): string {
+  if (budgetTokens != null) {
+    return presliceForTokens(text, budgetTokens);
+  }
+  return charLimit != null && charLimit > 0 ? text.slice(0, charLimit) : text;
+}
+
+/** Applies content protection, then the token limit: the document's share of the budget under
+ *  `fileConfig.longFiles`, else the per-file `fileTokenLimit` the text path applies
+ *  (`extractFileContext`). The text is cut first (`presliceDocumentText`), so a multi-MB extract
+ *  is not tokenized only to be sliced. */
 async function toTextBlock(
   req: ServerRequest,
   file: IMongoFile,
   text: string,
+  budgetTokens?: number,
 ): Promise<OpenAITextDocumentBlock | null> {
   const { fileLabel } = fileLabelOf(req, file);
   if (!text.trim()) {
@@ -111,9 +189,9 @@ async function toTextBlock(
   }
 
   const fileConfig = mergeFileConfig(req.config?.fileConfig);
-  const charLimit = fileConfig.fileContextCharLimit;
-  let limited = charLimit != null && charLimit > 0 ? text.slice(0, charLimit) : text;
-  const tokenLimit = req.body?.fileTokenLimit ?? fileConfig.fileTokenLimit;
+  let limited = presliceDocumentText(text, budgetTokens, fileConfig.fileContextCharLimit);
+  const configuredTokenLimit = req.body?.fileTokenLimit ?? fileConfig.fileTokenLimit;
+  const tokenLimit = budgetTokens ?? configuredTokenLimit;
   if (tokenLimit != null && tokenLimit > 0) {
     const tokenLimited = await processTextWithTokenLimit({
       text: limited,
@@ -122,10 +200,20 @@ async function toTextBlock(
     });
     limited = tokenLimited.text;
   }
+  const keptChars = limited.length;
+  const truncated = keptChars < text.length;
+  if (budgetTokens != null && truncated) {
+    limited += formatTruncationNotice(file.filename ?? 'document', keptChars, text.length);
+  }
 
   logger.info(
-    `[encodeAndFormatDocuments] Sent ${fileLabel} as text (${limited.length}/${text.length} chars): endpoint does not accept file parts`,
+    `[encodeAndFormatDocuments] Sent ${fileLabel} as text (${keptChars}/${text.length} chars): endpoint does not accept file parts`,
   );
+  if (truncated) {
+    logger.info(
+      `[encodeAndFormatDocuments] Truncated ${fileLabel}: ${formatTruncationRange(keptChars, text.length)}; token limit ${tokenLimit ?? 'none'}`,
+    );
+  }
   return { type: 'text', text: `File: "${file.filename ?? 'document'}"\n\n${limited}` };
 }
 
@@ -137,22 +225,17 @@ async function toTextBlock(
 export async function encodeDocumentsWithTextFallback(
   req: ServerRequest,
   files: IMongoFile[],
-  { provider, endpoint }: DocumentParams,
+  { provider, endpoint, contextTokens }: DocumentParams,
   getStrategyFunctions: (source: string) => StrategyFunctions,
 ): Promise<DocumentResult> {
   const result: DocumentResult = { documents: [], files: [] };
   /* Checked before any download: a type with no extractor cannot become text. */
   const readable = files.filter((file) => {
-    const type = file.type ?? '';
-    if (
-      hasPlainTextContent(file) ||
-      isNativelyReadableText(type) ||
-      canParseDocumentMimeType(type)
-    ) {
+    if (isTextFallbackReadable(file)) {
       return true;
     }
     logger.warn(
-      `[encodeAndFormatDocuments] Text fallback skipped ${fileLabelOf(req, file).fileLabel} (${type}): no text extractor`,
+      `[encodeAndFormatDocuments] Text fallback skipped ${fileLabelOf(req, file).fileLabel} (${file.type ?? ''}): no text extractor`,
     );
     return false;
   });
@@ -162,6 +245,7 @@ export async function encodeDocumentsWithTextFallback(
 
   const encodingMethods: Record<string, StrategyFunctions> = {};
   const sizeLimit = getConfiguredFileSizeLimit(req, { provider, endpoint });
+  const budgetTokens = shareOfBudget(req, contextTokens, readable.length);
   const loaded = await Promise.allSettled(
     readable.map((file) =>
       hasPlainTextContent(file)
@@ -197,7 +281,7 @@ export async function encodeDocumentsWithTextFallback(
       text = await extractStoredText(req, file, buffer);
     }
 
-    const block = text == null ? null : await toTextBlock(req, file, text);
+    const block = text == null ? null : await toTextBlock(req, file, text, budgetTokens);
     if (block) {
       result.documents.push(block);
       result.files.push({

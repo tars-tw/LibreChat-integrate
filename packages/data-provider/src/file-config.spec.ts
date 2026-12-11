@@ -2438,6 +2438,20 @@ describe('agent attachment context limits', () => {
     expect(fileConfigSchema.safeParse({ fileContextCharLimit: 250_000 }).success).toBe(true);
     expect(mergeFileConfig({ fileContextCharLimit: 250_000 }).fileContextCharLimit).toBe(250_000);
   });
+
+  it('keeps longFiles off by default and merges a partial override onto the defaults', () => {
+    expect(baseFileConfig.longFiles).toEqual({ enabled: false, contextRatio: 0.5 });
+    expect(mergeFileConfig({ longFiles: { enabled: true } }).longFiles).toEqual({
+      enabled: true,
+      contextRatio: 0.5,
+    });
+  });
+
+  it('accepts a longFiles contextRatio in (0, 1] only', () => {
+    expect(fileConfigSchema.safeParse({ longFiles: { contextRatio: 1 } }).success).toBe(true);
+    expect(fileConfigSchema.safeParse({ longFiles: { contextRatio: 0 } }).success).toBe(false);
+    expect(fileConfigSchema.safeParse({ longFiles: { contextRatio: 1.5 } }).success).toBe(false);
+  });
 });
 
 describe('getDocumentFileExtension', () => {

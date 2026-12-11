@@ -114,6 +114,29 @@ describe('buildSteerMedia', () => {
     expect(result?.files?.map((file) => file.file_id)).toEqual(['f2', 'f1']);
   });
 
+  it('attaches hydrated files onto the pseudo message so window sizing counts active parts', async () => {
+    const getFiles: SteerFileFetcher = jest.fn(async () => [imageDoc, secondDoc]);
+    const client = createClient({ image_urls: [imagePart] });
+
+    await buildSteerMedia({
+      client,
+      user,
+      item: steerItem([{ file_id: 'f1' }, { file_id: 'f2' }]),
+      getFiles,
+    });
+
+    expect(client.addFileContextToMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: 'steer:s1', files: [imageDoc, secondDoc] }),
+      [imageDoc, secondDoc],
+      { executeCode: false, fileSearch: false },
+    );
+    expect(client.processAttachments).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: 'steer:s1', files: [imageDoc, secondDoc] }),
+      [imageDoc, secondDoc],
+      { executeCode: false, fileSearch: false },
+    );
+  });
+
   it('preflights hydrated files before encoding them', async () => {
     const getFiles: SteerFileFetcher = jest.fn(async () => [imageDoc]);
     const client = createClient({ image_urls: [imagePart] });
