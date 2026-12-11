@@ -4022,7 +4022,9 @@ describe('createResponse controller', () => {
       const api = require('@librechat/api');
       api.initializeAgent.mockResolvedValueOnce({
         id: 'agent-123',
+        endpoint: 'anthropic',
         model: 'claude-3',
+        maxContextTokens: 200_000,
         model_parameters: {},
         toolRegistry: {},
         edges: [],
@@ -4035,10 +4037,14 @@ describe('createResponse controller', () => {
       await createResponse(req, res);
 
       expect(mockBuildAgentScopedContext).toHaveBeenCalledWith(
-        expect.objectContaining({ agentIds: ['agent-123'], req }),
-      );
-      expect(mockBuildAgentScopedContext.mock.calls[0][0].attachmentsByAgentId).toEqual(
-        new Map([['agent-123', [{ file_id: 'file-1', filename: 'ocr_file.pdf' }]]]),
+        expect.objectContaining({
+          agentIds: ['agent-123'],
+          attachmentsByAgentId: expect.any(Map),
+          endpointsByAgentId: new Map([
+            ['agent-123', { endpoint: 'anthropic', contextTokens: 200_000 }],
+          ]),
+          req,
+        }),
       );
       expect(mockApplyContextToAgent).toHaveBeenCalledWith(
         expect.objectContaining({

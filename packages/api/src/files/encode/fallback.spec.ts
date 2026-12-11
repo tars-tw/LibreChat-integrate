@@ -8,6 +8,7 @@ import type { ServerRequest } from '~/types';
 import { buildMinimalPdfBuffer, mockPdfjs } from '~/files/documents/pdf.fixture';
 import { ContentFilterError } from '~/middleware/contentFilter';
 import { UninspectableFileError } from '~/protection/files';
+import { usesDocumentTextFallback } from './fallback';
 import { encodeAndFormatDocuments } from './document';
 
 jest.mock('~/files/validation', () => ({
@@ -255,6 +256,93 @@ describe('encodeAndFormatDocuments - supportsFileParts: false text fallback', ()
       },
     ]);
     expect(result.files).toHaveLength(1);
+  });
+
+  it('returns false from usesDocumentTextFallback when req is missing', () => {
+    expect(usesDocumentTextFallback(undefined, { provider: Providers.OPENAI })).toBe(false);
+    expect(usesDocumentTextFallback(null, { provider: Providers.OPENAI })).toBe(false);
+  });
+
+  it('splits the context-window budget across documents under fileConfig.longFiles', async () => {
+    const req = createVllmRequest({ longFiles: { enabled: true, contextRatio: 0.5 } });
+    const longText = Array.from({ length: 400 }, (_, idx) => `word${idx}`).join(' ');
+    const files = ['a.pdf', 'b.pdf'].map((filename) =>
+      createFile({ filename, text: longText, textFormat: 'text' }),
+    );
+
+    const result = await encodeAndFormatDocuments(
+      req,
+      files,
+      { provider: Providers.OPENAI, endpoint: 'vLLM', contextTokens: 200 },
+      mockStrategyFunctions,
+    );
+
+    expect(result.documents).toHaveLength(2);
+    for (const block of result.documents as Array<{ type: string; text: string }>) {
+      expect(block.text.length).toBeLessThan(longText.length);
+      expect(block.text).toContain('is too long for the model');
+    }
+  });
+
+  it('cuts by the budget instead of fileContextCharLimit under fileConfig.longFiles', async () => {
+    const text = '0123456789abcdefghijklmnopqrstuvwxyz';
+    const req = createVllmRequest(
+      { fileContextCharLimit: 20, longFiles: { enabled: true, contextRatio: 0.5 } },
+      {},
+      { fileTokenLimit: 1000 },
+    );
+    const file = createFile({ filename: 'long.pdf', text, textFormat: 'text' });
+
+    const fitted = await encodeAndFormatDocuments(
+      req,
+      [file],
+      { provider: Providers.OPENAI, endpoint: 'vLLM', contextTokens: 10_000 },
+      mockStrategyFunctions,
+    );
+    const unknownWindow = await encodeAndFormatDocuments(
+      req,
+      [file],
+      { provider: Providers.OPENAI, endpoint: 'vLLM' },
+      mockStrategyFunctions,
+    );
+
+    expect(fitted.documents).toEqual([{ type: 'text', text: `File: "long.pdf"\n\n${text}` }]);
+    expect(unknownWindow.documents).toEqual([
+      { type: 'text', text: 'File: "long.pdf"\n\n0123456789abcdefghij' },
+    ]);
+  });
+
+  it('logs the truncated range of a document cut to fit', async () => {
+    const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    try {
+      const req = createVllmRequest({ longFiles: { enabled: true, contextRatio: 0.5 } });
+      const longText = Array.from({ length: 400 }, (_, idx) => `word${idx}`).join(' ');
+      const file = createFile({ filename: 'long.pdf', text: longText, textFormat: 'text' });
+
+      const result = await encodeAndFormatDocuments(
+        req,
+        [file],
+        { provider: Providers.OPENAI, endpoint: 'vLLM', contextTokens: 200 },
+        mockStrategyFunctions,
+      );
+
+      const [block] = result.documents as Array<{ text: string }>;
+      const keptChars = Number(/only the first (\d+) of/.exec(block.text)?.[1]);
+      const logs = infoSpy.mock.calls.map(([msg]) => String(msg));
+      expect(keptChars).toBeGreaterThan(0);
+      expect(logs).toContainEqual(
+        expect.stringContaining(`(${keptChars}/${longText.length} chars)`),
+      );
+      expect(logs).toContainEqual(
+        expect.stringMatching(
+          new RegExp(
+            `Truncated .*: kept chars \\[0, ${keptChars}\\) of ${longText.length}, dropped \\[${keptChars}, ${longText.length}\\).*; token limit 100$`,
+          ),
+        ),
+      );
+    } finally {
+      infoSpy.mockRestore();
+    }
   });
 
   it('does not reuse HTML preview textFormat and extracts from the stored document buffer instead', async () => {

@@ -37,6 +37,7 @@ export interface SteerMediaClient {
 
 interface PseudoMessage {
   messageId: string;
+  files?: IMongoFile[];
   fileContext?: string;
   image_urls?: Array<Record<string, unknown>>;
   documents?: Array<Record<string, unknown>>;
@@ -93,8 +94,9 @@ async function encodeSteerContent({
   fileDocs: FileRecord[];
   fileConsumers?: TurnFileConsumers;
 }): Promise<SteerMediaResult> {
-  const modelText = mergeSteerModelText(text, quotes, notes);
-  const pseudo: PseudoMessage = { messageId: `steer:${steerId}` };
+  const modelText = mergeSteerModelText(text, quotes);
+  /* Carry hydrated files so getFileTextWindow splits active parts without mutating client state. */
+  const pseudo: PseudoMessage = { messageId: `steer:${steerId}`, files: fileDocs };
   await client.addFileContextToMessage(pseudo, fileDocs, fileConsumers);
   const validated = await client.processAttachments(pseudo, fileDocs, fileConsumers);
   const formatted = formatMessage({
