@@ -256,6 +256,8 @@ const {
   reportTarsFallbackUsage,
   reportTarsCollectedUsage,
   withTarsDetachedUsageReport,
+  resolveMessageFileWindow,
+  scopedFileWindows,
 } = require('@librechat/api');
 const {
   Run,
@@ -437,6 +439,35 @@ class AgentClient extends BaseClient {
     } finally {
       logAgentMemorySnapshot('after_encode_documents', memoryContext);
     }
+  }
+
+  /** The turn as `fileConfig.longFiles` splits it (`resolveMessageFileWindow`). */
+  getFileWindowContext() {
+    const options = this.options;
+    return {
+      req: options?.req,
+      provider: options?.agent?.provider ?? options?.endpoint,
+      endpoint: options?.agent?.endpoint ?? options?.endpoint,
+      readers: [
+        { id: options?.agent?.id, maxContextTokens: this.maxContextTokens },
+        ...(this.agentConfigs?.values() ?? []),
+      ],
+      attachmentsByAgentId: options?.agentContextAttachmentsByAgentId,
+      /* Fall back to BaseClient.prototype for stubbed callers without bypassing an AgentClient override. */
+      deliveryPathOf: (file) =>
+        (this.getAttachmentDeliveryPath ?? BaseClient.prototype.getAttachmentDeliveryPath).call(
+          this,
+          file,
+        ),
+      attachmentsByMessageId: this.fileWindowAttachments,
+    };
+  }
+
+  getFileTextWindow(message) {
+    const context = (this.getFileWindowContext ?? AgentClient.prototype.getFileWindowContext).call(
+      this,
+    );
+    return resolveMessageFileWindow(context, message);
   }
 
   async processAttachments(message, attachments, fileConsumers, onMissingFile) {
@@ -2428,6 +2459,7 @@ class AgentClient extends BaseClient {
         {
           endpoint: agent.endpoint,
           endpointType: agent === this.options.agent ? this.options.endpointType : undefined,
+          contextTokens: agent.maxContextTokens,
         },
       ]),
     );
@@ -2560,7 +2592,11 @@ class AgentClient extends BaseClient {
         req: this.options.req,
         endpoint: this.options.agent?.endpoint ?? this.options.endpoint ?? EModelEndpoint.agents,
         endpointType: this.options.endpointType,
-        endpointsByAgentId,
+        endpointsByAgentId: scopedFileWindows(
+          this.getFileWindowContext(),
+          orderedMessages[orderedMessages.length - 1],
+          endpointsByAgentId,
+        ),
         tokenCountFn: (text) => countTokens(text),
       });
       void contextPromise.catch(() => {});
@@ -2585,6 +2621,7 @@ class AgentClient extends BaseClient {
           modelBoundFileContexts.add(attachment);
         }
       }
+      BaseClient.prototype.noteFileWindowAttachments.call(this, latestMessage, attachments);
       /** Agent-scoped extraction only depends on the shared attachment IDs. */
       agentScopedContextPromise = startAgentScopedContext();
 
@@ -3126,7 +3163,10 @@ class AgentClient extends BaseClient {
                 scope,
               );
               const lateEndpointsByAgentId = new Map(
-                unpreparedAgents.map((agent) => [agent.id, { endpoint: agent.endpoint }]),
+                unpreparedAgents.map((agent) => [
+                  agent.id,
+                  { endpoint: agent.endpoint, contextTokens: agent.maxContextTokens },
+                ]),
               );
               for (const [agentId, attachments] of lateScopedAttachmentMap) {
                 this.turnScopedAttachmentsByAgentId.set(agentId, attachments);
@@ -5607,6 +5647,7 @@ class AgentClient extends BaseClient {
             {
               endpoint: agent.endpoint,
               endpointType: agent === this.options.agent ? this.options.endpointType : undefined,
+              contextTokens: agent.maxContextTokens,
             },
           ]),
       );
@@ -5625,7 +5666,11 @@ class AgentClient extends BaseClient {
           req: this.options.req,
           endpoint: this.options.agent?.endpoint ?? this.options.endpoint ?? EModelEndpoint.agents,
           endpointType: this.options.endpointType,
-          endpointsByAgentId: resumeEndpointsByAgentId,
+          endpointsByAgentId: scopedFileWindows(
+            AgentClient.prototype.getFileWindowContext.call(this),
+            { files: resumeSharedFiles },
+            resumeEndpointsByAgentId,
+          ),
           tokenCountFn: (text) => countTokens(text),
         }),
         prefetchMCPConfig(agents, resolveMCPConfig),
@@ -5726,7 +5771,10 @@ class AgentClient extends BaseClient {
               const lateEndpointsByAgentId = new Map(
                 unvalidatedAgents
                   .filter((agent) => agent?.id)
-                  .map((agent) => [agent.id, { endpoint: agent.endpoint }]),
+                  .map((agent) => [
+                    agent.id,
+                    { endpoint: agent.endpoint, contextTokens: agent.maxContextTokens },
+                  ]),
               );
               const lateScopedAttachmentMap = buildTurnScopedAttachmentMap({
                 scope,

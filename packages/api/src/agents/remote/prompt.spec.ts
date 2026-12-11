@@ -212,6 +212,53 @@ describe('prepareOpenAIRunPrompt', () => {
       'Skill base directory: ${LIBRECHAT_CODE_DATA_DIR:-/mnt/data}/skills/docx',
     );
   });
+
+  it('forwards each agent maxContextTokens when building scoped attachment context', async () => {
+    const primaryConfig: RemotePromptAgent = {
+      id: 'agent-1',
+      endpoint: 'openAI',
+      maxContextTokens: 64_000,
+    };
+    const buildAgentScopedContext = jest.fn().mockResolvedValue(new Map());
+    const prepared = prepareOpenAIRunPrompt(
+      {
+        messages: [{ role: 'user', content: 'Hello' }],
+        primaryConfig,
+        handoffAgents: [],
+      },
+      {
+        buildRunToolSet: jest.fn().mockReturnValue(new Set()),
+        formatAgentMessages: jest.fn().mockReturnValue({
+          messages: [new HumanMessage('Hello')],
+          summary: undefined,
+          indexTokenCountMap: { 0: 5 },
+        }) as never,
+      },
+    );
+
+    await prepared.applyContext(
+      {
+        runAgents: [primaryConfig],
+        req: {} as never,
+        userId: 'user-1',
+        memoryAvailable: false,
+        getFormattedMemories: jest.fn(),
+        mcpManager: {} as never,
+      },
+      {
+        buildAgentContextAttachmentsByAgentId: jest.fn().mockReturnValue(new Map()),
+        buildAgentScopedContext,
+        buildInlineMemoryContext: jest.fn().mockResolvedValue(''),
+        applyContextToAgent: jest.fn().mockResolvedValue(undefined),
+      },
+    );
+
+    expect(buildAgentScopedContext).toHaveBeenCalledWith(
+      expect.objectContaining({
+        endpointsByAgentId: new Map([['agent-1', { endpoint: 'openAI', contextTokens: 64_000 }]]),
+      }),
+    );
+  });
 });
 
 describe('prepareResponseRunPrompt', () => {

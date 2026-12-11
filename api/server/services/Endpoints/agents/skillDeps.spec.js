@@ -95,7 +95,11 @@ const mockDb = {
 
 jest.mock('~/models', () => mockDb);
 
-const { getSkillToolDeps, getSkillManagementFileSaver } = require('./skillDeps');
+const {
+  getSkillToolDeps,
+  buildAgentToolContext,
+  getSkillManagementFileSaver,
+} = require('./skillDeps');
 
 describe('skillDeps saveSkillFileContent', () => {
   beforeEach(() => {
@@ -190,5 +194,19 @@ describe('skillDeps saveSkillFileContent', () => {
     });
     expect(mockSaveSkillManagementFileContent).toHaveBeenCalledWith(params);
     expect(mockSaveSkillFileContent).not.toHaveBeenCalled();
+  });
+
+  it('forwards maxContextTokens onto fileEncodingAgent', () => {
+    const context = buildAgentToolContext({
+      agent: { id: 'agent-1' },
+      config: {
+        provider: 'openAI',
+        endpoint: 'openAI',
+        maxContextTokens: 128_000,
+        model_parameters: { model: 'gpt-4o' },
+      },
+    });
+
+    expect(context.fileEncodingAgent.maxContextTokens).toBe(128_000);
   });
 });

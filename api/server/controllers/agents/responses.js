@@ -951,7 +951,10 @@ const executeResponse = async (envelope, { req, res }) => {
         req,
         endpoint: primaryConfig.endpoint,
         endpointsByAgentId: new Map(
-          modelBoundAgents.map((runAgent) => [runAgent.id, { endpoint: runAgent.endpoint }]),
+          modelBoundAgents.map((runAgent) => [
+            runAgent.id,
+            { endpoint: runAgent.endpoint, contextTokens: runAgent.maxContextTokens },
+          ]),
         ),
       });
 

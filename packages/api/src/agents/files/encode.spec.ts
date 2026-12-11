@@ -506,4 +506,64 @@ describe('createRunFileMessageEncoder', () => {
     expect(harness.encodeDocuments).not.toHaveBeenCalled();
     expect(harness.extractText).not.toHaveBeenCalled();
   });
+
+  it('passes the split context window to text extraction and document fallback under longFiles', async () => {
+    const fallbackPdf: TFile = {
+      ...pdf,
+      text: undefined,
+      metadata: { destinationChosen: true },
+    };
+    const sharedText: TFile = {
+      ...pdf,
+      file_id: 'shared-text',
+      filename: 'notes.txt',
+      type: 'text/plain',
+      source: FileSources.text,
+      llmDeliveryPath: 'text',
+      text: 'x'.repeat(1000),
+    };
+    const ownText: TFile = {
+      ...sharedText,
+      file_id: 'child-own',
+      filename: 'own.txt',
+      text: 'agent context',
+    };
+    const harness = setup({
+      fileConfig: {
+        fileTokenLimit: 10_000,
+        longFiles: { enabled: true, contextRatio: 0.5 },
+        endpoints: { vLLM: { supportsFileParts: false } },
+      },
+      agents: {
+        child: {
+          provider: 'openAI',
+          endpoint: 'vLLM',
+          maxContextTokens: 600,
+          agentContextAttachments: [ownText],
+        },
+      },
+    });
+
+    const messages = await harness.encode([sharedText, fallbackPdf], 'child');
+
+    expect(harness.encodeDocuments).toHaveBeenCalledWith(
+      harness.req,
+      [fallbackPdf],
+      expect.objectContaining({ contextTokens: 200 }),
+      harness.getStrategyFunctions,
+    );
+    expect(harness.extractText).toHaveBeenCalledWith(
+      expect.objectContaining({ contextTokens: 200 }),
+    );
+    expect(messages[0].content).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'text',
+          text: expect.stringContaining(
+            '[Truncated: "notes.txt" is too long for the model\'s context window; only the first 98 of 1000 characters are included.]',
+          ),
+        }),
+      ]),
+    );
+  });
 });
