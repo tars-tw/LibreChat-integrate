@@ -214,8 +214,16 @@ export async function createTarsPluginTool(
   if (!pluginName) {
     return undefined;
   }
-  const manifests = await primeTarsPluginManifests();
-  const manifest = manifests.get(pluginName);
+  let manifest: TarsPluginManifest | undefined;
+  try {
+    manifest = (await primeTarsPluginManifests()).get(pluginName);
+  } catch (error) {
+    logger.warn(
+      `[tars-plugins] Could not list pwc_tars tools; "${pluginName}" not equipped`,
+      error,
+    );
+    return undefined;
+  }
   if (!manifest) {
     logger.warn(`[tars-plugins] "${pluginName}" is not loaded by pwc_tars; not equipped`);
     return undefined;

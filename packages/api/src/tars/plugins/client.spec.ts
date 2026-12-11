@@ -15,6 +15,7 @@ import {
   reloadTarsPluginTools,
   getTarsPluginManifest,
   primeTarsPluginManifests,
+  primeTarsBuiltinManifests,
   invalidateTarsPluginManifestsCache,
 } from './client';
 
@@ -181,6 +182,49 @@ describe('primeTarsPluginManifests', () => {
     await Promise.all([primeTarsPluginManifests(), primeTarsPluginManifests()]);
     await primeTarsPluginManifests();
     expect(callsTo(fetchMock, '/api/langflow-service/tools')).toHaveLength(1);
+  });
+
+  it('keeps serving the last listing when a refresh fails, and refreshes once pwc_tars answers', async () => {
+    const now = jest.spyOn(Date, 'now');
+    now.mockReturnValue(1_000);
+    mockBackend();
+    await primeTarsPluginManifests();
+
+    now.mockReturnValue(1_000 + 6 * 60_000);
+    const fetchMock = mockBackend();
+    fetchMock.mockImplementation(async (input, init) => {
+      if (String(input).endsWith('/api/langflow-service/tools') && init?.method === 'GET') {
+        return buildResponse(502, {});
+      }
+      return buildResponse(200, [
+        { key: 'KEY_LANGFLOW_API_KEY', value: 'service-key', status: 'active' },
+      ]);
+    });
+    fetchMock.mockClear();
+    const stale = await primeTarsPluginManifests();
+    expect([...stale.keys()]).toEqual(['text_stats', 'summarize_text']);
+    expect([...(await primeTarsBuiltinManifests()).keys()]).toEqual(['knowledge_search']);
+    expect(callsTo(fetchMock, '/api/langflow-service/tools')).toHaveLength(2);
+
+    const recovered = mockBackend();
+    recovered.mockClear();
+    await primeTarsPluginManifests();
+    await primeTarsPluginManifests();
+    expect(callsTo(recovered, '/api/langflow-service/tools')).toHaveLength(1);
+    expect(getTarsPluginManifest('text_stats')).toBeDefined();
+  });
+
+  it('still fails when pwc_tars has never answered', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input).includes('/api/settings/list_sys_configs')
+          ? buildResponse(200, [
+              { key: 'KEY_LANGFLOW_API_KEY', value: 'service-key', status: 'active' },
+            ])
+          : buildResponse(502, {}),
+      );
+    await expect(primeTarsPluginManifests()).rejects.toThrow('returned status 502');
   });
 });
 
