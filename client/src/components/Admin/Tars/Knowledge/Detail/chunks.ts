@@ -42,25 +42,7 @@ export const websiteChunk = (chunk: TTarsWebsiteChunk): ViewerChunk => ({
 export const looksLikeMarkdown = (text: string): boolean =>
   /^#{1,6}\s|^\s*[-*]\s|\*\*|```|^>\s|\[.+\]\(.+\)/m.test(text);
 
-/** Escapes the characters that would otherwise make the query a pattern. */
-const escapeRegExp = (value: string): string => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/**
- * Splits text around the search term.
- *
- * Returns the pieces rather than HTML: chunk content is whatever was in the
- * uploaded file, so it must never reach `dangerouslySetInnerHTML`.
- */
-export const highlightParts = (text: string, query: string): { text: string; match: boolean }[] => {
-  const needle = query.trim();
-  if (needle === '') {
-    return [{ text, match: false }];
-  }
-  return text
-    .split(new RegExp(`(${escapeRegExp(needle)})`, 'gi'))
-    .filter((part) => part !== '')
-    .map((part) => ({ text: part, match: part.toLowerCase() === needle.toLowerCase() }));
-};
+export { highlightParts } from '~/components/ui/Highlight';
 
 /** Trims a preview without cutting the highlight logic off from the full text. */
 export const preview = (text: string, maxLength: number): string =>
