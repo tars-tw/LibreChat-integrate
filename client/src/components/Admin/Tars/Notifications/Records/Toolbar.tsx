@@ -39,7 +39,7 @@ function ChannelPicker({
         ...(several
           ? teams.map((channel) => ({
               value: teamsFilter(channel.id),
-              label: localize('com_ui_tars_notif_record_channel_teams_one', { 0: channel.name }),
+              label: localize('com_ui_tars_notif_record_channel_teams_named', { 0: channel.name }),
             }))
           : []),
       ]}

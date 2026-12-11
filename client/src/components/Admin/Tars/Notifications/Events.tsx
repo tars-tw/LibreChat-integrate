@@ -49,7 +49,7 @@ const OTHER_LOOK: EventLook = {
   icon: Bell,
   tint: 'bg-series-8/15',
   color: 'text-series-8',
-  labelKey: 'com_ui_tars_notif_category_other',
+  labelKey: 'com_ui_tars_notif_category_misc',
 };
 
 export const lookOf = (event: TTarsNotificationEvent): EventLook =>
