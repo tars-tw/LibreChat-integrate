@@ -172,6 +172,21 @@ describe('createTarsPluginTool', () => {
     await expect(createTarsPluginTool({ toolName: 'sql_agent' })).resolves.toBeUndefined();
   });
 
+  it('is undefined rather than throwing when pwc_tars cannot list its tools', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (input) =>
+        String(input).includes('/api/settings/list_sys_configs')
+          ? buildResponse(200, [
+              { key: 'KEY_LANGFLOW_API_KEY', value: 'service-key', status: 'active' },
+            ])
+          : buildResponse(502, {}),
+      );
+    await expect(
+      createTarsPluginTool({ toolName: 'tars_plugin_summarize_text', tarsUserId: 'u1' }),
+    ).resolves.toBeUndefined();
+  });
+
   it('runs the plugin with the model arguments and the chat context', async () => {
     const fetchMock = mockBackend({
       status: 200,
