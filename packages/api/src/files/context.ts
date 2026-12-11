@@ -2,8 +2,8 @@ import { logger } from '@librechat/data-schemas';
 import { FileSources, mergeFileConfig, hasModelReadableText } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { TokenCountFn } from '~/utils/text';
-import type { TurnCaller } from '~/agents/scope';
-import type { RequestBody } from '~/types';
+import type { ServerRequest } from '~/types';
+import { buildBudgetedFileContext, resolveFileTextBudget } from './budget';
 import { processTextWithTokenLimit } from '~/utils/text';
 
 /** The body may lower the configured limit on file text tokens, never raise it. */
@@ -56,19 +56,24 @@ export function resolveFileTokenLimit(
  * @param params.attachments - Array of file attachments
  * @param params.req - Express request object for config access
  * @param params.tokenCountFn - Function to count tokens in text
+ * @param params.contextTokens - The receiving agent's context window, which sizes the budget
+ *   the message's files share when `fileConfig.longFiles` is on
  * @returns The formatted file context text, or undefined if no text found
  */
 export async function extractFileContext({
   attachments,
   req,
   tokenCountFn,
+  contextTokens,
 }: {
-  attachments: readonly (Pick<TFile, 'text' | 'textFormat' | 'filename'> & {
+  attachments: readonly (Pick<TFile, 'text' | 'filename'> & {
+    file_id?: string;
     source?: string;
     llmDeliveryPath?: string;
   })[];
   req?: TextCaller;
   tokenCountFn: TokenCountFn;
+  contextTokens?: number | null;
 }): Promise<string | undefined> {
   if (!attachments || attachments.length === 0) {
     return undefined;
@@ -83,6 +88,16 @@ export async function extractFileContext({
   if (!fileTokenLimit) {
     // If no token limit, return undefined (no processing)
     return undefined;
+  }
+
+  const budget = resolveFileTextBudget({ fileConfig, tokenLimit: fileTokenLimit, contextTokens });
+  if (budget) {
+    return buildBudgetedFileContext({
+      attachments,
+      budget,
+      tokenCountFn,
+      filters: req?.config?.filters,
+    });
   }
 
   let resultText = '';

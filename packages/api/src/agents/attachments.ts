@@ -14,7 +14,7 @@ import type { TurnCaller } from '~/agents/scope';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
 import { AGENT_ATTACHMENT_LIMIT_EXCEEDED } from './errors';
 import { AttachmentSizeError } from '~/files/encode/utils';
-import { readChatTurnState } from '~/agents/chat/state';
+import { isLongFilesEnabled } from '~/files/budget';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
 
@@ -381,7 +381,13 @@ export function assertAgentAttachmentLimits({
   const limits: Array<[AgentAttachmentLimit, number, number | undefined]> = [
     ['count', stats.attachmentCount, enforceAttachmentCount ? configuredFileLimit : undefined],
     ['bytes', stats.totalKnownBytes, configuredContextSizeLimit],
-    ['extracted_text', stats.extractedTextChars, configuredContextCharLimit],
+    [
+      'extracted_text',
+      stats.extractedTextChars,
+      isLongFilesEnabled(fileConfig)
+        ? undefined
+        : (configuredContextCharLimit ?? fileConfig.fileContextCharLimit),
+    ],
   ];
 
   for (const [limitType, observed, limit] of limits) {
@@ -553,9 +559,26 @@ export type AgentContextAttachmentsByAgentId<TFile extends FileWithId = IMongoFi
   | null
   | undefined;
 
+/** Where each agent's attachments go; `contextTokens` (its context window) sizes the budget its
+ *  attachment text shares when `fileConfig.longFiles` is on. */
+type AgentAttachmentEndpoint = {
+  endpoint?: string | null;
+  endpointType?: string | null;
+  contextTokens?: number | null;
+};
+
 export type AgentAttachmentEndpointsByAgentId =
-  | Map<string, { endpoint?: string | null; endpointType?: string | null }>
-  | Record<string, { endpoint?: string | null; endpointType?: string | null }>;
+  | Map<string, AgentAttachmentEndpoint>
+  | Record<string, AgentAttachmentEndpoint>;
+
+function getAgentAttachmentEndpoint(
+  endpointsByAgentId: AgentAttachmentEndpointsByAgentId | undefined,
+  agentId: string,
+): AgentAttachmentEndpoint | undefined {
+  return endpointsByAgentId instanceof Map
+    ? endpointsByAgentId.get(agentId)
+    : endpointsByAgentId?.[agentId];
+}
 
 export function collectFileIds<TFile extends FileWithId>(
   files?: Array<TFile | null | undefined> | null,
@@ -1018,6 +1041,7 @@ export async function buildAgentScopedContext({
         attachments,
         req,
         tokenCountFn,
+        contextTokens: getAgentAttachmentEndpoint(endpointsByAgentId, agentId)?.contextTokens,
       });
       return [agentId, context ?? ''] as const;
     }),

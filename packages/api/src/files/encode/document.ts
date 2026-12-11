@@ -744,11 +744,8 @@ export async function encodeAndFormatDocuments(
     /** The other agents that read the same history: chain, handoff and added conversation. */
     recipients?: Iterable<DocumentRecipient>;
     onMissingFile?: MissingAttachmentHandler;
-    /** Request-owned content bypasses storage only for the exact file objects supplied by the caller. */
-    inlineContent?: ReadonlyMap<DocumentInputFile, string>;
-    /** Remote callers need a request error when any recipient cannot receive a submitted document. */
-    requireAll?: boolean;
-    signal?: AbortSignal;
+    /** The agent's context window; sizes the text fallback's budget under `fileConfig.longFiles`. */
+    contextTokens?: number | null;
   },
   getStrategyFunctions: (source: string) => StrategyFunctions,
 ): Promise<DocumentResult> {

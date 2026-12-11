@@ -1700,6 +1700,7 @@ class BaseClient {
         model: this.modelOptions?.model ?? this.model,
         recipients: this.agentConfigs?.values(),
         onMissingFile,
+        contextTokens: this.getFileTextWindow(message),
       },
       getStrategyFunctions,
     );
@@ -1757,11 +1758,27 @@ class BaseClient {
       attachments: textAttachments,
       req: this.options?.req,
       tokenCountFn: (text) => countTokens(text),
+      contextTokens: this.getFileTextWindow(message),
     });
 
     if (fileContext) {
       message.fileContext = fileContext;
     }
+  }
+
+  /** The context window a message's attachment text is fitted to under `fileConfig.longFiles`. */
+  getFileTextWindow() {
+    return this.maxContextTokens;
+  }
+
+  /** Keeps the attachments a message was loaded with, extracted text included, for
+   *  `getFileTextWindow`: the message's own `files` are refs without it. */
+  noteFileWindowAttachments(message, attachments) {
+    if (message?.messageId == null) {
+      return;
+    }
+    this.fileWindowAttachments ??= new Map();
+    this.fileWindowAttachments.set(message.messageId, attachments);
   }
 
   getTextContextAttachments(attachments, fileConsumers) {
@@ -2042,6 +2059,7 @@ class BaseClient {
         return message;
       }
 
+      this.noteFileWindowAttachments(message, contextFiles);
       const processedFileIds = await replayMessageAttachments({
         message,
         addFileContext: () => this.addFileContextToMessage(message, contextFiles),
