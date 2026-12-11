@@ -5,7 +5,7 @@ const template = {
   id: 'system.kb_schedule.finished.zh-Hant',
   outcomes: [
     { value: 'success', label: '成功' },
-    { value: 'warning', label: '警告' },
+    { value: 'warning', label: '警告', tone: 'warning' },
     { value: 'failed', label: '失敗' },
   ],
   variables: [
@@ -17,10 +17,11 @@ const template = {
 } as TTarsNotificationTemplateDetail;
 
 describe('outcomeVariables', () => {
-  it('sets the result code and its label', () => {
+  it('sets the result code, its label and its colour', () => {
     expect(outcomeVariables(template, 'warning')).toEqual({
       status: 'warning',
       status_label: '警告',
+      tone: 'warning',
     });
   });
 
@@ -33,7 +34,10 @@ describe('outcomeVariables', () => {
     });
   });
 
-  it('touches only variables the template has', () => {
-    expect(outcomeVariables({ ...template, variables: [] }, 'success')).toEqual({});
+  it('always sets the label and colour, but other fields only when the template has them', () => {
+    expect(outcomeVariables({ ...template, variables: [] }, 'warning')).toEqual({
+      status_label: '警告',
+      tone: 'warning',
+    });
   });
 });

@@ -5,6 +5,7 @@ import type {
   TTarsNotificationOption,
   TTarsNotificationNotifyMode,
 } from 'librechat-data-provider';
+import type { ReactNode } from 'react';
 import type { ChannelState } from '../helpers';
 import type { TranslationKeys } from '~/hooks';
 import { MODE_LABEL_KEYS, modeLabelKey, fixedNotifyMode } from './form';
@@ -29,6 +30,36 @@ export function RequiredMark() {
       </span>
       <span className="sr-only">{localize('com_ui_field_required')}</span>
     </>
+  );
+}
+
+/** A titled block of a dialog form, ruled off from the one before it. */
+export function Section({
+  title,
+  hint,
+  required = false,
+  children,
+}: {
+  title: string;
+  hint?: string;
+  required?: boolean;
+  children: ReactNode;
+}) {
+  const titleId = useId();
+  return (
+    <section
+      aria-labelledby={titleId}
+      className="border-border-light space-y-3 border-t pt-4 first:border-t-0 first:pt-0"
+    >
+      <div>
+        <h3 id={titleId} className="text-text-primary text-sm font-semibold">
+          {title}
+          {required && <RequiredMark />}
+        </h3>
+        {hint != null && <p className="text-text-secondary text-xs">{hint}</p>}
+      </div>
+      {children}
+    </section>
   );
 }
 

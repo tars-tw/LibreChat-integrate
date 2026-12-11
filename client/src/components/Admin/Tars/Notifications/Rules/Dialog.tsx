@@ -18,12 +18,12 @@ import type {
   TTarsNotificationChannels,
   TTarsNotificationScopeType,
 } from 'librechat-data-provider';
-import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from './form';
 import type { EmailReadiness } from './fields';
 import type { TranslationKeys } from '~/hooks';
 import {
   Problem,
+  Section,
   EmailNote,
   RequiredMark,
   TimingFields,
@@ -40,35 +40,6 @@ import { useLocalize } from '~/hooks';
 import { scopeText } from './Row';
 
 const DIALOG_LAYOUT = 'flex max-h-[90dvh] w-11/12 flex-col overflow-hidden md:max-w-3xl';
-
-function Section({
-  title,
-  hint,
-  required = false,
-  children,
-}: {
-  title: string;
-  hint?: string;
-  required?: boolean;
-  children: ReactNode;
-}) {
-  const titleId = useId();
-  return (
-    <section
-      aria-labelledby={titleId}
-      className="border-border-light space-y-3 border-t pt-4 first:border-t-0 first:pt-0"
-    >
-      <div>
-        <h3 id={titleId} className="text-text-primary text-sm font-semibold">
-          {title}
-          {required && <RequiredMark />}
-        </h3>
-        {hint != null && <p className="text-text-secondary text-xs">{hint}</p>}
-      </div>
-      {children}
-    </section>
-  );
-}
 
 /** The SMTP account as the shared mail note reads it. */
 const emailReadiness = (email: TTarsNotificationChannels['email']): EmailReadiness => ({
