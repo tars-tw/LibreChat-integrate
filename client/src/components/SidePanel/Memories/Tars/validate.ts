@@ -93,7 +93,7 @@ function editItemsError(total: number, held: number): TarsMemoryError {
 }
 
 /** The item-limit error of an add, naming how full the profile is and how much was typed. */
-function addItemsError(held: number, adding: number): TarsMemoryError {
+export function addItemsError(held: number, adding: number): TarsMemoryError {
   const max = TARS_MEMORY_LIMITS.profileMaxItems;
   return held >= max
     ? { key: 'com_ui_tars_memory_error_profile_full', values: { held, max } }
@@ -122,23 +122,6 @@ export function getTarsMemoryError(
   return fact.length > max
     ? { key: 'com_ui_tars_memory_error_semantic_length', values: { max } }
     : null;
-}
-
-/** What adding `text` to a profile holding `heldItems` would do; repeats of held lines do not count. */
-export function getTarsMemoryAddCount(text: string, heldItems: readonly string[]) {
-  const lines = profileLines(text);
-  const held = new Set(heldItems).size;
-  const total = new Set([...heldItems, ...lines]).size;
-  return { lines, held, adding: total - held, total };
-}
-
-/** Checks lines being added to a profile that already holds `heldItems`; repeats do not count. */
-export function getTarsMemoryAddError(
-  text: string,
-  heldItems: readonly string[],
-): TarsMemoryError | null {
-  const { lines, held, adding, total } = getTarsMemoryAddCount(text, heldItems);
-  return getProfileError(lines, total, addItemsError(held, adding));
 }
 
 /** What a failed save or delete tells the user, by what the status means for this API. */

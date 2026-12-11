@@ -1,5 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom/extend-expect';
+import { Permissions } from 'librechat-data-provider';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { TTarsMemory } from 'librechat-data-provider';
 import TarsMemoryPanel from '../Tars/Panel';
@@ -25,6 +26,8 @@ let mockLastOptions: QueryOptions;
 let mockQuery: { data?: TTarsMemory[]; isLoading: boolean; isError: boolean };
 let mockPersonalization: { memories?: boolean; memoryAutoUpdate?: boolean } | undefined;
 let mockAccess = true;
+let mockDenied = new Set<string>();
+let mockCreateLoading = false;
 
 jest.mock('librechat-data-provider', () => {
   const actual = jest.requireActual('librechat-data-provider');
@@ -54,7 +57,8 @@ jest.mock('~/hooks', () => ({
   useLocalize: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
   useAuthContext: () => ({ user: { role: mockRole } }),
-  useHasAccess: () => mockAccess,
+  useHasAccess: ({ permission }: { permission: string }) =>
+    mockAccess && !mockDenied.has(permission),
 }));
 
 jest.mock('~/data-provider', () => ({
@@ -73,7 +77,7 @@ jest.mock('~/data-provider', () => ({
   useClearTarsMemoriesMutation: () => ({ mutate: mockClear, isLoading: false }),
   useUpdateMemoryPreferencesMutation: () => ({ mutateAsync: mockMutatePreference }),
   useUpdateTarsMemoryPreferencesMutation: () => ({ mutateAsync: mockMutateAutoUpdate }),
-  useCreateTarsMemoryMutation: () => ({ mutate: mockCreate, isLoading: false }),
+  useCreateTarsMemoryMutation: () => ({ mutate: mockCreate, isLoading: mockCreateLoading }),
   useUpdateTarsMemoryMutation: () => ({ mutate: mockUpdate, isLoading: false }),
   useDeleteTarsMemoryMutation: () => ({ mutate: mockDelete, isLoading: false }),
   useUpdateMemoryPermissionsMutation: () => ({ mutate: jest.fn(), isLoading: false }),
@@ -115,6 +119,8 @@ describe('TarsMemoryPanel', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockAccess = true;
+    mockDenied = new Set();
+    mockCreateLoading = false;
     mockDisabled = false;
     mockRole = 'USER';
     mockRefreshMs = 30000;
@@ -221,31 +227,569 @@ describe('TarsMemoryPanel', () => {
     ).toBeInTheDocument();
   });
 
-  it('adds a memory from the header button', async () => {
-    render(<TarsMemoryPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_add' }));
+  const openEditor = async (buttonName = 'com_ui_tars_memory_profile_title') => {
+    fireEvent.click(screen.getByRole('button', { name: buttonName }));
+    return screen.findByRole('textbox', { name: 'com_ui_tars_memory_profile_new' });
+  };
 
-    const field = await screen.findByRole('textbox', { name: 'com_ui_tars_memory_content' });
-    expect(screen.getByText('com_ui_tars_memory_add_notice')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+  it('turns each line typed into its own item and appends them on save', async () => {
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    expect(screen.getByText('com_ui_tars_memory_profile_notice_auto')).toBeInTheDocument();
 
     fireEvent.change(field, { target: { value: '回答時先列出依據文件' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field).toHaveValue('');
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*依據文件/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: '甲\n乙' } });
+    fireEvent.change(field, { target: { value: '丙' } });
     fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
 
-    expect(mockCreate).toHaveBeenCalledWith('回答時先列出依據文件', expect.any(Object));
+    expect(mockCreate).toHaveBeenCalledWith('回答時先列出依據文件\n甲\n乙\n丙', expect.any(Object));
+    expect(mockUpdate).not.toHaveBeenCalled();
   });
 
-  it('counts the typed items live in the hint', async () => {
+  it('never commits a line while an IME is composing', async () => {
     render(<TarsMemoryPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_add' }));
-    const field = await screen.findByRole('textbox', { name: 'com_ui_tars_memory_content' });
-    expect(screen.getByText(/^com_ui_tars_memory_hint_add:/)).toBeInTheDocument();
-
-    fireEvent.change(field, { target: { value: '甲\n乙\n乙' } });
-    expect(screen.getByText(/^com_ui_tars_memory_hint_add_count:.*"adding":2/)).toBeInTheDocument();
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '偏好' } });
+    fireEvent.keyDown(field, { key: 'Enter', isComposing: true });
+    expect(field).toHaveValue('偏好');
   });
 
-  it('refuses an addition past the profile limit', async () => {
+  it('pulls the newest item back into an empty field with Backspace', async () => {
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '甲' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.keyDown(field, { key: 'Backspace' });
+    expect(field).toHaveValue('甲');
+  });
+
+  it('marks a line the profile already holds and saves nothing for it', async () => {
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '偏好繁體中文' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(screen.getByText('com_ui_tars_memory_profile_exists')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(screen.getByText('com_ui_tars_memory_profile_error_exists')).toBeInTheDocument();
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('rewrites the profile when an existing item is edited or removed', async () => {
+    render(<TarsMemoryPanel />);
+    await openEditor();
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    );
+    const editor = screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    fireEvent.change(editor, { target: { value: '回答要精簡' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    expect(screen.getByText('com_ui_tars_memory_profile_editing')).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_remove_item:.*繁體中文/ }),
+    );
+    expect(screen.getByText('com_ui_tars_memory_profile_removing')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(mockUpdate).toHaveBeenCalledWith(
+      { id: '10', content: '回答要精簡' },
+      expect.any(Object),
+    );
+    expect(mockCreate).not.toHaveBeenCalled();
+  });
+
+  it('deletes the profile once every item is removed', async () => {
+    render(<TarsMemoryPanel />);
+    await openEditor();
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    for (const name of [/remove_item:.*繁體中文/, /remove_item:.*簡潔/]) {
+      fireEvent.click(screen.getByRole('button', { name }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(mockDelete).toHaveBeenCalledWith('10', expect.any(Object));
+  });
+
+  it('lists existing items read-only with an add title without the right to change them', async () => {
+    mockDenied = new Set([Permissions.UPDATE]);
+    render(<TarsMemoryPanel />);
+    const field = await openEditor('com_ui_tars_memory_profile_add_title');
+    expect(
+      screen.getByRole('heading', { name: 'com_ui_tars_memory_profile_add_title' }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    expect(screen.getByText('回答要簡潔', { selector: 'span' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /remove_item/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /edit_item/ })).toBeNull();
+    expect(field).toBeInTheDocument();
+  });
+
+  it('blocks saving and offers reload when the profile changes in the background', async () => {
+    const { rerender } = render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '保留的新項目' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.change(field, { target: { value: '尚在輸入框' } });
+
+    mockQuery = {
+      data: [semantic, { ...profile, id: '11', items: ['偏好繁體中文', 'AI 新增項目'] }],
+      isLoading: false,
+      isError: false,
+    };
+    rerender(<TarsMemoryPanel />);
+
+    expect(screen.getByText('com_ui_tars_memory_profile_stale')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_profile_reload' }));
+    expect(screen.queryByText('com_ui_tars_memory_profile_stale')).toBeNull();
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeEnabled();
+    expect(field).toHaveValue('尚在輸入框');
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*保留的新項目/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*AI 新增項目/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('blocks saving when the stored profile disappears while editing', async () => {
+    const { rerender } = render(<TarsMemoryPanel />);
+    await openEditor();
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_remove_item:.*繁體中文/ }),
+    );
+
+    mockQuery = { data: [], isLoading: false, isError: false };
+    rerender(<TarsMemoryPanel />);
+
+    expect(screen.getByText('com_ui_tars_memory_profile_stale_changes')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+  });
+
+  it('clears an active search filter and warns about dropped held edits on stale reload', async () => {
+    const { rerender } = render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '保留新項目' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    const search = screen.getByLabelText('com_ui_tars_memory_profile_search');
+    fireEvent.change(search, { target: { value: '簡潔' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_remove_item:.*簡潔/ }),
+    );
+
+    mockQuery = {
+      data: [{ ...profile, id: '12', items: ['偏好繁體中文'] }],
+      isLoading: false,
+      isError: false,
+    };
+    rerender(<TarsMemoryPanel />);
+
+    expect(screen.getByText('com_ui_tars_memory_profile_stale_changes')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_profile_reload' }));
+
+    expect(screen.queryByLabelText('com_ui_tars_memory_profile_search')).toBeNull();
+    expect(screen.queryByText(/^com_ui_tars_memory_profile_no_match/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*偏好繁體中文/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*保留新項目/ }),
+    ).toBeInTheDocument();
+
+    mockQuery = {
+      data: [{ ...profile, id: '13', items: [] }],
+      isLoading: false,
+      isError: false,
+    };
+    rerender(<TarsMemoryPanel />);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_profile_reload' }));
+    expect(screen.getByText('com_ui_tars_memory_profile_held_empty')).toBeInTheDocument();
+    expect(screen.queryByText(/^com_ui_tars_memory_profile_no_match/)).toBeNull();
+  });
+
+  it('adopts the loaded profile when opened before the initial fetch settles', async () => {
+    mockQuery = { data: undefined, isLoading: true, isError: false };
+    const { rerender } = render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '先輸入的項目' } });
+
+    mockQuery = { data: [profile], isLoading: false, isError: false };
+    rerender(<TarsMemoryPanel />);
+
+    expect(screen.queryByText('com_ui_tars_memory_profile_stale')).toBeNull();
+    expect(field).toHaveValue('先輸入的項目');
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    ).toBeInTheDocument();
+  });
+
+  it('outlines an over-long held edit in red, keeps the empty input valid, and reopens held on save', async () => {
+    const tooLong = '長'.repeat(201);
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    const toggle = screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ });
+    fireEvent.click(toggle);
+
+    const search = screen.getByLabelText('com_ui_tars_memory_profile_search');
+    fireEvent.change(search, { target: { value: '簡潔' } });
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    );
+    const editor = screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    fireEvent.change(editor, { target: { value: tooLong } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+
+    const editedButton = screen.getByRole('button', {
+      name: new RegExp(`^com_ui_tars_memory_profile_edit_item:.*${tooLong}`),
+    });
+    expect(editedButton.closest('li')).toHaveClass('border-border-destructive');
+
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    expect(field).toHaveAttribute('aria-invalid', 'false');
+    expect(
+      screen.getByText(/^com_ui_tars_memory_profile_error_length:.*"count":1/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('com_ui_tars_memory_profile_search')).toHaveValue('');
+    expect(mockUpdate).not.toHaveBeenCalled();
+  });
+
+  it('auto-expands existing items when an over-limit profile rejects a new addition', async () => {
+    const overItems = Array.from({ length: 32 }, (_, i) => `item ${i}`);
+    mockQuery = {
+      data: [{ ...profile, items: overItems, content: overItems.map((i) => `- ${i}`).join('\n') }],
+      isLoading: false,
+      isError: false,
+    };
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: 'one more' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    expect(
+      screen.getByText(/^com_ui_tars_memory_error_profile_held:.*"held":32/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('com_ui_tars_memory_profile_search')).toBeInTheDocument();
+  });
+
+  it('does not outline a grandfathered existing long line or a duplicate long line in red', async () => {
+    const grandfathered = '舊'.repeat(205);
+    const freshLong = '新'.repeat(205);
+    mockQuery = {
+      data: [{ ...profile, items: [grandfathered], content: `- ${grandfathered}` }],
+      isLoading: false,
+      isError: false,
+    };
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+
+    fireEvent.change(field, { target: { value: grandfathered } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    const existingRow = screen
+      .getByRole('button', {
+        name: new RegExp(`^com_ui_tars_memory_profile_edit_item:.*${grandfathered}`),
+      })
+      .closest('li');
+    expect(existingRow).not.toHaveClass('border-border-destructive');
+    expect(screen.getByText('com_ui_tars_memory_profile_exists')).toBeInTheDocument();
+
+    fireEvent.change(field, { target: { value: freshLong } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.change(field, { target: { value: freshLong } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    const freshRows = screen
+      .getAllByRole('button', {
+        name: new RegExp(`^com_ui_tars_memory_profile_edit_item:.*${freshLong}`),
+      })
+      .map((button) => button.closest('li'));
+    expect(freshRows).toHaveLength(2);
+    expect(freshRows[0]).not.toHaveClass('border-border-destructive');
+    expect(freshRows[1]).toHaveClass('border-border-destructive');
+    expect(screen.getByText('com_ui_tars_memory_profile_repeat')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(
+      screen.getByText(/^com_ui_tars_memory_profile_error_length:.*"count":1/),
+    ).toBeInTheDocument();
+  });
+
+  it('preserves position when splitting an earlier added item inline', async () => {
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '第一項' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.change(field, { target: { value: '第二項' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*第一項/ }),
+    );
+    const editor = screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    fireEvent.change(editor, { target: { value: '第一之一\n第一之二' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(mockCreate).toHaveBeenCalledWith('第一之一\n第一之二\n第二項', expect.any(Object));
+  });
+
+  it('closes on save success and ignores a stale success after reopen', async () => {
+    let firstSuccess: (() => void) | undefined;
+    mockCreate.mockImplementationOnce((_content, { onSuccess }) => {
+      firstSuccess = onSuccess;
+    });
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '甲' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    const reopenedField = await openEditor();
+    expect(reopenedField).toHaveValue('');
+
+    firstSuccess?.();
+    expect(mockShowToast).toHaveBeenCalledWith({ message: 'com_ui_saved', status: 'success' });
+    expect(
+      screen.getByRole('textbox', { name: 'com_ui_tars_memory_profile_new' }),
+    ).toBeInTheDocument();
+
+    mockCreate.mockImplementationOnce((_content, { onSuccess }) => onSuccess());
+    fireEvent.change(reopenedField, { target: { value: '乙' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    await waitFor(() =>
+      expect(screen.queryByRole('textbox', { name: 'com_ui_tars_memory_profile_new' })).toBeNull(),
+    );
+  });
+
+  it('shows a mapped toast and keeps the draft when saving fails', async () => {
+    mockCreate.mockImplementationOnce((_content, { onError }) =>
+      onError({ response: { status: 504 } }),
+    );
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '保留內容' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+    expect(mockShowToast).toHaveBeenCalledWith({
+      message: 'com_ui_tars_memory_error_timeout',
+      status: 'error',
+    });
+    expect(field).toHaveValue('保留內容');
+  });
+
+  it('pauses refreshes while the profile editor is open and cancels only inline edit on Escape', async () => {
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    expect(nextRefresh()).toBe(false);
+    expect(mockLastOptions.refetchOnWindowFocus).toBe(false);
+
+    fireEvent.change(field, { target: { value: '原字' } });
+    fireEvent.keyDown(field, { key: 'Enter', keyCode: 229 });
+    expect(field).toHaveValue('原字');
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*原字/ }),
+    );
+    const editor = screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    fireEvent.change(editor, { target: { value: '改壞' } });
+    fireEvent.keyDown(editor, { key: 'Escape' });
+
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*原字/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('textbox', { name: 'com_ui_tars_memory_profile_new' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*原字/ }),
+    );
+    const blurredEditor = screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    fireEvent.change(blurredEditor, { target: { value: '失去焦點送出' } });
+    fireEvent.blur(blurredEditor);
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*失去焦點送出/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });
+    await waitFor(() => expect(nextRefresh()).toBe(30000));
+  });
+
+  it('ignores Escape during IME composition in the main input', async () => {
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '組字中' } });
+    fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
+    fireEvent.keyDown(field, { key: 'Escape', keyCode: 229 });
+    expect(screen.getByRole('textbox', { name: 'com_ui_tars_memory_profile_new' })).toHaveValue(
+      '組字中',
+    );
+  });
+
+  it('keeps caret position on refocus, exits inline edit on undo or lost permission, and keeps Shift+Enter open', async () => {
+    const { rerender } = render(<TarsMemoryPanel />);
+    await openEditor();
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    );
+    const editor = screen.getByRole('textbox', {
+      name: 'com_ui_tars_memory_content',
+    }) as HTMLTextAreaElement;
+    expect(editor.selectionStart).toBe('回答要簡潔'.length);
+    editor.setSelectionRange(1, 1);
+    fireEvent.focus(editor);
+    expect(editor.selectionStart).toBe(1);
+
+    fireEvent.keyDown(editor, { key: 'Enter', shiftKey: true });
+    expect(screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' })).toBeInTheDocument();
+
+    fireEvent.change(editor, { target: { value: '回答要精簡' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要精簡/ }),
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' }), {
+      target: { value: '暫改未送' },
+    });
+    const undo = screen.getByRole('button', {
+      name: /^com_ui_tars_memory_profile_restore_item:.*回答要簡潔/,
+    });
+    const down = fireEvent.mouseDown(undo);
+    expect(down).toBe(false);
+    fireEvent.click(undo);
+    expect(screen.queryByRole('textbox', { name: 'com_ui_tars_memory_content' })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    );
+    mockDenied = new Set([Permissions.UPDATE]);
+    rerender(<TarsMemoryPanel />);
+    expect(screen.queryByRole('textbox', { name: 'com_ui_tars_memory_content' })).toBeNull();
+    expect(screen.getByText('回答要簡潔', { selector: 'span' })).toBeInTheDocument();
+  });
+
+  it('discards staged existing-item changes when UPDATE access is revoked mid-session', async () => {
+    const { rerender } = render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    fireEvent.change(field, { target: { value: '保留的新項目' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_remove_item:.*繁體中文/ }),
+    );
+    expect(screen.getByText('com_ui_tars_memory_profile_removing')).toBeInTheDocument();
+
+    mockDenied = new Set([Permissions.UPDATE]);
+    rerender(<TarsMemoryPanel />);
+    expect(screen.queryByText('com_ui_tars_memory_profile_removing')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(mockCreate).toHaveBeenCalledWith('保留的新項目', expect.any(Object));
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockDelete).not.toHaveBeenCalled();
+  });
+
+  it('shows a character counter for uncommitted input near or over the limit', async () => {
+    const tooLong = '長'.repeat(201);
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+
+    fireEvent.change(field, { target: { value: '字'.repeat(180) } });
+    expect(screen.getByText(/^com_ui_tars_memory_profile_length:.*"count":180/)).not.toHaveClass(
+      'text-text-destructive',
+    );
+
+    fireEvent.change(field, { target: { value: tooLong } });
+    expect(screen.getByText(/^com_ui_tars_memory_profile_length:.*"count":201/)).toHaveClass(
+      'text-text-destructive',
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(field).toHaveAttribute('aria-invalid', 'true');
+    expect(
+      screen.getByText(/^com_ui_tars_memory_profile_length:.*"count":201/),
+    ).toBeInTheDocument();
+  });
+
+  it('highlights search matches, splits edits, undoes changes, and handles empty or bullet-only input', async () => {
+    const nearLimit = '字'.repeat(180);
+    render(<TarsMemoryPanel />);
+    const field = await openEditor();
+    const addButton = screen.getByRole('button', { name: 'com_ui_add' });
+
+    fireEvent.change(field, { target: { value: '- ' } });
+    expect(addButton).toBeDisabled();
+
+    fireEvent.change(field, { target: { value: nearLimit } });
+    expect(addButton).toBeEnabled();
+    fireEvent.click(addButton);
+    expect(
+      screen.getByText(/^com_ui_tars_memory_profile_length:.*"count":180/),
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: new RegExp(`^com_ui_tars_memory_profile_remove_item:.*${nearLimit}`),
+      }),
+    );
+    expect(screen.queryByText(/^com_ui_tars_memory_profile_length:/)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /com_ui_tars_memory_profile_held/ }));
+    const search = screen.getByLabelText('com_ui_tars_memory_profile_search');
+    fireEvent.change(search, { target: { value: '簡潔' } });
+    expect(screen.getByText('簡潔', { selector: 'mark' })).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_edit_item:.*回答要簡潔/ }),
+    );
+    const editor = screen.getByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    fireEvent.change(editor, { target: { value: '分段一\n分段二' } });
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    expect(
+      screen.getByText(/^com_ui_tars_memory_profile_editing_split:.*"count":2/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /^com_ui_tars_memory_profile_restore_item:.*回答要簡潔/ }),
+    );
+    expect(screen.queryByText(/^com_ui_tars_memory_profile_editing_split:/)).toBeNull();
+  });
+
+  it('hides existing items with no profile, uses manual notice, and disables Save while saving', async () => {
+    mockPersonalization = { memoryAutoUpdate: false };
+    mockQuery = { data: [], isLoading: false, isError: false };
+    mockCreateLoading = true;
+    render(<TarsMemoryPanel />);
+    await openEditor();
+
+    expect(screen.getByText('com_ui_tars_memory_profile_notice')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /com_ui_tars_memory_profile_held/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+  });
+
+  it('refuses a save past the profile limit and opens the existing items', async () => {
     const items = Array.from({ length: 30 }, (_, i) => `item ${i}`);
     mockQuery = {
       data: [{ ...profile, items, content: items.map((item) => `- ${item}`).join('\n') }],
@@ -253,10 +797,13 @@ describe('TarsMemoryPanel', () => {
       isError: false,
     };
     render(<TarsMemoryPanel />);
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_memory_add' }));
-    const field = await screen.findByRole('textbox', { name: 'com_ui_tars_memory_content' });
+    const field = await openEditor();
     fireEvent.change(field, { target: { value: 'one more' } });
-    expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_save' }));
+    expect(
+      screen.getByText(/^com_ui_tars_memory_profile_error_items:.*"over":1/),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('com_ui_tars_memory_profile_search')).toBeInTheDocument();
     expect(mockCreate).not.toHaveBeenCalled();
   });
 
@@ -264,7 +811,9 @@ describe('TarsMemoryPanel', () => {
     mockPersonalization = { memoryAutoUpdate: false };
     mockQuery = { data: [], isLoading: false, isError: false };
     render(<TarsMemoryPanel />);
-    expect(screen.getByRole('button', { name: 'com_ui_tars_memory_add' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'com_ui_tars_memory_profile_title' }),
+    ).toBeInTheDocument();
   });
 
   it('leaves search out while there is nothing to narrow', () => {
@@ -279,7 +828,7 @@ describe('TarsMemoryPanel', () => {
     render(<TarsMemoryPanel />);
     expect(screen.getByText('com_ui_tars_memory_disabled_title')).toBeInTheDocument();
     expect(screen.queryByTestId('tars-memory-mode')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'com_ui_tars_memory_add' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'com_ui_tars_memory_profile_title' })).toBeNull();
   });
 
   it('clears everything after confirming', async () => {
@@ -361,7 +910,7 @@ describe('TarsMemoryPanel', () => {
     rerender(<TarsMemoryPanel />);
     const admin = screen.getByTestId('admin-settings');
     expect(admin.parentElement).toContainElement(
-      screen.getByRole('button', { name: 'com_ui_tars_memory_add' }),
+      screen.getByRole('button', { name: 'com_ui_tars_memory_profile_title' }),
     );
   });
 
@@ -379,7 +928,7 @@ describe('TarsMemoryPanel', () => {
     render(<TarsMemoryPanel />);
     expect(screen.queryByTestId('tars-memory-mode')).toBeNull();
     expect(screen.queryByRole('button', { name: 'com_ui_edit_memory' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'com_ui_tars_memory_add' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'com_ui_tars_memory_profile_title' })).toBeNull();
   });
 
   it('filters by content', () => {

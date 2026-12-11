@@ -3,8 +3,6 @@ import {
   profileLines,
   categoryLabelKey,
   getTarsMemoryError,
-  getTarsMemoryAddCount,
-  getTarsMemoryAddError,
   getTarsMemoryFailureKey,
 } from './validate';
 
@@ -62,57 +60,6 @@ describe('getTarsMemoryError', () => {
     expect(getTarsMemoryError('semantic', 'x'.repeat(semanticMaxChars + 1))?.key).toBe(
       'com_ui_tars_memory_error_semantic_length',
     );
-  });
-});
-
-describe('getTarsMemoryAddError', () => {
-  const held = Array.from({ length: profileMaxItems }, (_, i) => `item ${i}`);
-
-  it('requires content', () => {
-    expect(getTarsMemoryAddError(' \n- ', [])?.key).toBe('com_ui_field_required');
-  });
-
-  it('counts what the profile holds toward the limit', () => {
-    expect(getTarsMemoryAddError('new', held.slice(1))).toBeNull();
-  });
-
-  it('says the profile is full when it already holds the limit', () => {
-    expect(getTarsMemoryAddError('new', held)).toEqual({
-      key: 'com_ui_tars_memory_error_profile_full',
-      values: { held: profileMaxItems, max: profileMaxItems },
-    });
-    expect(getTarsMemoryAddError('new', [...held, 'extra'])?.key).toBe(
-      'com_ui_tars_memory_error_profile_full',
-    );
-  });
-
-  it('says how many lines are still free when the addition does not fit', () => {
-    expect(getTarsMemoryAddError('new 1\nnew 2\nnew 3', held.slice(2))).toEqual({
-      key: 'com_ui_tars_memory_error_profile_room',
-      values: { held: profileMaxItems - 2, max: profileMaxItems, adding: 3, room: 2 },
-    });
-  });
-
-  it('does not count a line the profile already holds', () => {
-    expect(getTarsMemoryAddError('item 0', held)).toBeNull();
-  });
-
-  it('limits each line', () => {
-    expect(getTarsMemoryAddError('x'.repeat(profileMaxItemChars + 1), [])?.key).toBe(
-      'com_ui_tars_memory_error_profile_length',
-    );
-  });
-});
-
-describe('getTarsMemoryAddCount', () => {
-  it('counts only lines new to the profile, once each', () => {
-    const held = ['a', 'b'];
-    expect(getTarsMemoryAddCount('', held)).toMatchObject({ held: 2, adding: 0, total: 2 });
-    expect(getTarsMemoryAddCount('- a\nc\nc\n\nd', held)).toMatchObject({
-      held: 2,
-      adding: 2,
-      total: 4,
-    });
   });
 });
 
