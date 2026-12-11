@@ -32,6 +32,10 @@ export type TTarsNotificationSettings = {
   /** Links in a notification start here; empty leaves them out. */
   site_url: string;
   retention_days: number;
+  /** Plain text under every notification; empty keeps each template's own line. */
+  footer: string;
+  /** The line a template ends with when `footer` is empty (read-only). */
+  default_footer: string;
 };
 
 export type TTarsNotificationOverview = {
@@ -358,14 +362,21 @@ export type TTarsScheduleNotificationOptions = TTarsScopedNotification & {
   rule: null;
 };
 
+/** A block an admin hid in their own template: kept, so it can be shown again, but not sent. */
+type TTarsNotificationHideable = { hidden?: boolean };
+
 export type TTarsNotificationTemplateContent = {
   subject: string;
   title: string;
   summary: string;
-  facts: { label: string; value: string }[];
-  message?: { label: string; value: string };
+  facts: ({ label: string; value: string } & TTarsNotificationHideable)[];
+  message?: { label: string; value: string } & TTarsNotificationHideable;
+  /** Each names the list variable it shows (`items`); which and in what order is pwc_tars's. */
+  lists?: ({ label: string; items: string } & TTarsNotificationHideable)[];
+  /** Older single-list templates. */
   list?: { label: string; items: string };
-  action?: { label: string; url: string };
+  /** The link is pwc_tars's; an admin changes only the label. */
+  action?: { label: string; url: string } & TTarsNotificationHideable;
   footer?: string;
 };
 
@@ -381,6 +392,8 @@ export type TTarsNotificationTemplate = {
   created_by: string | null;
   updated_at: string | null;
   updated_by: string | null;
+  /** Who last saved it; null for a system template. */
+  updated_by_name: string | null;
   event_name: string | null;
 };
 

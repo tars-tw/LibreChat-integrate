@@ -2488,6 +2488,27 @@ export const testTarsNotificationTemplate = (
 ): NotificationReply<t.TTarsNotificationTemplateTestResult> =>
   request.post(endpoints.tarsNotificationTemplateAction(id, 'test'), data);
 
+/** Saves an event's own template; it replaces the system one until restored. */
+export const saveTarsNotificationTemplate = (
+  code: string,
+  content: t.TTarsNotificationTemplateContent,
+): NotificationReply<t.TTarsNotificationTemplateDetail> =>
+  request.put(endpoints.tarsNotificationEventTemplate(code), { content });
+
+/** Drops an event's own template; its system template is used again. */
+export const restoreTarsNotificationTemplate = (
+  code: string,
+): NotificationReply<t.TTarsNotificationTemplateDetail> =>
+  request.delete(endpoints.tarsNotificationEventTemplate(code));
+
+/** Renders template content being edited, unsaved, with the event's sample values. */
+export const previewTarsNotificationDraft = (
+  code: string,
+  content: t.TTarsNotificationTemplateContent,
+  variables?: Record<string, string | string[]>,
+): NotificationReply<t.TTarsNotificationPreview> =>
+  request.post(endpoints.tarsNotificationEventTemplatePreview(code), { content, variables });
+
 export const getTarsNotificationDispatches = (
   filter?: t.TTarsNotificationDispatchFilter,
 ): NotificationReply<t.TTarsNotificationDispatchPage> =>
