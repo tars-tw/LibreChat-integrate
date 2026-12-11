@@ -5,6 +5,7 @@ import {
   Button,
   Switch,
   Spinner,
+  Textarea,
   OGDialog,
   OGDialogTemplate,
   useToastContext,
@@ -16,11 +17,13 @@ import { useLocalize } from '~/hooks';
 
 const MIN_RETENTION_DAYS = 7;
 const MAX_RETENTION_DAYS = 3650;
+/** pwc_tars `FOOTER_LIMIT`. */
+const MAX_FOOTER_LENGTH = 500;
 
 /**
  * The module-wide switches: whether anything is sent at all, the address links in a
- * notification start from, and how long delivery records are kept. pwc_tars checks
- * each again; the checks here only save a round trip.
+ * notification start from, how long delivery records are kept, and the line every
+ * notification ends with. pwc_tars checks each again; the checks here only save a round trip.
  */
 export default function NotificationSettingsDialog({
   settings,
@@ -34,6 +37,7 @@ export default function NotificationSettingsDialog({
   const [enabled, setEnabled] = useState(settings.enabled);
   const [siteUrl, setSiteUrl] = useState(settings.site_url);
   const [retention, setRetention] = useState(String(settings.retention_days));
+  const [footer, setFooter] = useState(settings.footer ?? '');
   const [showErrors, setShowErrors] = useState(false);
   const update = useUpdateTarsNotificationSettingsMutation();
 
@@ -49,7 +53,7 @@ export default function NotificationSettingsDialog({
       return;
     }
     update.mutate(
-      { enabled, site_url: trimmedUrl, retention_days: days },
+      { enabled, site_url: trimmedUrl, retention_days: days, footer: footer.trim() },
       {
         onSuccess: (reply) => {
           showToast({ message: reply.message ?? localize('com_ui_saved'), status: 'success' });
@@ -140,6 +144,24 @@ export default function NotificationSettingsDialog({
                   })}
                 </p>
               )}
+            </div>
+
+            <div>
+              <Label htmlFor="tars-notif-footer">
+                {localize('com_ui_tars_notif_settings_footer')}
+              </Label>
+              <Textarea
+                id="tars-notif-footer"
+                rows={2}
+                maxLength={MAX_FOOTER_LENGTH}
+                className="mt-1"
+                placeholder={settings.default_footer}
+                value={footer}
+                onChange={(event) => setFooter(event.target.value)}
+              />
+              <p className="text-text-secondary mt-1 text-xs">
+                {localize('com_ui_tars_notif_settings_footer_hint')}
+              </p>
             </div>
           </div>
         }

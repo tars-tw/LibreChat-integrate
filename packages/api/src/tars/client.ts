@@ -24,17 +24,20 @@ export interface TarsFetchOptions {
  * Non-2xx pwc_tars response. `serverMessage` carries the `message` field of the
  * pwc_tars error envelope (`{success: false, message}`) when the body was JSON,
  * so callers can surface the backend's own failure reason (e.g. an MCP tool
- * execution error) instead of a generic status line.
+ * execution error) instead of a generic status line. `serverField` is the input
+ * a validation error names (`{field}`), so a form can mark it.
  */
 export class TarsRequestError extends Error {
   public readonly status: number;
   public readonly serverMessage?: string;
+  public readonly serverField?: string;
 
-  constructor(status: number, path: string, serverMessage?: string) {
+  constructor(status: number, path: string, serverMessage?: string, serverField?: string) {
     super(`pwc_tars request to ${path} returned status ${status}`);
     this.name = 'TarsRequestError';
     this.status = status;
     this.serverMessage = serverMessage;
+    this.serverField = serverField;
   }
 }
 
@@ -54,6 +57,8 @@ export class TarsGuardError extends TarsRequestError {
 export interface TarsErrorReply {
   status: number;
   error: string;
+  /** The input pwc_tars's validation named, when it named one. */
+  field?: string;
 }
 
 /** pwc_tars `/api/km_permission/*` answers `{success, message, data}`; a failure is a 4xx/5xx. */
@@ -71,7 +76,11 @@ export interface TarsAccessEnvelope<T> {
  */
 export function tarsErrorReply(error: unknown, fallback: string): TarsErrorReply {
   if (error instanceof TarsRequestError && error.status >= 400 && error.status < 500) {
-    return { status: error.status, error: error.serverMessage ?? fallback };
+    const reply: TarsErrorReply = { status: error.status, error: error.serverMessage ?? fallback };
+    if (error.serverField != null) {
+      reply.field = error.serverField;
+    }
+    return reply;
   }
   return { status: 500, error: fallback };
 }
@@ -156,18 +165,26 @@ export async function tarsFetch<T>(path: string, options: TarsFetchOptions = {})
     if (!response.ok) {
       logger.error(`[tarsFetch] Unexpected status ${response.status} from ${method} ${url}`);
       let serverMessage: string | undefined;
+      let serverField: string | undefined;
       try {
         /** Most pwc_tars blueprints answer `{message}`; the audit-log one uses `{error}`. */
-        const errorBody = (await response.json()) as { message?: unknown; error?: unknown };
+        const errorBody = (await response.json()) as {
+          message?: unknown;
+          error?: unknown;
+          field?: unknown;
+        };
         if (typeof errorBody?.message === 'string') {
           serverMessage = errorBody.message;
         } else if (typeof errorBody?.error === 'string') {
           serverMessage = errorBody.error;
         }
+        if (typeof errorBody?.field === 'string') {
+          serverField = errorBody.field;
+        }
       } catch {
         /* non-JSON error body */
       }
-      throw new TarsRequestError(response.status, path, serverMessage);
+      throw new TarsRequestError(response.status, path, serverMessage, serverField);
     }
 
     return (await response.json()) as T;

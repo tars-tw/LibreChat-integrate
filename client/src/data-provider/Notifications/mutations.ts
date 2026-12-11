@@ -17,6 +17,8 @@ import type {
   TTarsNotificationRuleInput,
   TTarsScheduleNotification,
   TTarsScheduleNotificationInput,
+  TTarsNotificationTemplateDetail,
+  TTarsNotificationTemplateContent,
   TTarsNotificationTemplateTestInput,
   TTarsNotificationTemplateTestResult,
 } from 'librechat-data-provider';
@@ -113,6 +115,17 @@ export const useTestTarsNotificationTemplateMutation = () =>
     { id: string; data: TTarsNotificationTemplateTestInput },
     TTarsNotificationTemplateTestResult
   >(({ id, data }) => dataService.testTarsNotificationTemplate(id, data));
+
+export const useSaveTarsNotificationTemplateMutation = () =>
+  useNotificationMutation<
+    { code: string; content: TTarsNotificationTemplateContent },
+    TTarsNotificationTemplateDetail
+  >(({ code, content }) => dataService.saveTarsNotificationTemplate(code, content));
+
+export const useRestoreTarsNotificationTemplateMutation = () =>
+  useNotificationMutation<string, TTarsNotificationTemplateDetail>((code) =>
+    dataService.restoreTarsNotificationTemplate(code),
+  );
 
 export const useResendTarsNotificationMutation = () =>
   useNotificationMutation<{ id: string; logIds?: string[] }, { count: number }>(({ id, logIds }) =>

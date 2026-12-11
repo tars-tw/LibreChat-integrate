@@ -71,6 +71,10 @@ export const channelSummaryState = (channel: {
 export const errorMessage = (error: unknown): string | undefined =>
   (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
 
+/** The input a pwc_tars validation error names (`{field}`), e.g. `facts.2.value`. */
+export const errorField = (error: unknown): string | undefined =>
+  (error as { response?: { data?: { field?: string } } })?.response?.data?.field;
+
 export const SMTP_SECURITY: {
   value: TTarsSmtpSecurity;
   labelKey: TranslationKeys;
