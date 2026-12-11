@@ -20,5 +20,4 @@ export type { PermissionConfig } from './AdminSettingsDialog';
 export { adminSaveErrorKey } from './sharingError';
 export { default as ErrorCard } from './ErrorCard';
 export type { ErrorCardAction } from './ErrorCard';
-export { default as OverflowTooltip, isElementOverflowing } from './OverflowTooltip';
-export type { OverflowTooltipProps } from './OverflowTooltip';
+export { default as Highlight, highlightParts } from './Highlight';
