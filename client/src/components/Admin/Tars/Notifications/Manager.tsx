@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Settings2 } from 'lucide-react';
+import { Info, Settings2 } from 'lucide-react';
 import {
   Alert,
   Button,
@@ -10,6 +10,7 @@ import {
   TabsTrigger,
   useToastContext,
 } from '@librechat/client';
+import type { RecordJump, RecordRange } from './Records/helpers';
 import {
   useTarsNotificationOverviewQuery,
   useUpdateTarsNotificationSettingsMutation,
@@ -24,6 +25,8 @@ import ChannelsTab from './Channels';
 import RecordsTab from './Records';
 import RulesTab from './Rules';
 
+const RANGES = new Set<string>(['7', '30', '90']);
+
 /** 通知設定: the overview cards and module switches, then the channel, rule, template and record tabs. */
 export default function NotificationsManager() {
   const localize = useLocalize();
@@ -31,6 +34,8 @@ export default function NotificationsManager() {
   const overview = useTarsNotificationOverviewQuery();
   const update = useUpdateTarsNotificationSettingsMutation();
   const [editingSettings, setEditingSettings] = useState(false);
+  const [tab, setTab] = useState('channels');
+  const [jump, setJump] = useState<RecordJump | null>(null);
   const settings = overview.data?.settings;
 
   if (overview.isError) {
@@ -51,12 +56,39 @@ export default function NotificationsManager() {
       },
     );
 
+  const openRecent = (status: RecordJump['status'], days: number) => {
+    const range = String(days);
+    setJump({
+      status,
+      range: RANGES.has(range) ? (range as RecordRange) : 'all',
+      nonce: Date.now(),
+    });
+    setTab('records');
+  };
+  const switchTab = (next: string) => {
+    setTab(next);
+    if (next !== 'records') {
+      setJump(null);
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="-mt-3 flex flex-wrap items-start justify-between gap-3">
-        <p className="text-text-secondary max-w-3xl text-sm">
-          {localize('com_ui_tars_notif_description')}
-        </p>
+        <div className="flex max-w-3xl flex-wrap items-center gap-x-3 gap-y-1.5">
+          <p className="text-text-secondary text-sm">{localize('com_ui_tars_notif_description')}</p>
+          {settings?.enabled === true && settings.site_url === '' && (
+            <button
+              type="button"
+              title={localize('com_ui_tars_notif_no_site_url')}
+              onClick={() => setEditingSettings(true)}
+              className="bg-status-info-subtle text-status-info focus-visible:ring-ring-primary inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium hover:underline focus-visible:ring-2 focus-visible:outline-none"
+            >
+              <Info className="size-3.5" aria-hidden />
+              {localize('com_ui_tars_notif_no_site_url_short')}
+            </button>
+          )}
+        </div>
         <Button
           variant="outline"
           size="sm"
@@ -82,20 +114,14 @@ export default function NotificationsManager() {
           </div>
         </Alert>
       )}
-      {settings?.enabled === true && settings.site_url === '' && (
-        <Alert variant="info" role="note">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <p className="min-w-[14rem] flex-1">{localize('com_ui_tars_notif_no_site_url')}</p>
-            <Button variant="outline" size="xs" onClick={() => setEditingSettings(true)}>
-              {localize('com_ui_tars_notif_set_site_url')}
-            </Button>
-          </div>
-        </Alert>
-      )}
 
-      <NotificationSummary overview={overview.data} loading={overview.isLoading} />
+      <NotificationSummary
+        overview={overview.data}
+        loading={overview.isLoading}
+        onOpenRecent={openRecent}
+      />
 
-      <Tabs defaultValue="channels">
+      <Tabs value={tab} onValueChange={switchTab}>
         <TabsList variant="underline">
           <TabsTrigger value="channels" variant="underline">
             {localize('com_ui_tars_notif_tab_channels')}
@@ -120,7 +146,7 @@ export default function NotificationsManager() {
           <TemplatesTab />
         </TabsContent>
         <TabsContent value="records" flush className="mt-4">
-          <RecordsTab />
+          <RecordsTab key={jump?.nonce ?? 0} jump={jump ?? undefined} />
         </TabsContent>
       </Tabs>
 

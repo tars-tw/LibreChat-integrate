@@ -1,9 +1,11 @@
 import type { TTarsNotificationLog, TTarsNotificationDispatch } from 'librechat-data-provider';
 import {
-  groupCount,
   rangeStart,
   sourceText,
-  groupStatus,
+  teamsFilter,
+  channelQuery,
+  channelTally,
+  sendingState,
   dispatchState,
   deliveryDetail,
 } from '../helpers';
@@ -54,7 +56,7 @@ const log = (detail: TTarsNotificationLog['response_detail']): TTarsNotification
 describe('notification record helpers', () => {
   it('reads a finished notification by how many deliveries got through', () => {
     expect(dispatchState(dispatch({ sent_count: 2 })).labelKey).toBe(
-      'com_ui_tars_notif_dispatch_done',
+      'com_ui_tars_notif_sending_sent',
     );
     expect(dispatchState(dispatch({ sent_count: 1, failed_count: 1 })).tone).toBe('warning');
     expect(dispatchState(dispatch({ failed_count: 2 })).labelKey).toBe(
@@ -65,13 +67,37 @@ describe('notification record helpers', () => {
     );
   });
 
-  it('turns a status card into the statuses it covers and adds up their counts', () => {
-    const summary = { waiting: 1, pending: 2, sending: 3, done: 4, skipped: 5 };
-    expect(groupStatus('all')).toBeUndefined();
-    expect(groupStatus('sending')).toBe('pending,sending');
-    expect(groupCount(summary, 'sending')).toBe(5);
-    expect(groupCount(summary, 'all')).toBe(15);
-    expect(groupCount(undefined, 'done')).toBe(0);
+  it('reads the state pwc_tars sends, else works it out from the status and counts', () => {
+    expect(sendingState(dispatch({ state: 'failed', sent_count: 3 }))).toBe('failed');
+    expect(sendingState(dispatch({ status: 'sending' }))).toBe('active');
+    expect(sendingState(dispatch({ sent_count: 1, failed_count: 1 }))).toBe('failed');
+    expect(sendingState(dispatch({ sent_count: 1 }))).toBe('sent');
+    expect(sendingState(dispatch({}))).toBe('skipped');
+  });
+
+  it('judges a filtered notification by what reached people through that channel', () => {
+    const partly = dispatch({ state: 'failed', sent_count: 2, failed_count: 1 });
+    expect(dispatchState(partly).labelKey).toBe('com_ui_tars_notif_dispatch_partial');
+    expect(dispatchState(partly, 0).labelKey).toBe('com_ui_tars_notif_dispatch_failed');
+  });
+
+  it('turns a 通知方式 choice into the query pwc_tars reads', () => {
+    expect(channelQuery('all')).toEqual({});
+    expect(channelQuery('email')).toEqual({ channel_type: 'email' });
+    expect(channelQuery(teamsFilter('c1'))).toEqual({ channel_type: 'teams', channel_id: 'c1' });
+  });
+
+  it('tallies a channel against those it was meant to reach', () => {
+    expect(channelTally({ sent: 2, failed: 1, skipped: 4, pending: 0 })).toEqual({
+      reached: 3,
+      tone: 'error',
+    });
+    expect(channelTally({ sent: 0, failed: 0, skipped: 2, pending: 0 })).toEqual({
+      reached: 0,
+      tone: 'neutral',
+    });
+    expect(channelTally({ sent: 1, failed: 0, skipped: 0, pending: 1 }).tone).toBe('info');
+    expect(channelTally({ sent: 2, failed: 0, skipped: 0, pending: 0 }).tone).toBe('success');
   });
 
   it('starts a range on the first day it covers, counting today', () => {
