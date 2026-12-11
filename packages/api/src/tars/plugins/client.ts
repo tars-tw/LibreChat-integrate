@@ -205,6 +205,10 @@ async function fetchTarsServiceManifests(): Promise<ServiceManifests> {
   return { plugins, builtins };
 }
 
+/**
+ * A failed refresh serves the expired listing without renewing it, so the next
+ * call asks pwc_tars again; it throws only when there is no listing to fall back on.
+ */
 async function primeTarsServiceManifests(): Promise<ServiceManifests> {
   const now = Date.now();
   if (manifestsCache && now - manifestsCache.cachedAt < MANIFESTS_TTL_MS) {
@@ -213,10 +217,21 @@ async function primeTarsServiceManifests(): Promise<ServiceManifests> {
   if (manifestsInflight) {
     return manifestsInflight;
   }
+  const stale = manifestsCache;
   manifestsInflight = fetchTarsServiceManifests()
     .then((manifests) => {
       manifestsCache = { ...manifests, cachedAt: Date.now() };
       return manifests;
+    })
+    .catch((error: unknown) => {
+      if (!stale) {
+        throw error;
+      }
+      logger.warn(
+        '[tars-plugins] Could not refresh the pwc_tars tool listing; serving the last one',
+        error,
+      );
+      return stale;
     })
     .finally(() => {
       manifestsInflight = null;
