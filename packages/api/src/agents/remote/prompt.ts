@@ -47,6 +47,7 @@ type FormatAgentMessagesPayload = Parameters<typeof defaultFormatAgentMessages>[
 export interface RemotePromptAgent extends SkillInstructionLocationAgent {
   id: string;
   endpoint?: string | null;
+  maxContextTokens?: number | null;
   instructions?: string | null;
   additional_instructions?: string;
   manualSkillPrimes?: InjectSkillPrimesParams['manualSkillPrimes'];
@@ -202,7 +203,10 @@ export function prepareOpenAIRunPrompt(
       contextAgents as unknown as AttachmentAgents,
     ) as AgentContextAttachmentsByAgentId<IMongoFile>;
     const endpointsByAgentId: AgentAttachmentEndpointsByAgentId = new Map(
-      contextAgents.map((runAgent) => [runAgent.id, { endpoint: runAgent.endpoint ?? undefined }]),
+      contextAgents.map((runAgent) => [
+        runAgent.id,
+        { endpoint: runAgent.endpoint ?? undefined, contextTokens: runAgent.maxContextTokens },
+      ]),
     );
     const agentScopedContext = await buildAgentScopedContext({
       agentIds: contextAgents.map(({ id }) => id),

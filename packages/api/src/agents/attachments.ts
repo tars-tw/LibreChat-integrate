@@ -12,6 +12,7 @@ import type { ServerRequest } from '~/types';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
 import { AGENT_ATTACHMENT_LIMIT_EXCEEDED } from './errors';
 import { AttachmentSizeError } from '~/files/encode/utils';
+import { isLongFilesEnabled } from '~/files/budget';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
 
@@ -354,7 +355,9 @@ export function assertAgentAttachmentLimits({
     [
       'extracted_text',
       stats.extractedTextChars,
-      configuredContextCharLimit ?? fileConfig.fileContextCharLimit,
+      isLongFilesEnabled(fileConfig)
+        ? undefined
+        : (configuredContextCharLimit ?? fileConfig.fileContextCharLimit),
     ],
   ];
 
@@ -528,9 +531,26 @@ export type AgentContextAttachmentsByAgentId<TFile extends FileWithId = IMongoFi
   | null
   | undefined;
 
+/** Where each agent's attachments go; `contextTokens` (its context window) sizes the budget its
+ *  attachment text shares when `fileConfig.longFiles` is on. */
+type AgentAttachmentEndpoint = {
+  endpoint?: string | null;
+  endpointType?: string | null;
+  contextTokens?: number | null;
+};
+
 export type AgentAttachmentEndpointsByAgentId =
-  | Map<string, { endpoint?: string | null; endpointType?: string | null }>
-  | Record<string, { endpoint?: string | null; endpointType?: string | null }>;
+  | Map<string, AgentAttachmentEndpoint>
+  | Record<string, AgentAttachmentEndpoint>;
+
+function getAgentAttachmentEndpoint(
+  endpointsByAgentId: AgentAttachmentEndpointsByAgentId | undefined,
+  agentId: string,
+): AgentAttachmentEndpoint | undefined {
+  return endpointsByAgentId instanceof Map
+    ? endpointsByAgentId.get(agentId)
+    : endpointsByAgentId?.[agentId];
+}
 
 export function collectFileIds<TFile extends FileWithId>(
   files?: Array<TFile | null | undefined> | null,
@@ -861,6 +881,7 @@ export async function buildAgentScopedContext({
         attachments,
         req,
         tokenCountFn,
+        contextTokens: getAgentAttachmentEndpoint(endpointsByAgentId, agentId)?.contextTokens,
       });
       return [agentId, context ?? ''] as const;
     }),

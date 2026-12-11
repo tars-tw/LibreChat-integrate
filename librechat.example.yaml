@@ -1938,6 +1938,13 @@ endpoints:
 #   textFallbackWithoutTools: false
 #   fileContextSizeLimit: 128  # Maximum aggregate model-bound attachment size in one agent turn (MB)
 #   fileContextCharLimit: 1000000  # Maximum aggregate extracted-text characters in one agent turn
+#   # Fit long attachment text to the model instead of refusing the turn: a message's files and
+#   # the agent's own context files share `contextRatio` of the agent's context window (each
+#   # file still capped by fileTokenLimit), a cut file says so in its text, and
+#   # fileContextCharLimit stops refusing turns.
+#   longFiles:
+#     enabled: false
+#     contextRatio: 0.5
 #   endpoints:
 #     agents:
 #       fileLimit: 10

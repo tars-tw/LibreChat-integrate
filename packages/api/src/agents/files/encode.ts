@@ -13,6 +13,7 @@ import type {
   TurnFileConsumers,
 } from 'librechat-data-provider';
 import type { BaseMessage } from '@librechat/agents/langchain';
+import type { Providers } from '@librechat/agents';
 import type { ServerRequest, StrategyFunctions } from '~/types';
 import type { TokenCountFn } from '~/utils/text';
 import {
@@ -23,6 +24,7 @@ import {
 } from '../attachments';
 import { assertModelBoundContent } from '~/middleware/modelBoundContent';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
+import { resolveMessageFileWindow } from '~/files/windows';
 import { countTokens } from '~/utils/tokenizer';
 
 type ContentBlock = Exclude<BaseMessage['content'], string>[number];
@@ -34,6 +36,7 @@ export interface RunFileEncodingAgent {
   model_parameters?: { model?: string };
   imageDetail?: ImageDetail;
   agentContextAttachments?: readonly TFile[];
+  maxContextTokens?: number | null;
   /** How the child receives attachments, settled when its configuration was initialized. */
   deliveryRouting: TurnDeliveryRouting;
   fileConsumers?: TurnFileConsumers;
@@ -45,6 +48,7 @@ export interface RunFileEncodingParams {
   model?: string;
   useResponsesApi?: boolean;
   imageDetail?: ImageDetail;
+  contextTokens?: number | null;
 }
 
 type MediaEncoder<T> = (
@@ -67,6 +71,7 @@ export interface RunFileMessageEncoderDeps {
     attachments: TFile[];
     req: ServerRequest;
     tokenCountFn: TokenCountFn;
+    contextTokens?: number | null;
   }) => Promise<string | undefined>;
 }
 
@@ -115,10 +120,9 @@ export function createRunFileMessageEncoder(
     if (compatibleFiles.length !== sharedFiles.length) {
       throw new AgentAttachmentPolicyError();
     }
+    const scopedFiles = (agent.agentContextAttachments ?? []).map(resolveDelivery);
     const budgetFiles = new Map(
-      [...(agent.agentContextAttachments ?? []).map(resolveDelivery), ...sharedFiles].map(
-        (file) => [file.file_id, file] as const,
-      ),
+      [...scopedFiles, ...sharedFiles].map((file) => [file.file_id, file] as const),
     );
     assertAgentAttachmentLimits({
       attachments: [...budgetFiles.values()].filter(
@@ -128,7 +132,7 @@ export function createRunFileMessageEncoder(
       endpoint,
     });
     assertModelBoundContent({ filters: deps.req.config?.filters, files: sharedFiles });
-    return { agent, params, sharedFiles, fileConfig, endpointConfig };
+    return { agent, params, sharedFiles, scopedFiles, fileConfig, endpointConfig };
   }
 
   function validate(files: TFile[], agentId: string): void {
@@ -137,7 +141,10 @@ export function createRunFileMessageEncoder(
 
   async function encode(files: TFile[], agentId: string): Promise<BaseMessage[]> {
     if (files.length === 0) return [];
-    const { agent, params, sharedFiles, fileConfig, endpointConfig } = prepare(files, agentId);
+    const { agent, params, sharedFiles, scopedFiles, fileConfig, endpointConfig } = prepare(
+      files,
+      agentId,
+    );
     const images: TFile[] = [];
     const documents: TFile[] = [];
     const audios: TFile[] = [];
@@ -183,17 +190,39 @@ export function createRunFileMessageEncoder(
       }
     }
 
-    const encodeMedia = <T>(encoder: MediaEncoder<T>, inputs: TFile[], empty: T): Promise<T> =>
+    const contextTokens = resolveMessageFileWindow(
+      {
+        req: deps.req,
+        provider: agent.provider as Providers,
+        endpoint: params.endpoint,
+        readers: [{ id: agentId, maxContextTokens: agent.maxContextTokens }],
+        attachmentsByAgentId: new Map([[agentId, scopedFiles]]),
+        deliveryPathOf: (file) => file.llmDeliveryPath,
+      },
+      { files: sharedFiles },
+    );
+    const documentParams = contextTokens != null ? { ...params, contextTokens } : params;
+    const encodeMedia = <T>(
+      encoder: MediaEncoder<T>,
+      inputs: TFile[],
+      empty: T,
+      callParams: RunFileEncodingParams = params,
+    ): Promise<T> =>
       inputs.length > 0
-        ? encoder(deps.req, inputs, params, deps.getStrategyFunctions)
+        ? encoder(deps.req, inputs, callParams, deps.getStrategyFunctions)
         : Promise.resolve(empty);
     const [imageResult, documentResult, audioResult, videoResult, text] = await Promise.all([
       encodeMedia(deps.encodeImages, images, { image_urls: [] }),
-      encodeMedia(deps.encodeDocuments, documents, { documents: [] }),
+      encodeMedia(deps.encodeDocuments, documents, { documents: [] }, documentParams),
       encodeMedia(deps.encodeAudios, audios, { audios: [] }),
       encodeMedia(deps.encodeVideos, videos, { videos: [] }),
       textFiles.length > 0
-        ? deps.extractText({ attachments: textFiles, req: deps.req, tokenCountFn: countTokens })
+        ? deps.extractText({
+            attachments: textFiles,
+            req: deps.req,
+            tokenCountFn: countTokens,
+            ...(contextTokens != null ? { contextTokens } : {}),
+          })
         : Promise.resolve(undefined),
     ]);
     if (

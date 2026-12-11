@@ -80,6 +80,13 @@ export type PptxMetafileConfig = {
   idleWorkerMs?: number;
 };
 
+/** Fits long attachment text to the model's context window instead of refusing the turn. */
+export type LongFilesConfig = {
+  enabled?: boolean;
+  /** Share of each agent's context window the attachment text it cannot prune may take. */
+  contextRatio?: number;
+};
+
 export type FileConfig = {
   /** Enable after all replicas and rollback targets support retained file destinations. */
   retainedFileCleanup?: boolean;
@@ -102,6 +109,7 @@ export type FileConfig = {
   fileContextSizeLimit?: number;
   /** Maximum aggregate extracted-text characters admitted into one agent turn. */
   fileContextCharLimit?: number;
+  longFiles?: LongFilesConfig;
   serverFileSizeLimit?: number;
   avatarSizeLimit?: number;
   clientImageResize?: {
@@ -155,6 +163,7 @@ export type FileConfigInput = {
   avatarSizeLimit?: number;
   fileContextSizeLimit?: number;
   fileContextCharLimit?: number;
+  longFiles?: LongFilesConfig;
   clientImageResize?: {
     enabled?: boolean;
     maxWidth?: number;

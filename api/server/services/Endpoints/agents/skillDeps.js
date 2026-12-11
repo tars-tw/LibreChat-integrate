@@ -240,6 +240,7 @@ function buildAgentToolContext({ agent, config }) {
       model_parameters: config.model_parameters,
       imageDetail: config.imageDetail,
       agentContextAttachments: config.agentContextAttachments,
+      maxContextTokens: config.maxContextTokens,
       fileConsumers: config.fileConsumers,
       deliveryRouting: config.deliveryRouting,
     },
