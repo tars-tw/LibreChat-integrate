@@ -123,6 +123,38 @@ describe('relayTarsNotification', () => {
       error: '還有 1 條通知規則使用這個 Teams 目的地（HR）',
     });
   });
+
+  it("saves an event's own template, keeping the event code inside the path", async () => {
+    const content = { subject: '主旨', title: '標題', facts: [] };
+    await relayTarsNotification(routeOf('put', '/events/:code/template'), {
+      tarsId: 'admin-1',
+      params: { code: 'kb_schedule.finished' },
+      body: { content },
+    });
+
+    const { url, init } = lastCall();
+    expect(url).toBe(`${BASE_URL}/api/notification/events/kb_schedule.finished/template`);
+    expect(init.method).toBe('PUT');
+    expect(JSON.parse(init.body as string)).toEqual({ content });
+  });
+
+  it('relays the field a template check names, so the editor can mark it', async () => {
+    fetchSpy.mockResolvedValue(
+      reply(400, { success: false, message: '請填寫標題', field: 'facts.2.value' }),
+    );
+
+    const error = await relayTarsNotification(routeOf('post', '/events/:code/template/preview'), {
+      tarsId: 'admin-1',
+      params: { code: 'ad_sync.finished' },
+      body: { content: {} },
+    }).catch((caught: unknown) => caught);
+
+    expect(tarsErrorReply(error, 'fallback')).toEqual({
+      status: 400,
+      error: '請填寫標題',
+      field: 'facts.2.value',
+    });
+  });
 });
 
 describe('relayTarsScheduleNotification', () => {
