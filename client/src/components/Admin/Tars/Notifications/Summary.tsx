@@ -1,4 +1,4 @@
-import { Mail, Send, CircleX, ListChecks, MessagesSquare } from 'lucide-react';
+import { Mail, Send, CircleX, ListChecks, ChevronRight, MessagesSquare } from 'lucide-react';
 import type { TTarsNotificationOverview } from 'librechat-data-provider';
 import type { LucideIcon } from 'lucide-react';
 import type { TranslationKeys } from '~/hooks';
@@ -25,7 +25,13 @@ const EMAIL_STATES: Record<EmailState, { labelKey: TranslationKeys; tone: Tone }
   not_configured: { labelKey: 'com_ui_tars_notif_email_not_configured', tone: 'warning' },
 };
 
-/** One status tile: what it is, where it stands, and a line of detail to check it by. */
+const CARD_CLASS =
+  'bg-surface-primary border-border-light flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left';
+
+/**
+ * One status tile: what it is, where it stands, and a line of detail to check it by. With
+ * `onOpen` it is a button that opens the records behind its number (`openLabel` says which).
+ */
 function StatusCard({
   icon: Icon,
   tone,
@@ -33,6 +39,8 @@ function StatusCard({
   value,
   detail,
   loading,
+  openLabel,
+  onOpen,
 }: {
   icon: LucideIcon;
   tone: Tone;
@@ -40,9 +48,11 @@ function StatusCard({
   value: string;
   detail?: string;
   loading: boolean;
+  openLabel?: string;
+  onOpen?: () => void;
 }) {
-  return (
-    <div className="bg-surface-primary border-border-light flex min-w-0 items-center gap-3 rounded-xl border p-3">
+  const body = (
+    <>
       <span
         aria-hidden="true"
         className={cn(
@@ -63,7 +73,28 @@ function StatusCard({
           </span>
         )}
       </span>
-    </div>
+    </>
+  );
+  if (onOpen == null) {
+    return <div className={CARD_CLASS}>{body}</div>;
+  }
+  return (
+    <button
+      type="button"
+      title={openLabel}
+      onClick={onOpen}
+      className={cn(
+        CARD_CLASS,
+        'group hover:bg-surface-secondary focus-visible:ring-ring-primary transition-colors focus-visible:ring-2 focus-visible:outline-none',
+      )}
+    >
+      {body}
+      <ChevronRight
+        className="text-text-tertiary group-hover:text-text-primary ml-auto size-4 shrink-0 transition-colors"
+        aria-hidden
+      />
+      {openLabel != null && <span className="sr-only">{openLabel}</span>}
+    </button>
   );
 }
 
@@ -75,9 +106,12 @@ function StatusCard({
 export default function NotificationSummary({
   overview,
   loading,
+  onOpenRecent,
 }: {
   overview: TTarsNotificationOverview | null | undefined;
   loading: boolean;
+  /** Opens 收件明細 on the last days' live deliveries with that status. */
+  onOpenRecent?: (status: 'sent' | 'failed', days: number) => void;
 }) {
   const localize = useLocalize();
   const busy = loading || overview == null;
@@ -138,6 +172,8 @@ export default function NotificationSummary({
           waiting > 0 ? localize('com_ui_tars_notif_waiting', { 0: String(waiting) }) : undefined
         }
         loading={busy}
+        openLabel={localize('com_ui_tars_notif_card_open_sent', { 0: days })}
+        onOpen={onOpenRecent != null ? () => onOpenRecent('sent', recent.days) : undefined}
       />
       <StatusCard
         icon={CircleX}
@@ -150,6 +186,8 @@ export default function NotificationSummary({
             : undefined
         }
         loading={busy}
+        openLabel={localize('com_ui_tars_notif_card_open_failed', { 0: days })}
+        onOpen={onOpenRecent != null ? () => onOpenRecent('failed', recent.days) : undefined}
       />
     </div>
   );

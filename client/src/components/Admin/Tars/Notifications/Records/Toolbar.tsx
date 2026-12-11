@@ -1,18 +1,67 @@
 import { RefreshCw } from 'lucide-react';
-import { Radio, Button, Spinner, FilterInput } from '@librechat/client';
+import { Radio, Button, Spinner, Dropdown, FilterInput } from '@librechat/client';
 import type { ReactNode } from 'react';
-import type { RecordRange } from './helpers';
-import { RECORD_RANGES } from './helpers';
+import type { ChannelFilter, RecordFilters, RecordRange } from './helpers';
+import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import { useTarsNotificationChannelsQuery } from '~/data-provider';
+import { RECORD_RANGES, teamsFilter } from './helpers';
 import { useLocalize } from '~/hooks';
 
-/** The search, the date range and a refresh over either record list, with its own filters between. */
+/** 通知方式: Email, Teams, and each Teams destination once there is more than one. */
+function ChannelPicker({
+  value,
+  onChange,
+}: {
+  value: ChannelFilter;
+  onChange: (value: ChannelFilter) => void;
+}) {
+  const localize = useLocalize();
+  const dropdownSearch = useTarsDropdownSearch();
+  const channels = useTarsNotificationChannelsQuery();
+  const teams = channels.data?.teams ?? [];
+  const several = teams.length > 1;
+
+  return (
+    <Dropdown
+      {...dropdownSearch}
+      value={value}
+      options={[
+        { value: 'all', label: localize('com_ui_tars_notif_log_any_channel') },
+        { value: 'email', label: localize('com_ui_tars_notif_channel_email') },
+        {
+          value: 'teams',
+          label: localize(
+            several
+              ? 'com_ui_tars_notif_record_channel_teams_all'
+              : 'com_ui_tars_notif_channel_teams',
+          ),
+        },
+        ...(several
+          ? teams.map((channel) => ({
+              value: teamsFilter(channel.id),
+              label: localize('com_ui_tars_notif_record_channel_teams_one', { 0: channel.name }),
+            }))
+          : []),
+      ]}
+      onChange={(next) => onChange(next as ChannelFilter)}
+      ariaLabel={localize('com_ui_tars_notif_log_channel')}
+      variant="compact"
+      sizeClasses="min-w-[9rem]"
+    />
+  );
+}
+
+/**
+ * The filters over either record list: search, 通知方式, the list's own filters, the period
+ * and a refresh. 通知方式 and the period are the tab's, so they carry over between lists.
+ */
 export default function Toolbar({
   idPrefix,
   searchLabel,
   keyword,
   onKeyword,
-  range,
-  onRange,
+  filters,
+  onFilters,
   refreshing,
   onRefresh,
   children,
@@ -21,8 +70,8 @@ export default function Toolbar({
   searchLabel: string;
   keyword: string;
   onKeyword: (value: string) => void;
-  range: RecordRange;
-  onRange: (range: RecordRange) => void;
+  filters: RecordFilters;
+  onFilters: (patch: Partial<RecordFilters>) => void;
   refreshing: boolean;
   onRefresh: () => void;
   children?: ReactNode;
@@ -39,6 +88,7 @@ export default function Toolbar({
         onClear={() => onKeyword('')}
         containerClassName="min-w-[14rem] flex-1 md:max-w-xs"
       />
+      <ChannelPicker value={filters.channel} onChange={(channel) => onFilters({ channel })} />
       {children}
       <Radio
         aria-label={localize('com_ui_tars_notif_range')}
@@ -47,22 +97,23 @@ export default function Toolbar({
           value: option.value,
           label: localize(option.labelKey),
         }))}
-        value={range}
-        onChange={(value) => onRange(value as RecordRange)}
+        value={filters.range}
+        onChange={(value) => onFilters({ range: value as RecordRange })}
       />
       <Button
         variant="outline"
-        size="sm"
+        size="icon"
         className="ml-auto"
+        aria-label={localize('com_ui_tars_notif_refresh')}
+        title={localize('com_ui_tars_notif_refresh')}
         disabled={refreshing}
         onClick={onRefresh}
       >
         {refreshing ? (
-          <Spinner className="icon-sm mr-1" />
+          <Spinner className="icon-sm" />
         ) : (
-          <RefreshCw className="icon-sm mr-1" aria-hidden />
+          <RefreshCw className="icon-sm" aria-hidden />
         )}
-        {localize('com_ui_tars_notif_refresh')}
       </Button>
     </div>
   );
