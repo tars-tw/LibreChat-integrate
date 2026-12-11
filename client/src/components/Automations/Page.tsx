@@ -544,21 +544,6 @@ export default function AutomationsBody() {
             <h1 className="text-text-primary shrink-0 text-base font-semibold">
               {localize('com_ui_automations')}
             </h1>
-            <TabsList
-              aria-label={localize('com_ui_automations')}
-              className="order-last w-full flex-wrap justify-start md:order-none md:w-auto"
-            >
-              <TabsTrigger value="automations">{localize('com_ui_automations')}</TabsTrigger>
-              <TabsTrigger value="activity">{localize('com_ui_events_activity')}</TabsTrigger>
-              {setup && (
-                <TabsTrigger value="connections">
-                  {localize('com_ui_events_connections')}
-                </TabsTrigger>
-              )}
-              {manage && (
-                <TabsTrigger value="all">{localize('com_ui_automations_all_activity')}</TabsTrigger>
-              )}
-            </TabsList>
             <div className="ms-auto flex shrink-0 items-center gap-2">
               <Create agents={pickable} onSchedule={() => openSchedule(NEW_SCHEDULE)} />
             </div>
@@ -568,6 +553,28 @@ export default function AutomationsBody() {
           <p className="text-text-secondary mb-4 max-w-3xl text-sm text-pretty">
             {localize('com_ui_automations_description')}
           </p>
+          <TabsList
+            variant="underline"
+            aria-label={localize('com_ui_automations')}
+            className="mb-4"
+          >
+            <TabsTrigger value="automations" variant="underline">
+              {localize('com_ui_automations')}
+            </TabsTrigger>
+            <TabsTrigger value="activity" variant="underline">
+              {localize('com_ui_events_activity')}
+            </TabsTrigger>
+            {setup && (
+              <TabsTrigger value="connections" variant="underline">
+                {localize('com_ui_events_connections')}
+              </TabsTrigger>
+            )}
+            {manage && (
+              <TabsTrigger value="all" variant="underline">
+                {localize('com_ui_automations_all_activity')}
+              </TabsTrigger>
+            )}
+          </TabsList>
           <TabsContent value="automations" flush>
             <Automations
               focus={focus}

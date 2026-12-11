@@ -17,6 +17,7 @@ import type {
   TTarsNotificationDispatchFilter,
   TTarsNotificationDispatchDetail,
   TTarsNotificationTemplateDetail,
+  TTarsNotificationTemplateContent,
 } from 'librechat-data-provider';
 import type { QueryKey, QueryObserverResult } from '@tanstack/react-query';
 
@@ -33,6 +34,7 @@ function useNotificationQuery<T>(
   options: {
     enabled?: boolean;
     keepPreviousData?: boolean;
+    retry?: boolean;
     refetchInterval?: (data: T | null | undefined) => number | false;
   } = {},
 ): QueryObserverResult<T | null> {
@@ -92,6 +94,27 @@ export const useTarsNotificationPreviewQuery = (
     ['preview', id, variables ?? null],
     () => dataService.previewTarsNotificationTemplate(id ?? '', variables),
     { enabled: id != null, keepPreviousData: true },
+  );
+
+/**
+ * Template content being edited, rendered without saving. pwc_tars checks it on every
+ * render and answers 400 with the `field` at fault, which is the editor's live check, so a
+ * refusal is not retried; the last good preview stays on screen meanwhile.
+ */
+export const useTarsNotificationDraftPreviewQuery = (
+  code: string,
+  content: TTarsNotificationTemplateContent | null,
+  variables?: Record<string, string | string[]>,
+) =>
+  useNotificationQuery<TTarsNotificationPreview>(
+    ['draft-preview', code, content, variables ?? null],
+    () =>
+      dataService.previewTarsNotificationDraft(
+        code,
+        content as TTarsNotificationTemplateContent,
+        variables,
+      ),
+    { enabled: content != null, keepPreviousData: true, retry: false },
   );
 
 /** The lists are read again every few seconds while a row on show is still being sent. */

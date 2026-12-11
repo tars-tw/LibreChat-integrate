@@ -1,15 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { Spinner, Dropdown, EmptyState } from '@librechat/client';
 import { Send, Clock, Inbox, XCircle, BellOff, CheckCircle2 } from 'lucide-react';
 import type {
   TTarsNotificationLogFilter,
   TTarsNotificationLogStatus,
-  TTarsNotificationChannelType,
 } from 'librechat-data-provider';
 import type { LucideIcon } from 'lucide-react';
-import type { RecordRange } from './helpers';
+import type { LogKindFilter, LogStatusFilter, RecordListProps } from './helpers';
+import { TONE_TINTS, rangeStart, channelQuery, LOG_STATUSES } from './helpers';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
-import { TONE_TINTS, rangeStart, LOG_STATUSES } from './helpers';
 import { useTarsNotificationLogsQuery } from '~/data-provider';
 import { CountCard } from '../../Operations/Summary';
 import { useLocalize, useDebounce } from '~/hooks';
@@ -17,10 +16,7 @@ import LoadFailed from '../LoadFailed';
 import Pager from '../../Audit/Pager';
 import Delivery from './Delivery';
 import Toolbar from './Toolbar';
-
-type StatusFilter = 'all' | TTarsNotificationLogStatus;
-type ChannelFilter = 'all' | TTarsNotificationChannelType;
-type KindFilter = 'all' | 'live' | 'test';
+import usePage from './usePage';
 
 const STATUS_ORDER: readonly (readonly [TTarsNotificationLogStatus, LucideIcon])[] = [
   ['sent', CheckCircle2],
@@ -33,38 +29,41 @@ const STATUS_ORDER: readonly (readonly [TTarsNotificationLogStatus, LucideIcon])
  * 收件明細: every delivery to one recipient, test sends included, newest first. The cards
  * count the filtered set per status; a delivery that belongs to a notification opens it.
  */
-export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void }) {
+export default function Logs({
+  filters,
+  onFilters,
+  onCounts,
+  onOpen,
+  initial,
+}: RecordListProps & {
+  /** Where a summary card opened the list: one status, live or test sends. */
+  initial?: { status: LogStatusFilter; kind: LogKindFilter };
+}) {
   const localize = useLocalize();
   const dropdownSearch = useTarsDropdownSearch();
-  const [status, setStatus] = useState<StatusFilter>('all');
-  const [channel, setChannel] = useState<ChannelFilter>('all');
-  const [kind, setKind] = useState<KindFilter>('all');
+  const [status, setStatus] = useState<LogStatusFilter>(initial?.status ?? 'all');
+  const [kind, setKind] = useState<LogKindFilter>(initial?.kind ?? 'all');
   const [keyword, setKeyword] = useState('');
-  const [range, setRange] = useState<RecordRange>('30');
-  const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(20);
   const search = useDebounce(keyword.trim(), 400);
 
+  const [page, setPage] = usePage(JSON.stringify([filters, status, kind, search, pageSize]));
   const filter = useMemo<TTarsNotificationLogFilter>(
     () => ({
       page,
       page_size: pageSize,
+      event_code: filters.event === '' ? undefined : filters.event,
       status: status === 'all' ? undefined : status,
-      channel_type: channel === 'all' ? undefined : channel,
       is_test: kind === 'all' ? undefined : kind === 'test',
-      start: rangeStart(range),
+      start: rangeStart(filters.range),
       keyword: search === '' ? undefined : search,
+      ...channelQuery(filters.channel),
     }),
-    [page, pageSize, status, channel, kind, range, search],
+    [page, pageSize, filters, status, kind, search],
   );
   const list = useTarsNotificationLogsQuery(filter);
-
-  const narrow =
-    <T,>(set: (value: T) => void) =>
-    (value: T) => {
-      set(value);
-      setPage(1);
-    };
+  const byEvent = list.data?.by_event;
+  useEffect(() => onCounts(byEvent), [byEvent, onCounts]);
 
   if (list.isError && list.data == null) {
     return <LoadFailed onRetry={() => void list.refetch()} />;
@@ -74,7 +73,12 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const count = (key: TTarsNotificationLogStatus) => data?.summary?.[key] ?? 0;
-  const filtered = status !== 'all' || channel !== 'all' || kind !== 'all' || search !== '';
+  const filtered =
+    filters.event !== '' ||
+    filters.channel !== 'all' ||
+    status !== 'all' ||
+    kind !== 'all' ||
+    search !== '';
 
   return (
     <div className="space-y-4">
@@ -91,7 +95,7 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
           iconClassName="text-text-primary"
           pressed={status === 'all'}
           loading={list.isLoading}
-          onClick={() => narrow(setStatus)('all')}
+          onClick={() => setStatus('all')}
         />
         {STATUS_ORDER.map(([key, Icon]) => {
           const config = LOG_STATUSES[key];
@@ -106,7 +110,7 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
               iconClassName={iconClassName}
               pressed={status === key}
               loading={list.isLoading}
-              onClick={() => narrow(setStatus)(status === key ? 'all' : key)}
+              onClick={() => setStatus(status === key ? 'all' : key)}
             />
           );
         })}
@@ -116,25 +120,12 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
         idPrefix="tars-notif-log"
         searchLabel={localize('com_ui_tars_notif_log_search')}
         keyword={keyword}
-        onKeyword={narrow(setKeyword)}
-        range={range}
-        onRange={narrow(setRange)}
+        onKeyword={setKeyword}
+        filters={filters}
+        onFilters={onFilters}
         refreshing={list.isFetching}
         onRefresh={() => void list.refetch()}
       >
-        <Dropdown
-          {...dropdownSearch}
-          value={channel}
-          options={[
-            { value: 'all', label: localize('com_ui_tars_notif_log_any_channel') },
-            { value: 'email', label: localize('com_ui_tars_notif_channel_email') },
-            { value: 'teams', label: localize('com_ui_tars_notif_channel_teams') },
-          ]}
-          onChange={(value) => narrow(setChannel)(value as ChannelFilter)}
-          ariaLabel={localize('com_ui_tars_notif_log_channel')}
-          variant="compact"
-          sizeClasses="min-w-[8rem]"
-        />
         <Dropdown
           {...dropdownSearch}
           value={kind}
@@ -143,7 +134,7 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
             { value: 'live', label: localize('com_ui_tars_notif_log_kind_live') },
             { value: 'test', label: localize('com_ui_tars_notif_log_kind_test') },
           ]}
-          onChange={(value) => narrow(setKind)(value as KindFilter)}
+          onChange={(value) => setKind(value as LogKindFilter)}
           ariaLabel={localize('com_ui_tars_notif_log_kind')}
           variant="compact"
           sizeClasses="min-w-[8rem]"
@@ -168,7 +159,7 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
         </p>
       )}
       {items.length > 0 && (
-        <ul className="space-y-2">
+        <ul className="divide-border-light border-border-light bg-surface-primary divide-y overflow-hidden rounded-xl border">
           {items.map((log) => {
             const dispatchId = log.dispatch_id;
             return (
@@ -176,6 +167,7 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
                 key={log.id}
                 log={log}
                 showSubject
+                framed={false}
                 onOpen={dispatchId != null ? () => onOpen(dispatchId) : undefined}
               />
             );
@@ -189,7 +181,7 @@ export default function Logs({ onOpen }: { onOpen: (dispatchId: string) => void 
           total={total}
           pageSize={pageSize}
           onPageChange={setPage}
-          onPageSizeChange={narrow(setPageSize)}
+          onPageSizeChange={setPageSize}
         />
       )}
     </div>

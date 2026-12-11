@@ -25,6 +25,15 @@ export type TTarsNotificationDispatchStatus =
   | 'done'
   | 'skipped';
 export type TTarsNotificationLogStatus = 'pending' | 'sent' | 'failed' | 'skipped';
+
+/** How a notification's sending went, as 發送紀錄 groups it (pwc_tars `list_dispatches` `state`). */
+export type TTarsNotificationDispatchState = 'active' | 'sent' | 'failed' | 'skipped';
+
+/** One notification's deliveries through one channel, by status. */
+export type TTarsNotificationChannelCounts = Record<TTarsNotificationLogStatus, number>;
+
+/** Per event code: how many records the other filters leave, and how many of them failed. */
+export type TTarsNotificationEventCounts = Record<string, { total: number; failed: number }>;
 export type TTarsSmtpSecurity = 'starttls' | 'ssl' | 'none';
 
 export type TTarsNotificationSettings = {
@@ -32,6 +41,10 @@ export type TTarsNotificationSettings = {
   /** Links in a notification start here; empty leaves them out. */
   site_url: string;
   retention_days: number;
+  /** Plain text under every notification; empty keeps each template's own line. */
+  footer: string;
+  /** The line a template ends with when `footer` is empty (read-only). */
+  default_footer: string;
 };
 
 export type TTarsNotificationOverview = {
@@ -358,14 +371,21 @@ export type TTarsScheduleNotificationOptions = TTarsScopedNotification & {
   rule: null;
 };
 
+/** A block an admin hid in their own template: kept, so it can be shown again, but not sent. */
+type TTarsNotificationHideable = { hidden?: boolean };
+
 export type TTarsNotificationTemplateContent = {
   subject: string;
   title: string;
   summary: string;
-  facts: { label: string; value: string }[];
-  message?: { label: string; value: string };
+  facts: ({ label: string; value: string } & TTarsNotificationHideable)[];
+  message?: { label: string; value: string } & TTarsNotificationHideable;
+  /** Each names the list variable it shows (`items`); which and in what order is pwc_tars's. */
+  lists?: ({ label: string; items: string } & TTarsNotificationHideable)[];
+  /** Older single-list templates. */
   list?: { label: string; items: string };
-  action?: { label: string; url: string };
+  /** The link is pwc_tars's; an admin changes only the label. */
+  action?: { label: string; url: string } & TTarsNotificationHideable;
   footer?: string;
 };
 
@@ -381,6 +401,8 @@ export type TTarsNotificationTemplate = {
   created_by: string | null;
   updated_at: string | null;
   updated_by: string | null;
+  /** Who last saved it; null for a system template. */
+  updated_by_name: string | null;
   event_name: string | null;
 };
 
@@ -441,6 +463,12 @@ export type TTarsNotificationDispatch = {
   created_at: string | null;
   updated_at: string | null;
   completed_at: string | null;
+  /** List rows only: how its sending went, through the channel filtered on when there is one. */
+  state?: TTarsNotificationDispatchState;
+  /** List rows only: its deliveries per channel. */
+  channels?: Partial<Record<TTarsNotificationChannelType, TTarsNotificationChannelCounts>>;
+  /** List rows only: why its first failed delivery failed. */
+  first_error?: string | null;
 };
 
 export type TTarsNotificationLog = {
@@ -476,12 +504,20 @@ export type TTarsNotificationDispatchDetail = TTarsNotificationDispatch & {
 export type TTarsNotificationDispatchPage = TTarsNotificationPage<
   TTarsNotificationDispatch,
   Record<TTarsNotificationDispatchStatus, number>
->;
+> & {
+  /** Counts per sending state, before the state filter. */
+  states?: Record<TTarsNotificationDispatchState, number>;
+  /** Per event, before the event and state filters: the numbers beside 發送紀錄's events. */
+  by_event?: TTarsNotificationEventCounts;
+};
 
 export type TTarsNotificationLogPage = TTarsNotificationPage<
   TTarsNotificationLog,
   Record<TTarsNotificationLogStatus, number>
->;
+> & {
+  /** Per event, before the event and status filters. */
+  by_event?: TTarsNotificationEventCounts;
+};
 
 /** Shared by both record lists; `start` / `end` take a Taipei date (YYYY-MM-DD) or an ISO time. */
 export type TTarsNotificationRecordFilter = {
@@ -491,17 +527,21 @@ export type TTarsNotificationRecordFilter = {
   start?: string;
   end?: string;
   keyword?: string;
+  channel_type?: TTarsNotificationChannelType;
+  /** One channel: a Teams destination, or the SMTP channel. */
+  channel_id?: string;
 };
 
 export type TTarsNotificationDispatchFilter = TTarsNotificationRecordFilter & {
   /** Comma-separated statuses. */
   status?: string;
+  /** Comma-separated sending states. */
+  state?: string;
   outcome?: string;
 };
 
 export type TTarsNotificationLogFilter = TTarsNotificationRecordFilter & {
   status?: string;
-  channel_type?: TTarsNotificationChannelType;
   dispatch_id?: string;
   is_test?: boolean;
 };

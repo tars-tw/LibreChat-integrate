@@ -628,6 +628,10 @@ export const tarsNotificationSettings = () => tarsNotifications('/settings');
 export const tarsNotificationEvents = () => tarsNotifications('/events');
 export const tarsNotificationEvent = (code: string) =>
   tarsNotifications(`/events/${encodeURIComponent(code)}`);
+export const tarsNotificationEventTemplate = (code: string) =>
+  `${tarsNotificationEvent(code)}/template`;
+export const tarsNotificationEventTemplatePreview = (code: string) =>
+  `${tarsNotificationEventTemplate(code)}/preview`;
 export const tarsNotificationChannels = () => tarsNotifications('/channels');
 export const tarsNotificationEmail = () => tarsNotifications('/channels/email');
 export const tarsNotificationEmailTest = () => tarsNotifications('/channels/email/test');
