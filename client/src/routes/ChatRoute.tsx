@@ -27,6 +27,7 @@ import {
   getDefaultModelSpec,
   getModelSpecPreset,
   getLocalStorageItems,
+  withoutSavedAgent,
   hasModelSelection,
   isNotFoundError,
   isTemporaryConversation,
@@ -381,15 +382,7 @@ export default function ChatRoute() {
       if (specPreset) {
         return specPreset;
       }
-      if (
-        storedSelection?.endpoint &&
-        storedSelection.model &&
-        !storedSelection.spec &&
-        endpointsQuery.data?.[storedSelection.endpoint]?.type === EModelEndpoint.custom
-      ) {
-        return { ...storedSelection, model: undefined, [rememberedModel]: storedSelection.model };
-      }
-      return storedSelection;
+      return withoutSavedAgent(storedSelection, startupConfig?.tarsAuth === true);
     };
 
     if (isNewConvo && endpointsQuery.data) {

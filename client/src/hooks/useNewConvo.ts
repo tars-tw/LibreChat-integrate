@@ -84,13 +84,14 @@ function restoreRememberedTarget(
   conversation: TConversation,
   endpoint: EModelEndpoint,
   index: number,
+  forgetSavedAgent: boolean,
 ): TConversation {
   if (conversation.spec || conversation.model || conversation.agent_id) {
     return conversation;
   }
   if (isAgentsEndpoint(endpoint)) {
     const agentId = localStorage.getItem(`${LocalStorageKeys.AGENT_ID_PREFIX}${index}`);
-    return agentId && !isEphemeralAgentId(agentId)
+    return !forgetSavedAgent && agentId && !isEphemeralAgentId(agentId)
       ? { ...conversation, endpoint, agent_id: agentId }
       : conversation;
   }
@@ -114,7 +115,8 @@ const useNewConvo = (index = 0, { routed = true }: { routed?: boolean } = {}) =>
   const setSubmission = useSetAtom(submissionByIndex(index));
   const { data: endpointsConfig = {} as TEndpointsConfig } = useGetEndpointsQuery();
   const queryClient = useQueryClient();
-  const storedAgentId = getLocalStorageItems().lastConversationSetup?.agent_id;
+  const forgetSavedAgent = startupConfig?.tarsAuth === true;
+  const storedAgentId = getLocalStorageItems({ forgetSavedAgent }).lastConversationSetup?.agent_id;
   const storedAgent = queryClient.getQueryState<Agent>([QueryKeys.agent, storedAgentId]);
   const agentsMap = useMemo<TAgentsMap | undefined>(() => {
     if (storedAgent?.data) return { [storedAgent.data.id]: storedAgent.data };
@@ -183,12 +185,13 @@ const useNewConvo = (index = 0, { routed = true }: { routed?: boolean } = {}) =>
           let defaultEndpoint = getDefaultEndpoint({
             convoSetup: activePreset ?? conversation,
             endpointsConfig,
+            forgetSavedAgent,
           });
 
           // If the selected endpoint is agents but user doesn't have access, find an alternative
           // Skip this check for existing agent conversations (they have agent_id set)
           // Also check localStorage for new conversations restored after refresh
-          const { lastConversationSetup } = getLocalStorageItems();
+          const { lastConversationSetup } = getLocalStorageItems({ forgetSavedAgent });
           const storedAgentId =
             isAgentsEndpoint(lastConversationSetup?.endpoint) && lastConversationSetup?.agent_id;
           const isExistingAgentConvo =
@@ -228,7 +231,12 @@ const useNewConvo = (index = 0, { routed = true }: { routed?: boolean } = {}) =>
           }
 
           if (!activePreset && conversation.conversationId === Constants.NEW_CONVO) {
-            conversation = restoreRememberedTarget(conversation, defaultEndpoint, index);
+            conversation = restoreRememberedTarget(
+              conversation,
+              defaultEndpoint,
+              index,
+              forgetSavedAgent,
+            );
           }
 
           const models =

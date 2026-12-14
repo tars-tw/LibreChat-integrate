@@ -1904,6 +1904,81 @@ describe('remembered New Chat identity', () => {
     expect((await open(1)).agent_id).toBe('agent_remembered');
   });
 
+  it('does not restore the remembered saved agent on a TARS install', async () => {
+    mockStartup = { tarsAuth: true } as Partial<TStartupConfig>;
+    localStorage.setItem(
+      `${LocalStorageKeys.LAST_CONVO_SETUP}_0`,
+      JSON.stringify({ endpoint: 'agents', agent_id: 'agent_remembered' }),
+    );
+    localStorage.setItem(`${LocalStorageKeys.AGENT_ID_PREFIX}0`, 'agent_remembered');
+    expect((await open()).agent_id).not.toBe('agent_remembered');
+  });
+
+  it('keeps an explicit agent pick on a TARS install', async () => {
+    mockStartup = { tarsAuth: true } as Partial<TStartupConfig>;
+    localStorage.setItem(`${LocalStorageKeys.AGENT_ID_PREFIX}0`, 'agent_remembered');
+    const selected = await open(0, {
+      template: { endpoint: EModelEndpoint.agents, agent_id: 'agent_explicit' },
+    });
+    expect(selected.agent_id).toBe('agent_explicit');
+  });
+
+  it.each([EModelEndpoint.assistants, EModelEndpoint.azureAssistants])(
+    'restores the remembered %s and its own model alias',
+    async (endpoint) => {
+      localStorage.setItem(
+        `${LocalStorageKeys.LAST_CONVO_SETUP}_0`,
+        JSON.stringify({
+          endpoint,
+          assistant_id: 'asst_remembered',
+          model: 'public-azure-alias',
+        }),
+      );
+      localStorage.setItem(`${LocalStorageKeys.ASST_ID_PREFIX}0${endpoint}`, 'asst_remembered');
+      localStorage.setItem(
+        `${LocalStorageKeys.LAST_MODEL}`,
+        JSON.stringify({ [endpoint]: 'unrelated-model' }),
+      );
+      const selected = await open();
+      expect(selected.assistant_id).toBe('asst_remembered');
+      expect(selected.model).toBe('public-azure-alias');
+    },
+  );
+
+  it('restores an Azure resource alias when returning from a different endpoint', async () => {
+    localStorage.setItem(
+      `${LocalStorageKeys.LAST_CONVO_SETUP}_0`,
+      JSON.stringify({ endpoint: 'openAI', model: 'gpt-4o' }),
+    );
+    localStorage.setItem(`${LocalStorageKeys.ASST_ID_PREFIX}0azureAssistants`, 'asst_remembered');
+    localStorage.setItem(
+      LocalStorageKeys.LAST_MODEL,
+      JSON.stringify({ openAI: 'gpt-4o', azureAssistants: 'remembered-resource' }),
+    );
+    const selected = await open(0, { template: { endpoint: EModelEndpoint.azureAssistants } });
+    expect(selected.assistant_id).toBe('asst_remembered');
+    expect(selected.model).toBe('remembered-resource');
+  });
+
+  it('does not route a remembered assistant using another assistant’s saved alias', async () => {
+    localStorage.setItem(
+      `${LocalStorageKeys.LAST_CONVO_SETUP}_0`,
+      JSON.stringify({
+        endpoint: 'azureAssistants',
+        assistant_id: 'asst_other',
+        model: 'other-resource',
+      }),
+    );
+    localStorage.setItem(`${LocalStorageKeys.ASST_ID_PREFIX}0azureAssistants`, 'asst_remembered');
+    localStorage.setItem(
+      LocalStorageKeys.LAST_MODEL,
+      JSON.stringify({ azureAssistants: 'other-resource' }),
+    );
+    const selected = await open();
+    expect(selected.assistant_id).toBe('asst_remembered');
+    expect(selected.model).toBeUndefined();
+  });
+
   it.each(['agent_explicit', String(Constants.EPHEMERAL_AGENT_ID)])(
     'preserves explicit agent choice %s',
     async (agent_id) => {
