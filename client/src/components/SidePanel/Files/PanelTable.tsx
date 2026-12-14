@@ -24,6 +24,7 @@ import {
   type ColumnFiltersState,
 } from '@tanstack/react-table';
 import type { TFile } from 'librechat-data-provider';
+import type { ReactNode } from 'react';
 import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog';
 import useAttachExisting from '~/hooks/Files/useAttachExisting';
 import useAttachTarget from '~/hooks/Input/useAttachTarget';
@@ -33,9 +34,15 @@ import { useLocalize } from '~/hooks';
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
+  /** Rendered right under the table, such as a switch for what the list leaves out. */
+  footer?: ReactNode;
 }
 
-export default function DataTable<TData, TValue>({ columns, data }: DataTableProps<TData, TValue>) {
+export default function DataTable<TData, TValue>({
+  columns,
+  data,
+  footer,
+}: DataTableProps<TData, TValue>) {
   const localize = useLocalize();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
@@ -182,6 +189,8 @@ export default function DataTable<TData, TValue>({ columns, data }: DataTablePro
           </Table>
         </div>
       </div>
+
+      {footer}
 
       <div className="space-y-2">
         <Button

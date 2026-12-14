@@ -161,6 +161,31 @@ export function formatBytes(bytes: number, decimals = 2) {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(dm));
 }
 
+/** A list row's date in the UI language: month and day within the current year, the full
+ *  date otherwise. An unknown locale falls back to the browser's. */
+export function formatListDate(
+  value: string | Date | null | undefined,
+  locale: string | undefined,
+  now: Date = new Date(),
+): string {
+  if (value == null || value === '') {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return '';
+  }
+  const options: Intl.DateTimeFormatOptions =
+    date.getFullYear() === now.getFullYear()
+      ? { month: 'short', day: 'numeric' }
+      : { year: 'numeric', month: 'numeric', day: 'numeric' };
+  try {
+    return date.toLocaleDateString(locale, options);
+  } catch {
+    return date.toLocaleDateString(undefined, options);
+  }
+}
+
 /** Formats bytes with unit suffix (differs from ~/utils/formatBytes which returns a raw number). */
 export function formatFileSize(bytes: number): string {
   if (bytes >= 1048576) {

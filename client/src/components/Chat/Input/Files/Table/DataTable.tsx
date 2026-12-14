@@ -18,15 +18,16 @@ import {
   useMediaQuery,
 } from '@librechat/client';
 import type {
-  FileListFacets,
   FileListSortBy,
   FileListSortOrder,
+  FileTypeGroup,
   TFile,
 } from 'librechat-data-provider';
-import type { RowSelectionState, SortingState, Updater } from '@tanstack/react-table';
+import type { RowSelectionState, SortingState } from '@tanstack/react-table';
+import type { ReactNode } from 'react';
 import type { OnTrashed } from '~/hooks/Files/useDeleteFilesFromTable';
 import type { CaptureAttachments } from '~/hooks/Files/useDraftUndo';
-import type { RowToggleHandler } from './Columns';
+import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
 import { useDeleteFilesFromTable } from '~/hooks/Files';
 import { useColumns } from './Columns';
 import { Controls } from './Controls';
@@ -469,14 +470,17 @@ const FilesGrid = memo(function FilesGrid({
 export default function DataTable({
   data,
   total,
-  facets,
   search,
   activeSearch,
   onSearchChange,
-  source,
-  context,
-  onSourceChange,
-  onContextChange,
+  origin,
+  leading,
+  type,
+  onTypeChange,
+  showIntermediate,
+  onShowIntermediateChange,
+  hiddenIntermediate,
+  onClearAllFilters,
   sortBy,
   sortOrder,
   onSortChange,
@@ -493,14 +497,19 @@ export default function DataTable({
 }: {
   data: TFile[];
   total?: number;
-  facets?: FileListFacets;
   search: string;
   activeSearch?: string;
   onSearchChange: (value: string) => void;
-  source?: string;
-  context?: string;
-  onSourceChange: (value?: string) => void;
-  onContextChange: (value?: string) => void;
+  origin: FileOriginView;
+  /** Placed ahead of the search field, such as the origin switch; on a phone it takes its own row. */
+  leading?: ReactNode;
+  type?: FileTypeGroup;
+  onTypeChange: (value?: FileTypeGroup) => void;
+  showIntermediate: boolean;
+  onShowIntermediateChange: (value: boolean) => void;
+  /** Intermediate files the current view leaves out, counted on the first page. */
+  hiddenIntermediate?: number;
+  onClearAllFilters: () => void;
   sortBy: FileListSortBy;
   sortOrder: FileListSortOrder;
   onSortChange: (sortBy: FileListSortBy, sortOrder: FileListSortOrder) => void;
@@ -606,6 +615,49 @@ export default function DataTable({
     setRowSelection(next);
   }, []);
 
+  const columns = useColumns(isSmallScreen, handleToggleRow, handleToggleAll, hasNextPage);
+
+  const table = useReactTable({
+    getRowId: (file) => file.file_id,
+    data,
+    columns,
+    manualSorting: true,
+    manualFiltering: true,
+    autoResetPageIndex: false,
+    defaultColumn: {
+      minSize: 0,
+      size: Number.MAX_SAFE_INTEGER,
+      maxSize: Number.MAX_SAFE_INTEGER,
+    },
+    getCoreRowModel: getCoreRowModel(),
+    onRowSelectionChange: setRowSelection,
+    state: {
+      sorting,
+      columnVisibility: {
+        source: false,
+        context: false,
+        origin: !isSmallScreen,
+        updatedAt: !isSmallScreen,
+        bytes: !isSmallScreen,
+      },
+      rowSelection,
+    },
+  });
+
+  const { rows } = table.getRowModel();
+  rowsRef.current = rows;
+
+  const estimateSize = useCallback(() => ESTIMATED_ROW_HEIGHT, []);
+  const getItemKey = useCallback((index: number) => rows[index]?.id ?? index, [rows]);
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scrollRef.current,
+    estimateSize,
+    getItemKey,
+    overscan: 8,
+    initialRect: { width: 640, height: 480 },
+  });
+
   // Changing search, filters, or sort resets scroll position and clears selection so
   // hidden items from a previous query cannot be deleted accidentally.
   useEffect(() => {
@@ -615,7 +667,7 @@ export default function DataTable({
     if (scrollRef.current && scrollRef.current.scrollTop !== 0) {
       scrollRef.current.scrollTop = 0;
     }
-  }, [search, activeSearch, source, context, sortBy, sortOrder]);
+  }, [search, activeSearch, origin, type, showIntermediate, sortBy, sortOrder]);
 
   const handleClearToolbarFilters = useCallback(() => {
     onSourceChange(undefined);
@@ -631,11 +683,12 @@ export default function DataTable({
 
   const selected = selectedFiles.length;
   const bulk = selected > 0 || snapshot.length > 0 || isDeleting;
-  const hasActiveFilters = Boolean(search || source || context);
+  const hasActiveFilters = Boolean(search || type || origin !== 'all');
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+        {leading && <div className="w-full shrink-0 sm:w-auto">{leading}</div>}
         <FilterInput
           inputId="files-filter"
           label={localize('com_files_filter')}
@@ -654,13 +707,10 @@ export default function DataTable({
             )}
           >
             <Controls
-              data={data}
-              facets={facets}
-              source={source}
-              context={context}
-              onSourceChange={onSourceChange}
-              onContextChange={onContextChange}
-              onClearFilters={handleClearToolbarFilters}
+              type={type}
+              onTypeChange={onTypeChange}
+              showIntermediate={showIntermediate}
+              onShowIntermediateChange={onShowIntermediateChange}
               sortBy={sortBy}
               sortOrder={sortOrder}
               onSortChange={onSortChange}
@@ -715,6 +765,20 @@ export default function DataTable({
           </div>
         </div>
       </div>
+      {!showIntermediate && hiddenIntermediate != null && hiddenIntermediate > 0 && (
+        <div className="text-text-secondary flex items-center gap-1 text-sm">
+          <span>{localize('com_files_hidden_intermediate', { 0: hiddenIntermediate })}</span>
+          <span aria-hidden="true">·</span>
+          <Button
+            variant="link"
+            size="sm"
+            aria-label={localize('com_files_show_intermediate')}
+            onClick={() => onShowIntermediateChange(true)}
+          >
+            {localize('com_ui_show')}
+          </Button>
+        </div>
+      )}
       {hasFailure && <Alert variant="error">{localize('com_ui_delete_partial_failure')}</Alert>}
       <FilesGrid
         data={data}

@@ -1,7 +1,9 @@
 import { memo, useRef, useMemo, useState, useEffect } from 'react';
+import { useAtom } from 'jotai';
 import { Eye, Search } from 'lucide-react';
 import { getPreviewKind } from '@librechat/chat';
-import { apiBaseUrl } from 'librechat-data-provider';
+import { apiBaseUrl, fileOriginOf, isFileOrigin } from 'librechat-data-provider';
+import { Button, IconButton, Spinner, useToastContext } from '@librechat/client';
 import { FilePreview, getFileType, DialogImage } from '@librechat/chat/components';
 import { EmptyState, Button, IconButton, Spinner, useToastContext } from '@librechat/client';
 import type { TFile, FileCatalogView } from 'librechat-data-provider';
@@ -12,15 +14,24 @@ import FilePreviewDialog, {
 } from '~/components/Chat/Messages/Content/FilePreviewDialog';
 import { useFileCatalog, useFilePreviewBlob } from '~/data-provider';
 import { useLocalize, useOnline, useAuthContext } from '~/hooks';
+import { showIntermediateFilesAtom } from '~/store/fileLibrary';
 import { toAbsoluteFilePath, triggerDownload } from '~/utils';
 
 export type FileView = FileCatalogView;
 
 export const FILE_VIEWS: Array<{ value: FileView; labelKey: TranslationKeys }> = [
   { value: 'all', labelKey: 'com_ui_all_proper' },
+  { value: 'uploaded', labelKey: 'com_files_origin_uploaded' },
+  { value: 'generated', labelKey: 'com_files_origin_generated' },
   { value: 'images', labelKey: 'com_ui_composer_files_images' },
-  { value: 'documents', labelKey: 'com_ui_composer_files_documents' },
 ];
+
+const fileViews = new Set<string>(FILE_VIEWS.map((option) => option.value));
+const isFileView = (value: string): value is FileView => fileViews.has(value);
+
+/** A view the catalog offers, or all for anything else. */
+export const fileViewOf = (value?: string | null): FileView =>
+  value != null && isFileView(value) ? value : 'all';
 
 const NO_FILES: TFile[] = [];
 
@@ -207,7 +218,15 @@ export default function FileGrid({
   emptyText,
 }: FileGridProps) {
   const localize = useLocalize();
-  const library = useFileCatalog({ search: query, view }, source == null);
+  const [showIntermediate, setShowIntermediate] = useAtom(showIntermediateFilesAtom);
+  const hidesIntermediate = !showIntermediate && view !== 'uploaded' && view !== 'images';
+  const library = useFileCatalog(
+    { search: query, view, ...(hidesIntermediate && { hideIntermediate: true }) },
+    source == null,
+  );
+  const hiddenIntermediate = hidesIntermediate
+    ? (library.data?.pages[0]?.hiddenIntermediate ?? 0)
+    : 0;
   const files = useMemo(
     () => source?.files ?? library.data?.pages.flatMap((page) => page.files) ?? NO_FILES,
     [source?.files, library.data],
@@ -254,6 +273,9 @@ export default function FileGrid({
             }
             if (view === 'documents') {
               return isDocument(file);
+            }
+            if (isFileOrigin(view)) {
+              return fileOriginOf(file.context) === view;
             }
             return true;
           }),
@@ -325,6 +347,21 @@ export default function FileGrid({
 
   return (
     <>
+      {source == null && hiddenIntermediate > 0 && (
+        <p className="text-text-secondary mb-2 flex items-center gap-1 text-sm">
+          <span>{localize('com_files_hidden_intermediate', { 0: hiddenIntermediate })}</span>
+          <span aria-hidden="true">·</span>
+          <Button
+            type="button"
+            variant="link"
+            size="sm"
+            aria-label={localize('com_files_show_intermediate')}
+            onClick={() => setShowIntermediate(true)}
+          >
+            {localize('com_ui_show')}
+          </Button>
+        </p>
+      )}
       {visible.length === 0 ? (
         <FileStatus
           loading={isLoading}

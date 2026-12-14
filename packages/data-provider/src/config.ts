@@ -91,6 +91,7 @@ import { ComponentTypes, SettingTypes, OptionTypes } from './generate';
 import { STATEFUL_CODE_ENVIRONMENTS } from './stateful-code';
 import { specsConfigSchema, TSpecsConfig } from './models';
 import { fileConfigSchema, supportedMimeTypesSchema } from './file-config';
+import { DEFAULT_INTERMEDIATE_FILE_EXTENSIONS } from './file-library';
 import { clientLimitsSchema } from './clientLimits';
 import type { TClientLimits } from './clientLimits';
 import {
@@ -4680,6 +4681,7 @@ export const DEFAULT_QUEUED_TURN_RECONCILIATION_TIMEOUT_MS = 60_000;
 export const DEFAULT_QUEUED_SEND_LOCK_TIMEOUT_MS = 60_000;
 /** How many recently touched files the composer palette offers to reuse. */
 export const DEFAULT_COMPOSER_RECENT_FILES = 5;
+export const DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP = 3;
 /** Milliseconds a left conversation's message history stays cached in the browser. */
 export const DEFAULT_HISTORY_CACHE_TTL_MS = 60_000;
 /** Most recently left conversations whose message history keeps that grace. */
@@ -5328,6 +5330,20 @@ export const interfaceSchema = z
      *  own default maximum (`fileListLimit`) so the palette can never ask for
      *  more than a typical deployment will return. */
     composerRecentFiles: z.number().int().min(0).max(100).default(DEFAULT_COMPOSER_RECENT_FILES),
+    /** How many files each idle group of the composer palette (uploaded, created by AI) shows;
+     *  0 lists the `composerRecentFiles` most recent files as one section instead. */
+    composerRecentFilesPerGroup: z
+      .number()
+      .int()
+      .min(0)
+      .max(20)
+      .default(DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP),
+    /** Extensions of generated files (code runs, tool output) the file library treats as a
+     *  run's working material and hides until the user asks to see them. Uploaded files
+     *  are never hidden; an empty list hides nothing. */
+    fileIntermediateExtensions: z
+      .array(z.string())
+      .default([...DEFAULT_INTERMEDIATE_FILE_EXTENSIONS]),
     /** Milliseconds a conversation's message history stays cached in the browser after the
      *  user leaves it, so returning soon renders without refetching. Long agent transcripts
      *  run to tens of megabytes each, so mobile browsers need this short. */
@@ -5470,6 +5486,8 @@ export const interfaceSchema = z
     queuedTurnReconciliationTimeoutMs: DEFAULT_QUEUED_TURN_RECONCILIATION_TIMEOUT_MS,
     queuedSendLockTimeoutMs: DEFAULT_QUEUED_SEND_LOCK_TIMEOUT_MS,
     composerRecentFiles: DEFAULT_COMPOSER_RECENT_FILES,
+    composerRecentFilesPerGroup: DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP,
+    fileIntermediateExtensions: [...DEFAULT_INTERMEDIATE_FILE_EXTENSIONS],
     historyCacheTtlMs: DEFAULT_HISTORY_CACHE_TTL_MS,
     historyCacheRecent: DEFAULT_HISTORY_CACHE_RECENT,
     historyCacheMaxBytes: DEFAULT_HISTORY_CACHE_MAX_BYTES,

@@ -1,4 +1,11 @@
-import { CacheKeys, FileContext, FileSources, Time } from 'librechat-data-provider';
+import {
+  Time,
+  CacheKeys,
+  FileContext,
+  FileSources,
+  isFileOrigin,
+  isFileTypeGroup,
+} from 'librechat-data-provider';
 import {
   decodeFileCursor,
   FILE_LIST_SORT_FIELDS,
@@ -7,11 +14,13 @@ import {
 } from '@librechat/data-schemas';
 import type {
   TFile,
-  FilePage,
+  TFileAgent,
   FileListPage,
+  FileCatalogPage,
   FileListSortBy,
   FileListSortOrder,
   FilePageOptions,
+  FileCatalogView,
   FileCatalogFilter,
 } from 'librechat-data-provider';
 import type { ListFilesPageOptions } from '@librechat/data-schemas';
@@ -38,6 +47,12 @@ export type FileListLogger = {
   error?: (message: string, error?: unknown) => void;
 };
 
+/** Optional: names the saved agent behind each file for the library's badge. */
+export type ResolveFileAgents = (params: {
+  userId: string;
+  files: ReadonlyArray<Pick<TFile, 'file_id' | 'context' | 'conversationId' | 'agent_id'>>;
+}) => Promise<Record<string, TFileAgent>>;
+
 export type FileListDependencies = {
   getFiles: (
     filter: { user: string },
@@ -52,7 +67,46 @@ export type FileListDependencies = {
   ) => Promise<TFile[]>;
   getLogStores: (key: string) => FileListCache;
   logger: FileListLogger;
+  getFileAgents?: ResolveFileAgents;
 };
+
+type FileListConfig = {
+  fileStrategy?: string;
+  fileListLimit?: number;
+  fileSearchMaxLength?: number;
+  interfaceConfig?: { fileIntermediateExtensions?: string[] };
+};
+
+const BOOLEAN_FLAGS = new Map<unknown, boolean>([
+  ['true', true],
+  ['1', true],
+  ['false', false],
+  ['0', false],
+]);
+
+/** `undefined` when absent, `null` when present but not a boolean flag. */
+const parseFlag = (value: unknown): boolean | undefined | null =>
+  value === undefined ? undefined : (BOOLEAN_FLAGS.get(value) ?? null);
+
+/** Adds each file's agent badge; a failed lookup leaves the list as it was. */
+export async function withFileAgents<T extends TFile>(
+  files: T[] | null | undefined,
+  userId: string,
+  dependencies: Pick<FileListDependencies, 'getFileAgents' | 'logger'>,
+): Promise<T[] | null | undefined> {
+  if (!files?.length || !dependencies.getFileAgents) {
+    return files;
+  }
+  try {
+    const agents = await dependencies.getFileAgents({ userId, files });
+    return files.map((file) =>
+      agents[file.file_id] ? { ...file, agent: agents[file.file_id] } : file,
+    );
+  } catch (error) {
+    dependencies.logger.warn('[/files] Could not resolve file agents', error);
+    return files;
+  }
+}
 
 export type FileListRequest = {
   userId: string;
@@ -90,8 +144,8 @@ export async function handleFileListRequest({
 }: FileListRequest): Promise<TFile[] | null | undefined> {
   const limit = parseLimit(rawLimit, resolveMaxLimit(maxLimit));
   const files = await dependencies.getFiles({ user: userId }, null, null, limit);
-
-  return refreshList(files, dependencies, userId, fileStrategy, limit == null);
+  const refreshed = await refreshList(files, dependencies, userId, fileStrategy, limit == null);
+  return withFileAgents(refreshed, userId, dependencies);
 }
 
 async function refreshList(
@@ -149,7 +203,7 @@ export type SendFileListDependencies = FileListDependencies & {
 export async function sendFileList(
   req: Request & {
     user?: { id?: string; tenantId?: string };
-    config?: { fileStrategy?: string; fileListLimit?: number; fileSearchMaxLength?: number };
+    config?: FileListConfig;
   },
   res: Response,
   dependencies: SendFileListDependencies,
@@ -157,7 +211,9 @@ export async function sendFileList(
   const userId = req.user?.id;
   if (!userId) return void res.sendStatus(401);
 
-  const { paged, cursor, search, source, context, sortBy, sortOrder, limit } = req.query;
+  const { paged, cursor, search, source, context, origin, type, sortBy, sortOrder, limit } =
+    req.query;
+  const hideIntermediate = parseFlag(req.query.hideIntermediate);
   if (
     paged !== undefined &&
     paged !== 'true' &&
@@ -173,6 +229,9 @@ export async function sendFileList(
     search !== undefined ||
     source !== undefined ||
     context !== undefined ||
+    origin !== undefined ||
+    type !== undefined ||
+    hideIntermediate !== undefined ||
     sortBy !== undefined ||
     sortOrder !== undefined;
 
@@ -237,6 +296,14 @@ export async function sendFileList(
     return void res.sendStatus(400);
   }
 
+  if (
+    hideIntermediate === null ||
+    (origin !== undefined && !isFileOrigin(origin)) ||
+    (type !== undefined && !isFileTypeGroup(type))
+  ) {
+    return void res.sendStatus(400);
+  }
+
   let cleanCursor: string | undefined;
   if (cursor !== undefined) {
     if (typeof cursor !== 'string' || cursor.length === 0) {
@@ -261,15 +328,22 @@ export async function sendFileList(
       ...(typeof search === 'string' && search.length > 0 && { search }),
       ...(typeof source === 'string' && source.length > 0 && { source }),
       ...(typeof context === 'string' && context.length > 0 && { context }),
+      ...(isFileOrigin(origin) && { origin }),
+      ...(isFileTypeGroup(type) && { type }),
+      ...(hideIntermediate && {
+        hideIntermediate,
+        intermediateExtensions: req.config?.interfaceConfig?.fileIntermediateExtensions,
+      }),
     });
-    const files = await refreshList(
+    const refreshed = await refreshList(
       page.files,
       dependencies,
       userId,
       req.config?.fileStrategy,
       false,
     );
-    return void res.json({ ...page, files: sanitizeAzureFiles(files) });
+    const files = await withFileAgents(refreshed, userId, dependencies);
+    return void res.json({ ...page, files });
   } catch (error) {
     if (error instanceof InvalidFileCursorError) {
       return void res.sendStatus(400);
@@ -279,27 +353,40 @@ export async function sendFileList(
   }
 }
 
+const CATALOG_VIEWS = new Set<string>(['all', 'images', 'documents', 'uploaded', 'generated']);
+const isCatalogView = (view: unknown): view is FileCatalogView =>
+  typeof view === 'string' && CATALOG_VIEWS.has(view);
+
 export async function sendFileCatalog(
   req: Request & {
     user?: { id?: string; tenantId?: string };
-    config?: { fileStrategy?: string; fileListLimit?: number };
+    config?: FileListConfig;
   },
   res: Response,
   dependencies: Omit<FileListDependencies, 'getFiles'> & {
     listCatalogFiles: (
       params: FileCatalogFilter &
-        FilePageOptions & { userId: string; tenantId?: string; limit: number },
-    ) => Promise<FilePage<TFile>>;
+        FilePageOptions & {
+          userId: string;
+          tenantId?: string;
+          limit: number;
+          intermediateExtensions?: readonly string[];
+        },
+    ) => Promise<FileCatalogPage>;
   },
 ): Promise<void> {
   const userId = req.user?.id;
   if (!userId) return void res.sendStatus(401);
-  const { cursor, search = '', view = 'all' } = req.query;
+  const { cursor, search = '', view = 'all', limit } = req.query;
+  const hideIntermediate = parseFlag(req.query.hideIntermediate);
   const parts = typeof cursor === 'string' && /^(-1|\d{1,15})\.([0-9a-f]{24})$/.exec(cursor);
+  const pageLimit = parseStrictLimit(limit, resolveMaxLimit(req.config?.fileListLimit));
   if (
     (cursor !== undefined && !parts) ||
     typeof search !== 'string' ||
-    (view !== 'all' && view !== 'images' && view !== 'documents')
+    !isCatalogView(view) ||
+    hideIntermediate === null ||
+    pageLimit == null
   )
     return void res.sendStatus(400);
   try {
@@ -308,17 +395,22 @@ export async function sendFileCatalog(
       tenantId: req.user?.tenantId,
       search,
       view,
-      limit: resolveMaxLimit(req.config?.fileListLimit),
+      limit: pageLimit,
+      ...(hideIntermediate && {
+        hideIntermediate,
+        intermediateExtensions: req.config?.interfaceConfig?.fileIntermediateExtensions,
+      }),
       ...(parts && { before: { time: Number(parts[1]), id: parts[2] } }),
     });
-    const files = await refreshList(
+    const refreshed = await refreshList(
       page.files,
       dependencies,
       userId,
       req.config?.fileStrategy,
       false,
     );
-    return void res.json({ ...page, files: sanitizeAzureFiles(files) });
+    const files = await withFileAgents(refreshed, userId, dependencies);
+    return void res.json({ ...page, files });
   } catch {
     dependencies.logger.warn('[/files/catalog] Could not load files');
     return void res.sendStatus(500);

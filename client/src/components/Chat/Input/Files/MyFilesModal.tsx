@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { useAtom } from 'jotai';
 import { Folder, Trash2 } from 'lucide-react';
 import * as Toast from '@radix-ui/react-toast';
 import { useQueryClient } from '@tanstack/react-query';
@@ -12,12 +13,20 @@ import {
   Radio,
   ToastViewport,
 } from '@librechat/client';
-import type { FileListSortBy, FileListSortOrder, TFile } from 'librechat-data-provider';
+import type {
+  FileListSortBy,
+  FileListSortOrder,
+  FileTypeGroup,
+  TFile,
+} from 'librechat-data-provider';
 import type { OnTrashed } from '~/hooks/Files/useDeleteFilesFromTable';
 import type { RestoreAttachments } from '~/hooks/Files/useDraftUndo';
+import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
+import { showIntermediateFilesAtom } from '~/store/fileLibrary';
 import { DraftUndoContext } from '~/hooks/Files/useDraftUndo';
 import { useFilesInfiniteQuery } from '~/data-provider';
 import useFileTrash from '~/hooks/Files/useFileTrash';
+import { OriginSwitch } from './Library';
 import { useLocalize } from '~/hooks';
 import { displayName } from './name';
 import { DataTable } from './Table';
@@ -43,8 +52,9 @@ export function MyFilesModal({
   const [hasLoaded, setHasLoaded] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [source, setSource] = useState<string>();
-  const [context, setContext] = useState<string>();
+  const [origin, setOrigin] = useState<FileOriginView>('all');
+  const [type, setType] = useState<FileTypeGroup>();
+  const [showIntermediate, setShowIntermediate] = useAtom(showIntermediateFilesAtom);
   const [sortBy, setSortBy] = useState<FileListSortBy>('updatedAt');
   const [sortOrder, setSortOrder] = useState<FileListSortOrder>('desc');
   const [offer, setOffer] = useState<{
@@ -70,10 +80,11 @@ export function MyFilesModal({
       sortBy,
       sortOrder,
       ...(debouncedSearch ? { search: debouncedSearch } : {}),
-      ...(source ? { source } : {}),
-      ...(context ? { context } : {}),
+      ...(origin !== 'all' ? { origin } : {}),
+      ...(type ? { type } : {}),
+      ...(showIntermediate ? {} : { hideIntermediate: true }),
     }),
-    [debouncedSearch, source, context, sortBy, sortOrder],
+    [debouncedSearch, origin, type, showIntermediate, sortBy, sortOrder],
   );
 
   const query = useFilesInfiniteQuery(queryParams, { enabled: open });
@@ -105,7 +116,7 @@ export function MyFilesModal({
 
   const firstPage = query.data?.pages[0];
   const total = firstPage?.total;
-  const facets = firstPage?.facets;
+  const hiddenIntermediate = firstPage?.hiddenIntermediate;
 
   const { fetchNextPage, refetch, isError: isQueryError } = query;
 
@@ -205,7 +216,7 @@ export function MyFilesModal({
     [localize],
   );
 
-  const showTable = hasLoaded || Boolean(query.data || searchInput || source || context);
+  const showTable = hasLoaded || Boolean(query.data || searchInput || type || origin !== 'all');
 
   // Move initial dialog focus from the fallback title onto the filter input once
   // the first page mounts on non-mobile viewports.
@@ -226,8 +237,8 @@ export function MyFilesModal({
           setHasLoaded(false);
           setSearchInput('');
           setDebouncedSearch('');
-          setSource(undefined);
-          setContext(undefined);
+          setOrigin('all');
+          setType(undefined);
           setSortBy('updatedAt');
           setSortOrder('desc');
           undo.reset();
@@ -261,14 +272,22 @@ export function MyFilesModal({
               <DataTable
                 data={files}
                 total={total}
-                facets={facets}
                 search={searchInput}
                 activeSearch={debouncedSearch}
                 onSearchChange={setSearchInput}
-                source={source}
-                context={context}
-                onSourceChange={setSource}
-                onContextChange={setContext}
+                origin={origin}
+                leading={<OriginSwitch value={origin} onChange={setOrigin} />}
+                type={type}
+                onTypeChange={setType}
+                showIntermediate={showIntermediate}
+                onShowIntermediateChange={setShowIntermediate}
+                hiddenIntermediate={hiddenIntermediate}
+                onClearAllFilters={() => {
+                  setSearchInput('');
+                  setDebouncedSearch('');
+                  setOrigin('all');
+                  setType(undefined);
+                }}
                 sortBy={sortBy}
                 sortOrder={sortOrder}
                 onSortChange={handleSortChange}
