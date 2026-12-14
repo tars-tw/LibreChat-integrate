@@ -345,6 +345,12 @@ const BaseOptionsSchema = z.object({
   startup: z.boolean().optional(),
   iconPath: z.string().optional(),
   timeout: z.number().int().nonnegative().optional(),
+  /**
+   * Upper bound (ms) on a whole tool call. `timeout` restarts on every progress notification the
+   * server sends, so a server that keeps reporting progress (langflow_tars, by default) is held
+   * only by this. Unset: no bound.
+   */
+  maxTotalTimeout: z.number().int().positive().optional(),
   /** Timeout (ms) for the long-lived SSE GET stream body before undici aborts it. Default: 300_000 (5 min). */
   sseReadTimeout: z.number().int().positive().optional(),
   initTimeout: z.number().int().nonnegative().optional(),
@@ -726,6 +732,7 @@ const omitServerManagedFields = <T extends z.ZodObject<z.ZodRawShape>>(schema: T
   schema.omit({
     startup: true,
     timeout: true,
+    maxTotalTimeout: true,
     sseReadTimeout: true,
     initTimeout: true,
     oauthRefreshWaitTimeout: true,

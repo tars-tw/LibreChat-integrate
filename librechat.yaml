@@ -246,6 +246,10 @@ mcpServers:
     title: 'Workflow'
     description: '將 Workflow 流程作為可呼叫的工具'
     timeout: 60000
+    # langflow_tars reports progress every second while a flow runs (on by default; off with
+    # LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS=false), and `timeout` restarts on each report,
+    # so it bounds a silent flow; `maxTotalTimeout` bounds the whole run.
+    maxTotalTimeout: 1800000
     # Hidden from the regular chat input toggle — the per-project "Workflow ·" Agents are the
     # intended entry point. Each project server is registered with `startup: false`: the headers
     # name the chatting user, so every connection is per-user anyway.

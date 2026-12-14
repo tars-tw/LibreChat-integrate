@@ -1015,6 +1015,7 @@ describe('MCP_USER_INPUT_FIELDS', () => {
     // omitServerManagedFields() before MCPServerUserInputSchema is built.
     expect(MCP_USER_INPUT_FIELDS.has('startup')).toBe(false);
     expect(MCP_USER_INPUT_FIELDS.has('timeout')).toBe(false);
+    expect(MCP_USER_INPUT_FIELDS.has('maxTotalTimeout')).toBe(false);
     expect(MCP_USER_INPUT_FIELDS.has('chatMenu')).toBe(false);
     expect(MCP_USER_INPUT_FIELDS.has('requiresOAuth')).toBe(false);
     expect(MCP_USER_INPUT_FIELDS.has('customUserVars')).toBe(false);
@@ -1029,6 +1030,26 @@ describe('MCP_USER_INPUT_FIELDS', () => {
     expect(MCP_USER_INPUT_FIELDS.has('command')).toBe(false);
     expect(MCP_USER_INPUT_FIELDS.has('args')).toBe(false);
     expect(MCP_USER_INPUT_FIELDS.has('env')).toBe(false);
+  });
+});
+
+describe('maxTotalTimeout', () => {
+  const server = { type: 'streamable-http', url: 'https://mcp.example.com/mcp' };
+
+  it('accepts a positive whole number of milliseconds and is optional', () => {
+    expect(MCPOptionsSchema.parse({ ...server, maxTotalTimeout: 1_800_000 }).maxTotalTimeout).toBe(
+      1_800_000,
+    );
+    expect(MCPOptionsSchema.parse(server).maxTotalTimeout).toBeUndefined();
+  });
+
+  it.each([0, -1, 1.5, '1800000'])('rejects %p', (maxTotalTimeout) => {
+    expect(MCPOptionsSchema.safeParse({ ...server, maxTotalTimeout }).success).toBe(false);
+  });
+
+  it('cannot be set on a user-managed server', () => {
+    const result = MCPServerUserInputSchema.safeParse({ ...server, maxTotalTimeout: 1_800_000 });
+    expect(result.success && 'maxTotalTimeout' in result.data).toBe(false);
   });
 });
 
