@@ -1,18 +1,34 @@
-import { DEFAULT_COMPOSER_RECENT_FILES } from 'librechat-data-provider';
-import type { TFile } from 'librechat-data-provider';
+import { useMemo } from 'react';
+import { useAtomValue } from 'jotai';
+import {
+  DEFAULT_COMPOSER_RECENT_FILES,
+  DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP,
+} from 'librechat-data-provider';
+import type { FileOrigin, TFile } from 'librechat-data-provider';
 import type { AttachExistingContext } from '~/hooks/Files/useAttachExisting';
-import { useFileCatalogPreview, useGetRecentFiles, useGetStartupConfig } from '~/data-provider';
+import {
+  useGetRecentFiles,
+  useGetStartupConfig,
+  useRecentCatalogFiles,
+  useFileCatalogPreview,
+} from '~/data-provider';
 import useAttachExisting from '~/hooks/Files/useAttachExisting';
+import { showIntermediateFilesAtom } from '~/store/fileLibrary';
 
 const NO_FILES: TFile[] = [];
 
-/** Recent uploads while idle, or the first matching catalog page while searching. */
+export type RecentFileGroups = Record<FileOrigin, TFile[]>;
+
+/** Recent uploads while idle, split into what the user uploaded and what AI made when
+ *  `interface.composerRecentFilesPerGroup` is set; the first matching catalog page while
+ *  searching. */
 export default function useRecentFiles(
   enabled: boolean,
   context: AttachExistingContext,
   search = '',
 ): {
   files: TFile[];
+  groups?: RecentFileGroups;
   loading: boolean;
   retry?: () => void;
   attach: (file: TFile) => void;
@@ -20,19 +36,62 @@ export default function useRecentFiles(
   const { data: startupConfig } = useGetStartupConfig();
   const recentFileCount =
     startupConfig?.interface?.composerRecentFiles ?? DEFAULT_COMPOSER_RECENT_FILES;
+  const perGroup =
+    startupConfig?.interface?.composerRecentFilesPerGroup ??
+    DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP;
+  const showIntermediate = useAtomValue(showIntermediateFilesAtom);
   const query = search.trim().toLowerCase();
   const searching = query.length > 0;
-  const recentQuery = useGetRecentFiles(recentFileCount, {
-    enabled: enabled && !searching,
-  });
+  const grouped = perGroup > 0;
+  const idle = enabled && !searching;
+
+  const recentQuery = useGetRecentFiles(recentFileCount, { enabled: idle && !grouped });
+  const uploadedQuery = useRecentCatalogFiles(
+    { search: '', view: 'uploaded' },
+    perGroup,
+    idle && grouped,
+  );
+  const generatedQuery = useRecentCatalogFiles(
+    { search: '', view: 'generated', ...(!showIntermediate && { hideIntermediate: true }) },
+    perGroup,
+    idle && grouped,
+  );
   const preview = useFileCatalogPreview(query, enabled && searching);
-  const active = searching ? preview : recentQuery;
   const attach = useAttachExisting(context);
 
+  const uploaded = uploadedQuery.data?.files ?? NO_FILES;
+  const generated = generatedQuery.data?.files ?? NO_FILES;
+  const groups = useMemo(() => ({ uploaded, generated }), [uploaded, generated]);
+  const groupedFiles = useMemo(() => [...uploaded, ...generated], [uploaded, generated]);
+
+  if (searching) {
+    return {
+      files: preview.data?.files ?? NO_FILES,
+      attach,
+      loading: enabled && preview.isInitialLoading,
+      retry: enabled && preview.isError ? preview.refetch : undefined,
+    };
+  }
+  if (!grouped) {
+    return {
+      files: recentQuery.data ?? NO_FILES,
+      attach,
+      loading: enabled && recentQuery.isInitialLoading,
+      retry: enabled && recentQuery.isError ? recentQuery.refetch : undefined,
+    };
+  }
+  const failed = uploadedQuery.isError || generatedQuery.isError;
   return {
-    files: (searching ? preview.data?.files : recentQuery.data) ?? NO_FILES,
+    files: groupedFiles,
+    groups,
     attach,
-    loading: enabled && active.isInitialLoading,
-    retry: enabled && active.isError ? active.refetch : undefined,
+    loading: enabled && (uploadedQuery.isInitialLoading || generatedQuery.isInitialLoading),
+    retry:
+      enabled && failed
+        ? () => {
+            void uploadedQuery.refetch();
+            void generatedQuery.refetch();
+          }
+        : undefined,
   };
 }

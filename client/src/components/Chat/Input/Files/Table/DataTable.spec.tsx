@@ -59,10 +59,12 @@ function renderTable(overrides: Partial<Parameters<typeof DataTable>[0]> = {}) {
     total: 10,
     search: '',
     onSearchChange: jest.fn(),
-    source: undefined,
-    context: undefined,
-    onSourceChange: jest.fn(),
-    onContextChange: jest.fn(),
+    origin: 'all',
+    type: undefined,
+    onTypeChange: jest.fn(),
+    showIntermediate: false,
+    onShowIntermediateChange: jest.fn(),
+    onClearAllFilters: jest.fn(),
     sortBy: 'updatedAt' as FileListSortBy,
     sortOrder: 'desc' as FileListSortOrder,
     onSortChange: jest.fn(),
@@ -140,6 +142,26 @@ describe('File library DataTable', () => {
     }
     HTMLElement.prototype.getBoundingClientRect = originalGetBoundingClientRect;
   });
+  it('names each file origin and offers to show the intermediate files it hides', () => {
+    const onShowIntermediateChange = jest.fn();
+    const files = makeFiles(1).map((file) => ({
+      ...file,
+      context: FileContext.execute_code,
+      agent: { id: 'agent_report', name: 'Report Builder' },
+    }));
+    renderTable({ data: files, hiddenIntermediate: 2, onShowIntermediateChange });
+    expect(screen.getByText('com_files_origin_generated')).toBeInTheDocument();
+    expect(screen.getByText('Report Builder')).toBeInTheDocument();
+    expect(screen.getByText('com_files_hidden_intermediate:{"0":2}')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'com_files_show_intermediate' }));
+    expect(onShowIntermediateChange).toHaveBeenCalledWith(true);
+  });
+
+  it('drops the hint once intermediate files are shown', () => {
+    renderTable({ hiddenIntermediate: 2, showIntermediate: true });
+    expect(screen.queryByText(/com_files_hidden_intermediate/)).toBeNull();
+  });
+
   it('sets aria-rowcount from server total or -1 when unknown with more pages, and preserves aria-rowindex', () => {
     const { rerenderWith } = renderTable({ data: makeFiles(5), total: 200, hasNextPage: true });
     const table = screen.getByRole('table');

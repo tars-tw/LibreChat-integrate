@@ -1,4 +1,5 @@
 import type { FileListFilter, FileListPage, TFile } from './types/files';
+import { matchesFileLibraryFilter } from './file-library';
 import { FileContext, FileSources } from './types/files';
 
 const sources = new Set<string>(Object.values(FileSources));
@@ -26,7 +27,8 @@ function compare<T extends string | number>(a: T | null, b: T | null): number {
 
 export function legacyFileListPage(
   list: TFile[],
-  { search, source, context, sortBy, sortOrder }: FileListFilter,
+  { search, source, context, origin, type, hideIntermediate, sortBy, sortOrder }: FileListFilter,
+  intermediateExtensions?: readonly string[],
 ): FileListPage {
   const needle = search?.toLowerCase();
   const files: TFile[] = [];
@@ -51,6 +53,11 @@ export function legacyFileListPage(
       needle &&
       !file.filename?.toLowerCase().includes(needle) &&
       !file.originalName?.toLowerCase().includes(needle)
+    ) {
+      continue;
+    }
+    if (
+      !matchesFileLibraryFilter(file, { origin, type, hideIntermediate, intermediateExtensions })
     ) {
       continue;
     }

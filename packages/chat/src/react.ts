@@ -418,6 +418,7 @@ export type {
   PaletteEntryView,
   PalettePinView,
   PaletteAttachView,
+  PaletteFileGroupView,
   PaletteListProps,
   PaletteListHandle,
   PaletteSources,

@@ -3,11 +3,11 @@ import { createHash } from 'crypto';
 import { EToolResources, FileContext, FileSources, getCodeEnvRefs } from 'librechat-data-provider';
 import type {
   TFile,
-  FilePage,
   FileListPage,
   FileListFacets,
   FileListFilter,
   FilePageOptions,
+  FileCatalogPage,
   FileCatalogFilter,
   CodeEnvRef,
   TFileWorkspaceImport,
@@ -30,10 +30,10 @@ import type {
   DeleteFilesOptions,
   DeleteFilesResult,
 } from '~/types/file';
-import type { IChatProject, IChatProjectDocument, ProjectFileRef } from '~/types';
+import type { FileLibraryFilter, FileLibraryMethods } from './fileLibrary';
 import type { ReleaseResult } from './retentionFiles';
 import { buildCursorPredicate, decodeFileCursor, encodeFileCursor } from './fileCursor';
-import { matchProjectFiles, projectFileRefs } from '~/utils/projectFiles';
+import { buildFileLibraryClauses, createFileLibraryMethods } from './fileLibrary';
 import { fileContentUpdate, writesFileContent } from './fileContent';
 import { findChatFileIds, findUsedFileIds } from './usedFiles';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
@@ -522,17 +522,19 @@ const KNOWN_FILE_CONTEXTS: readonly string[] = Object.values(FileContext).filter
   (value) => value !== FileContext.unknown,
 );
 
-export type ListFilesPageOptions = FileListFilter & {
-  userId: string;
-  tenantId?: string | null;
-  limit: number;
-  cursor?: string;
-  includeFacets?: boolean;
-  includeTotal?: boolean;
-};
+export type ListFilesPageOptions = FileListFilter &
+  Pick<FileLibraryFilter, 'intermediateExtensions'> & {
+    userId: string;
+    tenantId?: string | null;
+    limit: number;
+    cursor?: string;
+    includeFacets?: boolean;
+    includeTotal?: boolean;
+  };
 
 type CatalogOptions = FileCatalogFilter &
-  FilePageOptions & {
+  FilePageOptions &
+  Pick<FileLibraryFilter, 'intermediateExtensions'> & {
     userId: string;
     tenantId?: string;
     limit: number;
@@ -547,6 +549,7 @@ type CatalogRecord = Omit<TFile, '_id' | 'user' | 'updatedAt'> & {
 export function createFileMethods(mongoose: typeof import('mongoose')): ReturnType<
   typeof createFileTrashMethods
 > & {
+  getFileAgents: FileLibraryMethods['getFileAgents'];
   getRunFileCandidates: (
     fileIds: readonly string[],
     tenantId?: string | null,
@@ -561,7 +564,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
     query: ResponseArtifactQuery,
   ) => Promise<ResponseArtifactFile[] | null>;
   findFileById: (file_id: string, options?: Record<string, unknown>) => Promise<IMongoFile | null>;
-  listCatalogFiles: (options: CatalogOptions) => Promise<FilePage<TFile>>;
+  listCatalogFiles: (options: CatalogOptions) => Promise<FileCatalogPage>;
   listFilesPage: (options: ListFilesPageOptions) => Promise<FileListPage>;
   getFiles: (
     filter: QueryFilter<IMongoFile>,
@@ -892,15 +895,26 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
     before,
     view,
     search,
-  }: CatalogOptions) {
+    hideIntermediate,
+    intermediateExtensions,
+  }: CatalogOptions): Promise<FileCatalogPage> {
     const date = before && before.time >= 0 ? new Date(before.time) : null;
-    const filter = {
+    const base = {
       user: userId,
       tenantId: tenantId || null,
       trashedAt: null,
       ...(search && { filename: { $regex: escapeRegExp(search), $options: 'i' } }),
       ...(view === 'images' && { type: /^image\// }),
       ...(view === 'documents' && { type: { $not: /^(image|audio|video)\// } }),
+    };
+    const library = buildFileLibraryClauses({
+      origin: view === 'uploaded' || view === 'generated' ? view : undefined,
+      hideIntermediate,
+      intermediateExtensions,
+    });
+    const filter = {
+      ...base,
+      ...(library.clauses.length > 0 && { $and: library.clauses }),
       ...(before && {
         $or: [
           ...(date ? [{ updatedAt: { $lt: date } }, { updatedAt: null }] : []),
@@ -909,17 +923,23 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
       }),
     };
     const File = mongoose.models.File as Model<IMongoFile>;
-    const files = await File.find(filter)
-      .select({ text: 0 })
-      .sort({ updatedAt: -1, _id: -1 })
-      .limit(limit + 1)
-      .lean<CatalogRecord[]>();
+    const [files, hiddenIntermediate] = await Promise.all([
+      File.find(filter)
+        .select({ text: 0 })
+        .sort({ updatedAt: -1, _id: -1 })
+        .limit(limit + 1)
+        .lean<CatalogRecord[]>(),
+      library.hidden && !before
+        ? File.countDocuments({ ...base, $and: [...library.scope, library.hidden] })
+        : Promise.resolve(undefined),
+    ]);
     const more = files.length > limit;
     if (more) files.pop();
     const last = files[files.length - 1];
     return {
       files: files.map((file) => ({ ...file, _id: String(file._id), user: String(file.user) })),
       nextCursor: more ? `${last.updatedAt?.getTime() ?? -1}.${last._id}` : null,
+      ...(hiddenIntermediate !== undefined && { hiddenIntermediate }),
     };
   }
 
@@ -931,6 +951,10 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
     search,
     source,
     context,
+    origin,
+    type,
+    hideIntermediate,
+    intermediateExtensions,
     sortBy = 'updatedAt',
     sortOrder = 'desc',
     includeFacets = !cursor,
@@ -966,6 +990,16 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
     } else if (context) {
       ownerBase.context = context;
     }
+    const library = buildFileLibraryClauses({
+      origin,
+      type,
+      hideIntermediate,
+      intermediateExtensions,
+    });
+    const hiddenFilter: FilterQuery<IMongoFile> | undefined = library.hidden
+      ? { $and: [ownerBase, ...filterClauses, ...library.scope, library.hidden] }
+      : undefined;
+    filterClauses.push(...library.clauses);
 
     const baseFilter: QueryFilter<IMongoFile> =
       filterClauses.length > 0 ? { $and: [ownerBase, ...filterClauses] } : ownerBase;
@@ -1114,9 +1148,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
       return tagged.slice(0, limit + 1);
     };
 
-    // Facets cover the full library, independent of filters and the page cursor.
-    const countWithFacets = includeTotal && includeFacets && !search && !source && !context;
-    const [rows, filteredTotal, facetRows] = await Promise.all([
+    const [rows, total, facetRows, hiddenIntermediate] = await Promise.all([
       fetchRows(),
       includeTotal && !countWithFacets
         ? File.countDocuments(baseFilter)
@@ -1134,6 +1166,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
             },
           ])
         : Promise.resolve(undefined),
+      includeTotal && hiddenFilter ? File.countDocuments(hiddenFilter) : Promise.resolve(undefined),
     ]);
 
     const more = rows.length > limit;
@@ -1177,6 +1210,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
       nextCursor,
       ...(total !== undefined ? { total } : {}),
       ...(facets !== undefined ? { facets } : {}),
+      ...(hiddenIntermediate !== undefined ? { hiddenIntermediate } : {}),
     };
   }
 
@@ -2679,6 +2713,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
 
   return {
     ...createFileTrashMethods(mongoose),
+    ...createFileLibraryMethods(mongoose),
     getRunFileCandidates,
     claimRunArtifactFile,
     publishRunArtifactFile,
