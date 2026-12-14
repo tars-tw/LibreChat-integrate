@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { useAtom } from 'jotai';
 import { Bot, Brain } from 'lucide-react';
 import { TooltipAnchor } from '@librechat/client';
-import { isTarsLangflowAgentId } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import { useModelSelectorContext } from '../Endpoints/ModelSelectorContext';
 import { CustomMenu as Menu } from '../Endpoints/CustomMenu';
@@ -17,8 +16,9 @@ import { useLocalize } from '~/hooks';
  * specialized brains (專用腦) are reached through an agent bound to one, not picked here.
  * The model picker (`ModelSelector`) sits beside it and only surfaces on the general brain.
  * Renders nothing for non-tars users, when no domains are available, or on an older
- * conversation the list hides (`buildTarsHiddenConversationFilter`) but a URL still opens:
- * one bound to a specialized brain without an agent, or one with a Workflow agent.
+ * specialized-brain conversation without an agent, which the list hides
+ * (`buildTarsHiddenConversationFilter`) but a URL still opens. An older Workflow-agent
+ * conversation keeps the picker, so the user can leave it for the general brain or an agent.
  */
 function DomainSelector() {
   const localize = useLocalize();
@@ -101,10 +101,7 @@ function DomainSelector() {
     defaultModelFields,
   ]);
 
-  const isHiddenConversation = selectedAgentId
-    ? isTarsLangflowAgentId(selectedAgentId)
-    : !isGeneralDomain;
-  if (!domains.length || !selectedName || isHiddenConversation) {
+  if (!domains.length || !selectedName || (!selectedAgentId && !isGeneralDomain)) {
     return null;
   }
 
