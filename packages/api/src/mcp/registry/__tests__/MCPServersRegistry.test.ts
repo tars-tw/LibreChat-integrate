@@ -1895,6 +1895,7 @@ describe('MCPServersRegistry', () => {
     });
 
     it.each([
+      ['maxTotalTimeout', 1800000],
       ['oauthRefreshWaitTimeout', 25000],
       ['oauthPersistenceWaitTimeout', 60000],
       ['oauthRefreshCoordination', true],

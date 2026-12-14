@@ -186,6 +186,10 @@ mcpServers:
     title: 'Workflow'
     description: '將 Workflow 流程作為可呼叫的工具'
     timeout: 60000
+    # langflow_tars reports progress every second while a flow runs (on by default; off with
+    # LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS=false), and `timeout` restarts on each report,
+    # so it bounds a silent flow; `maxTotalTimeout` bounds the whole run.
+    maxTotalTimeout: 1800000
     # Hidden from the regular chat input toggle — the per-flow "Workflow ·" Agents are the
     # intended entry point. The server still loads on startup so those Agents can call its tools.
     chatMenu: false
@@ -262,6 +266,7 @@ npm run build
 
 | 日期 | 檔案 | 變更內容 | 相關 commit |
 |---|---|---|---|
+| 2026-12-14 | `librechat.yaml`、langflow_tars | Workflow 執行超過 60 秒不再遭中斷：Langflow 在流程執行中每秒回報進度，LibreChat 每收到一次就重新計時，`timeout: 60000` 變成「Langflow 連續 60 秒沒有回報進度」才算逾時。`mcpServers.workflow` 新增 `maxTotalTimeout: 1800000`（整個流程最多 30 分鐘；未設定則不限），`librechat.yaml` 中的任何 MCP 伺服器都可設定（使用者自建的伺服器不可）；其他會回報進度的 MCP 伺服器同樣會重新計時，需要整體上限時請一併設定。langflow_tars 須包含 `fix/mcp-progress-notifications`：進度通知在 fork 改為預設開啟（upstream 預設關閉），`.env` 無須設定；要關閉時設 `LANGFLOW_MCP_SERVER_ENABLE_PROGRESS_NOTIFICATIONS=false`，Workflow 就回到 60 秒上限。較舊的 langflow_tars 不會送出進度，同樣是 60 秒上限。 | `fix/mcp-progress-timeout`、langflow_tars `fix/mcp-progress-notifications` |
 | 2026-12-03 | `librechat.yaml`(可選) | 個人記憶的新增、編輯、刪除與清空改為最多等待 pwc_tars 60 秒(原本與其他 pwc_tars 呼叫同為 15 秒),可用 `tars.memoryAssist.writeTimeoutMs` 調整(5000～300000 ms)。pwc_tars 每次寫入都會重算整份 profile 的向量,profile 較長時可能超過 15 秒,而 pwc_tars 在 LibreChat 放棄等待後仍會完成寫入,造成「顯示失敗但實際已儲存」。仍逾時時面板改為提示變更可能仍會完成。 | `fix/memory-profile-limit` |
 | 2026-11-24 | pwc_tars 資料庫、`librechat.yaml`(可選) | TARS.ai 產生的 token 用量完整記入 pwc_tars `token_usage_log`:對話標題、activity / reasoning label、背景執行的 subagent 與工具、手動壓縮、臨時對話、等待人工確認(HITL)的回合,以及遠端 Agent API(`/api/agents/v1/chat/completions`、Responses API)的呼叫與其使用的 pwc_tars 工具,都經 pwc_tars `POST /api/message/record_usage` 回報;模型未回報用量時,改報 TARS.ai 自己計費用的估算值;Token 報表匯出新增「來源」「用途」「模型」「Agent」欄;這些用量的來源記為 `tars.ai`(先前測試時寫入的 `librechat` 不更動)。pwc_tars 須包含分支 `fix/llm_token_usage_meter`,並**先**執行 `backend/sql/3_update_sql/before_20261123/token_usage_log_source_request_id.sql` 再更新 pwc_tars 程式。TARS.ai 須與 pwc_tars 同時或先行更新:只更新 pwc_tars 時,舊版 TARS.ai 不帶 `X-TARS-Usage-Owner: caller`,pwc_tars 工具的 token 會在工具呼叫與鏡像訊息各記一次。`.env` 須設定 `TARS_JWT_SECRET`(未設定時回報在送出前就失敗,暫存等待重送)。pwc_tars 無法連線、逾時或回 5xx / 429 時,對話鏡像與用量回報暫存於 MongoDB `tars_outbox`,由 leader 定期重送,冪等 key 確保不重複計算;可選的 `tars.outbox.enabled`(預設 `true`,`false` 時失敗只記 log)、`intervalMs`(預設 `60000`)、`batchSize`(預設 `50`)、`maxAgeMs`(預設 7 天,逾期記錯誤 log 後放棄)。搭配未更新的 pwc_tars 時照常運作,只是這些用量不會記入(後端記 warning)。 | `fix/llm_token_usage_meter`、pwc_tars `fix/llm_token_usage_meter` |
 | 2026-11-24 | `librechat.yaml`(視部署而定) | OpenAPI(Swagger)與自訂 API 類型的 MCP 伺服器也可選 OIDC 驗證(MCP 工具設定 → 伺服器管理 → 驗證方式選 OIDC)。使用者在對話中第一次使用時登入,Token 由 LibreChat 保管,每次呼叫工具時才交給 pwc_tars 轉送至該 API,pwc_tars 不會儲存,也不會寫入任何紀錄。pwc_tars 須包含分支 `feat/oidc_openapi_mcp`,否則這類工具會因缺少 Token 而失敗。`.env` 無新增值;所有 instance 的 `CREDS_KEY` 仍須相同。這類伺服器必須填寫 API 的 `base_url`(Token 會送到這裡;未填寫時 pwc_tars 會改用 OpenAPI 規格中的主機,系統無法檢查,因此會拒絕儲存)。`base_url` 若使用 http,需將 `host:port` 加入 `mcpSettings.allowedAddresses`(已設定 `mcpSettings.allowedDomains` 時改列入 `allowedDomains`),否則會拒絕儲存。IdP 核發的 Access Token 必須以該 API 為 `aud`。Redirect URI 與外部 MCP 相同:`{DOMAIN_SERVER}/api/mcp/tars_<代碼>/oauth/callback`。 | `feat/support_oidc_swagger_mcp`、pwc_tars `feat/oidc_openapi_mcp` |
