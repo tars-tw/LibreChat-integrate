@@ -119,6 +119,8 @@ type PaletteRow =
       key: string;
       label: string;
       showAll?: PaletteCatalogSection;
+      /** The catalog view its "Show all" opens on, such as a file group. */
+      view?: string;
       pin?: PalettePinView;
     }
   | { type: 'attach'; key: string; entry: PaletteAttachView }
@@ -327,6 +329,7 @@ function Palette({
   const [showAllAttach, setShowAllAttach] = useState(false);
   /** The section whose "Show all" dialog is open, if any. */
   const [catalog, setCatalog] = useState<PaletteCatalogSection | null>(null);
+  const [catalogView, setCatalogView] = useState<string | null>(null);
   /** Set while the palette closes to hand over to a dialog, so its close does
    *  not pull focus back into the composer from under the dialog. */
   const openingCatalogRef = useRef(false);
@@ -341,6 +344,7 @@ function Palette({
     fileInputRef,
     onFileChange,
     recentFiles,
+    fileGroups,
     filesLoading,
     retryFiles,
     attachFile,
@@ -353,8 +357,12 @@ function Palette({
     search,
     canAttach,
     catalog,
+    catalogView,
     retrySkills,
-    closeCatalog: () => setCatalog(null),
+    closeCatalog: () => {
+      setCatalog(null);
+      setCatalogView(null);
+    },
     catalogReturnRef,
     agentId,
     endpoint,
@@ -646,7 +654,30 @@ function Palette({
     }
     pushSection('mcp');
 
-    if (canAttach && (recentFiles.length > 0 || filesLoading || retryFiles)) {
+    const groups = query === '' ? fileGroups?.filter((group) => group.files.length > 0) : undefined;
+    if (canAttach && groups != null && groups.length > 0) {
+      const filesCatalog = catalogs.includes('files');
+      for (const group of groups) {
+        next.push({
+          type: 'header',
+          key: `h:files:${group.id}`,
+          label: group.label,
+          showAll: filesCatalog ? 'files' : undefined,
+          view: group.id,
+        });
+        for (const file of filesCatalog ? group.files.slice(0, SECTION_LIMIT) : group.files) {
+          next.push({ type: 'file', key: `file:${file.file_id}`, file });
+        }
+      }
+      if (retryFiles) {
+        next.push({
+          type: 'retry',
+          key: 'retry:files',
+          label: localize('com_ui_composer_retry_files'),
+          retry: retryFiles,
+        });
+      }
+    } else if (canAttach && (recentFiles.length > 0 || filesLoading || retryFiles)) {
       const filesCatalog = catalogs.includes('files');
       next.push({
         type: 'header',
@@ -678,6 +709,7 @@ function Palette({
     showAllAttach,
     expanded,
     recentFiles,
+    fileGroups,
     filesLoading,
     retryFiles,
     retrySkills,
@@ -885,6 +917,7 @@ function Palette({
           anchorRef.current?.querySelector<HTMLElement>('[data-testid="text-input"]') ?? null;
         popover.hide();
         setCatalog(row.showAll);
+        setCatalogView(row.view ?? null);
         return;
       }
       if (row.type === 'retry') {

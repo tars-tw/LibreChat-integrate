@@ -70,6 +70,7 @@ const trash = createTrashHandlers({ ...db, processDeleteRequest });
 router.get('/catalog', (req, res) =>
   sendFileCatalog(req, res, {
     listCatalogFiles: db.listCatalogFiles,
+    getFileAgents: db.getFileAgents,
     batchUpdateFiles: db.batchUpdateFiles,
     refreshS3FileUrls,
     getLogStores,
@@ -87,6 +88,7 @@ router.get('/', (req, res) =>
   sendFileList(req, res, {
     getFiles: db.getFiles,
     listFilesPage: db.listFilesPage,
+    getFileAgents: db.getFileAgents,
     batchUpdateFiles: db.batchUpdateFiles,
     refreshS3FileUrls,
     getLogStores,

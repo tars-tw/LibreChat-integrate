@@ -161,6 +161,10 @@ const file: Schema<IMongoFile> = new Schema(
     model: {
       type: String,
     },
+    /** The saved agent the file was uploaded for or in a chat with (file library badge). */
+    agent_id: {
+      type: String,
+    },
     width: Number,
     height: Number,
     metadata: {

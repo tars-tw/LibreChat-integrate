@@ -82,6 +82,9 @@ export interface PaletteSourcesInput {
   search: string;
   canAttach: boolean;
   catalog: PaletteCatalogSection | null;
+  /** The file group whose "Show all" opened the files catalog, for the catalog to open on;
+   *  null when it was opened any other way. */
+  catalogView: string | null;
   closeCatalog: () => void;
   catalogReturnRef: RefObject<HTMLElement | null>;
   agentId?: string | null;
@@ -99,6 +102,14 @@ export interface PaletteSourcesInput {
   retrySkills?: () => void;
 }
 
+/** One group of the palette's files section, such as the files the user uploaded. */
+export interface PaletteFileGroupView {
+  /** Handed back as `catalogView` when the group's "Show all" opens the files catalog. */
+  id: string;
+  label: string;
+  files: readonly TFile[];
+}
+
 /** Data and dialogs the palette cannot load itself. */
 export interface PaletteSources {
   /** Whether the host stores favorites. Without it the palette draws no star and ignores the
@@ -112,6 +123,9 @@ export interface PaletteSources {
   fileInputRef: Ref<HTMLInputElement>;
   onFileChange(event: ChangeEvent<HTMLInputElement>): void;
   recentFiles: readonly TFile[];
+  /** Splits the files section into groups while idle, each under its own header and "Show all".
+   *  A search lists `recentFiles` as one section instead, since it holds the matches. */
+  fileGroups?: readonly PaletteFileGroupView[];
   filesLoading?: boolean;
   retryFiles?: () => void;
   attachFile(file: TFile): void;

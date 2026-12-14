@@ -236,6 +236,8 @@ export interface IMongoFile extends Omit<Document, 'model'> {
   usage: number;
   source: string;
   model?: string;
+  /** The saved agent the file was uploaded for or in a chat with (file library badge). */
+  agent_id?: string;
   width?: number;
   height?: number;
   metadata?: {

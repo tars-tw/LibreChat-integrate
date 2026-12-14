@@ -1,6 +1,11 @@
+import { createStore, Provider } from 'jotai';
 import { renderHook } from '@testing-library/react';
-import { DEFAULT_COMPOSER_RECENT_FILES } from 'librechat-data-provider';
-import type { TFile } from 'librechat-data-provider';
+import {
+  DEFAULT_COMPOSER_RECENT_FILES,
+  DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP,
+} from 'librechat-data-provider';
+import type { FileCatalogFilter, TFile } from 'librechat-data-provider';
+import { showIntermediateFilesAtom } from '~/store/fileLibrary';
 import useRecentFiles from '../useRecentFiles';
 
 let mockRecent: TFile[] | undefined;
@@ -10,6 +15,9 @@ let mockSearch: string;
 let mockPreviewEnabled: boolean | undefined;
 let mockLimit: number | undefined;
 let mockComposerRecentFiles: number | undefined;
+let mockPerGroup: number | undefined;
+let mockCatalog: Record<string, TFile[] | undefined>;
+let mockCatalogCalls: Array<{ filter: FileCatalogFilter; limit: number; enabled: boolean }>;
 
 jest.mock('~/data-provider', () => ({
   useGetRecentFiles: (limit: number, config?: { enabled?: boolean }) => {
@@ -22,8 +30,17 @@ jest.mock('~/data-provider', () => ({
     mockSearch = search;
     return { data: { files: mockPreview } };
   },
+  useRecentCatalogFiles: (filter: FileCatalogFilter, limit: number, enabled: boolean) => {
+    mockCatalogCalls.push({ filter, limit, enabled });
+    return { data: { files: mockCatalog[filter.view] }, isError: false, refetch: jest.fn() };
+  },
   useGetStartupConfig: () => ({
-    data: { interface: { composerRecentFiles: mockComposerRecentFiles } },
+    data: {
+      interface: {
+        composerRecentFiles: mockComposerRecentFiles,
+        composerRecentFilesPerGroup: mockPerGroup,
+      },
+    },
   }),
 }));
 
@@ -40,8 +57,10 @@ const context = {
   conversation: null,
 };
 
-const recent = (enabled = true, search = '') =>
-  renderHook(() => useRecentFiles(enabled, context, search)).result.current;
+const recent = (enabled = true, search = '', store = createStore()) =>
+  renderHook(() => useRecentFiles(enabled, context, search), {
+    wrapper: ({ children }) => <Provider store={store}>{children}</Provider>,
+  }).result.current;
 
 describe('useRecentFiles', () => {
   beforeEach(() => {
@@ -51,6 +70,9 @@ describe('useRecentFiles', () => {
     mockPreviewEnabled = undefined;
     mockLimit = undefined;
     mockComposerRecentFiles = undefined;
+    mockPerGroup = 0;
+    mockCatalog = {};
+    mockCatalogCalls = [];
   });
 
   it('fetches the recent page only while the palette is open and unsearched', () => {
@@ -97,5 +119,57 @@ describe('useRecentFiles', () => {
       file({ file_id: 'c', filename: 'notes.txt' }),
     ];
     expect(recent(true, 'report').files.map((item) => item.file_id)).toEqual(['a', 'b', 'c']);
+  });
+
+  describe('grouped by origin', () => {
+    beforeEach(() => {
+      mockPerGroup = undefined;
+    });
+
+    it('asks for each origin while idle instead of one recent page', () => {
+      recent(true);
+      expect(mockRecentEnabled).toBe(false);
+      expect(mockCatalogCalls.slice(-2)).toEqual([
+        {
+          filter: { search: '', view: 'uploaded' },
+          limit: DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP,
+          enabled: true,
+        },
+        {
+          filter: { search: '', view: 'generated', hideIntermediate: true },
+          limit: DEFAULT_COMPOSER_RECENT_FILES_PER_GROUP,
+          enabled: true,
+        },
+      ]);
+    });
+
+    it('keeps intermediate files once the user shows them', () => {
+      const store = createStore();
+      store.set(showIntermediateFilesAtom, true);
+      recent(true, '', store);
+      expect(mockCatalogCalls[mockCatalogCalls.length - 1].filter).toEqual({
+        search: '',
+        view: 'generated',
+      });
+    });
+
+    it('returns both groups, and their files in group order', () => {
+      mockCatalog = {
+        uploaded: [file({ file_id: 'mine' })],
+        generated: [file({ file_id: 'chart' }), file({ file_id: 'deck' })],
+      };
+      const result = recent(true);
+      expect(result.groups?.uploaded.map((item) => item.file_id)).toEqual(['mine']);
+      expect(result.groups?.generated.map((item) => item.file_id)).toEqual(['chart', 'deck']);
+      expect(result.files.map((item) => item.file_id)).toEqual(['mine', 'chart', 'deck']);
+    });
+
+    it('drops the groups while searching', () => {
+      mockPreview = [file({ file_id: 'match' })];
+      const result = recent(true, 'match');
+      expect(result.groups).toBeUndefined();
+      expect(mockCatalogCalls.every((call) => !call.enabled)).toBe(true);
+      expect(result.files.map((item) => item.file_id)).toEqual(['match']);
+    });
   });
 });
