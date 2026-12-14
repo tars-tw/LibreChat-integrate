@@ -43,6 +43,7 @@ let mockAgentByIdQuery: (id?: string | null) => {
   isError: false,
 });
 let mockProcessValidSettings = (_params: Record<string, string>): Record<string, string> => ({});
+let mockStoredSetup: Partial<TConversation> = {};
 const mockRoles = { USER: {} };
 let mockAssistantListMap = {};
 const mockNewConversation = jest.fn(({ template }: { template?: Partial<TConversation> }) => {
@@ -124,7 +125,8 @@ jest.mock('~/utils', () => {
     getPinnedNewChatPreset: endpoints.getPinnedNewChatPreset,
     getDefaultModelSpec: endpoints.getDefaultModelSpec,
     getModelSpecPreset: endpoints.getModelSpecPreset,
-    getLocalStorageItems: () => ({ lastConversationSetup: {} }),
+    getLocalStorageItems: () => ({ lastConversationSetup: mockStoredSetup }),
+    withoutSavedAgent: jest.requireActual('~/utils/localStorage').withoutSavedAgent,
     hasModelSelection: endpoints.hasModelSelection,
     findConversationInInfinite: jest.requireActual('~/utils/convos').findConversationInInfinite,
     isNotFoundError: () => false,
@@ -177,6 +179,7 @@ beforeEach(() => {
   mockPresetsQuery = { data: [], isFetched: true, isError: false };
   mockAgentByIdQuery = () => ({ isFetched: true, isError: false });
   mockProcessValidSettings = () => ({});
+  mockStoredSetup = {};
   mockConversation = { conversationId: 'chat-a' };
   mockHasSetConversation.current = true;
   mockAssistantListMap = {};
@@ -679,5 +682,45 @@ describe('pinned preset on a new chat', () => {
       expect.objectContaining({ endpoint: 'openAI', model: 'gpt-fast', spec: 'fast-chat' }),
     );
     expect(options).not.toHaveProperty('disableParams');
+  });
+});
+
+describe('stored selection on a new chat', () => {
+  const agentSetup = { endpoint: 'agents', agent_id: 'agent_saved' } as Partial<TConversation>;
+
+  beforeEach(() => {
+    mockNewConversation.mockClear();
+    mockHasSetConversation.current = false;
+    mockConversation = null;
+  });
+
+  it('starts a TARS new chat on the general brain rather than the last saved agent', async () => {
+    mockStoredSetup = agentSetup;
+    mockStartupQuery = { data: { tarsAuth: true }, isError: false, refetch: mockRefetchStartup };
+    setup(['/c/new']);
+
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(expect.objectContaining({ preset: {} }));
+  });
+
+  it('keeps the general-brain model a TARS user last chatted with', async () => {
+    mockStoredSetup = { endpoint: 'openAI', model: 'gpt-4o' } as Partial<TConversation>;
+    mockStartupQuery = { data: { tarsAuth: true }, isError: false, refetch: mockRefetchStartup };
+    setup(['/c/new']);
+
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ preset: mockStoredSetup }),
+    );
+  });
+
+  it('carries the last saved agent into a new chat outside TARS', async () => {
+    mockStoredSetup = agentSetup;
+    setup(['/c/new']);
+
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ preset: agentSetup }),
+    );
   });
 });

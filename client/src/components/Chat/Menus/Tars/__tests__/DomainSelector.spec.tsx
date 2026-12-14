@@ -114,10 +114,24 @@ describe('DomainSelector', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('renders nothing on an older Workflow-agent conversation', () => {
+  it('lets an older Workflow-agent conversation leave for the general brain', async () => {
     mockSelectedAgentId = 'agent_langflow_tars_flow';
-    const { container } = render(<DomainSelector />);
-    expect(container).toBeEmptyDOMElement();
+    mockAgentsEndpoint = {
+      value: 'agents',
+      label: 'My Agents',
+      agentNames: { agent_langflow_tars_flow: '共用流程 - Workflow Test B' },
+    };
+    render(<DomainSelector />);
+    expect(screen.getByTestId('domain-selector-button')).toHaveTextContent(
+      '共用流程 - Workflow Test B',
+    );
+    await openMenu();
+
+    await userEvent.click(screen.getByText('通用腦'));
+    expect(mockSelectDomain).toHaveBeenCalledWith(
+      '100',
+      expect.objectContaining({ endpoint: 'openAI', model: 'gpt-4o', agent_id: undefined }),
+    );
   });
 
   it('keeps the picker for an agent bound to a specialized brain', () => {

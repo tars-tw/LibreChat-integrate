@@ -2087,6 +2087,25 @@ describe('remembered New Chat identity', () => {
     expect((await open(1)).agent_id).toBe('agent_remembered');
   });
 
+  it('does not restore the remembered saved agent on a TARS install', async () => {
+    mockStartup = { tarsAuth: true } as Partial<TStartupConfig>;
+    localStorage.setItem(
+      `${LocalStorageKeys.LAST_CONVO_SETUP}_0`,
+      JSON.stringify({ endpoint: 'agents', agent_id: 'agent_remembered' }),
+    );
+    localStorage.setItem(`${LocalStorageKeys.AGENT_ID_PREFIX}0`, 'agent_remembered');
+    expect((await open()).agent_id).not.toBe('agent_remembered');
+  });
+
+  it('keeps an explicit agent pick on a TARS install', async () => {
+    mockStartup = { tarsAuth: true } as Partial<TStartupConfig>;
+    localStorage.setItem(`${LocalStorageKeys.AGENT_ID_PREFIX}0`, 'agent_remembered');
+    const selected = await open(0, {
+      template: { endpoint: EModelEndpoint.agents, agent_id: 'agent_explicit' },
+    });
+    expect(selected.agent_id).toBe('agent_explicit');
+  });
+
   it.each([EModelEndpoint.assistants, EModelEndpoint.azureAssistants])(
     'restores the remembered %s and its own model alias',
     async (endpoint) => {

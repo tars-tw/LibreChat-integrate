@@ -1,5 +1,9 @@
-import { LocalStorageKeys } from 'librechat-data-provider';
-import { clearAllConversationStorage, clearLocalStorage } from '../localStorage';
+import { Constants, LocalStorageKeys } from 'librechat-data-provider';
+import {
+  clearLocalStorage,
+  getLocalStorageItems,
+  clearAllConversationStorage,
+} from '../localStorage';
 import { PRODUCT_SESSION_END_EVENT } from '../productSession';
 
 describe('clearAllConversationStorage', () => {
@@ -97,5 +101,33 @@ describe('clearLocalStorage', () => {
 
     expect(sessionStorage.getItem('lc-product-session:["user-1","tenant-1"]:tab-1')).toBeNull();
     expect(sessionStorage.getItem('unrelated-key')).toBe('keep-me');
+  });
+});
+
+describe('getLocalStorageItems', () => {
+  const setupKey = `${LocalStorageKeys.LAST_CONVO_SETUP}_0`;
+
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  it('returns a stored saved-agent setup by default', () => {
+    const setup = { endpoint: 'agents', agent_id: 'agent_1' };
+    localStorage.setItem(setupKey, JSON.stringify(setup));
+
+    expect(getLocalStorageItems().lastConversationSetup).toEqual(setup);
+  });
+
+  it('reads a stored saved-agent setup as a fresh start when told to forget it', () => {
+    localStorage.setItem(setupKey, JSON.stringify({ endpoint: 'agents', agent_id: 'agent_1' }));
+
+    expect(getLocalStorageItems({ forgetSavedAgent: true }).lastConversationSetup).toEqual({});
+  });
+
+  it('keeps a model setup, and the ephemeral agent behind it, when told to forget agents', () => {
+    const setup = { endpoint: 'agents', agent_id: Constants.EPHEMERAL_AGENT_ID, model: 'gpt-4o' };
+    localStorage.setItem(setupKey, JSON.stringify(setup));
+
+    expect(getLocalStorageItems({ forgetSavedAgent: true }).lastConversationSetup).toEqual(setup);
   });
 });
