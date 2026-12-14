@@ -207,6 +207,7 @@ export const recipes: Readonly<Record<string, readonly Part[]>> = {
       duration: 1100,
     },
   ],
+  paperclip: [pose(':scope > path', ['none', 'translate(-0.8px, 0.8px) rotate(-12deg)', 'none'])],
   'chart-no-axes-column-increasing': [
     pose(p(1), ['scaleY(1)', 'scaleY(0.65)', 'scaleY(1)'], '12px 20px'),
     pose(p(2), ['scaleY(1)', 'scaleY(0.8)', 'scaleY(1)'], '12px 20px'),

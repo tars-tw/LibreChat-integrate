@@ -22,6 +22,7 @@ const {
   resolveUploadDestination,
   resolveSandboxFilename,
   canToolResourceConsume,
+  savedAgentIdOf,
   isMessageFileUpload,
   isResponsesApiUpload,
   isSpeechProviderConfigured,
@@ -1073,6 +1074,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
           filename: filename ?? sanitizeFilename(file.originalname),
           model: messageAttachment ? undefined : req.body.model,
           context: messageAttachment ? FileContext.message_attachment : FileContext.agents,
+          agent_id: savedAgentIdOf(agent_id),
           tenantId: req.user.tenantId,
           embedded,
           height,
@@ -1426,6 +1428,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       filename: filename ?? sanitizeFilename(file.originalname),
       context: messageAttachment ? FileContext.message_attachment : FileContext.agents,
       model: messageAttachment ? undefined : req.body.model,
+      agent_id: savedAgentIdOf(agent_id),
       metadata: {
         ...(fileInfoMetadata ?? {}),
         ...uploadChoiceMetadata,

@@ -2,6 +2,7 @@ import { useMemo, useCallback } from 'react';
 import type {
   PaletteSources,
   PaletteSourcesInput,
+  PaletteFileGroupView,
   PaletteCatalogSection,
 } from '@librechat/chat/react';
 import type { TToolFavoriteType } from 'librechat-data-provider';
@@ -13,6 +14,7 @@ import useAttachItems from '~/hooks/Input/useAttachItems';
 import { useMCPRefresh } from '~/hooks/MCP/useMCPRefresh';
 import { useBadgeRowContext } from '~/Providers';
 import { isUnifiedUploadMode } from '~/utils';
+import { useLocalize } from '~/hooks';
 import Catalog from './Catalog';
 
 /** The sections `Catalog` lists in full behind their "Show all" button. */
@@ -57,6 +59,23 @@ export function usePaletteSources(input: PaletteSourcesInput): PaletteSources {
     },
     input.search,
   );
+  const localize = useLocalize();
+  const fileGroups = useMemo<PaletteFileGroupView[] | undefined>(
+    () =>
+      recent.groups && [
+        {
+          id: 'uploaded',
+          label: localize('com_ui_composer_files_uploaded'),
+          files: recent.groups.uploaded,
+        },
+        {
+          id: 'generated',
+          label: localize('com_ui_composer_files_generated'),
+          files: recent.groups.generated,
+        },
+      ],
+    [recent.groups, localize],
+  );
   const toggle = useCallback(
     (itemType: string, itemId: string) =>
       favorites.toggleFavorite(itemType as TToolFavoriteType, itemId),
@@ -86,6 +105,7 @@ export function usePaletteSources(input: PaletteSourcesInput): PaletteSources {
     fileInputRef: attach.inputRef,
     onFileChange: attach.onFileChange,
     recentFiles: recent.files,
+    fileGroups,
     filesLoading: recent.loading,
     retryFiles: recent.retry,
     attachFile: recent.attach,
@@ -102,6 +122,7 @@ export function usePaletteSources(input: PaletteSourcesInput): PaletteSources {
         />
         <Catalog
           section={input.catalog}
+          initialView={input.catalogView}
           initialSearch={input.search}
           retrySkills={input.retrySkills}
           onClose={input.closeCatalog}

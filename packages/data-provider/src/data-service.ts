@@ -1017,8 +1017,9 @@ export const getFileCatalog = (
   filter: f.FileCatalogFilter,
   cursor?: string,
   signal?: AbortSignal,
-): Promise<f.FilePage<f.TFile>> =>
-  request.get(endpoints.fileCatalog(), { params: { ...filter, cursor }, signal });
+  limit?: number,
+): Promise<f.FileCatalogPage> =>
+  request.get(endpoints.fileCatalog(), { params: { ...filter, cursor, limit }, signal });
 
 export const getFiles = (params?: { limit?: number }): Promise<f.TFile[]> => {
   return request.get(
@@ -1033,8 +1034,8 @@ export const getFilesPage = async (
 ): Promise<f.FileListPage> => {
   const query: Record<string, string | number> = { paged: 'true' };
   for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== '') {
-      query[key] = value;
+    if (value !== undefined && value !== '' && value !== false) {
+      query[key] = value === true ? 'true' : value;
     }
   }
   const url = endpoints.files();

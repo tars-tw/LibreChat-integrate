@@ -3,7 +3,7 @@ import { atom, useAtom } from 'jotai';
 import { MenuButton } from '@ariakit/react';
 import { Ellipsis, Info, Eye, Download, Trash2 } from 'lucide-react';
 import { getPreviewKind, shouldUseExtractedTextPreview } from '@librechat/chat';
-import { apiBaseUrl, FileSources, checkOpenAIStorage } from 'librechat-data-provider';
+import { apiBaseUrl, FileSources, fileOriginOf, checkOpenAIStorage } from 'librechat-data-provider';
 import {
   Button,
   DropdownPopup,
@@ -19,6 +19,7 @@ import { isLocallyStoredSource } from '~/components/Chat/Messages/Content/Parts/
 import FilePreviewDialog from '~/components/Chat/Messages/Content/FilePreviewDialog';
 import { formatFileSize, getDownloadFilename, triggerDownload } from '~/utils';
 import { useCodeOutputDownload, useFileDownload } from '~/data-provider';
+import { originLabelKeys } from '../Library';
 import { useLocalize } from '~/hooks';
 import { fileLabel } from './labels';
 import Confirm from './Confirm';
@@ -130,8 +131,13 @@ export default function Actions({
               {[
                 [localize('com_ui_name'), file.filename],
                 [localize('com_ui_size'), formatFileSize(file.bytes)],
+                [
+                  localize('com_files_origin'),
+                  localize(originLabelKeys[fileOriginOf(file.context)]),
+                ],
+                ...(file.agent ? [[localize('com_ui_agent'), file.agent.name]] : []),
                 [localize('com_ui_storage'), localize(fileLabel('source', file.source))],
-                [localize('com_ui_context'), localize(fileLabel('context', file.context))],
+                [localize('com_files_used_for'), localize(fileLabel('context', file.context))],
               ].map(([label, value]) => (
                 <div className="contents" key={label}>
                   <dt className="text-text-secondary">{label}</dt>

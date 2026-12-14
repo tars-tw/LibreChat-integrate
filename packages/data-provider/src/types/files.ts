@@ -1,4 +1,5 @@
 import type { TDefaultLLMDeliveryPathConfig } from '../file-config';
+import type { FileOrigin, FileTypeGroup } from '../file-library';
 import type { CodeEnvRef, CodeEnvRefMap } from '../codeEnvRef';
 import { EToolResources } from './tools';
 
@@ -239,6 +240,10 @@ export type TFile = {
   context?: FileContext;
   source?: FileSources;
   filterSource?: FileSources;
+  /** The saved agent the file was uploaded for or in a chat with, recorded at upload. */
+  agent_id?: string;
+  /** The agent a library listing resolved for the file, for display only. */
+  agent?: TFileAgent;
   width?: number;
   height?: number;
   expiresAt?: string | Date;
@@ -403,8 +408,15 @@ export type TFilesUsageResponse = {
   held: number;
 };
 
-export type FileCatalogView = 'all' | 'images' | 'documents';
-export type FileCatalogFilter = { search: string; view: FileCatalogView };
+export type TFileAgent = { id: string; name: string };
+
+export type FileCatalogView = 'all' | 'images' | 'documents' | FileOrigin;
+export type FileCatalogFilter = {
+  search: string;
+  view: FileCatalogView;
+  /** Leaves out generated scripts, data dumps and logs (`interface.fileIntermediateExtensions`). */
+  hideIntermediate?: boolean;
+};
 export type FileListSortBy = 'updatedAt' | 'filename' | 'bytes';
 export type FileListSortOrder = 'asc' | 'desc';
 export type TrashSortBy = 'trashedAt';
@@ -412,6 +424,9 @@ export type FileListFilter = {
   search?: string;
   source?: string;
   context?: string;
+  origin?: FileOrigin;
+  type?: FileTypeGroup;
+  hideIntermediate?: boolean;
   sortBy?: FileListSortBy;
   sortOrder?: FileListSortOrder;
 };
@@ -425,9 +440,12 @@ export type FileListFacets = {
 };
 export type FilePageOptions = { limit?: number; before?: { time: number; id: string } };
 export type FilePage<T> = { files: T[]; nextCursor: string | null };
+/** `hiddenIntermediate` counts what `hideIntermediate` left out; sent with the first page only. */
+export type FileCatalogPage = FilePage<TFile> & { hiddenIntermediate?: number };
 export type FileListPage = FilePage<TFile> & {
   total?: number;
   facets?: FileListFacets;
+  hiddenIntermediate?: number;
 };
 export type TrashListQueryParams = {
   cursor?: string;

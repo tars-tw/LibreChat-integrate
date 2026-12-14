@@ -121,6 +121,10 @@ export async function loadDefaultInterface({
     queuedSendLockTimeoutMs:
       interfaceConfig?.queuedSendLockTimeoutMs ?? defaults.queuedSendLockTimeoutMs,
     composerRecentFiles: interfaceConfig?.composerRecentFiles ?? defaults.composerRecentFiles,
+    composerRecentFilesPerGroup:
+      interfaceConfig?.composerRecentFilesPerGroup ?? defaults.composerRecentFilesPerGroup,
+    fileIntermediateExtensions:
+      interfaceConfig?.fileIntermediateExtensions ?? defaults.fileIntermediateExtensions,
     historyCacheTtlMs: interfaceConfig?.historyCacheTtlMs ?? defaults.historyCacheTtlMs,
     historyCacheRecent: interfaceConfig?.historyCacheRecent ?? defaults.historyCacheRecent,
     historyCacheMaxBytes: interfaceConfig?.historyCacheMaxBytes ?? defaults.historyCacheMaxBytes,

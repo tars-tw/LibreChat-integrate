@@ -17,8 +17,8 @@ import type { FileView } from './Files';
 import MarketplaceCatalog from '~/components/SidePanel/Agents/Tools/MarketplaceCatalog';
 import { matchesView } from '~/components/SidePanel/Agents/Tools/items/filtering';
 import { itemKey } from '~/components/SidePanel/Agents/Tools/items/selectors';
+import FileGrid, { FILE_VIEWS, fileViewOf } from './Files';
 import { useLocalize, useToolFavorites } from '~/hooks';
-import FileGrid, { FILE_VIEWS } from './Files';
 
 export type CatalogSection = 'skill' | 'mcp' | 'files';
 
@@ -229,6 +229,8 @@ export function CatalogContent({
 
 interface CatalogProps {
   section: CatalogSection | null;
+  /** The files view to open on, such as a palette file group's; unknown values open all. */
+  initialView?: string | null;
   initialSearch?: string;
   retrySkills?: () => void;
   onClose: () => void;
@@ -246,6 +248,7 @@ interface CatalogProps {
  */
 export default function Catalog({
   section,
+  initialView,
   initialSearch = '',
   onClose,
   retrySkills,
@@ -256,14 +259,14 @@ export default function Catalog({
   const localize = useLocalize();
   const [search, setSearch] = useState(section === 'files' ? initialSearch : '');
   const [view, setView] = useState<View>('marketplace');
-  const [fileView, setFileView] = useState<FileView>('all');
+  const [fileView, setFileView] = useState<FileView>(() => fileViewOf(initialView));
   const [shown, setShown] = useState(section);
   if (section !== shown) {
     setShown(section);
     if (section != null) {
       setSearch(section === 'files' ? initialSearch : '');
       setView('marketplace');
-      setFileView('all');
+      setFileView(fileViewOf(initialView));
     }
   }
   const current = section ?? shown;
@@ -319,7 +322,7 @@ export default function Catalog({
           viewOptions={viewOptions}
           view={current === 'files' ? fileView : view}
           onViewChange={(value) =>
-            current === 'files' ? setFileView(value as FileView) : setView(value as View)
+            current === 'files' ? setFileView(fileViewOf(value)) : setView(value as View)
           }
         >
           {current === 'files' ? (

@@ -1,15 +1,25 @@
 import { useMemo, useRef } from 'react';
 import { atom, useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
+import { fileOriginOf } from 'librechat-data-provider';
 import { FileIcon, Checkbox, TooltipAnchor } from '@librechat/client';
 import { ImagePreview, getFileType } from '@librechat/chat/components';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { TFile } from 'librechat-data-provider';
+import { AgentChip, originLabelKeys } from '../Library';
 import { formatFileSize } from '~/utils';
 import { useLocalize } from '~/hooks';
 import { fileLabel } from './labels';
 
-function Filename({ file, detail }: { file: TFile; detail: string }) {
+function Filename({
+  file,
+  detail,
+  showAgent = false,
+}: {
+  file: TFile;
+  detail: string;
+  showAgent?: boolean;
+}) {
   const image = file.type?.startsWith('image/') ? file.preview || file.filepath : undefined;
   const failure = useMemo(() => atom<string | undefined>(undefined), []);
   const [failedImage, setFailedImage] = useAtom(failure);
@@ -39,7 +49,12 @@ function Filename({ file, detail }: { file: TFile; detail: string }) {
             </span>
           }
         />
-        {detail && <span className="text-text-secondary block truncate text-xs">{detail}</span>}
+        {detail && (
+          <span className="text-text-secondary flex min-w-0 items-center gap-1.5 text-xs">
+            <span className="truncate">{detail}</span>
+            {showAgent && file.agent && <AgentChip agent={file.agent} />}
+          </span>
+        )}
       </div>
     </div>
   );
@@ -130,14 +145,33 @@ export function useColumns(
         cell: ({ row }) => (
           <Filename
             file={row.original}
+            showAgent={narrow}
             detail={
               narrow
-                ? [updated(row.original), formatFileSize(row.original.bytes)]
+                ? [
+                    localize(originLabelKeys[fileOriginOf(row.original.context)]),
+                    updated(row.original),
+                    formatFileSize(row.original.bytes),
+                  ]
                     .filter(Boolean)
                     .join(' · ')
                 : ''
             }
           />
+        ),
+      },
+      {
+        id: 'origin',
+        header: localize('com_files_origin'),
+        size: 190,
+        enableSorting: false,
+        cell: ({ row }) => (
+          <span className="flex min-w-0 flex-wrap items-center gap-1">
+            <span className="shrink-0">
+              {localize(originLabelKeys[fileOriginOf(row.original.context)])}
+            </span>
+            {row.original.agent && <AgentChip agent={row.original.agent} />}
+          </span>
         ),
       },
       {

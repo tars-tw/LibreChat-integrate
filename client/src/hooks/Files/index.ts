@@ -10,6 +10,8 @@ export { default as useUploadOptions } from './useUploadOptions';
 export { default as useFileUploadRouter } from './useFileUploadRouter';
 export { default as usePastedTextEdit } from './usePastedTextEdit';
 export { default as useFileMap } from './useFileMap';
+export { default as useFileLibrary, filterFileLibrary } from './useFileLibrary';
+export type { FileOriginView, FileLibraryView } from './useFileLibrary';
 export { default as useSharePointPicker } from './useSharePointPicker';
 export { default as useSharePointDownload } from './useSharePointDownload';
 export { default as useSharePointFileHandling } from './useSharePointFileHandling';

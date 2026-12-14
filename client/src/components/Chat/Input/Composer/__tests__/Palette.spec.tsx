@@ -30,6 +30,10 @@ jest.mock('../Files', () => ({
   __esModule: true,
   default: () => null,
   FILE_VIEWS: [{ value: 'all', labelKey: 'com_ui_all_proper' }],
+  fileViewOf: (value?: string | null) => {
+    mockOpenedFileView = value;
+    return 'all';
+  },
 }));
 
 jest.mock('~/components/SharePoint', () => ({ SharePointPickerDialog: () => null }));
@@ -48,6 +52,7 @@ jest.mock('~/hooks/Input/useRecentFiles', () => ({
   __esModule: true,
   default: () => ({
     files: mockRecentFiles,
+    groups: mockRecentGroups,
     loading: mockFilesLoading,
     retry: mockRetryFiles,
     attach: jest.fn(),
@@ -100,6 +105,8 @@ let mockFavoriteKeys: string[] = [];
 let mockMcpPinned = false;
 let mockSetMcpPinned: jest.Mock | undefined;
 let mockRecentFiles: Array<Record<string, unknown>> = [];
+let mockRecentGroups: Record<string, Array<Record<string, unknown>>> | undefined;
+let mockOpenedFileView: string | null | undefined;
 let mockFilesLoading = false;
 let mockRetryFiles: jest.Mock | undefined;
 let mockAttachEntries: AttachEntry[] = [];
@@ -228,6 +235,8 @@ describe('Palette', () => {
     mockMcpPinned = false;
     mockSetMcpPinned = undefined;
     mockRecentFiles = [];
+    mockRecentGroups = undefined;
+    mockOpenedFileView = undefined;
     mockFilesLoading = false;
     mockRetryFiles = undefined;
     mockAttachEntries = ATTACH;
@@ -388,6 +397,29 @@ describe('Palette', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Show all Your files' }));
       const dialog = await screen.findByRole('dialog');
       expect(within(dialog).getByRole('searchbox')).toHaveValue('Report');
+    });
+
+    it('splits idle files by origin, each group opening the catalog on its own view', async () => {
+      const uploaded = [{ file_id: 'u1', filename: 'q3.xlsx', type: 'text/csv' }];
+      const generated = [{ file_id: 'g1', filename: 'deck.pptx', type: 'application/pdf' }];
+      mockRecentGroups = { uploaded, generated };
+      mockRecentFiles = [...uploaded, ...generated];
+      renderPalette({ entries: [] });
+      expect(keys().filter((key) => key.startsWith('file:'))).toEqual(['file:u1', 'file:g1']);
+      expect(screen.queryByRole('button', { name: 'Show all Your files' })).not.toBeInTheDocument();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Show all com_ui_composer_files_generated' }),
+      );
+      await screen.findByRole('dialog');
+      expect(mockOpenedFileView).toBe('generated');
+    });
+
+    it('lists search matches as one files section even when idle files are grouped', () => {
+      mockRecentGroups = { uploaded: [{ file_id: 'u1', filename: 'a.pdf' }], generated: [] };
+      mockRecentFiles = [{ file_id: 'm1', filename: 'Report.pdf', type: 'application/pdf' }];
+      renderPalette({ entries: [] });
+      search('Report');
+      expect(screen.getByRole('button', { name: 'Show all Your files' })).toBeInTheDocument();
     });
 
     it('caps skills, servers and files at five rows each', () => {

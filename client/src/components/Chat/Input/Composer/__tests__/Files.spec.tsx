@@ -98,10 +98,16 @@ describe('FileGrid', () => {
       expect(await screen.findByText('older.txt')).toBeInTheDocument();
       expect(screen.getByText('first.txt')).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: 'com_ui_load_more' })).toBeNull();
+      const documentsPage = {
+        search: '.txt',
+        view: 'documents',
+        hideIntermediate: true,
+        limit: undefined,
+      };
       expect(get.mock.calls.map(([, config]) => config?.params)).toEqual([
-        { search: '.txt', view: 'documents', cursor: undefined },
-        { search: '.txt', view: 'documents', cursor: '42.cursor' },
-        { search: '.txt', view: 'documents', cursor: '42.cursor' },
+        { ...documentsPage, cursor: undefined },
+        { ...documentsPage, cursor: '42.cursor' },
+        { ...documentsPage, cursor: '42.cursor' },
       ]);
       expect(get.mock.calls[0][0]).toMatch(/\/api\/files\/catalog$/);
     } finally {
