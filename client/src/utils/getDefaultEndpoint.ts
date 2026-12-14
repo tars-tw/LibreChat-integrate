@@ -1,4 +1,4 @@
-import { isRetiredEndpoint } from 'librechat-data-provider';
+import { isAgentsEndpoint, isAssistantsEndpoint } from 'librechat-data-provider';
 import type {
   TPreset,
   TConversation,
@@ -10,7 +10,16 @@ import { mapEndpoints } from './endpoints';
 
 type TConvoSetup = Partial<TPreset> | Partial<TConversation>;
 
-type TDefaultEndpoint = { convoSetup: TConvoSetup; endpointsConfig: TEndpointsConfig };
+type TDefaultEndpoint = {
+  convoSetup: TConvoSetup;
+  endpointsConfig: TEndpointsConfig;
+  /**
+   * A TARS new chat starts on the general brain (see `withoutSavedAgent`), which chats with a
+   * model: it neither returns to the last saved agent nor falls back to an agents or assistants
+   * endpoint, where `useTarget` would fill the empty slot with the first listed agent or assistant.
+   */
+  forgetSavedAgent?: boolean;
+};
 
 const getEndpointFromSetup = (
   convoSetup: TConvoSetup | null,
@@ -29,9 +38,12 @@ const getEndpointFromSetup = (
   return null;
 };
 
-const getEndpointFromLocalStorage = (endpointsConfig: TEndpointsConfig) => {
+const getEndpointFromLocalStorage = (
+  endpointsConfig: TEndpointsConfig,
+  forgetSavedAgent: boolean,
+) => {
   try {
-    const { lastConversationSetup } = getLocalStorageItems();
+    const { lastConversationSetup } = getLocalStorageItems({ forgetSavedAgent });
     const { endpoint } = lastConversationSetup ?? { endpoint: null };
     if (isRetiredEndpoint(endpoint) || isRetiredEndpoint(lastConversationSetup?.endpointType)) {
       return null;
@@ -47,19 +59,25 @@ const getEndpointFromLocalStorage = (endpointsConfig: TEndpointsConfig) => {
   }
 };
 
-const getDefinedEndpoint = (endpointsConfig: TEndpointsConfig) => {
-  const endpoints = mapEndpoints(endpointsConfig);
-  return endpoints.find((e) => !isRetiredEndpoint(e) && Object.hasOwn(endpointsConfig ?? {}, e));
+const isEntityEndpoint = (endpoint: string) =>
+  isAgentsEndpoint(endpoint) || isAssistantsEndpoint(endpoint);
+
+const getDefinedEndpoint = (endpointsConfig: TEndpointsConfig, modelOnly: boolean) => {
+  const endpoints = mapEndpoints(endpointsConfig).filter((e) =>
+    Object.hasOwn(endpointsConfig ?? {}, e),
+  );
+  return (modelOnly && endpoints.find((e) => !isEntityEndpoint(e))) || endpoints[0];
 };
 
 const getDefaultEndpoint = ({
   convoSetup,
   endpointsConfig,
+  forgetSavedAgent = false,
 }: TDefaultEndpoint): EModelEndpoint | undefined => {
   return (
     getEndpointFromSetup(convoSetup, endpointsConfig) ||
-    getEndpointFromLocalStorage(endpointsConfig) ||
-    getDefinedEndpoint(endpointsConfig)
+    getEndpointFromLocalStorage(endpointsConfig, forgetSavedAgent) ||
+    getDefinedEndpoint(endpointsConfig, forgetSavedAgent)
   );
 };
 

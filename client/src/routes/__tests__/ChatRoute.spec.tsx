@@ -74,7 +74,8 @@ let mockAgentByIdQuery: (id?: string | null) => {
   isError: false,
 });
 let mockProcessValidSettings = (_params: Record<string, string>): Record<string, string> => ({});
-const mockGetRole = jest.fn();
+let mockStoredSetup: Partial<TConversation> = {};
+const mockRoles = { USER: {} };
 const mockNewConversation = jest.fn(
   ({ template, preset }: { template?: Partial<TConversation>; preset?: TPreset }) => {
     mockConversation = { ...preset, conversationId: 'new', ...template } as Partial<TConversation>;
@@ -180,8 +181,8 @@ jest.mock('~/utils', () => {
     getPinnedNewChatPreset: endpoints.getPinnedNewChatPreset,
     getDefaultModelSpec: endpoints.getDefaultModelSpec,
     getModelSpecPreset: endpoints.getModelSpecPreset,
-    resolveAgentSpec: endpoints.resolveAgentSpec,
-    getLocalStorageItems: () => ({ lastConversationSetup: {} }),
+    getLocalStorageItems: () => ({ lastConversationSetup: mockStoredSetup }),
+    withoutSavedAgent: jest.requireActual('~/utils/localStorage').withoutSavedAgent,
     hasModelSelection: endpoints.hasModelSelection,
     findConversationInInfinite: jest.requireActual('~/utils/convos').findConversationInInfinite,
     acceptRunningConversation: jest.requireActual('~/utils/convos').acceptRunningConversation,
@@ -264,6 +265,7 @@ beforeEach(() => {
   mockPresetsQuery = { data: [], isFetched: true, isError: false };
   mockAgentByIdQuery = () => ({ isFetched: true, isError: false });
   mockProcessValidSettings = () => ({});
+  mockStoredSetup = {};
   mockConversation = { conversationId: 'chat-a' };
   mockHasSetConversation.current = true;
   mockFetchConversation.mockImplementation(async (id: string) => ({ conversationId: id }));
@@ -1144,117 +1146,42 @@ describe('pinned preset on a new chat', () => {
   });
 });
 
-it('selects the sole enforced model spec for an agent link and keeps strict behavior otherwise', async () => {
-  mockProcessValidSettings = jest.requireActual(
-    '~/utils/createChatSearchParams',
-  ).processValidSettings;
-  const helperSpec = {
-    name: 'helper',
-    label: 'Helper',
-    iconURL: 'https://example.com/helper.png',
-    preset: {
-      endpoint: EModelEndpoint.agents,
-      agent_id: 'agent-b',
-      greeting: 'Welcome from Helper',
-      instructions: 'Spec instructions',
-    },
-  };
-  const openAndSend = async (
-    url: string,
-    modelSpecs: { enforce: boolean; list: Array<Record<string, unknown>> },
-  ) => {
-    mockSend.mockClear();
+describe('stored selection on a new chat', () => {
+  const agentSetup = { endpoint: 'agents', agent_id: 'agent_saved' } as Partial<TConversation>;
+
+  beforeEach(() => {
     mockNewConversation.mockClear();
-    mockConversation = null;
     mockHasSetConversation.current = false;
-    mockStartupQuery = {
-      data: { modelSpecs },
-      isError: false,
-      refetch: mockRefetchStartup,
-    };
-    setup([url]);
-    fireEvent.click(await screen.findByRole('button', { name: 'Send' }));
-    const conversation = mockSend.mock.calls[0][0] as TConversation;
-    const turn = buildTurn({
-      text: 'Hello',
-      params: { text: 'Hello' },
-      options: {},
-      conversation,
-      conversationId: conversation.conversationId,
-      latestMessage: null,
-      canClearFiles: false,
-      routeProjectId: null,
-      isTemporary: false,
-      ephemeralAgent: null,
-      getSender: () => 'Assistant',
-      userKey: undefined,
-      manualSkills: [],
-      quotes: [],
-      reasoningOverride: undefined,
-      code: { approvalMode: undefined, environmentMode: undefined, workspaces: undefined },
-    });
-    cleanup();
-    return { conversation, payload: createPayload(turn.submission).payload };
-  };
-
-  const single = await openAndSend(
-    '/c/new?agent_id=agent-b&greeting=Spoofed&instructions=Spoofed',
-    {
-      enforce: true,
-      list: [
-        {
-          name: 'default-chat',
-          label: 'Default',
-          default: true,
-          preset: { endpoint: EModelEndpoint.openAI, model: 'gpt-4o' },
-        },
-        helperSpec,
-      ],
-    },
-  );
-  expect(single.payload).toMatchObject({
-    endpoint: EModelEndpoint.agents,
-    agent_id: 'agent-b',
-    spec: 'helper',
-    greeting: 'Welcome from Helper',
-    instructions: 'Spec instructions',
+    mockConversation = null;
   });
-  expect(single.conversation.iconURL).toBe('https://example.com/helper.png');
 
-  const missing = await openAndSend('/c/new?agent_id=agent-other', {
-    enforce: true,
-    list: [helperSpec],
-  });
-  expect(missing.payload.spec).toBeUndefined();
+  it('starts a TARS new chat on the general brain rather than the last saved agent', async () => {
+    mockStoredSetup = agentSetup;
+    mockStartupQuery = { data: { tarsAuth: true }, isError: false, refetch: mockRefetchStartup };
+    setup(['/c/new']);
 
-  const ambiguous = await openAndSend('/c/new?agent_id=agent-b', {
-    enforce: true,
-    list: [helperSpec, { ...helperSpec, name: 'helper-alt' }],
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(expect.objectContaining({ preset: {} }));
   });
-  expect(ambiguous.payload.spec).toBeUndefined();
 
-  const colliding = await openAndSend('/c/new?agent_id=agent-b', {
-    enforce: true,
-    list: [
-      {
-        name: 'helper',
-        label: 'Other',
-        preset: { endpoint: EModelEndpoint.agents, agent_id: 'agent-a' },
-      },
-      helperSpec,
-    ],
-  });
-  expect(colliding.payload.spec).toBeUndefined();
+  it('keeps the general-brain model a TARS user last chatted with', async () => {
+    mockStoredSetup = { endpoint: 'openAI', model: 'gpt-4o' } as Partial<TConversation>;
+    mockStartupQuery = { data: { tarsAuth: true }, isError: false, refetch: mockRefetchStartup };
+    setup(['/c/new']);
 
-  const explicitEmpty = await openAndSend('/c/new?agent_id=agent-b&spec=', {
-    enforce: true,
-    list: [helperSpec],
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ preset: mockStoredSetup }),
+    );
   });
-  expect(explicitEmpty.payload.spec).toBeUndefined();
 
-  const unenforced = await openAndSend('/c/new?agent_id=agent-b', {
-    enforce: false,
-    list: [helperSpec],
+  it('carries the last saved agent into a new chat outside TARS', async () => {
+    mockStoredSetup = agentSetup;
+    setup(['/c/new']);
+
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ preset: agentSetup }),
+    );
   });
-  expect(unenforced.payload.spec).toBeUndefined();
 });

@@ -1,5 +1,4 @@
-import { v4 } from 'uuid';
-import { LocalStorageKeys, isRetiredEndpoint } from 'librechat-data-provider';
+import { LocalStorageKeys, isEphemeralAgentId } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import {
   STORAGE_OWNER_KEY,
@@ -27,7 +26,25 @@ const ACCOUNT_CHOICE_PREFIXES = [
   VIEWED_BRANCHES_PREFIX,
 ];
 
-export function getLocalStorageItems() {
+/** Whether an agent id names a saved agent, as opposed to the ephemeral one behind a plain model chat. */
+const isSavedAgentId = (agentId?: string | null): agentId is string =>
+  agentId != null && agentId !== '' && !isEphemeralAgentId(agentId);
+
+/**
+ * On a TARS install every new chat starts on the general brain (通用腦): an agent is only ever
+ * picked explicitly there, so a stored setup naming the saved agent the last chat ran on reads
+ * as a fresh start. A setup naming a model on the general brain is kept.
+ */
+export function withoutSavedAgent(
+  setup: Partial<TConversation> | null | undefined,
+  forgetSavedAgent: boolean,
+): Partial<TConversation> | null | undefined {
+  return forgetSavedAgent && isSavedAgentId(setup?.agent_id) ? {} : setup;
+}
+
+export function getLocalStorageItems({
+  forgetSavedAgent = false,
+}: { forgetSavedAgent?: boolean } = {}) {
   const items = {
     lastSelectedModel: localStorage.getItem(LocalStorageKeys.LAST_MODEL) ?? '',
     lastSelectedTools: localStorage.getItem(LocalStorageKeys.LAST_TOOLS) ?? '',
@@ -47,11 +64,7 @@ export function getLocalStorageItems() {
   return {
     lastSelectedModel,
     lastSelectedTools,
-    lastConversationSetup:
-      isRetiredEndpoint(lastConversationSetup?.endpoint) ||
-      isRetiredEndpoint(lastConversationSetup?.endpointType)
-        ? null
-        : lastConversationSetup,
+    lastConversationSetup: withoutSavedAgent(lastConversationSetup, forgetSavedAgent),
   };
 }
 
