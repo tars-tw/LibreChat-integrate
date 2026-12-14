@@ -193,6 +193,17 @@ fileConfig:
       # Audio is always transcribed (speech.stt below) and the text goes to the model,
       # whichever model the chat is on — as pwc_tars's own chat did.
       audio/*: text
+      # Video is transcribed the same way: only its soundtrack reaches the model (Gemini
+      # inline took 195MB and a full 20-minute recording when tested; uploads cap at 512MB).
+      # Listed per type so other video types keep their default path (native on Gemini).
+      video/mp4: text
+      video/webm: text
+  # Speech-to-text input types. Replaces the default list, so the audio pattern is the
+  # upstream default verbatim; video is limited to containers both OpenAI and Gemini take.
+  stt:
+    supportedMimeTypes:
+      - '^audio/(mp3|mpeg|mpeg3|wav|wave|x-wav|ogg|vorbis|mp4|m4a|x-m4a|flac|x-flac|webm|aac|wma|opus)$'
+      - '^video/(mp4|webm)$'
   endpoints:
     vLLM:
       # vLLM rejects OpenAI `file` content parts. PDFs uploaded here are extracted to text;
@@ -201,16 +212,30 @@ fileConfig:
 
 # Speech-to-text for audio uploads (and the composer mic's external engine). Keys are
 # pwc_tars's sys_config rows, read live like webSearch's — rotate them there.
-# Audio attached in a Gemini chat (endpoint `google`) is transcribed by Gemini itself;
-# every other chat, and the mic, uses the `provider` default.
+# Every chat, and the mic, transcribes with Gemini: gpt-4o-mini-transcribe cuts a transcript
+# off at about 2,700 characters (roughly ten minutes of Chinese speech) without an error and
+# refuses files over ~100 MiB or ~25 minutes, which uploaded recordings and video exceed.
+# The `openai` block stays so `provider: openai` switches back.
 # Transcripts are converted to Traditional Chinese with Taiwan phrasing (OpenCC s2twp),
 # as pwc_tars did.
+#
+# Without Gemini or OpenAI, a self-hosted Whisper on vLLM serves the same OpenAI API:
+# `provider: openai` with
+#   allowedAddresses: ['<vllm-host>:<port>']   # required for a private or loopback host
+#   openai:
+#     url: 'http://<vllm-host>:<port>/v1/audio/transcriptions'
+#     apiKey: 'EMPTY'                          # vLLM started without --api-key
+#     model: 'openai/whisper-large-v3-turbo'
+#     language: 'zh'
+# and start vLLM with VLLM_MAX_AUDIO_DECODE_DURATION_S (default 600, ten minutes) and
+# VLLM_MAX_AUDIO_CLIP_FILESIZE_MB (default 25) raised to the longest and largest upload
+# expected. vLLM reads mp4, m4a and webm itself. Tested on vllm-metal: a 20-minute
+# recording kept 100 of 130 sentences intact and silently dropped the rest, so long
+# recordings are less reliable than on Gemini.
 speech:
   stt:
     traditionalChinese: true
-    provider: openai
-    endpoints:
-      google: gemini
+    provider: gemini
     openai:
       apiKey: '${tars:KEY_OPEN_AI_API}'
       model: 'gpt-4o-mini-transcribe'
