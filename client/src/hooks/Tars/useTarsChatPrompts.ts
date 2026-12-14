@@ -20,10 +20,9 @@ export function useIsTarsLinkedUser(): boolean {
 }
 
 /**
- * The knowledge bases a saved agent's 知識庫檢索 searches. The agent a chat reads carries no
- * `tools` (only the builder's expanded read does), and the builder keeps a switch's picks
- * only while that switch is on, so the picks tell on their own; `tools`, when present,
- * must still carry the search.
+ * The knowledge bases a saved agent's 知識庫檢索 searches, while its `tools` carry the search.
+ * The agent a chat reads lists only its upload tools and pwc_tars built-ins
+ * (`withTarsSummaryTools`); the builder's expanded read lists them all.
  */
 export function tarsKnowledgeSearchPicks(
   agent?: Pick<Agent, 'tools' | 'tars_knowledge_bases'> | null,

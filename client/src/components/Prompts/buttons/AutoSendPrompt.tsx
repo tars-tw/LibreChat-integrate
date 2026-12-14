@@ -7,14 +7,19 @@ export interface AutoSend {
   onPressedChange: (pressed: boolean) => void;
 }
 
-/** Whether picking a prompt sends it straight away. */
-export default function AutoSendPrompt({ pressed, onPressedChange }: AutoSend) {
+/** Whether picking a prompt sends it straight away; `expanded` keeps its name in view. */
+export default function AutoSendPrompt({
+  pressed,
+  onPressedChange,
+  expanded,
+}: AutoSend & { expanded?: boolean }) {
   const localize = useLocalize();
   return (
     <ExpandingToggle
       label={localize('com_nav_auto_send_prompts')}
       pressed={pressed}
       onPressedChange={onPressedChange}
+      expanded={expanded}
     />
   );
 }

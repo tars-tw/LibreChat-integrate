@@ -1,20 +1,24 @@
 import { Button, CheckboxGlyph } from '@librechat/client';
+import { cn } from '~/utils';
 
 /**
  * A header setting that is on or off. At rest it is only its check, the size of the header's
  * other icon actions; pointing at it or tabbing to it slides its name out, so the meaning is
- * there the moment it is wanted without the label taking the row.
+ * there the moment it is wanted without the label taking the row. `expanded` keeps the name out
+ * for a header with room for it.
  */
 export default function ExpandingToggle({
   label,
   pressed,
   onPressedChange,
   disabled,
+  expanded = false,
 }: {
   label: string;
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
   disabled?: boolean;
+  expanded?: boolean;
 }) {
   return (
     <Button
@@ -36,10 +40,18 @@ export default function ExpandingToggle({
         </span>
         <span
           aria-hidden="true"
-          className="grid grid-cols-[0fr] transition-all duration-(--resize-dur) ease-(--resize-ease) group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr] motion-reduce:transition-none"
+          className={cn(
+            'grid transition-all duration-(--resize-dur) ease-(--resize-ease) group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr] motion-reduce:transition-none',
+            expanded ? 'grid-cols-[1fr]' : 'grid-cols-[0fr]',
+          )}
         >
           <span className="min-w-0 overflow-hidden">
-            <span className="block pe-2.5 text-sm whitespace-nowrap opacity-0 transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none">
+            <span
+              className={cn(
+                'block pe-2.5 text-sm whitespace-nowrap transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none',
+                expanded ? 'opacity-100' : 'opacity-0',
+              )}
+            >
               {label}
             </span>
           </span>

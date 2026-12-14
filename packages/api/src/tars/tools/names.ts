@@ -58,6 +58,20 @@ export function tarsToolsForToggles(
 }
 
 /**
+ * The tools a viewer's basic agent summary lists: upstream's upload tools plus the agent's
+ * pwc_tars built-ins. The chat reads them to tell whether 知識庫檢索 is on before offering the
+ * picked knowledge bases' prompts and the composer's knowledge-base picker; names only, nothing
+ * of the agent's configuration rides along.
+ */
+export function withTarsSummaryTools(
+  summaryTools: readonly string[],
+  tools?: readonly string[] | null,
+): string[] {
+  const builtins = tools?.filter((tool) => isTarsBuiltinToolName(tool)) ?? [];
+  return [...new Set([...summaryTools, ...builtins])];
+}
+
+/**
  * Whether a saved agent may persist this tool. pwc_tars's built-ins and plugins
  * are native tools rather than manifest entries, so the agent save filter would
  * otherwise drop them; the per-turn capability and scope gates still run in
