@@ -1165,6 +1165,7 @@ export class MCPConnection extends EventEmitter {
   private isDisposed = false;
   iconPath?: string;
   timeout?: number;
+  maxTotalTimeout?: number;
   sseReadTimeout?: number;
   url?: string;
 
@@ -1323,6 +1324,7 @@ export class MCPConnection extends EventEmitter {
     this.proxyConfig = getMCPProxyConfig(params.serverConfig);
     this.iconPath = params.serverConfig.iconPath;
     this.timeout = params.serverConfig.timeout;
+    this.maxTotalTimeout = params.serverConfig.maxTotalTimeout;
     this.sseReadTimeout = params.serverConfig.sseReadTimeout;
     this.createdAt = Date.now(); // Record creation timestamp for staleness detection
     if (params.oauthTokens) {
