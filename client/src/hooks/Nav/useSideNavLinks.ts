@@ -1,13 +1,21 @@
 import { useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { AttachmentIcon, OpenAIMinimalIcon } from '@librechat/client';
-import { Bot, Brain, NotebookPen, ScrollText, CalendarClock, ArrowRightToLine } from 'lucide-react';
+import { OpenAIMinimalIcon } from '@librechat/client';
 import {
   Permissions,
   EModelEndpoint,
   PermissionTypes,
   isAssistantsEndpoint,
 } from 'librechat-data-provider';
+import {
+  Bot,
+  Brain,
+  Paperclip,
+  NotebookPen,
+  ScrollText,
+  CalendarClock,
+  ArrowRightToLine,
+} from 'lucide-react';
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import { useAgentCapabilities, useGetAgentsConfig, useHasAccess } from '~/hooks';
@@ -153,7 +161,7 @@ export default function useSideNavLinks({
     links.push({
       title: 'com_sidepanel_attach_files',
       label: '',
-      icon: AttachmentIcon,
+      icon: Paperclip,
       id: 'files',
       Component: FilesPanel,
     });
