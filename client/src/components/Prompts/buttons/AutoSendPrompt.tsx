@@ -8,22 +8,20 @@ export interface AutoSend {
   onPressedChange: (pressed: boolean) => void;
 }
 
-/** Whether picking a prompt sends it straight away. */
-export default function AutoSendPrompt({ pressed, onPressedChange }: AutoSend) {
+/** Whether picking a prompt sends it straight away; `expanded` keeps its name in view. */
+export default function AutoSendPrompt({
+  pressed,
+  onPressedChange,
+  expanded,
+}: AutoSend & { expanded?: boolean }) {
   const localize = useLocalize();
   const id = useId();
   return (
-    <TooltipAnchor
-      description={localize('com_nav_auto_send_prompts')}
-      side="bottom"
-      render={
-        <div className="flex shrink-0 items-center gap-2">
-          <span id={id} className="text-text-secondary text-sm whitespace-nowrap">
-            {localize('com_ui_auto_send')}
-          </span>
-          <Switch checked={pressed} onCheckedChange={onPressedChange} aria-labelledby={id} />
-        </div>
-      }
+    <ExpandingToggle
+      label={localize('com_nav_auto_send_prompts')}
+      pressed={pressed}
+      onPressedChange={onPressedChange}
+      expanded={expanded}
     />
   );
 }

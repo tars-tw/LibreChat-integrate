@@ -1,6 +1,7 @@
 import { AgentCapabilities } from 'librechat-data-provider';
 import {
   tarsToolsForToggles,
+  withTarsSummaryTools,
   isPersistableTarsTool,
   withTarsSpreadsheetTools,
   tarsBuiltinToolCapability,
@@ -103,5 +104,23 @@ describe('isPersistableTarsTool', () => {
   it('keeps none without TARS', () => {
     delete process.env.TARS_AUTH_URL;
     expect(isPersistableTarsTool('tars_plugin_text_stats')).toBe(false);
+  });
+});
+
+describe('withTarsSummaryTools', () => {
+  it("adds the agent's pwc_tars built-ins to the upload tools, nothing else", () => {
+    expect(
+      withTarsSummaryTools(
+        ['file_search'],
+        ['tars_knowledge_search', 'file_search', 'tars_sql_query', 'web_search', 'tars_plugin_x'],
+      ),
+    ).toEqual(['file_search', 'tars_knowledge_search', 'tars_sql_query']);
+  });
+
+  it('keeps the upload tools as they are for an agent without pwc_tars tools', () => {
+    expect(withTarsSummaryTools(['execute_code'], ['execute_code', 'web_search'])).toEqual([
+      'execute_code',
+    ]);
+    expect(withTarsSummaryTools([], undefined)).toEqual([]);
   });
 });

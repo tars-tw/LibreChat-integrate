@@ -1697,6 +1697,25 @@ describe('Agent Controllers - Mass Assignment Protection', () => {
       expect(response).not.toHaveProperty('tars_domain_id');
       expect(response.tars_source_download).toBe(true);
     });
+
+    test("lists the agent's TARS built-ins in the basic VIEW tools, so the chat sees 知識庫檢索", async () => {
+      const agent = await Agent.create({
+        id: `agent_${uuidv4()}`,
+        name: 'Searching Agent',
+        provider: 'openai',
+        model: 'gpt-4',
+        author: mockReq.user.id,
+        tools: ['tars_knowledge_search', 'file_search', 'web_search', 'some_action_tool'],
+        tars_knowledge_bases: { rag_agent: ['kb1'] },
+      });
+
+      mockReq.params = { id: agent.id };
+
+      await getAgentHandler(mockReq, mockRes);
+
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      expect(mockRes.json.mock.calls[0][0].tools).toEqual(['file_search', 'tars_knowledge_search']);
+    });
   });
 
   describe('getAgentVersionsHandler', () => {

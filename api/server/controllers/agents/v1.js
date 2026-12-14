@@ -53,6 +53,7 @@ const {
   prepareDuplicateMCP,
   getSdkAgentWriteErrorStatus,
   isPersistableTarsTool,
+  withTarsSummaryTools,
   forgetTarsAgentPrompts,
   recordTarsAgentAudit,
   tarsDuplicateAgentName,
@@ -601,6 +602,7 @@ const getAgentHandler = async (req, res, expandProperties) => {
         createdAt: agent.createdAt,
         updatedAt: agent.updatedAt,
       };
+      responseAgent.tools = withTarsSummaryTools(responseAgent.tools, agent.tools);
 
       if (agent.support_contact !== undefined) {
         responseAgent.support_contact = agent.support_contact;
