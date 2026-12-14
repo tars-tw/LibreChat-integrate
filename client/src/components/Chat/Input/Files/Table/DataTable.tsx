@@ -18,14 +18,16 @@ import {
   useMediaQuery,
 } from '@librechat/client';
 import type {
-  FileListFacets,
   FileListSortBy,
   FileListSortOrder,
+  FileTypeGroup,
   TFile,
 } from 'librechat-data-provider';
 import type { RowSelectionState, SortingState } from '@tanstack/react-table';
+import type { ReactNode } from 'react';
 import type { OnTrashed } from '~/hooks/Files/useDeleteFilesFromTable';
 import type { CaptureAttachments } from '~/hooks/Files/useDraftUndo';
+import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
 import { useDeleteFilesFromTable } from '~/hooks/Files';
 import { useColumns } from './Columns';
 import { Controls } from './Controls';
@@ -65,14 +67,16 @@ function focusRowControl(container: HTMLElement | null, rowIndex: number, col?: 
 export default function DataTable({
   data,
   total,
-  facets,
   search,
   activeSearch,
   onSearchChange,
-  source,
-  context,
-  onSourceChange,
-  onContextChange,
+  origin,
+  leading,
+  type,
+  onTypeChange,
+  showIntermediate,
+  onShowIntermediateChange,
+  hiddenIntermediate,
   onClearAllFilters,
   sortBy,
   sortOrder,
@@ -90,14 +94,18 @@ export default function DataTable({
 }: {
   data: TFile[];
   total?: number;
-  facets?: FileListFacets;
   search: string;
   activeSearch?: string;
   onSearchChange: (value: string) => void;
-  source?: string;
-  context?: string;
-  onSourceChange: (value?: string) => void;
-  onContextChange: (value?: string) => void;
+  origin: FileOriginView;
+  /** Placed ahead of the search field, such as the origin switch; on a phone it takes its own row. */
+  leading?: ReactNode;
+  type?: FileTypeGroup;
+  onTypeChange: (value?: FileTypeGroup) => void;
+  showIntermediate: boolean;
+  onShowIntermediateChange: (value: boolean) => void;
+  /** Intermediate files the current view leaves out, counted on the first page. */
+  hiddenIntermediate?: number;
   onClearAllFilters: () => void;
   sortBy: FileListSortBy;
   sortOrder: FileListSortOrder;
@@ -231,6 +239,7 @@ export default function DataTable({
       columnVisibility: {
         source: false,
         context: false,
+        origin: !isSmallScreen,
         updatedAt: !isSmallScreen,
         bytes: !isSmallScreen,
       },
@@ -261,7 +270,7 @@ export default function DataTable({
     if (scrollRef.current) {
       scrollRef.current.scrollTop = 0;
     }
-  }, [search, activeSearch, source, context, sortBy, sortOrder]);
+  }, [search, activeSearch, origin, type, showIntermediate, sortBy, sortOrder]);
 
   const virtualRows = rowVirtualizer.getVirtualItems();
   const lastVirtualIndex = virtualRows[virtualRows.length - 1]?.index ?? -1;
@@ -343,7 +352,7 @@ export default function DataTable({
   const selectedRows = table.getSelectedRowModel().rows;
   const selected = selectedRows.length;
   const bulk = selected > 0 || snapshot.length > 0 || isDeleting;
-  const hasActiveFilters = Boolean(search || source || context);
+  const hasActiveFilters = Boolean(search || type || origin !== 'all');
 
   let ariaRowCount: number | undefined;
   if (rows.length > 0) {
@@ -358,7 +367,8 @@ export default function DataTable({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+        {leading && <div className="w-full shrink-0 sm:w-auto">{leading}</div>}
         <FilterInput
           inputId="files-filter"
           label={localize('com_files_filter')}
@@ -377,16 +387,10 @@ export default function DataTable({
             )}
           >
             <Controls
-              data={data}
-              facets={facets}
-              source={source}
-              context={context}
-              onSourceChange={onSourceChange}
-              onContextChange={onContextChange}
-              onClearFilters={() => {
-                onSourceChange(undefined);
-                onContextChange(undefined);
-              }}
+              type={type}
+              onTypeChange={onTypeChange}
+              showIntermediate={showIntermediate}
+              onShowIntermediateChange={onShowIntermediateChange}
               sortBy={sortBy}
               sortOrder={sortOrder}
               onSortChange={onSortChange}
@@ -441,6 +445,20 @@ export default function DataTable({
           </div>
         </div>
       </div>
+      {!showIntermediate && hiddenIntermediate != null && hiddenIntermediate > 0 && (
+        <div className="text-text-secondary flex items-center gap-1 text-sm">
+          <span>{localize('com_files_hidden_intermediate', { 0: hiddenIntermediate })}</span>
+          <span aria-hidden="true">·</span>
+          <Button
+            variant="link"
+            size="sm"
+            aria-label={localize('com_files_show_intermediate')}
+            onClick={() => onShowIntermediateChange(true)}
+          >
+            {localize('com_ui_show')}
+          </Button>
+        </div>
+      )}
       {hasFailure && <Alert variant="error">{localize('com_ui_delete_partial_failure')}</Alert>}
       {isError && rows.length === 0 ? (
         <Alert variant="error">

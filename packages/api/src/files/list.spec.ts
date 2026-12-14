@@ -2,9 +2,12 @@ import express from 'express';
 import request from 'supertest';
 import { encodeFileCursor } from '@librechat/data-schemas';
 import { FileContext, FileSources } from 'librechat-data-provider';
+import type { TFile } from 'librechat-data-provider';
 import {
   DEFAULT_FILE_LIST_LIMIT,
   handleFileListRequest,
+  sendFileCatalog,
+  withFileAgents,
   sendFileList,
   type FileListDependencies,
   type SendFileListDependencies,
@@ -175,7 +178,12 @@ describe('sendFileList', () => {
     overrides: Partial<SendFileListDependencies> = {},
     options: {
       user?: { id?: string; tenantId?: string };
-      config?: { fileStrategy?: string; fileListLimit?: number; fileSearchMaxLength?: number };
+      config?: {
+        fileStrategy?: string;
+        fileListLimit?: number;
+        fileSearchMaxLength?: number;
+        interfaceConfig?: { fileIntermediateExtensions?: string[] };
+      };
     } = {},
   ) {
     const { dependencies, cache } = createDependencies([staleFile]);
@@ -319,5 +327,193 @@ describe('sendFileList', () => {
     });
     const res = await request(app).get('/files?paged=true').expect(500);
     expect(res.text).not.toContain('mongo connection secret');
+  });
+});
+
+describe('file library filters and agent badges', () => {
+  const agent = { id: 'agent_report', name: 'Report Builder' };
+  const libraryFile: TFile = {
+    ...staleFile,
+    bytes: 1,
+    embedded: false,
+    filename: 'q3.xlsx',
+    object: 'file',
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    usage: 0,
+  };
+
+  it('adds the agent badge and keeps the list when the lookup fails', async () => {
+    const logger = { warn: jest.fn() };
+    const getFileAgents = jest.fn().mockResolvedValue({ f1: agent });
+
+    await expect(
+      withFileAgents([libraryFile], 'user-123', { getFileAgents, logger }),
+    ).resolves.toEqual([{ ...libraryFile, agent }]);
+    expect(getFileAgents).toHaveBeenCalledWith({ userId: 'user-123', files: [libraryFile] });
+
+    const failing = jest.fn().mockRejectedValue(new Error('mongo down'));
+    await expect(
+      withFileAgents([libraryFile], 'user-123', { getFileAgents: failing, logger }),
+    ).resolves.toEqual([libraryFile]);
+    expect(logger.warn).toHaveBeenCalledWith(
+      '[/files] Could not resolve file agents',
+      expect.any(Error),
+    );
+  });
+
+  it('skips the lookup for an empty list or without a resolver', async () => {
+    const logger = { warn: jest.fn() };
+    const getFileAgents = jest.fn();
+    await expect(withFileAgents([], 'user-123', { getFileAgents, logger })).resolves.toEqual([]);
+    await expect(withFileAgents([libraryFile], 'user-123', { logger })).resolves.toEqual([
+      libraryFile,
+    ]);
+    expect(getFileAgents).not.toHaveBeenCalled();
+  });
+
+  function createListApp(config: Record<string, unknown> = {}) {
+    const { dependencies } = createDependencies([staleFile]);
+    const deps: SendFileListDependencies = {
+      ...dependencies,
+      getFileAgents: jest.fn().mockResolvedValue({ f1: agent }),
+      listFilesPage: jest.fn().mockResolvedValue({
+        files: [staleFile],
+        nextCursor: null,
+        total: 1,
+        hiddenIntermediate: 2,
+      }),
+    };
+    const app = express();
+    app.use((req, _res, next) => {
+      Object.assign(req, {
+        user: { id: 'user-123' },
+        config: { fileStrategy: FileSources.local, fileListLimit: 100, ...config },
+      });
+      next();
+    });
+    app.get('/files', (req, res) => sendFileList(req, res, deps));
+    return { app, deps };
+  }
+
+  it('forwards origin, type and the intermediate switch to the paged query', async () => {
+    const { app, deps } = createListApp({
+      interfaceConfig: { fileIntermediateExtensions: ['py', 'log'] },
+    });
+    const res = await request(app)
+      .get('/files')
+      .query({ origin: 'generated', type: 'presentation', hideIntermediate: 'true' })
+      .expect(200);
+
+    expect(deps.listFilesPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: 'generated',
+        type: 'presentation',
+        hideIntermediate: true,
+        intermediateExtensions: ['py', 'log'],
+      }),
+    );
+    expect(res.body).toEqual(
+      expect.objectContaining({ hiddenIntermediate: 2, files: [{ ...staleFile, agent }] }),
+    );
+  });
+
+  it('sends no intermediate filter when the switch is off', async () => {
+    const { app, deps } = createListApp();
+    await request(app).get('/files').query({ hideIntermediate: 'false' }).expect(200);
+
+    const params = (deps.listFilesPage as jest.Mock).mock.calls[0][0];
+    expect(params).not.toHaveProperty('hideIntermediate');
+    expect(params).not.toHaveProperty('intermediateExtensions');
+  });
+
+  it.each([
+    ['origin', 'all'],
+    ['type', 'video'],
+    ['type', 'toString'],
+    ['hideIntermediate', 'yes'],
+  ])('rejects %s=%s', async (key, value) => {
+    const { app, deps } = createListApp();
+    await request(app)
+      .get('/files')
+      .query({ [key]: value })
+      .expect(400);
+    expect(deps.listFilesPage).not.toHaveBeenCalled();
+  });
+
+  function createCatalogApp() {
+    const { dependencies } = createDependencies([staleFile]);
+    const listCatalogFiles = jest.fn().mockResolvedValue({
+      files: [staleFile],
+      nextCursor: null,
+      hiddenIntermediate: 4,
+    });
+    const deps = {
+      batchUpdateFiles: dependencies.batchUpdateFiles,
+      refreshS3FileUrls: dependencies.refreshS3FileUrls,
+      getLogStores: dependencies.getLogStores,
+      logger: dependencies.logger,
+      getFileAgents: jest.fn().mockResolvedValue({ f1: agent }),
+      listCatalogFiles,
+    };
+    const app = express();
+    app.use((req, _res, next) => {
+      Object.assign(req, {
+        user: { id: 'user-123' },
+        config: {
+          fileStrategy: FileSources.local,
+          fileListLimit: 100,
+          interfaceConfig: { fileIntermediateExtensions: ['py'] },
+        },
+      });
+      next();
+    });
+    app.get('/catalog', (req, res) => sendFileCatalog(req, res, deps));
+    return { app, listCatalogFiles };
+  }
+
+  it('lists one origin of the catalog with a small limit', async () => {
+    const { app, listCatalogFiles } = createCatalogApp();
+    const res = await request(app)
+      .get('/catalog')
+      .query({ view: 'generated', limit: '3', hideIntermediate: '1' })
+      .expect(200);
+
+    expect(listCatalogFiles).toHaveBeenCalledWith({
+      userId: 'user-123',
+      tenantId: undefined,
+      search: '',
+      view: 'generated',
+      limit: 3,
+      hideIntermediate: true,
+      intermediateExtensions: ['py'],
+    });
+    expect(res.body).toEqual({
+      files: [{ ...staleFile, agent }],
+      nextCursor: null,
+      hiddenIntermediate: 4,
+    });
+  });
+
+  it('keeps the catalog default limit and refuses unknown views', async () => {
+    const { app, listCatalogFiles } = createCatalogApp();
+    await request(app).get('/catalog').expect(200);
+    expect(listCatalogFiles).toHaveBeenCalledWith(
+      expect.objectContaining({ limit: 100, view: 'all' }),
+    );
+
+    await request(app).get('/catalog').query({ view: 'recent' }).expect(400);
+    await request(app).get('/catalog').query({ limit: '0' }).expect(400);
+    await request(app).get('/catalog').query({ hideIntermediate: 'maybe' }).expect(400);
+    expect(listCatalogFiles).toHaveBeenCalledTimes(1);
+  });
+
+  it('badges the unpaged list too', async () => {
+    const { dependencies } = createDependencies([staleFile]);
+    const files = await handleFileListRequest({
+      userId: 'user-123',
+      fileStrategy: FileSources.local,
+      dependencies: { ...dependencies, getFileAgents: jest.fn().mockResolvedValue({ f1: agent }) },
+    });
+    expect(files).toEqual([{ ...staleFile, agent }]);
   });
 });

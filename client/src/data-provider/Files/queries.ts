@@ -33,6 +33,25 @@ export function useFileCatalogPreview(search: string, enabled: boolean) {
   );
 }
 
+/** The newest files of one catalog view, for the composer palette's idle groups. */
+export function useRecentCatalogFiles(
+  filter: t.FileCatalogFilter,
+  limit: number,
+  enabled: boolean,
+) {
+  const queriesEnabled = useRecoilValue(store.queriesEnabled);
+  return useQuery(
+    [QueryKeys.fileCatalog, 'recent', filter, limit],
+    ({ signal }) => dataService.getFileCatalog(filter, undefined, signal, limit),
+    {
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+      refetchOnMount: false,
+      enabled: enabled && queriesEnabled && limit > 0,
+    },
+  );
+}
+
 export const useGetFiles = <TData = t.TFile[] | boolean>(
   config?: UseQueryOptions<t.TFile[], unknown, TData>,
 ): QueryObserverResult<TData, unknown> => {

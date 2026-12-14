@@ -1,28 +1,33 @@
 import { useId, useMemo } from 'react';
 import { atom, useAtom } from 'jotai';
 import { MenuButton } from '@ariakit/react';
-import { useTranslation } from 'react-i18next';
 import { Button, DropdownPopup } from '@librechat/client';
+import { FILE_TYPE_GROUPS } from 'librechat-data-provider';
 import {
   ArrowUpDown,
   ListFilter,
-  HardDrive,
-  Tag,
+  ImageIcon,
+  FileText,
+  Sheet,
+  Presentation,
+  FileCode,
   Check,
   Calendar,
   ArrowDownAZ,
   Weight,
   RotateCcw,
 } from 'lucide-react';
-import type {
-  FileListFacets,
-  FileListSortBy,
-  FileListSortOrder,
-  TFile,
-} from 'librechat-data-provider';
+import type { FileListSortBy, FileListSortOrder, FileTypeGroup } from 'librechat-data-provider';
 import type { MenuItemProps } from '~/common';
-import { fileFilterValue, fileLabel } from './labels';
+import { typeLabelKeys } from '../Library';
 import { useLocalize } from '~/hooks';
+
+const typeIcons: Record<FileTypeGroup, React.ReactNode> = {
+  image: <ImageIcon />,
+  document: <FileText />,
+  spreadsheet: <Sheet />,
+  presentation: <Presentation />,
+};
 
 function Menu({
   title,
@@ -61,86 +66,55 @@ function Menu({
 }
 
 export function Controls({
-  data,
-  facets,
-  source,
-  context,
-  onSourceChange,
-  onContextChange,
-  onClearFilters,
+  type,
+  onTypeChange,
+  showIntermediate,
+  onShowIntermediateChange,
   sortBy,
   sortOrder,
   onSortChange,
 }: {
-  data: TFile[];
-  facets?: FileListFacets;
-  source?: string;
-  context?: string;
-  onSourceChange: (value?: string) => void;
-  onContextChange: (value?: string) => void;
-  onClearFilters: () => void;
+  type?: FileTypeGroup;
+  onTypeChange: (value?: FileTypeGroup) => void;
+  showIntermediate: boolean;
+  onShowIntermediateChange: (value: boolean) => void;
   sortBy: FileListSortBy;
   sortOrder: FileListSortOrder;
   onSortChange: (sortBy: FileListSortBy, sortOrder: FileListSortOrder) => void;
 }) {
   const localize = useLocalize();
-  const { i18n } = useTranslation();
-  const activeFilterCount = (source ? 1 : 0) + (context ? 1 : 0);
+  const activeFilterCount = type ? 1 : 0;
 
-  const choices = useMemo(() => {
-    const collator = new Intl.Collator(i18n.language);
-    function choicesFor(group: 'source' | 'context') {
-      const rawValues =
-        group === 'source'
-          ? (facets?.sources ?? data.map((file) => file.source ?? null))
-          : (facets?.contexts ?? data.map((file) => file.context ?? null));
-      const activeValue = group === 'source' ? source : context;
-      const normalized = new Set<string>(rawValues.map((raw) => fileFilterValue(group, raw)));
-      if (activeValue) {
-        normalized.add(activeValue);
-      }
-      return [...normalized]
-        .map((value) => ({ value, label: localize(fileLabel(group, value)) }))
-        .sort((a, b) => collator.compare(a.label, b.label));
-    }
-    return { source: choicesFor('source'), context: choicesFor('context') };
-  }, [data, facets, source, context, i18n.language, localize]);
-
-  const hasChoices = choices.source.length > 0 || choices.context.length > 0;
-
-  const options = (id: 'source' | 'context', title: string): MenuItemProps[] => {
-    const current = id === 'source' ? source : context;
-    const setFilter = id === 'source' ? onSourceChange : onContextChange;
-    const values = choices[id];
-    return [
-      {
-        id: id + '-group',
-        label: title,
-        groupItems: values.map(({ value, label }) => {
-          const selected = current === value;
-          const Icon = id === 'source' ? HardDrive : Tag;
-          return {
-            id: id + '-' + value,
-            label,
-            ariaChecked: selected,
-            icon: selected ? <Check /> : <Icon />,
-            onClick: () => setFilter(selected ? undefined : value),
-          };
-        }),
-      },
-    ];
-  };
-
-  const filterItems = [
-    ...options('source', localize('com_files_stored_in')),
-    { separate: true, show: hasChoices },
-    ...options('context', localize('com_files_used_for')),
-    { separate: true, show: hasChoices },
+  const filterItems: MenuItemProps[] = [
+    {
+      id: 'type-group',
+      label: localize('com_files_type'),
+      groupItems: FILE_TYPE_GROUPS.map((group) => {
+        const selected = type === group;
+        return {
+          id: 'type-' + group,
+          label: localize(typeLabelKeys[group]),
+          ariaChecked: selected,
+          ariaRole: 'menuitemradio',
+          icon: selected ? <Check /> : typeIcons[group],
+          onClick: () => onTypeChange(selected ? undefined : group),
+        };
+      }),
+    },
+    { separate: true },
+    {
+      id: 'intermediate',
+      label: localize('com_files_show_intermediate'),
+      ariaChecked: showIntermediate,
+      icon: showIntermediate ? <Check /> : <FileCode />,
+      onClick: () => onShowIntermediateChange(!showIntermediate),
+    },
+    { separate: true },
     {
       label: localize('com_ui_clear_filters'),
       icon: <RotateCcw />,
       disabled: activeFilterCount === 0,
-      onClick: onClearFilters,
+      onClick: () => onTypeChange(undefined),
     },
   ];
 
@@ -176,7 +150,6 @@ export function Controls({
     <>
       <Menu
         active={activeFilterCount > 0}
-        disabled={!hasChoices && activeFilterCount === 0}
         title={
           activeFilterCount
             ? localize('com_ui_filters_active', { count: activeFilterCount })
