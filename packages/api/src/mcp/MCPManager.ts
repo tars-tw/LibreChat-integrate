@@ -86,6 +86,7 @@ import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { guardUnattendedOAuth } from './oauth/unattended';
 import { OAuthLifecycleRelay } from './oauth/pending';
 import { noteTarsMcpToolError } from '~/tars/failure';
+import { toolCallRequestOptions } from './progress';
 import { getMCPAgentConnectionKey } from './utils';
 import { isOwnedAbortError } from '~/utils/errors';
 import { markMCPToolResultError } from './status';
@@ -2283,12 +2284,7 @@ Please follow these instructions when using tools from the respective MCP server
                   },
                 },
                 CallToolResultSchema,
-                {
-                  timeout: connection!.timeout,
-                  resetTimeoutOnProgress: true,
-                  ...options,
-                  signal,
-                },
+                toolCallRequestOptions(connection!, { ...options, signal }),
               ),
             isScheduledMCPBearer(requestScopedConnections) && directBearerRecovery,
           );
@@ -3008,7 +3004,7 @@ Please follow these instructions when using tools from the respective MCP server
           params: { name: toolName, arguments: toolArguments },
         },
         CallToolResultSchema,
-        { ...options, resetTimeoutOnProgress: true },
+        toolCallRequestOptions(connection, options),
       );
     });
   }
