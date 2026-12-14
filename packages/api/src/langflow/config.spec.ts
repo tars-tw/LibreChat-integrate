@@ -21,6 +21,7 @@ const template = {
   title: 'Workflow',
   description: '將 Workflow 流程作為可呼叫的工具',
   timeout: 60000,
+  maxTotalTimeout: 1800000,
   chatMenu: false,
   startup: true,
 };
@@ -68,6 +69,8 @@ describe('withWorkflowMcpConfig', () => {
     expect(mcpConfig?.workflow_abcdef01).toMatchObject({
       title: '高雄小導遊',
       description: template.description,
+      timeout: template.timeout,
+      maxTotalTimeout: template.maxTotalTimeout,
     });
     expect(mcpConfig?.workflow_abcdef01).not.toHaveProperty('tarsWorkflowShared');
     expect(workflowMcpInjectionFailed()).toBe(false);

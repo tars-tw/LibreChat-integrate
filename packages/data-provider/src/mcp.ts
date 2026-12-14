@@ -358,27 +358,11 @@ const BaseOptionsSchema = z.object({
   /** How long (ms) a request waits for an answer. A progress report starts it again. Default: 60_000. */
   timeout: z.number().int().nonnegative().optional(),
   /**
-   * How long (ms) one tool call may take in total while the server keeps reporting progress.
-   * A value below `timeout` counts as `timeout`. Default: 600_000 (10 min).
+   * Upper bound (ms) on a whole tool call. `timeout` restarts on every progress notification the
+   * server sends, so a server that keeps reporting progress (langflow_tars, by default) is held
+   * only by this. Unset: no bound.
    */
-  maxTimeout: z
-    .number()
-    .int()
-    .positive()
-    .max(24 * 60 * 60_000)
-    .optional(),
-  /**
-   * With `protocol: auto`, a server may answer a tool call with "send it again", without a question
-   * for the person. All of it counts towards `maxTimeout`.
-   */
-  resend: z
-    .object({
-      /** How often one answer to a call is followed this way. `0` never sends it again. */
-      max: z.number().int().nonnegative().max(1_000).default(DEFAULT_MCP_RESENDS),
-      /** How long (ms) to wait before each time. */
-      delay: z.number().int().min(100).max(60_000).default(DEFAULT_MCP_RESEND_DELAY_MS),
-    })
-    .optional(),
+  maxTotalTimeout: z.number().int().positive().optional(),
   /** Timeout (ms) for the long-lived SSE GET stream body before undici aborts it. Default: 300_000 (5 min). */
   sseReadTimeout: z.number().int().positive().optional(),
   initTimeout: z.number().int().nonnegative().optional(),
@@ -761,8 +745,7 @@ const omitServerManagedFields = <T extends z.ZodObject<z.ZodRawShape>>(schema: T
     startup: true,
     protocol: true,
     timeout: true,
-    maxTimeout: true,
-    resend: true,
+    maxTotalTimeout: true,
     sseReadTimeout: true,
     initTimeout: true,
     oauthRefreshWaitTimeout: true,

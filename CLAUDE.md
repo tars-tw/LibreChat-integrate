@@ -325,6 +325,13 @@ model id; guarded by the same `tarsStepTiming.spec.js`), `noteTarsFinishReason` 
 `services/MCP.js` (an MCP `isError` reaches the audit trace only through these two;
 `mcp/__tests__/MCPManager.tarsToolError.spec.ts` and
 `services/__tests__/MCP.tarsToolError.spec.js` fail if either is lost),
+`toolCallRequestOptions` as the options of both `tools/call` requests in `MCPManager` (`callTool`
+and the MCP App proxy; upstream rewrites those option literals, and without its `onprogress` the SDK
+sends no progress token, so a Workflow tool is cut off at `timeout` again even though Langflow
+reports progress; `mcp/__tests__/MCPManager.progress.spec.ts` fails if either loses it), with
+`maxTotalTimeout` carried on `MCPConnection` (the same spec) and listed in `BaseOptionsSchema`,
+`omitServerManagedFields` (`data-provider/specs/mcp.spec.ts`) and `ADMIN_CONFIGURABLE_FIELDS`
+(`registry/__tests__/MCPServersRegistry.test.ts`),
 `filterVisibleTarsMcpConfigs` around `resolveAllMcpConfigs` in `getMCPTools` / `getMCPServersList` (`controllers/mcp.js`) and around `getMCPSetupData`'s config in the `/connection/status` route (`routes/mcp.js`; without them every user can pick every pwc_tars server in the agent builder),
 `tarsAgentShare.guard` and `tarsAgentShare.enableOnShare` in the `PUT` chain of `routes/accessPermissions.js` and `refuseNewBindings` plus `enableNewBindings` (after the agent write) in the update and revert handlers of `controllers/agents/v1.js`,
 `tars_knowledge_bases` in the get, update and revert handlers of `controllers/agents/v1.js` (`v1.spec.js`), and `withTarsSummaryTools` on the get handler's basic VIEW summary (upstream #18801 cut its `tools` to the upload tools; without the agent's `tars_*` built-ins the chat reads 知識庫檢索 as off and drops the knowledge bases' prompts and the composer's knowledge-base picker; `v1.spec.js` fails if it is lost),

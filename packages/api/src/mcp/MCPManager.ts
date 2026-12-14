@@ -144,6 +144,7 @@ import { guardUnattendedOAuth } from './oauth/unattended';
 import { OboTokenResolutionError } from '~/mcp/oauth';
 import { OAuthLifecycleRelay } from './oauth/pending';
 import { noteTarsMcpToolError } from '~/tars/failure';
+import { toolCallRequestOptions } from './progress';
 import { getMCPAgentConnectionKey } from './utils';
 import { isOwnedAbortError } from '~/utils/errors';
 import { markMCPToolResultError } from './status';
@@ -2452,10 +2453,10 @@ export class MCPManager extends UserConnectionManager {
                         throw error;
                       });
                     },
-                    reply && questionMeta && toAnswerParams(reply),
-                    { resend: connection!.resend, signal: limits.signal },
-                  ),
-                ),
+                  },
+                },
+                CallToolResultSchema,
+                toolCallRequestOptions(connection!, { ...options, signal }),
               ),
             isScheduledMCPBearer(requestScopedConnections) && directBearerRecovery,
           );
@@ -3453,26 +3454,13 @@ export class MCPManager extends UserConnectionManager {
           `${logPrefix} Tool "${toolName}" is not available to apps (visibility excludes "app").`,
         );
       }
-      if (scope && !this.isScopedAppTool(scope, serverName, toolName, cacheKey)) {
-        throw new McpError(
-          ErrorCode.InvalidRequest,
-          `${logPrefix} Tool "${toolName}" is not one of this agent's tools on server "${serverName}".`,
-        );
-      }
-      await confirmTool?.([...(this.knownToolNamesCache.get(cacheKey) ?? [])]);
-      return observeToolCall(
-        context.turnUsage,
-        serverName,
-        context.connectionTarget.serverConfig,
-        context.signal,
-        () =>
-          connection.request(
-            {
-              method: 'tools/call',
-              params: { name: toolName, arguments: toolArguments },
-            },
-            { ...options, ...RESET_ON_PROGRESS },
-          ),
+      return connection.client.request(
+        {
+          method: 'tools/call',
+          params: { name: toolName, arguments: toolArguments },
+        },
+        CallToolResultSchema,
+        toolCallRequestOptions(connection, options),
       );
     });
   }
