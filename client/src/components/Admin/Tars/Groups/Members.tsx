@@ -141,6 +141,7 @@ export default function GroupMembersModal({
       <OGDialogTemplate
         title={`${group.name} — ${localize('com_ui_tars_groups_members')}`}
         showCloseButton={true}
+        showCancelButton={!adding}
         className="w-11/12 md:max-w-2xl"
         main={
           <div className="max-h-[65vh] space-y-3 overflow-y-auto pr-1">
