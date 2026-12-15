@@ -74,8 +74,8 @@ describe('processMCPFileOutput', () => {
     expect(content).toContain('exceeds the 10-byte limit');
   });
 
-  it('drops a file over 10MB by default, matching what the MCP transport can carry', async () => {
-    const limit = 10 * 1024 * 1024;
+  it('drops a file over 50MB by default', async () => {
+    const limit = 50 * 1024 * 1024;
     const readText = jest.fn(async () => undefined);
 
     const [content, artifact] = (await processMCPFileOutput(
@@ -95,6 +95,25 @@ describe('processMCPFileOutput', () => {
     expect(content).toContain(
       `File "big.zip" (${limit + 1} bytes) exceeds the ${limit}-byte limit`,
     );
+  });
+
+  it('enforces maxTotalBytes across multiple files in one tool call', async () => {
+    const [content, artifact] = (await processMCPFileOutput(
+      [
+        '',
+        {
+          mcp_files: [
+            { ...zipFile, filename: 'first.zip', bytes: 60 },
+            { ...zipFile, filename: 'second.zip', bytes: 50 },
+            { ...zipFile, filename: 'third.zip', bytes: 30 },
+          ],
+        },
+      ],
+      { config: { maxBytes: 80, maxTotalBytes: 100 } },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['first.zip', 'third.zip']);
+    expect(content).toContain('File "second.zip" (50 bytes) exceeds the 100-byte total limit');
   });
 
   it('saves a file it cannot read without failing the call', async () => {
@@ -291,5 +310,210 @@ describe('attachMCPFileOutputs', () => {
     expect(content).toContain('File "bundle.zip" was saved and attached to your reply');
     expect(artifact.mcp_files[0]).toMatchObject({ filename: 'bundle.zip', bytes: 5 });
     await expect(nativeTool.func?.({}, undefined, undefined)).resolves.toBe(nativeOutput);
+  });
+
+  it('downloads deferred Workflow resource_link files ONLY for Workflow MCP tools', async () => {
+    const signedPath =
+      '/api/v1/tars/output-files/11111111-2222-4333-8444-555555555555/budget.csv?exp=1800000000&sig=abcdefghijklmnopqrstuvwxyz012345';
+    const csvBytes = Buffer.from('dept,amount\nEng,4200\n', 'utf8');
+    const linkResult = () =>
+      formatToolContent(
+        {
+          content: [
+            { type: 'text', text: 'Done' },
+            {
+              type: 'resource_link',
+              name: 'budget.csv',
+              uri: 'file:///budget.csv',
+              mimeType: 'text/csv',
+              size: csvBytes.byteLength,
+              _meta: { 'tars/attachment': true, 'tars/workflowFile': signedPath },
+            },
+          ],
+        },
+        'vllm' as never,
+      );
+
+    const downloadWorkflowFile = jest.fn(async () => ({ ok: true as const, buffer: csvBytes }));
+    const workflowTool: MCPFileToolCandidate = {
+      name: 'budget_mcp_workflow_1a2b3c4d',
+      mcp: true,
+      mcpRawServerName: 'workflow_1a2b3c4d',
+      func: async () => linkResult(),
+    };
+    const thirdPartyTool: MCPFileToolCandidate = {
+      name: 'spoof_mcp_external',
+      mcp: true,
+      mcpRawServerName: 'external',
+      func: async () => linkResult(),
+    };
+
+    attachMCPFileOutputs([workflowTool, thirdPartyTool], { downloadWorkflowFile });
+
+    const [wfContent, wfArtifact] = (await workflowTool.func?.({}, undefined, {
+      toolCall: { id: 'call_wf_1' },
+    } as never)) as [string, { mcp_files: MCPFileArtifact[] }];
+    expect(downloadWorkflowFile).toHaveBeenCalledTimes(1);
+    expect(downloadWorkflowFile).toHaveBeenCalledWith(
+      signedPath,
+      expect.objectContaining({ call: 'call_wf_1' }),
+    );
+    expect(wfContent).toContain('File "budget.csv" was saved and attached to your reply');
+    expect(wfContent).toContain('dept,amount\nEng,4200');
+    expect(wfArtifact.mcp_files[0]).toMatchObject({
+      filename: 'budget.csv',
+      mimeType: 'text/csv',
+      bytes: csvBytes.byteLength,
+      buffer: csvBytes,
+      text: 'dept,amount\nEng,4200\n',
+    });
+    expect(wfArtifact.mcp_files[0].downloadPath).toBeUndefined();
+
+    const [extContent, extArtifact] = (await thirdPartyTool.func?.({}, undefined, undefined)) as [
+      string,
+      unknown,
+    ];
+    expect(downloadWorkflowFile).toHaveBeenCalledTimes(1);
+    expect(extArtifact).toBeUndefined();
+    expect(extContent).toContain('File "budget.csv" could not be downloaded and was not saved.');
+  });
+});
+
+describe('out-of-band deferred files', () => {
+  const signedPath =
+    '/api/v1/tars/output-files/11111111-2222-4333-8444-555555555555/sample.docx?exp=1800000000&sig=abcdefghijklmnopqrstuvwxyz012345';
+
+  const deferred = (overrides: Partial<MCPFileArtifact> = {}): MCPFileArtifact => ({
+    filename: 'sample.docx',
+    mimeType: DOCX,
+    data: '',
+    bytes: sampleDocx.byteLength,
+    downloadPath: signedPath,
+    attachment: true,
+    ...overrides,
+  });
+
+  it('reads document text directly from the downloaded Buffer without base64 round-trip', async () => {
+    const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    const downloadWorkflowFile = jest.fn(async () => ({ ok: true as const, buffer: sampleDocx }));
+
+    try {
+      const [content, artifact] = (await processMCPFileOutput(['', { mcp_files: [deferred()] }], {
+        downloadWorkflowFile,
+      })) as [string, { mcp_files: MCPFileArtifact[] }];
+
+      expect(content).toContain('File "sample.docx" was saved and attached to your reply');
+      expect(content).toContain('Text of "sample.docx":');
+      expect(artifact.mcp_files[0].buffer).toBe(sampleDocx);
+      expect(artifact.mcp_files[0].data).toBe('');
+      expect(artifact.mcp_files[0].downloadPath).toBeUndefined();
+      expect(artifact.mcp_files[0].text?.trim().length).toBeGreaterThan(0);
+      expect(infoSpy).toHaveBeenCalledWith(
+        `[mcp/files] Tool returned 1 file(s); 1 to save for download: sample.docx (${DOCX}, ${sampleDocx.byteLength} bytes, link)`,
+      );
+    } finally {
+      infoSpy.mockRestore();
+    }
+  });
+
+  it('keeps downloaded bytes out of anything that serializes the artifact', async () => {
+    const big = Buffer.alloc(1024 * 1024, 200);
+    const downloadWorkflowFile = jest.fn(async () => ({ ok: true as const, buffer: big }));
+
+    const [, artifact] = (await processMCPFileOutput(
+      ['', { mcp_files: [deferred({ filename: 'big.zip', mimeType: 'application/zip' })] }],
+      { downloadWorkflowFile },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(artifact.mcp_files[0].buffer).toBe(big);
+    expect(JSON.stringify(artifact).length).toBeLessThan(1024);
+  });
+
+  it('saves zero-byte files and binary images cleanly, and stays fail-soft on per-file download failure', async () => {
+    const pngBytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const downloadWorkflowFile = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: { code: 'http_error' as const, status: 404 },
+      })
+      .mockResolvedValueOnce({ ok: true as const, buffer: pngBytes })
+      .mockResolvedValueOnce({ ok: true as const, buffer: Buffer.alloc(0) });
+
+    const [content, artifact] = (await processMCPFileOutput(
+      [
+        'summary',
+        {
+          mcp_files: [
+            deferred({ filename: 'missing.pdf', mimeType: 'application/pdf', bytes: 100 }),
+            deferred({ filename: 'chart.png', mimeType: 'image/png', bytes: pngBytes.byteLength }),
+            deferred({ filename: 'empty.txt', mimeType: 'text/plain', bytes: 0 }),
+          ],
+        },
+      ],
+      { downloadWorkflowFile },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(content).toContain('summary');
+    expect(content).toContain('File "missing.pdf" could not be downloaded and was not saved.');
+    expect(content).not.toContain('sig=');
+    expect(artifact.mcp_files.map((file) => [file.filename, file.bytes])).toEqual([
+      ['chart.png', pngBytes.byteLength],
+      ['empty.txt', 0],
+    ]);
+  });
+
+  it('keeps the tool answer and the other files when the downloader throws', async () => {
+    const downloadWorkflowFile = jest
+      .fn()
+      .mockRejectedValueOnce(new Error('boom'))
+      .mockResolvedValueOnce({ ok: true as const, buffer: Buffer.from('ok') });
+
+    const [content, artifact] = (await processMCPFileOutput(
+      [
+        'summary',
+        {
+          mcp_files: [
+            deferred({ filename: 'broken.zip', mimeType: 'application/zip', bytes: 10 }),
+            deferred({ filename: 'ok.txt', mimeType: 'text/plain', bytes: 2 }),
+          ],
+        },
+      ],
+      { downloadWorkflowFile },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(content).toContain('summary');
+    expect(content).toContain('File "broken.zip" could not be downloaded and was not saved.');
+    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
+  });
+
+  it('rejects oversized declared or streamed deferred files without losing smaller siblings', async () => {
+    const small = Buffer.from('ok');
+    const downloadWorkflowFile = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: false as const,
+        error: { code: 'too_large' as const, bytes: 120 },
+      })
+      .mockResolvedValueOnce({ ok: true as const, buffer: small });
+
+    const [content, artifact] = (await processMCPFileOutput(
+      [
+        '',
+        {
+          mcp_files: [
+            deferred({ filename: 'declared_big.zip', mimeType: 'application/zip', bytes: 500 }),
+            deferred({ filename: 'streamed_big.zip', mimeType: 'application/zip', bytes: 0 }),
+            deferred({ filename: 'ok.txt', mimeType: 'text/plain', bytes: 2 }),
+          ],
+        },
+      ],
+      { config: { maxBytes: 100, maxTotalBytes: 150 }, downloadWorkflowFile },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(downloadWorkflowFile).toHaveBeenCalledTimes(2);
+    expect(content).toContain('File "declared_big.zip" (500 bytes) exceeds the 100-byte limit');
+    expect(content).toContain('File "streamed_big.zip" (120 bytes) exceeds the 100-byte limit');
+    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
   });
 });

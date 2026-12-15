@@ -1548,6 +1548,89 @@ describe('formatToolContent', () => {
 
       expect(content).toBe('Found 1 file:\n\nResource Name: a.txt\nResource URI: file:///a.txt');
     });
+
+    describe('Workflow output-file attachment links', () => {
+      const signedPath =
+        '/api/v1/tars/output-files/11111111-2222-4333-8444-555555555555/report.pdf?exp=1800000000&sig=abcdefghijklmnopqrstuvwxyz012345';
+      const attachmentLink = (overrides: Record<string, unknown> = {}) =>
+        ({
+          type: 'resource_link',
+          name: 'report.pdf',
+          uri: 'file:///report.pdf',
+          mimeType: 'application/pdf',
+          size: 4096,
+          _meta: {
+            'tars/attachment': true,
+            'tars/workflowFile': signedPath,
+          },
+          ...overrides,
+        }) as t.ToolContentPart;
+
+      it('collects a deferred Workflow file artifact without leaking _meta to recognized providers', () => {
+        const [content, artifacts] = formatToolContent(
+          { content: [{ type: 'text', text: 'Done' }, attachmentLink()] },
+          'openai',
+        );
+
+        expect(content).toContain('Resource Name: report.pdf');
+        expect(content).not.toContain('sig=');
+        expect(content).not.toContain('/api/v1/tars/output-files');
+        expect(artifacts?.mcp_files).toEqual([
+          {
+            filename: 'report.pdf',
+            mimeType: 'application/pdf',
+            data: '',
+            bytes: 4096,
+            downloadPath: signedPath,
+            attachment: true,
+          },
+        ]);
+      });
+
+      it('collects a deferred Workflow file artifact for unrecognized providers (e.g. vLLM)', () => {
+        const [content, artifacts] = formatToolContent(
+          { content: [{ type: 'text', text: '完成' }, attachmentLink()] },
+          'vllm' as t.Provider,
+        );
+
+        expect(content).toContain('完成');
+        expect(content).toContain('Resource Name: report.pdf');
+        expect(content).not.toContain('sig=');
+        expect(artifacts?.mcp_files).toEqual([
+          expect.objectContaining({
+            filename: 'report.pdf',
+            downloadPath: signedPath,
+            attachment: true,
+          }),
+        ]);
+      });
+
+      it('keeps image resource links on mcp_files as download cards rather than vision input', () => {
+        const [, artifacts] = formatToolContent(
+          {
+            content: [
+              attachmentLink({
+                name: 'chart.png',
+                uri: 'file:///chart.png',
+                mimeType: 'image/png',
+                size: 2048,
+              }),
+            ],
+          },
+          'openai',
+        );
+
+        expect(artifacts?.content).toBeUndefined();
+        expect(artifacts?.imageAttachments).toBeUndefined();
+        expect(artifacts?.mcp_files).toEqual([
+          expect.objectContaining({
+            filename: 'chart.png',
+            mimeType: 'image/png',
+            downloadPath: signedPath,
+          }),
+        ]);
+      });
+    });
   });
 
   describe('metadata line forging', () => {

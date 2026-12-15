@@ -131,6 +131,39 @@ describe('withWorkflowMcpConfig', () => {
     expect(fetchProjects).not.toHaveBeenCalled();
     expect(Object.keys(config.mcpConfig ?? {})).toEqual(['workflow']);
   });
+
+  it('adds the output-file-ref header to split project servers and aggregate fallback when enabled', async () => {
+    const originalHeaders = { ...template.headers };
+    const split = await withWorkflowMcpConfig(appConfig(), {
+      fetchProjects: async () => [
+        project(STARTER, 'Starter Project'),
+        project(MINE, 'Mine', 'tars-alice'),
+      ],
+      outputFileLinks: true,
+    });
+
+    expect(split.mcpConfig?.workflow_1a2b3c4d).toMatchObject({
+      headers: { ...originalHeaders, 'x-tars-output-file-ref': '1' },
+    });
+    expect(split.mcpConfig?.workflow_abcdef01).toMatchObject({
+      headers: {
+        ...originalHeaders,
+        'x-tars-output-file-ref': '1',
+        'x-tars-workflow-access': 'agent-share',
+      },
+    });
+    expect(template.headers).toEqual(originalHeaders);
+
+    const fallback = await withWorkflowMcpConfig(appConfig(), {
+      fetchProjects: async () => {
+        throw Object.assign(new Error('old langflow'), { status: 404 });
+      },
+      outputFileLinks: true,
+    });
+    expect(fallback.mcpConfig?.workflow).toMatchObject({
+      headers: { ...originalHeaders, 'x-tars-output-file-ref': '1' },
+    });
+  });
 });
 
 describe('filterVisibleWorkflowMcpConfigs', () => {

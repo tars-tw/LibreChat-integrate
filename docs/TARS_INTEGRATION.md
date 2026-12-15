@@ -44,7 +44,7 @@ npm run frontend                           # build 全部 packages + client
 | `HOST` | `127.0.0.1`(同機)或 `0.0.0.0`(跨機) | 預設 `localhost` 在 macOS 綁 IPv6-only,pwc_tars 走 IPv4 探測會 `ECONNREFUSED` |
 | `MONGO_URI` | `mongodb://127.0.0.1:27017/LibreChat` | 後端在本機跑,連 override 打開的 27017 |
 | `VITE_LANGFLOW_URL` | `http://localhost:7860` | Langflow URL 單一來源(iframe + MCP url host + SSRF 白名單)。**Vite build-time,改了要重 build 前端** |
-| `LANGFLOW_API_KEY` | Langflow **系統共用帳號**(`LANGFLOW_SUPERUSER`,預設 `langflow`)的 API key | `librechat.yaml` 以 `${LANGFLOW_API_KEY}` 帶入 MCP header,也用來同步「Workflow ·」Agent。要以系統帳號登入 Langflow 後在 Settings > API Keys 產生(管理員可從 Workflow 頁的工作區切換器進入「系統共用帳號」);其他帳號的 key 會被 Langflow 拒絕(403) |
+| `LANGFLOW_API_KEY` | Langflow **系統共用帳號**(`LANGFLOW_SUPERUSER`,預設 `langflow`)的 API key | `librechat.yaml` 以 `${LANGFLOW_API_KEY}` 帶入 MCP header,也用來同步「Workflow ·」Agent,以及下載 Workflow 產生的檔案。要以系統帳號登入 Langflow 後在 Settings > API Keys 產生(管理員可從 Workflow 頁的工作區切換器進入「系統共用帳號」);其他帳號的 key 會被 Langflow 拒絕(403) |
 | `HTTP_REQUEST_TIMEOUT_MS` | `1800000`(30 分鐘) | Node 預設 300 秒,涵蓋整個請求含 body。大檔上傳(含音檔轉錄、OCR)在回應前同步處理,超過上限時瀏覽器會看到請求中斷 |
 
 以下在 `.env.example` **已預設可用**,本機 dev 不用動,但要知道它們的意義:

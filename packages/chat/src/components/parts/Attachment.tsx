@@ -1,14 +1,6 @@
-import {
-  memo,
-  useCallback,
-  useEffect,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
-import { A2A_DROPPED_FILE_TYPE, Tools } from 'librechat-data-provider';
+import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { FileContext, Tools } from 'librechat-data-provider';
+import { Button, useLocalize, useRemScale } from '@librechat/client';
 import { Loader2, AlertCircle, Download, ChevronDown, Files as FilesIcon } from 'lucide-react';
 import { TooltipAnchor, Button, useLocalize, useMediaQuery, useRemScale } from '@librechat/client';
 import type {
@@ -43,132 +35,18 @@ const PLACEHOLDER_ROW_CLASS = `${TOOL_ROW_CLASSES} ${ARTIFACT_ROW_NAV_SPACING} t
 
 const COLLAPSED_MAX_HEIGHT = 320;
 const OVERFLOW_TOLERANCE = 1;
-/** Bounded fallback when CSS `transitionend` cannot fire (collapsed group, background tab, jsdom). */
-const SETTLE_FALLBACK_MS = 280;
-
-type SettlePhase = 'entering' | 'settling' | 'settled';
-
-function useAttachmentSettle(enabled = true, settleNow = false) {
-  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
-  const wrapperRef = useRef<HTMLDivElement>(null);
-  const [phase, setPhase] = useState<SettlePhase>(() =>
-    reducedMotion || !enabled || settleNow ? 'settled' : 'entering',
-  );
-
-  if (phase !== 'settled' && (reducedMotion || !enabled || settleNow)) {
-    setPhase('settled');
-  }
-
-  useEffect(() => {
-    if (reducedMotion || !enabled || settleNow || phase === 'settled') {
-      return;
-    }
-    const element = wrapperRef.current;
-    const handleCancel = (event: Event) => {
-      const prop = (event as { propertyName?: string }).propertyName;
-      if (
-        event.target === element &&
-        (prop == null || prop === 'opacity' || prop === 'transform')
-      ) {
-        setPhase('settled');
-      }
-    };
-    element?.addEventListener('transitioncancel', handleCancel);
-    const timer = setTimeout(() => setPhase('settled'), SETTLE_FALLBACK_MS);
-
-    if (phase === 'entering') {
-      let innerFrame = 0;
-      const outerFrame = requestAnimationFrame(() => {
-        innerFrame = requestAnimationFrame(() => setPhase('settling'));
-      });
-      return () => {
-        clearTimeout(timer);
-        element?.removeEventListener('transitioncancel', handleCancel);
-        cancelAnimationFrame(outerFrame);
-        if (innerFrame !== 0) {
-          cancelAnimationFrame(innerFrame);
-        }
-      };
-    }
-
-    return () => {
-      clearTimeout(timer);
-      element?.removeEventListener('transitioncancel', handleCancel);
-    };
-  }, [enabled, phase, reducedMotion, settleNow]);
-
-  const handleTransitionEnd = useCallback((event: TransitionEvent<HTMLDivElement>) => {
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-    if (event.propertyName !== 'opacity' && event.propertyName !== 'transform') {
-      return;
-    }
-    setPhase('settled');
-  }, []);
-
-  if (phase === 'settled') {
-    return undefined;
-  }
-
-  return {
-    ref: wrapperRef,
-    'data-settle': phase,
-    onTransitionEnd: handleTransitionEnd,
-  };
-}
-
-const DROPPED_FILE_REASON_KEYS: Record<A2ADroppedFileReason, string> = {
-  too_large: 'com_ui_a2a_file_too_large',
-  total_limit: 'com_ui_a2a_file_total_limit',
-  type_not_allowed: 'com_ui_a2a_file_type_not_allowed',
-  fetch_failed: 'com_ui_a2a_file_fetch_failed',
-  store_failed: 'com_ui_a2a_file_store_failed',
-};
-
-export function isDroppedFileAttachment(attachment: Partial<TAttachment>): boolean {
-  return (attachment as { type?: unknown }).type === A2A_DROPPED_FILE_TYPE;
-}
-
-export function getDroppedFileReasonKey(reason: A2ADroppedFileReason | undefined): string {
-  return reason != null && Object.prototype.hasOwnProperty.call(DROPPED_FILE_REASON_KEYS, reason)
-    ? DROPPED_FILE_REASON_KEYS[reason]
-    : DROPPED_FILE_REASON_KEYS.store_failed;
-}
+/** TARS: most files an MCP tool returned that show as cards without a click; more stay folded. */
+const MAX_OPEN_MCP_FILES = 5;
 
 /**
- * Shared row layout for a returned file with an inline status: pending/failed
- * code-execution previews and dropped A2A files share this exact box, glyph
- * slot, title weight and subtitle styling.
+ * TARS: files an MCP tool returned (a Workflow's output) are the result the user asked for, and the
+ * model is told they already show as cards, so a small group starts open.
  */
-function StatusFileRow({
-  icon,
-  filename,
-  filenameTitle,
-  subtitle,
-  ariaBusy,
-  action,
-}: {
-  icon: ReactNode;
-  filename: string;
-  filenameTitle?: string;
-  subtitle: string;
-  ariaBusy?: boolean;
-  action?: ReactNode;
-}) {
-  return (
-    <div className={PLACEHOLDER_ROW_CLASS}>
-      <span className={ROW_GLYPH_SLOT} aria-hidden="true">
-        {icon}
-      </span>
-      <span className="min-w-0 truncate font-medium" title={filenameTitle} aria-busy={ariaBusy}>
-        {filename}
-      </span>
-      <span className="min-w-0 shrink-[100] truncate text-xs font-normal">{subtitle}</span>
-      {action}
-    </div>
+const startsOpen = (attachments: TAttachment[]): boolean =>
+  attachments.length <= MAX_OPEN_MCP_FILES &&
+  attachments.every(
+    (attachment) => (attachment as Partial<TFile>).context === FileContext.mcp_tool,
   );
-}
 
 /**
  * Row placeholder for a code-execution office file whose inline preview
@@ -317,9 +195,8 @@ const panelFile = (attachment: TAttachment | undefined): string =>
 const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] }) => {
   const localize = useLocalize();
   const panelId = useId();
-  /** By the first file: the row only ever grows behind it. */
-  const [isExpanded, setIsExpanded] = usePanelChoice(`files:${panelFile(attachments[0])}`, true);
-  const { ref: expandRef } = useExpandCollapse(isExpanded);
+  /* Unset until the user toggles, so the default follows files that arrive later. */
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const visibleAttachments = useMemo(() => {
     // Same file identity can arrive twice (e.g. two tool calls touching one
     // file in a message); keep the last occurrence so the folded row lists it
@@ -337,6 +214,9 @@ const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] 
     return Array.from(byIdentity.values());
   }, [attachments]);
   const count = visibleAttachments.length;
+  const opensByDefault = startsOpen(visibleAttachments);
+  const isExpanded = userExpanded ?? opensByDefault;
+  const { ref: expandRef } = useExpandCollapse(isExpanded);
   const summary = useMemo(() => {
     const names = visibleAttachments.map((attachment) => displayFilename(attachment.filename));
     if (names.length <= 2) {
@@ -350,14 +230,15 @@ const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] 
     const files: TAttachment[] = [];
     const textPreviews: TAttachment[] = [];
     for (const attachment of visibleAttachments) {
-      if (isTextAttachment(attachment)) {
+      /* A group that opens on its own shows cards only: text previews would fill the reply. */
+      if (!opensByDefault && isTextAttachment(attachment)) {
         textPreviews.push(attachment);
         continue;
       }
       files.push(attachment);
     }
     return { files, textPreviews };
-  }, [visibleAttachments]);
+  }, [visibleAttachments, opensByDefault]);
 
   if (count === 0) {
     return null;
@@ -387,7 +268,7 @@ const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] 
         aria-expanded={isExpanded}
         aria-controls={panelId}
         aria-label={buttonLabel}
-        onClick={() => setIsExpanded(!isExpanded)}
+        onClick={() => setUserExpanded(!isExpanded)}
         className={classes(
           'text-text-secondary hover:text-text-primary focus-visible:ring-focus-subtle inline-flex w-full max-w-full items-center gap-2 rounded-lg py-1 pe-2 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden',
           NAV_CLEARANCE.pad,

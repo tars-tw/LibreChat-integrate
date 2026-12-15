@@ -3,6 +3,7 @@ import { logger } from '@librechat/data-schemas';
 import { FileContext } from 'librechat-data-provider';
 import type { MCPFileArtifact } from '../types';
 import { sanitizeFilename } from '~/utils/files';
+import { fileArtifactBuffer } from './artifact';
 
 /** The record fields of a saved MCP file; the storage strategy adds `filepath` and `source`. */
 export interface MCPToolFileRecord {
@@ -41,18 +42,23 @@ export function saveMCPToolFiles<TFile extends object>(
   target: MCPToolFileTarget,
 ): Promise<SavedMCPToolFile<TFile> | null>[] {
   return (files ?? [])
-    .filter((file) => file.candidate !== true)
+    .filter((file) => file.candidate !== true && !file.downloadPath)
     .map(async (file) => {
       try {
+        const buffer = fileArtifactBuffer(file);
+        if (!buffer) {
+          logger.warn(`[mcp/files] Missing bytes for "${file.filename}"; no attachment for it`);
+          return null;
+        }
         const record: MCPToolFileRecord = {
           file_id: randomUUID(),
           filename: sanitizeFilename(file.filename),
           type: file.mimeType,
-          bytes: file.bytes,
+          bytes: buffer.byteLength,
           context: FileContext.mcp_tool,
           ...(file.text ? { text: file.text } : {}),
         };
-        const saved = await persist(Buffer.from(file.data, 'base64'), record);
+        const saved = await persist(buffer, record);
         if (!saved) {
           logger.warn(`[mcp/files] Storage did not save "${file.filename}"; no attachment for it`);
           return null;

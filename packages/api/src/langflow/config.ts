@@ -3,6 +3,7 @@ import {
   sanitizeMCPTitle,
   workflowMcpServerName,
   TARS_WORKFLOW_MCP_SERVER_NAME,
+  TARS_WORKFLOW_OUTPUT_FILE_REF_HEADER,
 } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 
@@ -33,6 +34,8 @@ export interface WorkflowProject {
 export interface WorkflowMcpConfigDeps {
   /** Every project to register; null while Langflow is not configured. Throws when unreachable. */
   fetchProjects: () => Promise<WorkflowProject[] | null>;
+  /** Advertise out-of-band output-file link support when LibreChat can fetch from Langflow. */
+  outputFileLinks?: boolean;
 }
 
 /** Each registered project server's owner: a pwc_tars user id, or null for a shared project. */
@@ -59,6 +62,21 @@ const isAggregateTemplate = (entry: McpEntry | undefined): entry is McpEntry & {
   'url' in entry &&
   typeof entry.url === 'string' &&
   entry.url.replace(/\/+$/, '').endsWith(AGGREGATE_PATH);
+
+/** Tells Langflow to return output files as download links, which LibreChat can then fetch. */
+function withOutputFileRefHeader(
+  template: McpEntry & { url: string },
+  enabled: boolean | undefined,
+): McpEntry & { url: string } {
+  if (!enabled) {
+    return template;
+  }
+  const headers = 'headers' in template ? template.headers : undefined;
+  return {
+    ...template,
+    headers: { ...headers, [TARS_WORKFLOW_OUTPUT_FILE_REF_HEADER]: '1' },
+  };
+}
 
 /**
  * A personal project's entry tells Langflow that LibreChat has checked who may reach it: the
@@ -115,8 +133,17 @@ export async function withWorkflowMcpConfig(
 ): Promise<AppConfig> {
   injectionFailed = false;
   const template = appConfig?.mcpConfig?.[TARS_WORKFLOW_MCP_SERVER_NAME];
-  const projects = isAggregateTemplate(template) ? await listProjects(deps) : null;
-  if (!isAggregateTemplate(template) || projects == null) {
+  const preparedTemplate = isAggregateTemplate(template)
+    ? withOutputFileRefHeader(template, deps.outputFileLinks)
+    : undefined;
+  const projects = preparedTemplate ? await listProjects(deps) : null;
+  if (!preparedTemplate || projects == null) {
+    if (preparedTemplate && preparedTemplate !== template && appConfig.mcpConfig) {
+      appConfig.mcpConfig = {
+        ...appConfig.mcpConfig,
+        [TARS_WORKFLOW_MCP_SERVER_NAME]: preparedTemplate,
+      };
+    }
     publish(new Map(), new Set(), false);
     return appConfig;
   }
@@ -133,7 +160,7 @@ export async function withWorkflowMcpConfig(
       );
       continue;
     }
-    mcpConfig[name] = projectEntry(template, project);
+    mcpConfig[name] = projectEntry(preparedTemplate, project);
     nextOwners.set(name, project.tarsId);
   }
   appConfig.mcpConfig = mcpConfig;
