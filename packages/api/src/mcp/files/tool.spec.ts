@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
+import { logger } from '@librechat/data-schemas';
 import type { MCPFileToolCandidate } from './tool';
 import type { MCPFileArtifact } from '../types';
 import { attachMCPFileOutputs, processMCPFileOutput, readMCPFileText } from './tool';
@@ -107,7 +108,8 @@ describe('processMCPFileOutput', () => {
 
     expect(artifact.mcp_files[0].text).toBeUndefined();
     expect(content).toBe(
-      'File "sample.docx" was saved and attached to your reply; the user can open or download it there.',
+      'File "sample.docx" was saved and attached to your reply; the user can open or download it there.' +
+        ' It already appears as a download card on your reply: do not write a link, URL or file path for it, and do not ask the user to click a link; just say the file is attached.',
     );
   });
 
@@ -125,6 +127,47 @@ describe('processMCPFileOutput', () => {
     const output: [string, undefined] = ['plain', undefined];
 
     await expect(processMCPFileOutput(output)).resolves.toBe(output);
+  });
+
+  it('logs both kept files and dropped files (over-limit and unwanted text candidates)', async () => {
+    const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    const unwanted: MCPFileArtifact = {
+      filename: 'notes.md',
+      mimeType: 'text/markdown',
+      data: Buffer.from('# hi').toString('base64'),
+      bytes: 4,
+      text: '# hi',
+      candidate: true,
+    };
+    const oversized: MCPFileArtifact = { ...zipFile, filename: 'big.zip', bytes: 50 };
+
+    try {
+      await processMCPFileOutput(['', { mcp_files: [zipFile, unwanted, oversized] }], {
+        config: { maxBytes: 10 },
+      });
+
+      expect(infoSpy).toHaveBeenCalledWith(
+        '[mcp/files] Tool returned 3 file(s); 1 to save for download: bundle.zip (application/zip, 5 bytes) | not saved: notes.md (text/markdown, 4 bytes); big.zip (application/zip, 50 bytes)',
+      );
+    } finally {
+      infoSpy.mockRestore();
+    }
+  });
+
+  it('logs none when every returned file is dropped', async () => {
+    const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+
+    try {
+      await processMCPFileOutput(['', { mcp_files: [docxFile()] }], { config: { maxBytes: 10 } });
+
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '[mcp/files] Tool returned 1 file(s); 0 to save for download: none | not saved: sample.docx',
+        ),
+      );
+    } finally {
+      infoSpy.mockRestore();
+    }
   });
 });
 

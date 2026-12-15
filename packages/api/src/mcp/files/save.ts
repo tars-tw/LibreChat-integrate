@@ -44,15 +44,25 @@ export function saveMCPToolFiles<TFile extends object>(
     .filter((file) => file.candidate !== true)
     .map(async (file) => {
       try {
-        const saved = await persist(Buffer.from(file.data, 'base64'), {
+        const record: MCPToolFileRecord = {
           file_id: randomUUID(),
           filename: sanitizeFilename(file.filename),
           type: file.mimeType,
           bytes: file.bytes,
           context: FileContext.mcp_tool,
           ...(file.text ? { text: file.text } : {}),
-        });
-        return saved ? { ...saved, ...target } : null;
+        };
+        const saved = await persist(Buffer.from(file.data, 'base64'), record);
+        if (!saved) {
+          logger.warn(`[mcp/files] Storage did not save "${file.filename}"; no attachment for it`);
+          return null;
+        }
+        logger.info(
+          `[mcp/files] Saved "${record.filename}" for download: file_id=${record.file_id} ` +
+            `type=${record.type} bytes=${record.bytes} conversation=${target.conversationId ?? '-'} ` +
+            `message=${target.messageId ?? '-'} toolCall=${target.toolCallId ?? '-'}`,
+        );
+        return { ...saved, ...target };
       } catch (error) {
         logger.error(`[mcp/files] Could not save "${file.filename}"`, error);
         return null;

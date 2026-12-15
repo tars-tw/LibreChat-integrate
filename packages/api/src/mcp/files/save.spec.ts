@@ -1,3 +1,4 @@
+import { logger } from '@librechat/data-schemas';
 import { FileContext } from 'librechat-data-provider';
 import type { MCPFileArtifact } from '../types';
 import type { MCPToolFileRecord } from './save';
@@ -67,5 +68,34 @@ describe('saveMCPToolFiles', () => {
 
   it('has nothing to save without files', () => {
     expect(saveMCPToolFiles(undefined, jest.fn(), target)).toEqual([]);
+  });
+
+  it('warns and resolves to null when storage returns nothing, and logs saved file details', async () => {
+    const warnSpy = jest.spyOn(logger, 'warn').mockImplementation(() => logger);
+    const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    const persist = jest
+      .fn<Promise<MCPToolFileRecord | null>, [Buffer, MCPToolFileRecord]>()
+      .mockResolvedValueOnce(null)
+      .mockImplementationOnce(async (_buffer, record) => record);
+
+    try {
+      const saved = await Promise.all(
+        saveMCPToolFiles([file('dropped.pdf'), file('kept.pdf')], persist, target),
+      );
+
+      expect(saved[0]).toBeNull();
+      expect(saved[1]?.filename).toBe('kept.pdf');
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[mcp/files] Storage did not save "dropped.pdf"; no attachment for it',
+      );
+      expect(infoSpy).toHaveBeenCalledWith(
+        expect.stringMatching(
+          /^\[mcp\/files\] Saved "kept\.pdf" for download: file_id=.+ type=application\/pdf bytes=13 conversation=convo-1 message=msg-1 toolCall=call-1$/,
+        ),
+      );
+    } finally {
+      warnSpy.mockRestore();
+      infoSpy.mockRestore();
+    }
   });
 });

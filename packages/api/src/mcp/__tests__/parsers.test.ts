@@ -1390,6 +1390,118 @@ describe('formatToolContent', () => {
 
       expect(artifacts?.mcp_files?.[0]?.filename).toBe('報表.xlsx');
     });
+
+    describe('attachments for unrecognized providers', () => {
+      const csvText = '月份,營收,成本\n2026-10,1200000,900000\n';
+      const attachment = (resource: t.ResourceContents): t.MCPToolCallResponse => ({
+        content: [
+          { type: 'text', text: '已產生檔案' },
+          {
+            type: 'resource',
+            resource: { ...resource, _meta: { 'tars/attachment': true } },
+          },
+        ],
+      });
+
+      it('saves a text file the server marked as an attachment', () => {
+        const [content, artifacts] = formatToolContent(
+          attachment({
+            uri: 'file:///sales_q4.csv',
+            mimeType: 'text/csv',
+            blob: Buffer.from(csvText, 'utf8').toString('base64'),
+          }),
+          'vllm' as t.Provider,
+        );
+
+        expect(content).toBe(
+          ['已產生檔案', `${csvText}\nResource URI: file:///sales_q4.csv\nType: text/csv`].join(
+            '\n\n',
+          ),
+        );
+        expect(artifacts?.mcp_files).toEqual([
+          expect.objectContaining({
+            filename: 'sales_q4.csv',
+            mimeType: 'text/csv',
+            text: csvText,
+            attachment: true,
+          }),
+        ]);
+      });
+
+      it('defaults an untyped text attachment to text/plain', () => {
+        const [, artifacts] = formatToolContent(
+          attachment({
+            uri: 'file:///summary',
+            text: 'hello',
+          }),
+          'vllm' as t.Provider,
+        );
+
+        expect(artifacts?.mcp_files).toEqual([
+          expect.objectContaining({
+            filename: 'summary.txt',
+            mimeType: 'text/plain',
+            text: 'hello',
+            attachment: true,
+          }),
+        ]);
+      });
+
+      it('saves a binary file the server marked as an attachment', () => {
+        const binary = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0xff]).toString('base64');
+        const [content, artifacts] = formatToolContent(
+          attachment({
+            uri: 'file:///report.xlsx',
+            mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            blob: binary,
+          }),
+          'vllm' as t.Provider,
+        );
+
+        expect(content).not.toContain(binary);
+        expect(content).not.toContain('Resource File:');
+        expect(artifacts?.mcp_files).toEqual([
+          expect.objectContaining({ filename: 'report.xlsx', data: binary, bytes: 5 }),
+        ]);
+      });
+
+      it('ignores an attachment resource with an empty blob', () => {
+        const [, artifacts] = formatToolContent(
+          attachment({
+            uri: 'file:///empty.bin',
+            mimeType: 'application/octet-stream',
+            blob: '',
+          }),
+          'vllm' as t.Provider,
+        );
+
+        expect(artifacts).toBeUndefined();
+      });
+
+      it('keeps image attachments on the imageAttachments route for unrecognized providers', () => {
+        const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]).toString('base64');
+        const [, artifacts] = formatToolContent(
+          attachment({
+            uri: 'file:///chart.png',
+            mimeType: 'image/png',
+            blob: png,
+          }),
+          'vllm' as t.Provider,
+        );
+
+        expect(artifacts?.mcp_files).toBeUndefined();
+        expect(artifacts?.content).toEqual([]);
+        expect(artifacts?.imageAttachments).toEqual([
+          { type: 'image_url', image_url: { url: `data:image/png;base64,${png}` } },
+        ]);
+      });
+
+      it('keeps leaving unmarked resources out', () => {
+        const [, artifacts] = formatToolContent(blobResource(), 'vllm' as t.Provider);
+
+        expect(artifacts).toBeUndefined();
+      });
+    });
   });
 
   describe('resource links', () => {
