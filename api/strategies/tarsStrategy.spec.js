@@ -10,6 +10,7 @@ jest.mock('@librechat/data-schemas', () => ({
 
 jest.mock('@librechat/api', () => ({
   authenticateTars: jest.fn(),
+  claimTarsEmail: jest.fn(),
   TarsLicenseError: class TarsLicenseError extends Error {
     constructor(message, licenseStatus, errorCode) {
       super(message);
@@ -53,7 +54,12 @@ jest.mock('passport-local', () => ({
 process.env.TARS_AUTH_URL = 'http://localhost:5000';
 
 const { ErrorTypes } = require('librechat-data-provider');
-const { authenticateTars, isEmailDomainAllowed, TarsLicenseError } = require('@librechat/api');
+const {
+  claimTarsEmail,
+  authenticateTars,
+  TarsLicenseError,
+  isEmailDomainAllowed,
+} = require('@librechat/api');
 const { findUser, createUser, updateUser } = require('~/models');
 
 // Load once so the verify callback is captured against our persistent mocks
@@ -93,6 +99,7 @@ describe('tarsStrategy', () => {
     updateUser.mockReset().mockImplementation(async (id, user) => ({ _id: id, ...user }));
     isEmailDomainAllowed.mockReset().mockReturnValue(true);
     authenticateTars.mockReset();
+    claimTarsEmail.mockReset().mockResolvedValue('free');
   });
 
   it('rejects with AUTH_FAILED when pwc_tars returns null', async () => {
@@ -207,6 +214,55 @@ describe('tarsStrategy', () => {
 
     expect(user).toBe(false);
     expect(info.message).toBe(ErrorTypes.AUTH_FAILED);
+  });
+
+  it('frees the email before creating the shadow user, so a re-created account can sign in', async () => {
+    authenticateTars.mockResolvedValue(adminTarsUser);
+    claimTarsEmail.mockResolvedValue('released');
+
+    const { user } = await callVerify('jdoe', 'secret');
+
+    expect(claimTarsEmail).toHaveBeenCalledWith(
+      { email: 'jdoe@example.com', tarsId: 'tars-uuid-1', user: null },
+      { findUser, updateUser },
+    );
+    expect(claimTarsEmail.mock.invocationCallOrder[0]).toBeLessThan(
+      createUser.mock.invocationCallOrder[0],
+    );
+    expect(user._id).toBe('newUserId');
+  });
+
+  it('frees the new email for an existing user before updating it', async () => {
+    authenticateTars.mockResolvedValue(adminTarsUser);
+    const existing = {
+      _id: 'existingId',
+      provider: 'tars',
+      tarsId: 'tars-uuid-1',
+      email: 'old@x.com',
+    };
+    findUser.mockResolvedValue(existing);
+
+    await callVerify('jdoe', 'secret');
+
+    expect(claimTarsEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'jdoe@example.com', tarsId: 'tars-uuid-1', user: existing }),
+      { findUser, updateUser },
+    );
+    expect(claimTarsEmail.mock.invocationCallOrder[0]).toBeLessThan(
+      updateUser.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('refuses the sign-in without writing when another provider holds the email', async () => {
+    authenticateTars.mockResolvedValue(adminTarsUser);
+    claimTarsEmail.mockResolvedValue('taken');
+
+    const { user, info } = await callVerify('jdoe', 'secret');
+
+    expect(user).toBe(false);
+    expect(info.message).toBe(ErrorTypes.AUTH_FAILED);
+    expect(createUser).not.toHaveBeenCalled();
+    expect(updateUser).not.toHaveBeenCalled();
   });
 
   it('blocks login when the email domain is not allowed', async () => {
