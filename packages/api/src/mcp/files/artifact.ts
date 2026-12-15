@@ -1,6 +1,6 @@
 import path from 'node:path';
-import { MCP_ATTACHMENT_META_KEY } from 'librechat-data-provider';
-import type { AudioContent, MCPFileArtifact, ResourceContents } from '../types';
+import { MCP_ATTACHMENT_META_KEY, MCP_WORKFLOW_FILE_META_KEY } from 'librechat-data-provider';
+import type { AudioContent, MCPFileArtifact, ResourceContents, ResourceLink } from '../types';
 
 /** Key of the files an MCP tool returned on its result's artifact. */
 export const MCP_FILES_ARTIFACT_KEY = 'mcp_files' as const;
@@ -58,14 +58,18 @@ function nameFromUri(uri: string | undefined): string {
   return decodeSegment(path.posix.basename(pathname)).trim();
 }
 
-/** A file name for an MCP file: the URI's own name, given an extension from its type if it has none. */
-export function mcpFileName(uri: string | undefined, mimeType: string, fallback: string): string {
-  const name = nameFromUri(uri) || fallback;
+/** Adds a known MIME extension when `name` has none. */
+function withMimeExtension(name: string, mimeType: string): string {
   if (path.extname(name)) {
     return name;
   }
   const extension = EXTENSIONS[mimeType.toLowerCase()];
   return extension ? `${name}.${extension}` : name;
+}
+
+/** A file name for an MCP file: the URI's own name, given an extension from its type if it has none. */
+export function mcpFileName(uri: string | undefined, mimeType: string, fallback: string): string {
+  return withMimeExtension(nameFromUri(uri) || fallback, mimeType);
 }
 
 /**
@@ -135,6 +139,74 @@ export function toAudioFileArtifact(item: AudioContent): MCPFileArtifact | undef
     data: item.data,
     bytes: Buffer.byteLength(item.data, 'base64'),
   };
+}
+
+/**
+ * A deferred Workflow output-file link (`type: 'resource_link'`) marked with `tars/attachment`
+ * and `tars/workflowFile`. Every file type (images included) stays on the `mcp_files` download-card
+ * path; `processMCPFileOutput` validates and fetches it only for Workflow MCP tools.
+ */
+export function toResourceLinkFileArtifact(item: ResourceLink): MCPFileArtifact | undefined {
+  const meta = item._meta;
+  if (meta?.[MCP_ATTACHMENT_META_KEY] !== true) {
+    return undefined;
+  }
+  const rawPath = meta[MCP_WORKFLOW_FILE_META_KEY];
+  if (typeof rawPath !== 'string') {
+    return undefined;
+  }
+  const downloadPath = rawPath.trim();
+  if (!downloadPath) {
+    return undefined;
+  }
+  const mimeType = baseMimeType(item.mimeType) || FALLBACK_MIME_TYPE;
+  const named =
+    typeof item.name === 'string' ? path.posix.basename(item.name.replace(/\\/g, '/')).trim() : '';
+  const filename = named
+    ? withMimeExtension(named, mimeType)
+    : mcpFileName(item.uri, mimeType, 'mcp-file');
+  const bytes =
+    typeof item.size === 'number' && Number.isFinite(item.size) && item.size >= 0
+      ? Math.trunc(item.size)
+      : 0;
+  return {
+    filename,
+    mimeType,
+    data: '',
+    bytes,
+    downloadPath,
+    attachment: true,
+  };
+}
+
+/**
+ * A downloaded file carrying its raw bytes. `buffer` is non-enumerable because the artifact also
+ * rides the graph state: a checkpoint or `JSON.stringify` would expand a Buffer about 14 times and
+ * exhaust the heap on a large file. Spreading the result drops the bytes, so call this last.
+ */
+export function withFileBuffer(
+  file: Omit<MCPFileArtifact, 'buffer' | 'data' | 'bytes' | 'downloadPath'>,
+  buffer: Buffer,
+): MCPFileArtifact {
+  const resolved: MCPFileArtifact = { ...file, data: '', bytes: buffer.byteLength };
+  return Object.defineProperty(resolved, 'buffer', { value: buffer, enumerable: false });
+}
+
+/**
+ * Raw bytes of a file artifact, or `undefined` when a deferred link was not fetched or its bytes
+ * were lost to a copy, so it is never mistaken for an empty file.
+ */
+export function fileArtifactBuffer(file: MCPFileArtifact): Buffer | undefined {
+  if (file.downloadPath) {
+    return undefined;
+  }
+  if (Buffer.isBuffer(file.buffer)) {
+    return file.buffer;
+  }
+  if (typeof file.data !== 'string' || (!file.data && file.bytes > 0)) {
+    return undefined;
+  }
+  return Buffer.from(file.data, 'base64');
 }
 
 /** The model's line for a returned file, before it is known whether the file is kept. */

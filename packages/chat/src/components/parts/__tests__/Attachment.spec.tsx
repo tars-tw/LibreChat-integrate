@@ -2,6 +2,7 @@
  * @jest-environment jsdom
  */
 import React from 'react';
+import { FileContext } from 'librechat-data-provider';
 import { render, screen, fireEvent } from '@testing-library/react';
 import type { TAttachment } from 'librechat-data-provider';
 import type { ReactElement } from 'react';
@@ -159,6 +160,64 @@ describe('AttachmentGroup', () => {
 
     expect(screen.queryByRole('button', { name: /files$/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'results.zip' })).toBeInTheDocument();
+  });
+});
+
+describe('AttachmentGroup files returned by an MCP tool (TARS)', () => {
+  const returned = (count: number, overrides: Record<string, unknown> = {}) =>
+    Array.from({ length: count }, (_, index) =>
+      file({
+        file_id: `mcp-${index}`,
+        filename: `report-${index}.zip`,
+        filepath: `/uploads/report-${index}.zip`,
+        context: FileContext.mcp_tool,
+        ...overrides,
+      }),
+    );
+  const group = (attachments: TAttachment[]) => (
+    <MessagePartsHostProvider host={createMessagePartsHost()}>
+      <AttachmentGroup attachments={attachments} />
+    </MessagePartsHostProvider>
+  );
+
+  it('opens up to five files without a click', () => {
+    render(group(returned(5)));
+
+    expect(screen.getByRole('button', { name: 'Hide 5 files' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    expect(screen.getByRole('button', { name: 'report-4.zip' })).toBeInTheDocument();
+  });
+
+  it('keeps six files folded', () => {
+    render(group(returned(6)));
+
+    expect(screen.getByRole('button', { name: 'Show 6 files' })).toBeInTheDocument();
+  });
+
+  it('keeps a group holding a file from another source folded', () => {
+    render(group([...returned(1), file({ context: FileContext.execute_code })]));
+
+    expect(screen.getByRole('button', { name: 'Show 2 files' })).toBeInTheDocument();
+  });
+
+  it('shows text files as cards, without their previews', () => {
+    render(group(returned(2, { text: 'col_a,col_b' })));
+
+    expect(screen.getByRole('button', { name: 'report-0.zip' })).toBeInTheDocument();
+    expect(screen.queryByText('col_a,col_b')).not.toBeInTheDocument();
+  });
+
+  it('follows the file count until the user toggles, then keeps their choice', () => {
+    const { rerender } = render(group(returned(2)));
+    rerender(group(returned(6)));
+    expect(screen.getByRole('button', { name: 'Show 6 files' })).toBeInTheDocument();
+
+    rerender(group(returned(3)));
+    fireEvent.click(screen.getByRole('button', { name: 'Hide 3 files' }));
+    rerender(group(returned(4)));
+    expect(screen.getByRole('button', { name: 'Show 4 files' })).toBeInTheDocument();
   });
 });
 

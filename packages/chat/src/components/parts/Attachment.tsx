@@ -1,5 +1,5 @@
 import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Tools } from 'librechat-data-provider';
+import { FileContext, Tools } from 'librechat-data-provider';
 import { Button, useLocalize, useRemScale } from '@librechat/client';
 import { Loader2, AlertCircle, Download, ChevronDown, Files as FilesIcon } from 'lucide-react';
 import type { TAttachment, TFile, TAttachmentMetadata } from 'librechat-data-provider';
@@ -28,6 +28,18 @@ const PLACEHOLDER_ROW_CLASS = `${TOOL_ROW_CLASSES} ${ARTIFACT_ROW_NAV_SPACING} t
 
 const COLLAPSED_MAX_HEIGHT = 320;
 const OVERFLOW_TOLERANCE = 1;
+/** TARS: most files an MCP tool returned that show as cards without a click; more stay folded. */
+const MAX_OPEN_MCP_FILES = 5;
+
+/**
+ * TARS: files an MCP tool returned (a Workflow's output) are the result the user asked for, and the
+ * model is told they already show as cards, so a small group starts open.
+ */
+const startsOpen = (attachments: TAttachment[]): boolean =>
+  attachments.length <= MAX_OPEN_MCP_FILES &&
+  attachments.every(
+    (attachment) => (attachment as Partial<TFile>).context === FileContext.mcp_tool,
+  );
 
 /**
  * Row placeholder for a code-execution office file whose inline preview
@@ -169,8 +181,8 @@ const FileAttachment = memo(({ attachment }: { attachment: Partial<TAttachment> 
 const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] }) => {
   const localize = useLocalize();
   const panelId = useId();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const { ref: expandRef } = useExpandCollapse(isExpanded);
+  /* Unset until the user toggles, so the default follows files that arrive later. */
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
   const visibleAttachments = useMemo(() => {
     // Same file identity can arrive twice (e.g. two tool calls touching one
     // file in a message); keep the last occurrence so the folded row lists it
@@ -188,6 +200,9 @@ const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] 
     return Array.from(byIdentity.values());
   }, [attachments]);
   const count = visibleAttachments.length;
+  const opensByDefault = startsOpen(visibleAttachments);
+  const isExpanded = userExpanded ?? opensByDefault;
+  const { ref: expandRef } = useExpandCollapse(isExpanded);
   const summary = useMemo(() => {
     const names = visibleAttachments.map((attachment) => displayFilename(attachment.filename));
     if (names.length <= 2) {
@@ -201,14 +216,15 @@ const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] 
     const files: TAttachment[] = [];
     const textPreviews: TAttachment[] = [];
     for (const attachment of visibleAttachments) {
-      if (isTextAttachment(attachment)) {
+      /* A group that opens on its own shows cards only: text previews would fill the reply. */
+      if (!opensByDefault && isTextAttachment(attachment)) {
         textPreviews.push(attachment);
         continue;
       }
       files.push(attachment);
     }
     return { files, textPreviews };
-  }, [visibleAttachments]);
+  }, [visibleAttachments, opensByDefault]);
 
   if (count === 0) {
     return null;
@@ -238,7 +254,7 @@ const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] 
         aria-expanded={isExpanded}
         aria-controls={panelId}
         aria-label={buttonLabel}
-        onClick={() => setIsExpanded((prev) => !prev)}
+        onClick={() => setUserExpanded(!isExpanded)}
         className={classes(
           'text-text-secondary hover:text-text-primary focus-visible:ring-focus-subtle inline-flex w-full max-w-full items-center gap-2 rounded-lg py-1 pe-2 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden',
           NAV_CLEARANCE.pad,
