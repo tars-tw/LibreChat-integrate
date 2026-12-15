@@ -14,6 +14,7 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TTarsDatasetLimits, TTarsDataSecurityLevel } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
 import {
   useImportTarsFileSystemMutation,
   useTarsFileSystemFilesQuery,
@@ -30,6 +31,7 @@ import { relayedError } from '../helpers';
 import FolderPicker from './FolderPicker';
 import { LevelSelect } from './Level';
 import { useLocalize } from '~/hooks';
+import { cn } from '~/utils';
 
 /** A listed file's folder, without a leading slash. */
 const directoryOf = (file: string): string => {
@@ -52,7 +54,8 @@ type ChunkOverride = { chunkSize?: number; overlap?: number };
  * new ones — or only the files ticked, which needs the folder listed; a folder
  * holding more than can be ticked reports how many files it found instead.
  * The group's chunking is recorded too, so files a sync finds later get the
- * same; a listed file can override it for itself.
+ * same; a listed file can override it for itself. 只儲存不處理 chunks nothing,
+ * so it hides every chunking field until it is switched off again.
  */
 export default function FileSystemImportDialog({
   knowledgeBaseId,
@@ -168,9 +171,19 @@ export default function FileSystemImportDialog({
   /**
    * Taking everything sends only the files given their own chunking: pwc_tars
    * walks the folder itself and gives the rest the group's, which also keeps a
-   * large folder clear of its per-request file cap.
+   * large folder clear of its per-request file cap. Stored without processing,
+   * no file has chunking of its own to send.
    */
-  const filesToSend = syncAll ? scopedFiles.filter((file) => overrides[file] != null) : selected;
+  const overridden = uploadOnly ? [] : scopedFiles.filter((file) => overrides[file] != null);
+  const filesToSend = syncAll ? overridden : selected;
+
+  /**
+   * The hidden values are kept for when 只儲存不處理 is switched off, but neither
+   * checked nor sent: pwc_tars still refuses an overlap past the chunk size.
+   */
+  const sentSettingsOf = (file: string) =>
+    uploadOnly ? FILE_SYSTEM_DEFAULT_CHUNK : settingsOf(file);
+  const groupSettings = uploadOnly ? FILE_SYSTEM_DEFAULT_CHUNK : { chunkSize, overlap };
 
   const invalidFiles = new Set(
     filesToSend.filter((file) => {
@@ -180,7 +193,8 @@ export default function FileSystemImportDialog({
   );
 
   const trimmedName = name.trim();
-  const invalidChunk = chunkSettingsInvalid(chunkSize, overlap, limits) || invalidFiles.size > 0;
+  const invalidChunk =
+    !uploadOnly && (chunkSettingsInvalid(chunkSize, overlap, limits) || invalidFiles.size > 0);
   const canImport =
     sourceId !== '' &&
     trimmedName !== '' &&
@@ -198,10 +212,9 @@ export default function FileSystemImportDialog({
         name: trimmedName,
         syncAll,
         uploadOnly,
-        chunkSize,
-        overlap,
+        ...groupSettings,
         selectedFolder: folder,
-        files: filesToSend.map((path) => ({ path, ...settingsOf(path) })),
+        files: filesToSend.map((path) => ({ path, ...sentSettingsOf(path) })),
         ...(levelId != null ? { dataSecurityLevelId: levelId } : {}),
       },
     });
@@ -261,6 +274,8 @@ export default function FileSystemImportDialog({
         {/**
          * What every file of the group is processed with, in one compact card: the three
          * values the binding records side by side, one shared note, then 只儲存不處理.
+         * Switched on, a note takes the chunking fields' place, so the row keeps its height
+         * and the switch stays under the pointer.
          */}
         <section
           className="border-border-light space-y-3 rounded-lg border p-3"
@@ -279,30 +294,38 @@ export default function FileSystemImportDialog({
                 onChange={setLevelId}
               />
             </div>
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="tars-fs-chunk">{localize('com_ui_tars_kb_chunk_size')}</Label>
-              <Input
-                id="tars-fs-chunk"
-                type="number"
-                min={1}
-                max={limits.max_chunk_size}
-                value={chunkSize}
-                onChange={(event) => setChunkSize(Number(event.target.value))}
-                aria-invalid={invalidChunk}
-              />
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <Label htmlFor="tars-fs-overlap">{localize('com_ui_tars_kb_overlap')}</Label>
-              <Input
-                id="tars-fs-overlap"
-                type="number"
-                min={0}
-                max={limits.max_overlap}
-                value={overlap}
-                onChange={(event) => setOverlap(Number(event.target.value))}
-                aria-invalid={invalidChunk}
-              />
-            </div>
+            {uploadOnly ? (
+              <Alert variant="neutral" role="note" className="sm:col-span-2 sm:self-end">
+                {localize('com_ui_tars_kb_ds_upload_only_chunk_hint')}
+              </Alert>
+            ) : (
+              <>
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="tars-fs-chunk">{localize('com_ui_tars_kb_chunk_size')}</Label>
+                  <Input
+                    id="tars-fs-chunk"
+                    type="number"
+                    min={1}
+                    max={limits.max_chunk_size}
+                    value={chunkSize}
+                    onChange={(event) => setChunkSize(Number(event.target.value))}
+                    aria-invalid={invalidChunk}
+                  />
+                </div>
+                <div className="min-w-0 space-y-1.5">
+                  <Label htmlFor="tars-fs-overlap">{localize('com_ui_tars_kb_overlap')}</Label>
+                  <Input
+                    id="tars-fs-overlap"
+                    type="number"
+                    min={0}
+                    max={limits.max_overlap}
+                    value={overlap}
+                    onChange={(event) => setOverlap(Number(event.target.value))}
+                    aria-invalid={invalidChunk}
+                  />
+                </div>
+              </>
+            )}
           </div>
           {invalidChunk && (
             <p className="text-pwc-danger text-xs">
@@ -313,7 +336,11 @@ export default function FileSystemImportDialog({
             </p>
           )}
           <p className="text-text-secondary text-xs">
-            {localize('com_ui_tars_kb_ds_processing_hint')}
+            {localize(
+              uploadOnly
+                ? 'com_ui_tars_kb_ds_processing_hint_upload_only'
+                : 'com_ui_tars_kb_ds_processing_hint',
+            )}
           </p>
           <div className="border-border-light flex items-center justify-between gap-3 border-t pt-3">
             <div className="min-w-0">
@@ -372,15 +399,14 @@ export default function FileSystemImportDialog({
 
   /**
    * Not listed yet, listing, too many to list, or listed. Taking everything
-   * needs no listing; it only lets a file keep its own chunking.
+   * needs no listing; it only lets a file keep its own chunking, or, stored
+   * without processing, shows what will be imported.
    */
   const fileList = () => {
     if (listingId !== sourceId) {
       return (
         <div className="space-y-2 text-center">
-          <p className="text-text-secondary text-sm">
-            {localize(syncAll ? 'com_ui_tars_kb_ds_list_optional' : 'com_ui_tars_kb_ds_list_hint')}
-          </p>
+          <p className="text-text-secondary text-sm">{localize(listPrompt())}</p>
           <Button
             variant="outline"
             onClick={() => setListingId(sourceId)}
@@ -422,6 +448,15 @@ export default function FileSystemImportDialog({
     );
   };
 
+  const listPrompt = (): TranslationKeys => {
+    if (!syncAll) {
+      return 'com_ui_tars_kb_ds_list_hint';
+    }
+    return uploadOnly
+      ? 'com_ui_tars_kb_ds_list_optional_upload_only'
+      : 'com_ui_tars_kb_ds_list_optional';
+  };
+
   const syncAllSwitch = () => (
     <div className="border-border-light space-y-1 border-t pt-3">
       <div className="flex items-center justify-between gap-3">
@@ -445,7 +480,8 @@ export default function FileSystemImportDialog({
 
   /**
    * pwc_tars' own file table: each file's folder and chunking, editable per
-   * file. While everything is taken the ticks go, since every file is.
+   * file. While everything is taken the ticks go, since every file is; stored
+   * without processing the chunking columns go, their values kept.
    */
   const fileTable = () => (
     <>
@@ -476,7 +512,12 @@ export default function FileSystemImportDialog({
         </p>
       ) : (
         <div className="border-border-light max-h-72 overflow-auto rounded-lg border">
-          <table className="w-full min-w-[48rem] border-collapse text-sm">
+          <table
+            className={cn(
+              'w-full border-collapse text-sm',
+              uploadOnly ? 'min-w-[32rem]' : 'min-w-[48rem]',
+            )}
+          >
             <thead className="bg-surface-secondary sticky top-0 z-10">
               <tr className="text-text-secondary text-left">
                 <th className="w-10 px-3 py-2">
@@ -493,10 +534,16 @@ export default function FileSystemImportDialog({
                 <th className="px-3 py-2 font-medium">
                   {localize('com_ui_tars_fs_file_directory')}
                 </th>
-                <th className="w-28 px-2 py-2 font-medium">
-                  {localize('com_ui_tars_kb_chunk_size')}
-                </th>
-                <th className="w-28 px-2 py-2 font-medium">{localize('com_ui_tars_kb_overlap')}</th>
+                {!uploadOnly && (
+                  <>
+                    <th className="w-28 px-2 py-2 font-medium">
+                      {localize('com_ui_tars_kb_chunk_size')}
+                    </th>
+                    <th className="w-28 px-2 py-2 font-medium">
+                      {localize('com_ui_tars_kb_overlap')}
+                    </th>
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
@@ -526,34 +573,38 @@ export default function FileSystemImportDialog({
                         {directory === '' ? '—' : directory}
                       </span>
                     </td>
-                    <td className="px-2 py-1">
-                      <Input
-                        type="number"
-                        min={1}
-                        max={limits.max_chunk_size}
-                        value={settings.chunkSize}
-                        onChange={(event) =>
-                          setOverride(file, { chunkSize: Number(event.target.value) })
-                        }
-                        aria-label={`${localize('com_ui_tars_kb_chunk_size')} ${file}`}
-                        aria-invalid={invalid}
-                        className="h-8 w-24 text-right"
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <Input
-                        type="number"
-                        min={0}
-                        max={limits.max_overlap}
-                        value={settings.overlap}
-                        onChange={(event) =>
-                          setOverride(file, { overlap: Number(event.target.value) })
-                        }
-                        aria-label={`${localize('com_ui_tars_kb_overlap')} ${file}`}
-                        aria-invalid={invalid}
-                        className="h-8 w-24 text-right"
-                      />
-                    </td>
+                    {!uploadOnly && (
+                      <>
+                        <td className="px-2 py-1">
+                          <Input
+                            type="number"
+                            min={1}
+                            max={limits.max_chunk_size}
+                            value={settings.chunkSize}
+                            onChange={(event) =>
+                              setOverride(file, { chunkSize: Number(event.target.value) })
+                            }
+                            aria-label={`${localize('com_ui_tars_kb_chunk_size')} ${file}`}
+                            aria-invalid={invalid}
+                            className="h-8 w-24 text-right"
+                          />
+                        </td>
+                        <td className="px-2 py-1">
+                          <Input
+                            type="number"
+                            min={0}
+                            max={limits.max_overlap}
+                            value={settings.overlap}
+                            onChange={(event) =>
+                              setOverride(file, { overlap: Number(event.target.value) })
+                            }
+                            aria-label={`${localize('com_ui_tars_kb_overlap')} ${file}`}
+                            aria-invalid={invalid}
+                            className="h-8 w-24 text-right"
+                          />
+                        </td>
+                      </>
+                    )}
                   </tr>
                 );
               })}

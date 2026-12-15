@@ -350,6 +350,83 @@ describe('FileSystemImportDialog', () => {
     expect(screen.getByText(/com_ui_tars_kb_ds_chunk_invalid/)).toBeInTheDocument();
   });
 
+  it('hides every chunking field while stored without processing, keeping the values', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await listFiles(user);
+
+    const group = screen.getByLabelText('com_ui_tars_kb_chunk_size');
+    await user.clear(group);
+    await user.type(group, '1200');
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_upload_only' }));
+
+    expect(screen.queryByLabelText('com_ui_tars_kb_chunk_size')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('com_ui_tars_kb_overlap')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/com_ui_tars_kb_chunk_size demo_ftp\.txt/)).toBeNull();
+    expect(
+      screen.queryByRole('columnheader', { name: 'com_ui_tars_kb_overlap' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_kb_ds_upload_only_chunk_hint')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_kb_ds_processing_hint_upload_only')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_upload_only' }));
+    expect(screen.getByLabelText('com_ui_tars_kb_chunk_size')).toHaveValue(1200);
+    expect(screen.getByLabelText('com_ui_tars_kb_chunk_size demo_ftp.txt')).toHaveValue(1200);
+  });
+
+  it('sends the default chunking when stored without processing, whatever was hidden', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await listFiles(user);
+    await user.click(tick('demo_ftp.txt'));
+
+    const overlap = screen.getByLabelText('com_ui_tars_kb_overlap demo_ftp.txt');
+    await user.clear(overlap);
+    await user.type(overlap, '2000');
+    expect(importButton()).toBeDisabled();
+
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_upload_only' }));
+    expect(screen.queryByText(/com_ui_tars_kb_ds_chunk_invalid/)).not.toBeInTheDocument();
+    await user.click(importButton());
+
+    expect(mockImport.mock.calls[0][0].data).toMatchObject({
+      uploadOnly: true,
+      chunkSize: 1000,
+      overlap: 100,
+      files: [{ path: 'demo_ftp.txt', chunkSize: 1000, overlap: 100 }],
+    });
+  });
+
+  it('sends no file of its own when taking everything without processing', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    await listFiles(user);
+
+    const own = screen.getByLabelText('com_ui_tars_kb_overlap demo_ftp.txt');
+    await user.clear(own);
+    await user.type(own, '50');
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_upload_only' }));
+    await user.click(importButton());
+
+    expect(mockImport.mock.calls[0][0].data).toMatchObject({
+      syncAll: true,
+      uploadOnly: true,
+      files: [],
+    });
+  });
+
+  it('says listing only shows what will be imported when taking everything unprocessed', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_upload_only' }));
+
+    expect(screen.getByText('com_ui_tars_kb_ds_list_optional_upload_only')).toBeInTheDocument();
+  });
+
   it("shows pwc_tars' own reason when the import is refused", async () => {
     renderDialog();
     act(() =>
