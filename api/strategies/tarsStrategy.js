@@ -4,6 +4,7 @@ const { SystemRoles, ErrorTypes } = require('librechat-data-provider');
 const {
   isEnabled,
   TarsLicenseError,
+  claimTarsEmail,
   authenticateTars,
   tarsLoginAttemptOf,
   getBalanceConfig,
@@ -104,6 +105,14 @@ const tarsLogin = new PassportLocalStrategy(
           `[tarsStrategy] Authentication blocked - email domain not allowed [Email: ${mail}]`,
         );
         return done(null, false, { message: 'Email domain not allowed' });
+      }
+
+      const emailClaim = await claimTarsEmail(
+        { email: mail, tarsId, user },
+        { findUser, updateUser },
+      );
+      if (emailClaim === 'taken') {
+        return done(null, false, { message: ErrorTypes.AUTH_FAILED });
       }
 
       if (!user) {
