@@ -1,4 +1,12 @@
-import React, { createContext, useContext, useState, useMemo, useEffect, useCallback } from 'react';
+import React, {
+  createContext,
+  useContext,
+  useState,
+  useMemo,
+  useEffect,
+  useCallback,
+  useRef,
+} from 'react';
 import debounce from 'lodash/debounce';
 import {
   EModelEndpoint,
@@ -331,8 +339,15 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     ],
   );
 
+  /**
+   * The locked selection the fallback below last replaced. The new conversation re-renders
+   * before the replacement reaches `selectedValues`, so without it the effect saw the same
+   * locked model again, started another conversation, and looped until React aborted (#185).
+   */
+  const replacedLockedRef = useRef<string | null>(null);
+
   /** A stale default/last selection can point at a model the whitelist no longer exposes
-   *  (e.g. from localStorage predating it) — switch to the first remaining one. */
+   *  (e.g. from localStorage predating it) — switch to the first remaining one, once. */
   useEffect(() => {
     if (!tarsAllowedSet) {
       return;
@@ -346,10 +361,20 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       return;
     }
     const fallback = selectedEndpoint.models?.[0];
-    if (fallback) {
-      handleSelectModel(selectedEndpoint, fallback.name);
+    const lockedKey = `${getConversation()?.conversationId ?? ''}|${endpointValue}|${selectedModel}`;
+    if (!fallback || replacedLockedRef.current === lockedKey) {
+      return;
     }
-  }, [tarsAllowedSet, selectedValues, mappedEndpoints, isModelLocked, handleSelectModel]);
+    replacedLockedRef.current = lockedKey;
+    handleSelectModel(selectedEndpoint, fallback.name);
+  }, [
+    tarsAllowedSet,
+    selectedValues,
+    mappedEndpoints,
+    isModelLocked,
+    handleSelectModel,
+    getConversation,
+  ]);
 
   const value = useMemo(
     () => ({
