@@ -89,7 +89,11 @@ async function processFile(
   if (file.bytes > maxBytes) {
     return `File "${file.filename}" (${file.bytes} bytes) exceeds the ${maxBytes}-byte limit for tool files and was not saved.`;
   }
-  const saved = `File "${file.filename}" was saved and attached to your reply; the user can open or download it there.`;
+  /** TARS: the app shows the file as a download card on the reply, so a link the model writes
+   * for it (a URL, a file path or the bare name) would point nowhere. */
+  const saved =
+    `File "${file.filename}" was saved and attached to your reply; the user can open or download it there.` +
+    ' It already appears as a download card on your reply: do not write a link, URL or file path for it, and do not ask the user to click a link; just say the file is attached.';
   if (file.candidate) {
     const { candidate: _candidate, ...textFile } = file;
     return { file: textFile, note: saved };
@@ -102,6 +106,21 @@ async function processFile(
     file: { ...file, text },
     note: `${saved}\nText of "${file.filename}":\n${truncate(text, maxTextChars)}`,
   };
+}
+
+/** TARS: names the files a tool returned and which of them will be saved for download. */
+function logMCPFiles(
+  total: number,
+  kept: readonly MCPFileArtifact[],
+  dropped: readonly MCPFileArtifact[],
+): void {
+  const describe = (file: MCPFileArtifact) =>
+    `${file.filename} (${file.mimeType}, ${file.bytes} bytes)`;
+  logger.info(
+    `[mcp/files] Tool returned ${total} file(s); ${kept.length} to save for download: ` +
+      (kept.map(describe).join('; ') || 'none') +
+      (dropped.length > 0 ? ` | not saved: ${dropped.map(describe).join('; ')}` : ''),
+  );
 }
 
 /** A text candidate is a file only for a listed type or the server's attachment mark. */
@@ -134,18 +153,30 @@ export async function processMCPFileOutput(
   }
 
   const textTypes = new Set(settings.textTypes.map(baseMimeType));
-  const wanted = files.filter((file) => isWantedFile(file, textTypes));
+  const wanted: MCPFileArtifact[] = [];
+  const dropped: MCPFileArtifact[] = [];
+  for (const file of files) {
+    if (isWantedFile(file, textTypes)) {
+      wanted.push(file);
+    } else {
+      dropped.push(file);
+    }
+  }
   const processed = await Promise.all(wanted.map((file) => processFile(file, settings, readText)));
   const kept: MCPFileArtifact[] = [];
   const notes: string[] = [];
-  for (const entry of processed) {
+  for (let i = 0; i < processed.length; i++) {
+    const entry = processed[i];
     if (typeof entry === 'string') {
       notes.push(entry);
+      dropped.push(wanted[i]);
       continue;
     }
     kept.push(entry.file);
     notes.push(entry.note);
   }
+
+  logMCPFiles(files.length, kept, dropped);
 
   const nextArtifact: Artifacts =
     kept.length > 0 ? { ...rest, [MCP_FILES_ARTIFACT_KEY]: kept } : rest;

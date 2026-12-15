@@ -88,6 +88,11 @@ export function toResourceFileArtifact(resource: ResourceContents): MCPFileArtif
   };
 }
 
+/** Whether the server marked a resource as a file for the user (`MCP_ATTACHMENT_META_KEY`). */
+export function isAttachmentResource(resource: ResourceContents): boolean {
+  return resource._meta?.[MCP_ATTACHMENT_META_KEY] === true;
+}
+
 /** A MIME type without its parameters, lowercased (`text/csv; charset=utf-8` -> `text/csv`). */
 export function baseMimeType(mimeType: string | undefined): string {
   return (mimeType ?? '').split(';', 1)[0].trim().toLowerCase();
@@ -102,7 +107,7 @@ export function toTextFileArtifact(
   resource: ResourceContents,
   text: string,
 ): MCPFileArtifact | undefined {
-  const attachment = resource._meta?.[MCP_ATTACHMENT_META_KEY] === true;
+  const attachment = isAttachmentResource(resource);
   const mimeType = baseMimeType(resource.mimeType) || (attachment ? 'text/plain' : '');
   if (!mimeType) {
     return undefined;
