@@ -90,14 +90,20 @@ export type ToolContentPart =
   | ResourceLink
   | AudioContent;
 export type ResourceContents = EmbeddedResource['resource'];
-/** A file an MCP tool returned (resource `blob` or `audio`), carried to the reply's attachments. */
+/** A file an MCP tool returned (resource `blob`, `audio`, or a Workflow `resource_link`),
+ *  carried to the reply's attachments. */
 export interface MCPFileArtifact {
   filename: string;
   mimeType: string;
-  /** Base64 bytes. */
+  /** Base64 bytes (for inline MCP resources). Empty while an out-of-band `downloadPath` is pending. */
   data: string;
+  /** Raw bytes from an out-of-band download; non-enumerable, set only by `withFileBuffer`. */
+  buffer?: Buffer;
   bytes: number;
-  /** Text read from a document, stored on the saved file for later turns. */
+  /** Signed relative Langflow download path (`_meta['tars/workflowFile']`), resolved only for
+   *  Workflow MCP tools and never saved by `saveMCPToolFiles` while still unresolved. */
+  downloadPath?: string;
+  /** Text read from a document or small text file, stored on the saved file for later turns. */
   text?: string;
   /** A text body offered as a file: saved only if its type is in `tars.mcpFiles.textTypes` or
    *  `attachment` is set, and never by `saveMCPToolFiles` while still a candidate. */

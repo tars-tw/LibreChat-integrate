@@ -965,23 +965,32 @@ export const tarsConfigSchema = z.object({
         .default(15 * 1024 * 1024),
     })
     .prefault({}),
-  /** Files an MCP tool returns (a binary resource `blob`, `audio`, or a text file of a type in
-   *  `textTypes`): saved as attachments of the reply, and documents also read into the tool result
-   *  so the model can use them in the same turn. */
+  /** Files an MCP tool returns (a binary resource `blob`, `audio`, a Workflow `resource_link`, or
+   *  a text file of a type in `textTypes`): saved as attachments of the reply, and documents also
+   *  read into the tool result so the model can use them in the same turn. */
   mcpFiles: z
     .object({
       enabled: z.boolean().default(true),
-      /** Largest file saved; a larger one is described to the model and dropped. The MCP
-       *  transport caps a reply first, base64 included: 16MB over HTTP
-       *  (`MCP_STREAMABLE_HTTP_MAX_RESPONSE_BYTES`, about a 12MB file) and 10MB over stdio
-       *  (about 7.5MB). Raising this alone lets nothing larger through; pwc_tars caps its relay
-       *  at `MCP_FILE_CONTENT_MAX_BYTES` (default 10MB). */
+      /** Largest single file saved; a larger one is described to the model and dropped. Workflow
+       *  (Langflow) tools deliver files out-of-band over HTTP, so they are bounded here rather than
+       *  by SSE line limits. Inline MCP servers are still capped by their transport first, base64
+       *  included: 16MB over HTTP (`MCP_STREAMABLE_HTTP_MAX_RESPONSE_BYTES`, 5MB SSE line) and
+       *  10MB over stdio; pwc_tars caps its relay at `MCP_FILE_CONTENT_MAX_BYTES` (default 10MB). */
       maxBytes: z
         .number()
         .int()
         .min(1)
         .max(512 * 1024 * 1024)
-        .default(10 * 1024 * 1024),
+        .default(50 * 1024 * 1024),
+      /** Largest combined byte total across all files returned by one tool call. */
+      maxTotalBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(1024 * 1024 * 1024)
+        .default(100 * 1024 * 1024),
+      /** Per-file HTTP timeout when downloading out-of-band Workflow output files from Langflow. */
+      downloadTimeoutMs: z.number().int().min(1000).max(300_000).default(60_000),
       /** Characters of a document's text added to the tool result; `0` saves the file only. */
       maxTextChars: z.number().int().min(0).max(1_000_000).default(30_000),
       /** Text content saved as a file too, by MIME type; other text (plain, Markdown, code) stays
@@ -1087,6 +1096,13 @@ export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
 export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];
 
-/** Resource `_meta` key an MCP server (pwc_tars for attachment responses) sets on a part it sends
- *  as a file, so it is saved whatever `tars.mcpFiles.textTypes` lists. */
+/** Resource `_meta` key an MCP server (pwc_tars / Langflow for attachment responses) sets on a
+ *  part it sends as a file, so it is saved whatever `tars.mcpFiles.textTypes` lists. */
 export const MCP_ATTACHMENT_META_KEY = 'tars/attachment';
+
+/** ResourceLink `_meta` key Langflow sets with the signed relative download path
+ *  (`/api/v1/tars/output-files/...`) when the caller advertised `x-tars-output-file-ref: 1`. */
+export const MCP_WORKFLOW_FILE_META_KEY = 'tars/workflowFile';
+
+/** Request header LibreChat adds to Workflow MCP servers when it can fetch output files over HTTP. */
+export const TARS_WORKFLOW_OUTPUT_FILE_REF_HEADER = 'x-tars-output-file-ref';
