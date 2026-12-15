@@ -13,6 +13,7 @@ import type * as t from './types';
 import {
   MCP_FILES_ARTIFACT_KEY,
   describeMCPFile,
+  isAttachmentResource,
   toTextFileArtifact,
   toAudioFileArtifact,
   toResourceFileArtifact,
@@ -588,20 +589,32 @@ export function formatToolContent(
         }
       } else if (!isRenderableResource) {
         const body = readResourceBody(item.resource);
-        if (isRecognizedProvider && body.text) {
-          resourceText.push(`Resource Text: ${body.text}`);
+        /**
+         * TARS: a file the server marked as an attachment goes to the user, not to the model, so
+         * it is saved whatever the provider. An unrecognized provider still gets only the plain
+         * text of `parseAsString`, which already holds this resource.
+         */
+        const keepsFile = isRecognizedProvider || isAttachmentResource(item.resource);
+        if (keepsFile && body.text) {
+          if (isRecognizedProvider) {
+            resourceText.push(`Resource Text: ${body.text}`);
+          }
           const file = toTextFileArtifact(item.resource, body.text);
           if (file) {
             files.push(file);
           }
         } else if (body.image) {
           collectImage(body.image);
-        } else if (isRecognizedProvider && body.binaryBytes != null) {
-          resourceText.push(describeBinaryResource(body.binaryBytes));
+        } else if (keepsFile && body.binaryBytes != null) {
+          if (isRecognizedProvider) {
+            resourceText.push(describeBinaryResource(body.binaryBytes));
+          }
           const file = toResourceFileArtifact(item.resource);
           if (file) {
             files.push(file);
-            resourceText.push(describeMCPFile(file));
+            if (isRecognizedProvider) {
+              resourceText.push(describeMCPFile(file));
+            }
           }
         }
       }
