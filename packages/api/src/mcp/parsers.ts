@@ -17,6 +17,7 @@ import {
   toTextFileArtifact,
   toAudioFileArtifact,
   toResourceFileArtifact,
+  toResourceLinkFileArtifact,
 } from './files/artifact';
 
 export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
@@ -632,6 +633,15 @@ export function formatToolContent(
     },
 
     resource_link: (item) => {
+      /**
+       * TARS: a Workflow `resource_link` marked as an attachment goes to the user whatever the
+       * provider. An unrecognized provider already has the link metadata in `parseAsString`
+       * (without `_meta`, so internal download paths and signatures never reach the model).
+       */
+      const file = toResourceLinkFileArtifact(item);
+      if (file) {
+        files.push(file);
+      }
       if (!isRecognizedProvider) {
         return;
       }

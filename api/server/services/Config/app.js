@@ -121,7 +121,10 @@ const loadBaseConfig = async (mode) => {
         }),
       ),
     ),
-    { fetchProjects: fetchLangflowProjects },
+    {
+      fetchProjects: fetchLangflowProjects,
+      outputFileLinks: Boolean(resolveLangflowOrigin() && process.env.LANGFLOW_API_KEY),
+    },
   );
   scheduleTarsMcpRetry();
   return appConfig;
