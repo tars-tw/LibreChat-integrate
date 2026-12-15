@@ -315,7 +315,7 @@ const resolveTarsPrincipal = createTarsPrincipalResolver({
   store: createTarsPrincipalStore({
     findUser: (filter) => db.findUser(filter),
     createUser: (...args) => db.createUser(...args),
-    updateUser: (userId, update) => db.updateUser(userId, update),
+    updateUser: (...args) => db.updateUser(...args),
     invalidateAuthUser: (userId) =>
       invalidateCachedAuthUserDoc(getLogStores(CacheKeys.AUTH_USER_DOC), { userId }),
   }),
