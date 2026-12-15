@@ -27,6 +27,7 @@ function setup(accounts: TarsAccount[], users: Array<TarsPrincipalUser & { email
       return `created-${user.tarsId}`;
     },
     setSourceId: jest.fn(async () => undefined),
+    claimEmail: jest.fn(async () => 'released' as const),
   };
   const ensureGroupPrincipal = jest.fn(async () => 'group-id');
   const resolve = createTarsPrincipalResolver({ directory, store, ensureGroupPrincipal });
@@ -107,14 +108,33 @@ describe('createTarsPrincipalResolver', () => {
     expect(created).toEqual([]);
   });
 
-  it('drops the share when that email is linked to another pwc_tars account', async () => {
-    const { resolve, created } = setup(
-      [account('a2', { email: 'amy@example.com' })],
+  it("moves a deleted account's shadow user off the email and creates the new account", async () => {
+    const { resolve, store, created } = setup(
+      [account('a2', { email: 'Amy@Example.com' })],
       [{ id: 'u1', tarsId: 'a1', email: 'amy@example.com' }],
     );
 
+    await expect(resolve(user('a2'))).resolves.toBe('created-a2');
+    expect(store.claimEmail).toHaveBeenCalledWith('amy@example.com', 'a2');
+    expect(created).toEqual([expect.objectContaining({ tarsId: 'a2', email: 'amy@example.com' })]);
+  });
+
+  it('drops the share when an account the claim cannot move holds the email', async () => {
+    const { resolve, store, created } = setup(
+      [account('a2', { email: 'amy@example.com' })],
+      [{ id: 'u1', tarsId: 'a1', email: 'amy@example.com' }],
+    );
+    jest.mocked(store.claimEmail).mockResolvedValue('taken');
+
     await expect(resolve(user('a2'))).resolves.toBeNull();
     expect(created).toEqual([]);
+  });
+
+  it('claims nothing when nobody holds the email', async () => {
+    const { resolve, store } = setup([account('a2', { email: 'amy@example.com' })]);
+
+    await expect(resolve(user('a2'))).resolves.toBe('created-a2');
+    expect(store.claimEmail).not.toHaveBeenCalled();
   });
 
   it('fails the share when pwc_tars cannot be read', async () => {
@@ -144,5 +164,27 @@ describe('createTarsPrincipalStore', () => {
     await store.setSourceId('u1', 'a1');
     expect(methods.updateUser).toHaveBeenCalledWith('u1', { idOnTheSource: 'a1' });
     expect(methods.invalidateAuthUser).toHaveBeenCalledWith('u1');
+  });
+
+  it('moves a stale shadow user off an email only while it still holds it', async () => {
+    const methods = {
+      findUser: jest.fn(async () => ({
+        _id: { toString: () => 'stale' },
+        email: 'amy@example.com',
+        provider: 'tars',
+        tarsId: 'deleted',
+      })),
+      createUser: jest.fn(async () => ({ toString: () => 'u2' })),
+      updateUser: jest.fn(async () => ({})),
+      invalidateAuthUser: jest.fn(async () => undefined),
+    };
+    const store = createTarsPrincipalStore(methods);
+
+    await expect(store.claimEmail('amy@example.com', 'a2')).resolves.toBe('released');
+    expect(methods.updateUser).toHaveBeenCalledWith(
+      'stale',
+      { email: 'deleted@released.tars.local' },
+      { provider: 'tars', tarsId: 'deleted', email: 'amy@example.com' },
+    );
   });
 });
