@@ -13,6 +13,7 @@ jest.mock('~/data-provider', () => ({
 }));
 
 jest.mock('@librechat/chat/components', () => ({
+  ...jest.requireActual('@librechat/chat/components'),
   ColumnHeader: (props: { label?: { name: string; note?: string }; useBranch?: unknown }) => {
     mockColumnHeader(props);
     return null;

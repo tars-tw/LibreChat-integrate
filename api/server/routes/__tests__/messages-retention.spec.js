@@ -35,6 +35,8 @@ jest.mock('@librechat/api', () => ({
   isSubagentThreadWriteBlocked: jest.fn().mockResolvedValue(false),
   requireFeedbackEnabled: (req, res, next) => next(),
   applyForcedRetention: jest.fn(),
+  resolveBranchAuthor: jest.requireActual('../../../../packages/api/src/messages/branch')
+    .resolveBranchAuthor,
 }));
 
 jest.mock('@librechat/data-schemas', () => ({
@@ -255,6 +257,32 @@ describe('message writes that bypass conversation retention', () => {
           messageId: saveMessage.mock.calls[0][1].messageId,
         },
       );
+    });
+
+    it("writes a branch from another model's column as that model", async () => {
+      const columnId = 'vLLM__Qwen3.6-35B-A3B___vLLM____1';
+      getMessage.mockResolvedValue({
+        ...sourceMessage,
+        model: 'gpt-6-luna',
+        endpoint: 'openAI',
+        sender: 'GPT-6',
+        content: [
+          { type: 'text', text: 'primary part', agentId: 'openAI__gpt-6-luna___GPT-6' },
+          { type: 'text', text: 'column part', agentId: columnId },
+        ],
+      });
+
+      const response = await request(app)
+        .post('/api/messages/branch')
+        .send({ messageId, agentId: columnId });
+
+      expect(response.status).toBe(201);
+      expect(saveMessage.mock.calls[0][1]).toMatchObject({
+        model: 'Qwen3.6-35B-A3B',
+        endpoint: 'vLLM',
+        sender: 'vLLM',
+        content: [{ type: 'text', text: 'column part' }],
+      });
     });
 
     it('does not re-stamp when the branch message cannot be saved', async () => {

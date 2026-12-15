@@ -41,6 +41,7 @@ const {
   resolveMessagesPageSize,
   awaitPageSize,
   withMessageToolCallPreviews,
+  resolveBranchAuthor,
 } = require('@librechat/api');
 const subagentThreadTaskStore = require('~/server/services/Endpoints/agents/subagentThreadStore');
 const { getAppConfig, getEndpointsConfig } = require('~/server/services/Config');
@@ -416,10 +417,7 @@ router.post('/branch', configMiddleware, async (req, res) => {
       parentMessageId: sourceMessage.parentMessageId,
       attachments: sourceMessage.attachments,
       isCreatedByUser: false,
-      model: sourceMessage.model,
-      endpoint: sourceMessage.endpoint,
-      sender: sourceMessage.sender,
-      iconURL: sourceMessage.iconURL,
+      ...resolveBranchAuthor(sourceMessage, agentId),
       // Server-private context meta (calibration and fading tier) travels with the branch so
       // the next turn seeds its pruner the same way it would from the source response.
       ...(sourceMessage.contextMeta != null && { contextMeta: sourceMessage.contextMeta }),
