@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSearchParams } from 'react-router-dom';
 import {
   Spinner,
   Tabs,
@@ -18,6 +19,7 @@ import {
   useTarsKnowledgeBaseDownloadSettingsQuery,
 } from '~/data-provider';
 import { downloadSettingsOf } from './Download';
+import { isKnowledgeBaseTab } from '../links';
 import FileSystemsTab from './FileSystemsTab';
 import SchedulesTab from './SchedulesTab';
 import DatabasesTab from './DatabasesTab';
@@ -40,6 +42,10 @@ export default function KnowledgeDetailManager({ knowledgeBaseId }: { knowledgeB
   const localize = useLocalize();
   const { i18n } = useTranslation();
   const { showToast } = useToastContext();
+  const [searchParams] = useSearchParams();
+  /** A data source page links here on the tab that binds its kind of source. */
+  const requestedTab = searchParams.get('tab');
+  const initialTab = isKnowledgeBaseTab(requestedTab) ? requestedTab : 'documents';
 
   const datasetsQuery = useTarsKnowledgeBaseDatasetsQuery(knowledgeBaseId);
   const securityQuery = useTarsKnowledgeBaseSecurityQuery(knowledgeBaseId);
@@ -99,7 +105,7 @@ export default function KnowledgeDetailManager({ knowledgeBaseId }: { knowledgeB
         limits={data?.limits ?? { max_upload_counts: 5, max_chunk_size: 30000, max_overlap: 300 }}
       />
 
-      <Tabs defaultValue="documents">
+      <Tabs defaultValue={initialTab}>
         <TabsList variant="underline">
           <TabsTrigger value="documents" variant="underline">
             {localize('com_ui_tars_kb_stat_documents')}

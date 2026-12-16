@@ -3966,6 +3966,8 @@
   "com_ui_tars_db_allowed_kbs_hidden_hint": "Also granted to {{0}} knowledge base(s) you don't manage. Saving keeps those grants.",
   "com_ui_tars_db_allowed_kbs_hint": "Left empty, no knowledge base may use this connection.",
   "com_ui_tars_db_allowed_kbs_none": "None",
+  "com_ui_tars_db_allowed_kbs_open": "Open the {{0}} knowledge base",
+  "com_ui_tars_db_allowed_kbs_unknown": "No knowledge base has this ID. It may have been deleted.",
   "com_ui_tars_db_created_at": "Created",
   "com_ui_tars_db_database": "Database name",
   "com_ui_tars_db_delete": "Delete connection",
