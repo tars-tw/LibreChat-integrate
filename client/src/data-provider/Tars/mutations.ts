@@ -76,6 +76,7 @@ import type {
   TTarsSystemSettings,
   TTarsLdapConfigInput,
   TTarsWhitelistUser,
+  TTarsWhitelistAccountsResponse,
   TTarsLdapTreeResponse,
   TTarsAdSyncSummary,
   TTarsSyncScheduleInput,
@@ -1856,6 +1857,12 @@ export const useTarsSsoWhitelistMutation = (
   { whitelist_users: string } & TTarsLdapConfigInput
 > => {
   return useMutation((data) => dataService.getTarsSsoWhitelist(data), options);
+};
+
+export const useTarsSsoWhitelistAccountsMutation = (
+  options?: UseMutationOptions<TTarsWhitelistAccountsResponse, unknown, { users: string[] }>,
+): UseMutationResult<TTarsWhitelistAccountsResponse, unknown, { users: string[] }> => {
+  return useMutation((data) => dataService.getTarsSsoWhitelistAccounts(data), options);
 };
 
 export const useImportTarsAdDataMutation = (

@@ -17,6 +17,7 @@ import {
   saveTarsSyncSchedule,
   fetchTarsAdSyncSummary,
   testTarsLdapConnection,
+  fetchTarsWhitelistAccounts,
 } from './sso';
 import type { TarsSsoConfig } from './sso';
 
@@ -199,6 +200,23 @@ describe('directory operations', () => {
 
     await expect(importTarsAdData('cfg-1', false, BASE_URL)).resolves.toBe('synced 3');
     expect(parseBody(fetchMock)).toEqual({ config_id: 'cfg-1', enable_users: false });
+  });
+
+  /** Display names come from pwc_tars's own user table, with no directory bind. */
+  it('reads whitelist accounts from the user table by username', async () => {
+    const users = [{ username: 'lab.amy', display_name: 'Amy', email: null }];
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(200, { success: true, data: { users } }));
+
+    await expect(fetchTarsWhitelistAccounts(['lab.amy', 'bk0001'], BASE_URL)).resolves.toEqual(
+      users,
+    );
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/api/settings/get_whitelist_user_detail`);
+    expect(parseBody(fetchMock)).toEqual({ users: ['lab.amy', 'bk0001'] });
+
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { success: true, data: {} }));
+    await expect(fetchTarsWhitelistAccounts(['x'], BASE_URL)).resolves.toEqual([]);
   });
 });
 

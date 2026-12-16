@@ -18,6 +18,7 @@ const {
   fetchTarsAdSyncSummary,
   testTarsLdapConnection,
   fetchTarsSystemSettings,
+  fetchTarsWhitelistAccounts,
   fetchTarsWhitelistUsersDetail,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
@@ -250,6 +251,21 @@ router.post('/settings/sso/whitelist', requireTarsAdmin, async (req, res) => {
   } catch (error) {
     logger.error('[POST /api/tars/settings/sso/whitelist] Failed', error);
     return relayTarsError(res, error, 'Failed to resolve the LDAP whitelist');
+  }
+});
+
+/**
+ * @route POST /api/tars/settings/sso/whitelist/accounts
+ * @desc Display names of whitelist entries from pwc_tars's user table (no directory lookup).
+ * @access Admin (pwc_tars)
+ */
+router.post('/settings/sso/whitelist/accounts', requireTarsAdmin, async (req, res) => {
+  try {
+    const users = await fetchTarsWhitelistAccounts(req.body?.users ?? []);
+    return res.json({ users });
+  } catch (error) {
+    logger.error('[POST /api/tars/settings/sso/whitelist/accounts] Failed', error);
+    return relayTarsError(res, error, 'Failed to read whitelist accounts');
   }
 });
 

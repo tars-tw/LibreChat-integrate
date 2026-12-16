@@ -211,6 +211,31 @@ export interface TarsWhitelistUser {
   ou?: string | null;
   display_name?: string | null;
   email?: string | null;
+  /** False when the directory has no such account (typo, deleted). Absent from older pwc_tars. */
+  found?: boolean;
+}
+
+/** A whitelist entry as pwc_tars's own user table knows it; no directory lookup involved. */
+export interface TarsWhitelistAccount {
+  username: string;
+  display_name?: string | null;
+  user_group_name?: string | null;
+}
+
+/**
+ * Display names (and groups) of whitelist entries from pwc_tars's user table.
+ * Only reads the database, so it answers even when the directory is slow or
+ * unreachable; entries that never signed in come back with empty fields.
+ */
+export async function fetchTarsWhitelistAccounts(
+  usernames: string[],
+  baseUrl?: string,
+): Promise<TarsWhitelistAccount[]> {
+  const response = await tarsFetch<TarsSsoEnvelope<{ users?: TarsWhitelistAccount[] }>>(
+    '/api/settings/get_whitelist_user_detail',
+    { method: 'POST', body: { users: usernames }, baseUrl },
+  );
+  return unwrap(response, {}).users ?? [];
 }
 
 /**

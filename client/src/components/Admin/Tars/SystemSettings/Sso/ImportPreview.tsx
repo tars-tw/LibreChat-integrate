@@ -1,13 +1,11 @@
-import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
-import { Input, Button, Spinner, OGDialog, OGDialogTemplate } from '@librechat/client';
+import { Button, OGDialog, OGDialogTemplate } from '@librechat/client';
 import type {
   TTarsSsoConfig,
   TTarsLdapTreeNode,
   TTarsLdapTreeSummary,
 } from 'librechat-data-provider';
 import useGroupSourceLabel from './source';
-import { LdapTreeNode } from './Tree';
+import { LdapTreeBrowser } from './Tree';
 import { useLocalize } from '~/hooks';
 
 function CountBadge({ label }: { label: string }) {
@@ -49,8 +47,6 @@ export default function ImportPreviewModal({
 }) {
   const localize = useLocalize();
   const groupSourceLabel = useGroupSourceLabel();
-  const [search, setSearch] = useState('');
-  const query = useMemo(() => search.trim().toLowerCase(), [search]);
   /** pwc_tars reports what it grouped by; an older build omits it, so fall back to the stored setting. */
   const groupAttribute = summary?.group_attribute ?? config.ldap_group_attribute ?? null;
 
@@ -118,37 +114,7 @@ export default function ImportPreviewModal({
                 )}
               </div>
             )}
-            <div className="relative">
-              <Search className="icon-sm text-text-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={localize('com_ui_tars_sso_tree_search')}
-                className="pl-9"
-              />
-            </div>
-            <div className="border-border-light max-h-[45vh] overflow-y-auto rounded-lg border p-2">
-              {isLoading && (
-                <div className="flex h-32 items-center justify-center">
-                  <Spinner />
-                </div>
-              )}
-              {!isLoading && nodes.length === 0 && (
-                <p className="text-text-secondary py-8 text-center text-sm">
-                  {localize('com_ui_tars_sso_tree_empty')}
-                </p>
-              )}
-              {!isLoading &&
-                nodes.map((node) => (
-                  <LdapTreeNode
-                    key={node.key}
-                    node={node}
-                    depth={0}
-                    query={query}
-                    selectable={false}
-                  />
-                ))}
-            </div>
+            <LdapTreeBrowser nodes={nodes} isLoading={isLoading} />
           </div>
         }
         buttons={
