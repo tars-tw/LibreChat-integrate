@@ -8,7 +8,7 @@ import {
   toRehypePlugins,
   useRehypeModules,
 } from '~/components/Chat/Messages/Content/rehype';
-import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
+import { codeNoExecutionExpanded } from '~/components/Chat/Messages/Content/MarkdownComponents';
 import { PromptVariableGfm } from '~/components/Prompts/editor/Markdown';
 import { useLocalize } from '~/hooks';
 
@@ -33,7 +33,7 @@ export default function Preview({ content }: { content: string }) {
       /** @ts-ignore */
       rehypePlugins={rehypePlugins}
       /** @ts-ignore */
-      components={{ p: PromptVariableGfm, code: codeNoExecution }}
+      components={{ p: PromptVariableGfm, code: codeNoExecutionExpanded }}
       className="markdown prose light text-text-primary w-full max-w-none break-words"
     >
       {content}

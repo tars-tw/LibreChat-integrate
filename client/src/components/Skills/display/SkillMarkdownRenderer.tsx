@@ -12,7 +12,7 @@ import {
   toRehypePlugins,
   useRehypeModules,
 } from '~/components/Chat/Messages/Content/rehype';
-import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
+import { codeNoExecutionExpanded } from '~/components/Chat/Messages/Content/MarkdownComponents';
 import { useWorkspace } from '~/components/Workspace/presentation';
 import GuardedLink from '~/components/Workspace/Page/GuardedLink';
 import { skillHref } from '~/components/Skills/utils/links';
@@ -23,7 +23,7 @@ const REMARK_PLUGINS: PluggableList = [
   [remarkMath, { singleDollarTextMath: false }],
 ];
 
-const MARKDOWN_COMPONENTS = { code: codeNoExecution };
+const MARKDOWN_COMPONENTS = { code: codeNoExecutionExpanded };
 const URI_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
 const TEL_PROTOCOL_PATTERN = /^tel:/i;
 

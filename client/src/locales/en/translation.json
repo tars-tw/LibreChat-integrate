@@ -553,6 +553,7 @@
   "com_ui_code_checkout_automatic": "Auto",
   "com_ui_code_checkout_automatic_chip": "Auto checkout",
   "com_ui_code_checkout_automatic_info": "The worker picks how to check out",
+  "com_ui_code_line_count": "{{0}} lines",
   "com_ui_code_linked_worktrees": "Linked worktrees",
   "com_ui_code_linked_worktrees_info": "Commands in .worktrees/<name> use that worktree's execution lane. This does not create a worktree.",
   "com_ui_code_additional_workspace_defaults_info": "Attach these workspaces on the same machine when starting a new chat with this default.",
