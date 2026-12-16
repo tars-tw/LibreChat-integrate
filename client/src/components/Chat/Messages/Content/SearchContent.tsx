@@ -10,6 +10,7 @@ import { ErrorSourceProvider } from '~/components/Messages/Content/Error/source'
 import { useMessagePartsHost } from '~/Providers/MessagePartsHostContext';
 import { ErrorMessage, UnfinishedMessage } from './MessageContent';
 import { MediaContext, SearchContext } from '~/Providers';
+import { flattenDetails } from './details';
 import MarkdownLite from './MarkdownLite';
 import { AgentUpdate } from './Parts';
 import Part from './Part';
@@ -142,22 +143,21 @@ const SearchContent = ({
 
   return (
     <MediaContext.Provider value={media}>
-      {(!showUnfinished || text.length > 0) && (
-        <div
-          className={cn(
-            'markdown prose light w-full break-words',
-            message.isCreatedByUser && !enableUserMsgMarkdown && 'whitespace-pre-wrap',
-            'text-text-primary',
-          )}
-          dir="auto"
-        >
-          <MarkdownLite content={text} />
-        </div>
-      )}
-      {showUnfinished && <UnfinishedMessage message={message} />}
-      {!showUnfinished && isContentFilteredMessage(message) && (
-        <ContentFilterNotice message={message} />
-      )}
+      <div
+        className={cn(
+          'markdown prose light w-full break-words',
+          message.isCreatedByUser && !enableUserMsgMarkdown && 'whitespace-pre-wrap',
+          'text-text-primary',
+        )}
+        dir="auto"
+      >
+        <MarkdownLite
+          content={
+            message.isCreatedByUser ? message.text || '' : flattenDetails(message.text || '')
+          }
+        />
+      </div>
+      {isContentFilteredMessage(message) && <ContentFilterNotice message={message} />}
     </MediaContext.Provider>
   );
 };

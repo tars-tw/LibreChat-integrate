@@ -8,6 +8,7 @@ import type {
 import MessageIcon from '~/components/Share/MessageIcon';
 import FilePreviewDialog from '../FilePreviewDialog';
 import { setAppPartRenderers } from './slots';
+import { flattenDetails } from '../details';
 import MarkdownLite from '../MarkdownLite';
 import Markdown from '../Markdown';
 import Image from '../Image';
@@ -24,7 +25,7 @@ setAppPartRenderers({
     variant === 'lite' ? (
       <MarkdownLite content={content} codeExecution={codeExecution} />
     ) : (
-      <Markdown content={content} isLatestMessage={isLatestMessage} />
+      <Markdown content={flattenDetails(content)} isLatestMessage={isLatestMessage} />
     ),
   renderAgentIcon: (agent: AgentDisplay | undefined) => (
     <MessageIcon message={agentMessage} agent={agent} />

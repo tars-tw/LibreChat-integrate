@@ -3,8 +3,8 @@ import { Tools } from 'librechat-data-provider';
 import { fireEvent, render, screen } from '@testing-library/react';
 import type { ToolCallResult } from 'librechat-data-provider';
 import { ToolCallsMapContext } from '~/Providers/ToolCallsMapContext';
+import CodeBlock, { CodeBlocksExpanded } from '../CodeBlock';
 import { MessageContext } from '~/Providers/MessageContext';
-import CodeBlock from '../CodeBlock';
 
 jest.mock('~/hooks', () => ({ useLocalize: () => (key: string) => key }));
 jest.mock('~/Providers', () => ({
@@ -78,6 +78,25 @@ describe('CodeBlock with LibreChat’s code execution', () => {
     draw({ [KEY]: [result('only')] });
     expect(screen.getByTestId('log')).toHaveTextContent('only');
     expect(screen.queryByRole('button', { name: 'com_ui_prev_result' })).not.toBeInTheDocument();
+  });
+
+  it('starts a reply’s code collapsed, keeping its run results in view', () => {
+    const { container } = draw({ [KEY]: [result('ran')] });
+    expect(container.querySelector('code')?.parentElement).toHaveClass('hidden');
+    expect(screen.getByRole('button', { expanded: false })).toBeInTheDocument();
+    expect(screen.getByTestId('log')).toHaveTextContent('ran');
+  });
+
+  it('starts the code shown inside CodeBlocksExpanded, with a toggle to hide it', () => {
+    const { container } = render(
+      <CodeBlocksExpanded>
+        <CodeBlock lang="sql" allowExecution={false} codeChildren="SELECT 1;" />
+      </CodeBlocksExpanded>,
+    );
+    const body = container.querySelector('code')?.parentElement;
+    expect(body).not.toHaveClass('hidden');
+    fireEvent.click(screen.getByRole('button', { expanded: true }));
+    expect(body).toHaveClass('hidden');
   });
 
   it('draws no run button and no output where execution is not allowed', () => {

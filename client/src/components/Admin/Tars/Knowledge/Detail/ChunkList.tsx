@@ -17,6 +17,7 @@ import {
   useSetTarsChunkEnabledMutation,
 } from '~/data-provider';
 import { documentChunk, looksLikeMarkdown, preview, websiteChunk } from './chunks';
+import { CodeBlocksExpanded } from '~/components/Messages/Content/CodeBlock';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import Pagination, { usePagination } from '../Pagination';
 import { relayedError } from '../helpers';
@@ -204,7 +205,9 @@ export default function ChunkList({
             React nodes all the way down.
           */}
           {isMarkdown ? (
-            <MarkdownLite content={readingChunk.content} />
+            <CodeBlocksExpanded>
+              <MarkdownLite content={readingChunk.content} />
+            </CodeBlocksExpanded>
           ) : (
             <p className="text-text-primary text-sm break-words whitespace-pre-wrap">
               <Highlight text={readingChunk.content} query={search} />
