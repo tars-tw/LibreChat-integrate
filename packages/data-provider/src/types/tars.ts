@@ -1809,10 +1809,23 @@ export type TTarsWhitelistUser = {
   ou?: string | null;
   display_name?: string | null;
   email?: string | null;
+  /** False when the directory has no such account (typo, deleted). Absent from older pwc_tars. */
+  found?: boolean;
 };
 
 export type TTarsWhitelistResponse = {
   users: TTarsWhitelistUser[];
+};
+
+/** A whitelist entry as pwc_tars's user table knows it; empty fields for accounts never signed in. */
+export type TTarsWhitelistAccount = {
+  username: string;
+  display_name?: string | null;
+  user_group_name?: string | null;
+};
+
+export type TTarsWhitelistAccountsResponse = {
+  users: TTarsWhitelistAccount[];
 };
 
 /** What a configuration has already imported, read before its group source changes. */

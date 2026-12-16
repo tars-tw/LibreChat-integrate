@@ -328,9 +328,6 @@
   "client/src/components/Admin/Tars/SystemSettings/Sso/ImportPreview.tsx": {
     "shadcn/no-raw-colors": {
       "count": 4
-    },
-    "shadcn/no-restyle": {
-      "count": 1
     }
   },
   "client/src/components/Admin/Tars/SystemSettings/Sso/Tree.tsx": {
