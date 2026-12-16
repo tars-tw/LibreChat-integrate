@@ -1,10 +1,10 @@
 import { Button } from '@librechat/client';
 import { Info, Pencil, Trash2 } from 'lucide-react';
 import type { TTarsFileSystemSource } from 'librechat-data-provider';
-import { groupPathLabel, knowledgeBaseNames, protocolIcon } from './helpers';
+import { grantedKnowledgeBases, hiddenGrantCount } from '../Sources/helpers';
 import Pagination, { usePagination } from '../Knowledge/Pagination';
 import KnowledgeBaseChips from '../Sources/KnowledgeBaseChips';
-import { hiddenGrantCount } from '../Sources/helpers';
+import { groupPathLabel, protocolIcon } from './helpers';
 import { StatusBadge } from '../Users/Fields';
 import { useLocalize } from '~/hooks';
 
@@ -51,7 +51,7 @@ export default function FileSystemTable({
               );
               const Icon = protocolIcon(fileSystem.mount_type);
               const path = groupPathLabel(fileSystem.path);
-              const names = knowledgeBaseNames(
+              const granted = grantedKnowledgeBases(
                 fileSystem.allowed_km_ids ?? [],
                 knowledgeBaseNamesById,
               );
@@ -91,7 +91,11 @@ export default function FileSystemTable({
                     </span>
                   </td>
                   <td className="px-3 py-1.5">
-                    <KnowledgeBaseChips names={names} hiddenCount={hiddenGrantCount(fileSystem)} />
+                    <KnowledgeBaseChips
+                      knowledgeBases={granted}
+                      tab="file-systems"
+                      hiddenCount={hiddenGrantCount(fileSystem)}
+                    />
                   </td>
                   <td className="px-3 py-1.5">
                     <StatusBadge active={fileSystem.status !== 0} />

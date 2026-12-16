@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Button, Chip, OGDialog, OGDialogTemplate } from '@librechat/client';
 import { ChevronLeft, FileText, Hash, Info, Search, Sliders } from 'lucide-react';
 import type {
@@ -10,6 +10,7 @@ import type {
 import type { LucideIcon } from 'lucide-react';
 import { DEFAULT_MAX_RETRIEVE } from '../helpers';
 import ModelsDialog from './ModelsDialog';
+import { returnPathOf } from '../links';
 import { formatCount } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -27,6 +28,9 @@ export default function Header({
 }) {
   const localize = useLocalize();
   const navigate = useNavigate();
+  const location = useLocation();
+  /** Opened from a data source page, back returns there rather than to the list. */
+  const backTo = returnPathOf(location.state) ?? '/knowledge-bases';
   const [showInfo, setShowInfo] = useState(false);
   const [showModels, setShowModels] = useState(false);
 
@@ -61,7 +65,7 @@ export default function Header({
           <Button
             variant="ghost"
             size="icon"
-            onClick={() => navigate('/knowledge-bases')}
+            onClick={() => navigate(backTo)}
             aria-label={localize('com_ui_back')}
             title={localize('com_ui_back')}
             className="shrink-0"
