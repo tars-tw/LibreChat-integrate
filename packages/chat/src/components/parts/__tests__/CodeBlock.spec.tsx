@@ -124,4 +124,65 @@ describe('CodeBlock', () => {
     fireEvent.mouseLeave(block);
     expect(floating).toHaveClass('opacity-0');
   });
+
+  it('shows the code by default, and its toggle hides it', () => {
+    const { container } = render(<CodeBlock lang="python" codeChildren="print(1)" />);
+    const body = container.querySelector('code')?.parentElement as HTMLElement;
+    const toggle = screen.getByRole('button', { name: 'Hide Code' });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle).toHaveAttribute('aria-controls', body.id);
+    expect(body).not.toHaveClass('hidden');
+
+    fireEvent.click(toggle);
+    expect(body).toHaveClass('hidden');
+    expect(screen.getByRole('button', { name: 'Show Code' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+  });
+
+  it('starts collapsed when asked, and shows the code once toggled', () => {
+    const { container } = render(
+      <CodeBlock lang="sql" defaultCollapsed codeChildren={'SELECT 1\nFROM t;\n'} />,
+    );
+    const body = container.querySelector('code')?.parentElement as HTMLElement;
+    expect(body).toHaveClass('hidden');
+    expect(screen.getByText('· 2 lines')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show Code' }));
+    expect(body).not.toHaveClass('hidden');
+    expect(screen.getByRole('button', { name: 'Hide Code' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+  });
+
+  it('copies and runs collapsed code, and keeps what its runs printed in view', () => {
+    const { container } = render(
+      <CodeBlock
+        lang="python"
+        blockIndex={1}
+        renderRun={run}
+        defaultCollapsed
+        codeChildren="print(1)"
+        output={<div data-testid="output">1</div>}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Copy code' }));
+    expect(copy).toHaveBeenCalledWith('print(1)', { format: 'text/plain' });
+    expect(screen.getByTestId('run')).toBeInTheDocument();
+    expect(screen.getByTestId('output')).toBeVisible();
+    expect(container.querySelector('code')).toHaveTextContent('print(1)');
+  });
+
+  it('floats no actions over collapsed code', () => {
+    const { container } = render(
+      <CodeBlock lang="python" defaultCollapsed codeChildren="print(1)" />,
+    );
+    const block = container.firstElementChild as HTMLElement;
+    const floating = block.querySelector('.absolute') as HTMLElement;
+    fireEvent.mouseEnter(block);
+    act(() => report?.(false));
+    expect(floating).toHaveClass('opacity-0');
+  });
 });

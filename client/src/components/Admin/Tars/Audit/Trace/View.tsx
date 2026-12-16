@@ -14,6 +14,8 @@ import {
   StatusErrorAlert,
   TraceErrorBoundary,
 } from './Parts';
+import { CodeBlocksExpanded } from '~/components/Messages/Content/CodeBlock';
+import { flattenDetails } from '~/components/Chat/Messages/Content/details';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import { finishReasonLabel, outcomeTone } from './outcome';
 import TraceCapabilities from './Sections/Capabilities';
@@ -96,7 +98,9 @@ export default function TraceView({ data }: { data: TTarsMessageTrace }) {
         >
           {message.response ? (
             <div className="prose text-text-primary !max-w-none !text-xs leading-relaxed [--markdown-font-size:0.75rem] [&_*]:!text-xs [&_li]:!my-0.5 [&_ol]:!my-1.5 [&_p]:!my-1.5 [&_ul]:!my-1.5">
-              <MarkdownLite content={message.response} codeExecution={false} />
+              <CodeBlocksExpanded>
+                <MarkdownLite content={flattenDetails(message.response)} codeExecution={false} />
+              </CodeBlocksExpanded>
             </div>
           ) : (
             <p className="text-xs">

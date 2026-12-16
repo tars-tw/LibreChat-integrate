@@ -11,7 +11,7 @@ import {
   toRehypePlugins,
   useRehypeModules,
 } from '~/components/Chat/Messages/Content/rehype';
-import { codeNoExecution } from '~/components/Chat/Messages/Content/MarkdownComponents';
+import { codeNoExecutionExpanded } from '~/components/Chat/Messages/Content/MarkdownComponents';
 import { PromptVariableGfm } from '../editor/Markdown';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -93,7 +93,7 @@ const PromptTextCard = ({ mainText, action }: PromptTextCardProps) => {
           /** @ts-ignore */
           rehypePlugins={toRehypePlugins(rehypeModules, PROMPT_HIGHLIGHT)}
           /** @ts-ignore */
-          components={{ p: PromptVariableGfm, code: codeNoExecution }}
+          components={{ p: PromptVariableGfm, code: codeNoExecutionExpanded }}
           className="markdown prose light text-text-primary my-1 max-w-none break-words"
         >
           {mainText}
