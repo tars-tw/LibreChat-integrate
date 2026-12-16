@@ -290,12 +290,7 @@ export default function TestPanel({
         >
           {localize('com_ui_tars_db_test')}
         </h3>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onTest}
-          disabled={!canTest || state === 'testing'}
-        >
+        <Button variant="outline" size="sm" onClick={onTest} disabled={!canTest}>
           {tested ? (
             <RotateCcw className="size-3.5" aria-hidden />
           ) : (

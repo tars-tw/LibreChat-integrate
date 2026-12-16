@@ -1572,6 +1572,12 @@ export const getTarsSsoWhitelist = (
   return request.post(endpoints.tarsSsoWhitelist(), data);
 };
 
+export const getTarsSsoWhitelistAccounts = (data: {
+  users: string[];
+}): Promise<t.TTarsWhitelistAccountsResponse> => {
+  return request.post(endpoints.tarsSsoWhitelistAccounts(), data);
+};
+
 export const importTarsAdData = (
   id: string,
   enableUsers: boolean,
