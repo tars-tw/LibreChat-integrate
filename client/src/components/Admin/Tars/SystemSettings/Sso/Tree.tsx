@@ -1,32 +1,20 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Folder, Search, User, Users } from 'lucide-react';
 import { Input, Button, Spinner, OGDialog, OGDialogTemplate } from '@librechat/client';
+import {
+  User,
+  Users,
+  Folder,
+  Search,
+  ChevronDown,
+  ChevronRight,
+  ChevronsUpDown,
+  ChevronsDownUp,
+} from 'lucide-react';
 import type { TTarsSsoConfig, TTarsLdapTreeNode } from 'librechat-data-provider';
+import type { ReactNode } from 'react';
+import type { LdapNodeKind, LdapTreeExpansion } from './expansion';
+import { getNodeKind, nodePath, useLdapTreeExpansion } from './expansion';
 import { useLocalize } from '~/hooks';
-
-type LdapNodeKind = 'user' | 'group' | 'ou';
-
-/**
- * pwc_tars always tags a node's kind at `data.type`. The children-length guess
- * only covers the (unexpected) case where that field is missing.
- */
-const getNodeKind = (node: TTarsLdapTreeNode): LdapNodeKind => {
-  const type = (node.data?.type ?? '').toLowerCase();
-  if (type === 'user' || type === 'group' || type === 'ou') {
-    return type;
-  }
-  return node.children?.length ? 'ou' : 'user';
-};
-
-export const matchesLdapTreeSearch = (node: TTarsLdapTreeNode, query: string): boolean => {
-  if (!query) {
-    return true;
-  }
-  if (node.label.toLowerCase().includes(query) || node.key.toLowerCase().includes(query)) {
-    return true;
-  }
-  return (node.children ?? []).some((child) => matchesLdapTreeSearch(child, query));
-};
 
 const KIND_ICON: Record<LdapNodeKind, typeof User> = {
   user: User,
@@ -117,30 +105,34 @@ function NodeLabel({
  * One row of the directory tree. Shared by the whitelist picker (checkboxes on
  * user rows) and the read-only AD import preview (`selectable={false}`, no
  * `selected`/`onToggle` needed) so both stay a single recursive renderer.
+ * Which rows are open is the browser's, so expand/collapse all can reach them.
  */
-export function LdapTreeNode({
+function LdapTreeNode({
   node,
   depth,
-  query,
-  selectable = true,
+  parentPath,
+  tree,
+  selectable,
   selected,
   onToggle,
 }: {
   node: TTarsLdapTreeNode;
   depth: number;
-  query: string;
-  selectable?: boolean;
+  parentPath: string;
+  tree: LdapTreeExpansion;
+  selectable: boolean;
   selected?: Set<string>;
   onToggle?: (accounts: string[], checked: boolean) => void;
 }) {
-  const [open, setOpen] = useState(depth < 1);
+  const path = nodePath(parentPath, node);
   const children = node.children ?? [];
   const kind = getNodeKind(node);
   const accounts = useMemo(() => collectUserAccounts(node), [node]);
 
-  if (!matchesLdapTreeSearch(node, query)) {
+  if (!tree.isVisible(path)) {
     return null;
   }
+  const open = children.length > 0 && tree.isOpen(path);
 
   return (
     <div style={{ paddingLeft: depth * 14 }}>
@@ -150,7 +142,7 @@ export function LdapTreeNode({
             type="button"
             aria-expanded={open}
             aria-label={node.label}
-            onClick={() => setOpen((prev) => !prev)}
+            onClick={() => tree.toggle(path)}
             className="text-text-secondary hover:text-text-primary rounded p-0.5"
           >
             {open ? <ChevronDown className="icon-xs" /> : <ChevronRight className="icon-xs" />}
@@ -173,12 +165,120 @@ export function LdapTreeNode({
             key={child.key}
             node={child}
             depth={depth + 1}
-            query={query}
+            parentPath={path}
+            tree={tree}
             selectable={selectable}
             selected={selected}
             onToggle={onToggle}
           />
         ))}
+    </div>
+  );
+}
+
+/**
+ * Search, expand/collapse all and the tree itself, shared by the whitelist
+ * picker and the AD import preview. Only the top level shows at first: a large
+ * directory reads from its top down, and a search opens the way to its matches.
+ */
+export function LdapTreeBrowser({
+  nodes,
+  isLoading,
+  selectable = false,
+  selected,
+  onToggle,
+  status,
+}: {
+  nodes: TTarsLdapTreeNode[];
+  isLoading: boolean;
+  selectable?: boolean;
+  selected?: Set<string>;
+  onToggle?: (accounts: string[], checked: boolean) => void;
+  /** Left side of the line under the search box, e.g. how many are selected. */
+  status?: ReactNode;
+}) {
+  const localize = useLocalize();
+  const [search, setSearch] = useState('');
+  const query = useMemo(() => search.trim().toLowerCase(), [search]);
+  const tree = useLdapTreeExpansion(nodes, query);
+  const noMatch = tree.search != null && tree.search.visible.size === 0;
+  const controlsDisabled = isLoading || !tree.canExpand || noMatch;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-[12rem] flex-1">
+          <Search className="icon-sm text-text-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={localize('com_ui_tars_sso_tree_search')}
+            aria-label={localize('com_ui_tars_sso_tree_search')}
+            className="pl-9"
+          />
+        </div>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={localize('com_ui_tars_sso_tree_expand_all')}
+          title={localize('com_ui_tars_sso_tree_expand_all_hint')}
+          onClick={tree.expandAll}
+          disabled={controlsDisabled}
+        >
+          <ChevronsUpDown className="size-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{localize('com_ui_tars_sso_tree_expand_all')}</span>
+        </Button>
+        <Button
+          size="sm"
+          variant="outline"
+          aria-label={localize('com_ui_tars_sso_tree_collapse_all')}
+          onClick={tree.collapseAll}
+          disabled={controlsDisabled}
+        >
+          <ChevronsDownUp className="size-4" aria-hidden="true" />
+          <span className="hidden sm:inline">{localize('com_ui_tars_sso_tree_collapse_all')}</span>
+        </Button>
+      </div>
+      {(status != null || tree.search != null) && (
+        <div className="text-text-secondary flex items-center justify-between gap-2 text-xs">
+          <span>{status}</span>
+          {tree.search != null && (
+            <span aria-live="polite">
+              {localize('com_ui_tars_sso_tree_match_count', { count: tree.search.matches })}
+            </span>
+          )}
+        </div>
+      )}
+      <div className="border-border-light max-h-[55vh] overflow-y-auto rounded-lg border p-2">
+        {isLoading && (
+          <div className="flex h-32 items-center justify-center">
+            <Spinner />
+          </div>
+        )}
+        {!isLoading && nodes.length === 0 && (
+          <p className="text-text-secondary py-8 text-center text-sm">
+            {localize('com_ui_tars_sso_tree_empty')}
+          </p>
+        )}
+        {!isLoading && noMatch && (
+          <p className="text-text-secondary py-8 text-center text-sm">
+            {localize('com_ui_tars_sso_tree_no_match')}
+          </p>
+        )}
+        {!isLoading &&
+          tree.nodes.map((node) => (
+            <LdapTreeNode
+              key={node.key}
+              node={node}
+              depth={0}
+              parentPath=""
+              tree={tree}
+              selectable={selectable}
+              selected={selected}
+              onToggle={onToggle}
+            />
+          ))}
+      </div>
     </div>
   );
 }
@@ -203,10 +303,7 @@ export default function LdapTreeModal({
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
-  const [search, setSearch] = useState('');
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelection));
-
-  const query = useMemo(() => search.trim().toLowerCase(), [search]);
 
   // A group/OU checkbox toggles every account under it at once; a leaf user
   // checkbox calls this with its own single-account list. `selected` is keyed
@@ -236,41 +333,14 @@ export default function LdapTreeModal({
             <p className="text-text-destructive text-xs">
               {localize('com_ui_tars_sso_tree_excluded_hint')}
             </p>
-            <div className="relative">
-              <Search className="icon-sm text-text-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={localize('com_ui_tars_sso_tree_search')}
-                className="pl-9"
-              />
-            </div>
-            <p className="text-text-secondary text-xs">
-              {localize('com_ui_tars_sso_tree_selected', { count: selected.size })}
-            </p>
-            <div className="border-border-light max-h-[45vh] overflow-y-auto rounded-lg border p-2">
-              {isLoading && (
-                <div className="flex h-32 items-center justify-center">
-                  <Spinner />
-                </div>
-              )}
-              {!isLoading && nodes.length === 0 && (
-                <p className="text-text-secondary py-8 text-center text-sm">
-                  {localize('com_ui_tars_sso_tree_empty')}
-                </p>
-              )}
-              {!isLoading &&
-                nodes.map((node) => (
-                  <LdapTreeNode
-                    key={node.key}
-                    node={node}
-                    depth={0}
-                    query={query}
-                    selected={selected}
-                    onToggle={toggle}
-                  />
-                ))}
-            </div>
+            <LdapTreeBrowser
+              nodes={nodes}
+              isLoading={isLoading}
+              selectable={true}
+              selected={selected}
+              onToggle={toggle}
+              status={localize('com_ui_tars_sso_tree_selected', { count: selected.size })}
+            />
           </div>
         }
         buttons={
