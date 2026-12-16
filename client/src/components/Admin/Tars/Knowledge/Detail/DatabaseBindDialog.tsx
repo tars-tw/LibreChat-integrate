@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import {
   Alert,
   Button,
@@ -15,6 +15,7 @@ import { useBindTarsDatabaseMutation, useTarsDatabaseTablesQuery } from '~/data-
 import { databaseIcon, filterDatabases } from '../../Databases/helpers';
 import DatabaseTablePicker from './DatabaseTablePicker';
 import { databaseTarget } from './helpers';
+import Steps from '../../Sources/Steps';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -27,47 +28,14 @@ const EMPTY_TABLES: string[] = [];
 
 function BindSteps({ step }: { step: BindStep }) {
   const localize = useLocalize();
-  const steps: { key: BindStep; label: string }[] = [
-    { key: 'connection', label: localize('com_ui_tars_kb_ds_bind_step_connection') },
-    { key: 'tables', label: localize('com_ui_tars_kb_ds_bind_step_tables') },
-  ];
-  const current = steps.findIndex((item) => item.key === step);
-
   return (
-    <ol className="flex items-center gap-2 text-sm">
-      {steps.map((item, index) => {
-        const done = index < current;
-        const active = index === current;
-        return (
-          <li
-            key={item.key}
-            aria-current={active ? 'step' : undefined}
-            className="flex min-w-0 items-center gap-2"
-          >
-            {index > 0 && <span className="bg-border-medium h-px w-8 shrink-0" aria-hidden />}
-            <span
-              className={cn(
-                'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums',
-                active && 'bg-surface-submit text-text-on-status',
-                done && 'bg-surface-tertiary text-text-primary',
-                !active && !done && 'border-border-medium text-text-tertiary border',
-              )}
-              aria-hidden
-            >
-              {done ? <Check className="size-3.5" /> : index + 1}
-            </span>
-            <span
-              className={cn(
-                'truncate',
-                active ? 'text-text-primary font-medium' : 'text-text-secondary',
-              )}
-            >
-              {item.label}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    <Steps
+      current={step}
+      steps={[
+        { key: 'connection', label: localize('com_ui_tars_kb_ds_bind_step_connection') },
+        { key: 'tables', label: localize('com_ui_tars_kb_ds_bind_step_tables') },
+      ]}
+    />
   );
 }
 

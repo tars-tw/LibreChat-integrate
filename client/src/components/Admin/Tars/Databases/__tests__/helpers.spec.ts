@@ -1,5 +1,10 @@
 import type { TTarsDatasetDatabase } from 'librechat-data-provider';
-import { oracleConnectionTypeOf, toDatabaseForm } from '../helpers';
+import {
+  toDatabaseForm,
+  emptyDatabaseForm,
+  oracleConnectionTypeOf,
+  missingConnectionFields,
+} from '../helpers';
 
 const row: TTarsDatasetDatabase = {
   id: 'db-1',
@@ -32,5 +37,34 @@ describe('oracleConnectionTypeOf', () => {
   it('falls back to Service Name for rows saved before sid was persisted', () => {
     expect(oracleConnectionTypeOf(row)).toBe('service_name');
     expect(toDatabaseForm(row).oracleConnectionType).toBe('service_name');
+  });
+});
+
+describe('missingConnectionFields', () => {
+  it('lists every blank required field of a new connection in form order', () => {
+    expect(missingConnectionFields({ ...emptyDatabaseForm, port: '' }, false, false)).toEqual([
+      'host',
+      'port',
+      'databaseName',
+      'username',
+      'password',
+    ]);
+  });
+
+  it('lets an existing connection keep its stored account and password', () => {
+    const form = { ...toDatabaseForm(row), username: '', password: '' };
+    expect(missingConnectionFields(form, true, false)).toEqual([]);
+  });
+
+  it('flags a port that is not a port', () => {
+    const form = { ...toDatabaseForm(row), port: '70000' };
+    expect(missingConnectionFields(form, true, false)).toEqual(['port']);
+  });
+
+  it('needs the upload for a new SQLite connection only', () => {
+    const sqlite = { ...emptyDatabaseForm, dbType: 'SQLite' as const };
+    expect(missingConnectionFields(sqlite, false, false)).toEqual(['file']);
+    expect(missingConnectionFields(sqlite, false, true)).toEqual([]);
+    expect(missingConnectionFields(sqlite, true, false)).toEqual([]);
   });
 });
