@@ -6,6 +6,7 @@ import type {
   TTarsOracleConnectionType,
 } from 'librechat-data-provider';
 import type { LucideIcon } from 'lucide-react';
+import { portInvalid } from '../Sources/helpers';
 
 export {
   NAME_MIN,
@@ -96,6 +97,34 @@ export const connectionFieldsFilled = (form: DatabaseForm, isEdit: boolean): boo
     return false;
   }
   return isEdit || (form.username.trim() !== '' && form.password.trim() !== '');
+};
+
+/** A required field of the connection step, named so the dialog can list what is still blank. */
+export type ConnectionField = 'file' | 'host' | 'port' | 'databaseName' | 'username' | 'password';
+
+/**
+ * The required connection fields still blank (the port: not a port), in the order the form shows
+ * them. Empty means the connection can be tested and saved. A file-backed connection needs its
+ * upload on create and nothing on edit, where the file cannot change; the account and password
+ * follow `connectionFieldsFilled`.
+ */
+export const missingConnectionFields = (
+  form: DatabaseForm,
+  isEdit: boolean,
+  hasFile: boolean,
+): ConnectionField[] => {
+  if (form.dbType === 'SQLite') {
+    return isEdit || hasFile ? [] : ['file'];
+  }
+  const blank = (value: string) => value.trim() === '';
+  const checks: [ConnectionField, boolean][] = [
+    ['host', blank(form.host)],
+    ['port', portInvalid(form.port)],
+    ['databaseName', blank(form.databaseName)],
+    ['username', !isEdit && blank(form.username)],
+    ['password', !isEdit && blank(form.password)],
+  ];
+  return checks.filter(([, missing]) => missing).map(([field]) => field);
 };
 
 /** Matches the original page: case-insensitive, across the fields on screen. */

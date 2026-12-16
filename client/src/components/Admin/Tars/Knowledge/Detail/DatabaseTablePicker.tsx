@@ -1,6 +1,6 @@
 import { useId, useMemo, useState } from 'react';
 import { Button, Checkbox, FilterInput, IconButton } from '@librechat/client';
-import { Eye, ListChecks, RotateCcw, Table2, TriangleAlert, X } from 'lucide-react';
+import { Eye, ChevronRight, ListChecks, RotateCcw, Table2, TriangleAlert, X } from 'lucide-react';
 import type { TranslationKeys } from '~/hooks';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -15,6 +15,8 @@ type TableChange = 'kept' | 'added' | 'removed';
 
 /** Lists this long or shorter are read at a glance, so they get no search box. */
 const SEARCH_THRESHOLD = 6;
+
+const NO_SECTIONS: ReadonlySet<'tables' | 'views'> = new Set();
 
 const CHANGE_BADGES: Record<TableChange, readonly [TranslationKeys, string]> = {
   kept: ['com_ui_tars_kb_ds_table_bound', 'bg-status-info-subtle text-status-info'],
@@ -59,10 +61,15 @@ function EntryIcon({ isView, className }: { isView: boolean; className?: string 
   return <Icon className={cn('size-4 shrink-0', className)} aria-hidden />;
 }
 
-/** One group of the available list, under a sticky header whose checkbox picks the group as filtered. */
+/**
+ * One group of the available list, under a sticky header that folds it — so the views are a
+ * click away past a long list of tables — and whose checkbox picks the group as filtered.
+ */
 function EntrySection({
   title,
   entries,
+  open,
+  onToggleOpen,
   selectedSet,
   boundSet,
   onToggle,
@@ -70,70 +77,93 @@ function EntrySection({
 }: {
   title: string;
   entries: TableEntry[];
+  open: boolean;
+  onToggleOpen: () => void;
   selectedSet: ReadonlySet<string>;
   boundSet: ReadonlySet<string>;
   onToggle: (name: string) => void;
   onToggleAll: (names: string[], select: boolean) => void;
 }) {
   const localize = useLocalize();
+  const listId = useId();
   const picked = entries.reduce((count, entry) => count + (selectedSet.has(entry.name) ? 1 : 0), 0);
   const state = checkState(picked, entries.length);
 
   return (
     <section>
+      {/* The fold button covers the whole header; the checkbox sits above it and keeps its clicks. */}
       <div className="bg-surface-secondary border-border-light sticky top-0 z-10 flex items-center gap-2 border-b px-3 py-2 text-sm">
-        <Checkbox
-          checked={state}
-          onCheckedChange={() =>
-            onToggleAll(
-              entries.map((entry) => entry.name),
-              state !== true,
-            )
-          }
-          aria-label={localize('com_ui_tars_kb_ds_select_section', { 0: title })}
+        <button
+          type="button"
+          onClick={onToggleOpen}
+          aria-expanded={open}
+          aria-controls={listId}
+          aria-label={title}
+          className="hover:bg-surface-hover focus-visible:ring-focus-control absolute inset-0 outline-hidden focus-visible:ring-2 focus-visible:ring-inset"
         />
-        <span className="text-text-primary font-medium">{title}</span>
-        <span className="text-text-secondary ms-auto text-xs tabular-nums">
+        <ChevronRight
+          className={cn(
+            'text-text-secondary pointer-events-none relative size-3.5 shrink-0 transition-transform duration-150 motion-reduce:transition-none',
+            open && 'rotate-90',
+          )}
+          aria-hidden
+        />
+        <span className="relative flex">
+          <Checkbox
+            checked={state}
+            onCheckedChange={() =>
+              onToggleAll(
+                entries.map((entry) => entry.name),
+                state !== true,
+              )
+            }
+            aria-label={localize('com_ui_tars_kb_ds_select_section', { 0: title })}
+          />
+        </span>
+        <span className="text-text-primary pointer-events-none relative font-medium">{title}</span>
+        <span className="text-text-secondary pointer-events-none relative ms-auto text-xs tabular-nums">
           {picked} / {entries.length}
         </span>
       </div>
-      <ul className="divide-border-light divide-y">
-        {entries.map((entry) => {
-          const isSelected = selectedSet.has(entry.name);
-          return (
-            <li key={entry.name}>
-              <label
-                className={cn(
-                  'flex cursor-pointer items-center gap-2 border-s-2 py-2 ps-2.5 pe-3 text-sm transition-colors duration-150 motion-reduce:transition-none',
-                  isSelected
-                    ? 'border-accent-primary bg-accent-primary/10 hover:bg-accent-primary/15'
-                    : 'hover:bg-surface-hover border-transparent',
-                )}
-              >
-                <Checkbox
-                  checked={isSelected}
-                  onCheckedChange={() => onToggle(entry.name)}
-                  aria-label={entry.name}
-                />
-                <EntryIcon
-                  isView={entry.isView}
-                  className={isSelected ? 'text-accent-primary' : 'text-text-secondary'}
-                />
-                <span
+      {open && (
+        <ul id={listId} className="divide-border-light divide-y">
+          {entries.map((entry) => {
+            const isSelected = selectedSet.has(entry.name);
+            return (
+              <li key={entry.name}>
+                <label
                   className={cn(
-                    'text-text-primary min-w-0 flex-1 truncate',
-                    isSelected && 'font-medium',
+                    'flex cursor-pointer items-center gap-2 border-s-2 py-2 ps-2.5 pe-3 text-sm transition-colors duration-150 motion-reduce:transition-none',
+                    isSelected
+                      ? 'border-accent-primary bg-accent-primary/10 hover:bg-accent-primary/15'
+                      : 'hover:bg-surface-hover border-transparent',
                   )}
-                  title={entry.name}
                 >
-                  {entry.name}
-                </span>
-                <ChangeBadge change={changeOf(entry.name, isSelected, boundSet)} />
-              </label>
-            </li>
-          );
-        })}
-      </ul>
+                  <Checkbox
+                    checked={isSelected}
+                    onCheckedChange={() => onToggle(entry.name)}
+                    aria-label={entry.name}
+                  />
+                  <EntryIcon
+                    isView={entry.isView}
+                    className={isSelected ? 'text-accent-primary' : 'text-text-secondary'}
+                  />
+                  <span
+                    className={cn(
+                      'text-text-primary min-w-0 flex-1 truncate',
+                      isSelected && 'font-medium',
+                    )}
+                    title={entry.name}
+                  >
+                    {entry.name}
+                  </span>
+                  <ChangeBadge change={changeOf(entry.name, isSelected, boundSet)} />
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
@@ -155,6 +185,7 @@ function AvailablePanel({
   const localize = useLocalize();
   const id = useId();
   const [search, setSearch] = useState('');
+  const [folded, setFolded] = useState<ReadonlySet<'tables' | 'views'>>(NO_SECTIONS);
 
   const [tables, views] = useMemo(() => {
     const needle = search.trim().toLowerCase();
@@ -168,6 +199,14 @@ function AvailablePanel({
   }, [entries, search]);
 
   const sectionProps = { selectedSet, boundSet, onToggle, onToggleAll };
+  const toggleFold = (section: 'tables' | 'views') =>
+    setFolded((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(section)) {
+        next.add(section);
+      }
+      return next;
+    });
 
   return (
     <section
@@ -180,7 +219,11 @@ function AvailablePanel({
             inputId={`${id}-search`}
             label={localize('com_ui_tars_kb_ds_filter_tables')}
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              /** A search looks through both groups, so it opens whatever was folded away. */
+              setSearch(event.target.value);
+              setFolded(NO_SECTIONS);
+            }}
             surface="dialog"
           />
         </div>
@@ -197,6 +240,8 @@ function AvailablePanel({
           <EntrySection
             title={localize('com_ui_tars_kb_ds_section_tables')}
             entries={tables}
+            open={!folded.has('tables')}
+            onToggleOpen={() => toggleFold('tables')}
             {...sectionProps}
           />
         )}
@@ -204,6 +249,8 @@ function AvailablePanel({
           <EntrySection
             title={localize('com_ui_tars_kb_ds_section_views')}
             entries={views}
+            open={!folded.has('views')}
+            onToggleOpen={() => toggleFold('views')}
             {...sectionProps}
           />
         )}
