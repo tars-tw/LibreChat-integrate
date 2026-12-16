@@ -6713,6 +6713,7 @@
   "com_ui_default_stateful_workspace_description": "建立新 Agent 時套用。現有 Agent 會保留目前的工作區範圍。",
   "com_ui_code_environments": "程式碼環境",
   "com_ui_code_environments_description": "連接執行於你所控制 VM 上的沙箱化程式碼 Worker。Worker 會向外建立連線，並必須自行設定沙箱與網路政策。",
+  "com_ui_code_line_count": "{{0}} 行",
   "com_ui_code_linked_worktrees": "已連結的 Worktree",
   "com_ui_code_linked_worktrees_info": "在 .worktrees/<name> 中的指令會使用該 Worktree 的執行通道。這不會建立 Worktree。",
   "com_ui_code_machine": "機器",

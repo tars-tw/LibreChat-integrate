@@ -33,6 +33,8 @@ import {
   KnowledgeBadge,
   FeedbackBadges,
 } from './Badges';
+import { CodeBlocksExpanded } from '~/components/Messages/Content/CodeBlock';
+import { flattenDetails } from '~/components/Chat/Messages/Content/details';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import MessageEmbeddingUsage from './MessageEmbeddingUsage';
 import { useCopyFeedback } from './Trace/copy';
@@ -95,7 +97,9 @@ function Answer({
               !expanded && 'max-h-72 overflow-hidden',
             )}
           >
-            <MarkdownLite content={response} codeExecution={false} />
+            <CodeBlocksExpanded>
+              <MarkdownLite content={flattenDetails(response)} codeExecution={false} />
+            </CodeBlocksExpanded>
           </div>
         ) : (
           <p className="text-text-secondary text-sm">{localize('com_ui_tars_audit_no_response')}</p>

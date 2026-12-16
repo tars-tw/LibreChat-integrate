@@ -11,6 +11,7 @@ import { ErrorSourceProvider } from '~/components/Messages/Content/Error/source'
 import { useMessagePartsHost } from '~/Providers/MessagePartsHostContext';
 import { ErrorMessage, UnfinishedMessage } from './MessageContent';
 import { MediaContext, SearchContext } from '~/Providers';
+import { flattenDetails } from './details';
 import MarkdownLite from './MarkdownLite';
 import { AgentUpdate } from './Parts';
 import Part from './Part';
@@ -151,7 +152,11 @@ const SearchContent = ({
         )}
         dir="auto"
       >
-        <MarkdownLite content={message.text || ''} />
+        <MarkdownLite
+          content={
+            message.isCreatedByUser ? message.text || '' : flattenDetails(message.text || '')
+          }
+        />
       </div>
       {isContentFilteredMessage(message) && <ContentFilterNotice message={message} />}
     </MediaContext.Provider>
