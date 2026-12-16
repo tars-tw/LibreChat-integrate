@@ -1,11 +1,11 @@
 import { Button } from '@librechat/client';
 import { Info, Pencil, Trash2 } from 'lucide-react';
 import type { TTarsDatasetDatabase } from 'librechat-data-provider';
+import { grantedKnowledgeBases, hiddenGrantCount } from '../Sources/helpers';
 import Pagination, { usePagination } from '../Knowledge/Pagination';
 import KnowledgeBaseChips from '../Sources/KnowledgeBaseChips';
-import { databaseIcon, knowledgeBaseNames } from './helpers';
-import { hiddenGrantCount } from '../Sources/helpers';
 import { StatusBadge } from '../Users/Fields';
+import { databaseIcon } from './helpers';
 import { useLocalize } from '~/hooks';
 
 /** The application-database list, with the knowledge bases each is granted to. */
@@ -51,7 +51,7 @@ export default function DatabaseTable({
               );
               const Icon = databaseIcon(database.db_type);
               const fileBacked = database.db_type === 'SQLite';
-              const names = knowledgeBaseNames(
+              const granted = grantedKnowledgeBases(
                 database.allowed_km_ids ?? [],
                 knowledgeBaseNamesById,
               );
@@ -91,7 +91,11 @@ export default function DatabaseTable({
                     </span>
                   </td>
                   <td className="px-3 py-1.5">
-                    <KnowledgeBaseChips names={names} hiddenCount={hiddenGrantCount(database)} />
+                    <KnowledgeBaseChips
+                      knowledgeBases={granted}
+                      tab="databases"
+                      hiddenCount={hiddenGrantCount(database)}
+                    />
                   </td>
                   <td className="px-3 py-1.5">
                     <StatusBadge active={database.status !== 0} />
