@@ -22,17 +22,6 @@
       "count": 2
     }
   },
-  "client/src/components/Admin/Tars/Databases/Modal.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
-    "shadcn/no-raw-colors": {
-      "count": 13
-    },
-    "shadcn/no-restyle": {
-      "count": 2
-    }
-  },
   "client/src/components/Admin/Tars/Databases/Table.tsx": {
     "shadcn/no-arbitrary-values": {
       "count": 1
