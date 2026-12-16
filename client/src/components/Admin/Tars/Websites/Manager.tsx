@@ -149,6 +149,7 @@ export default function WebsiteManager() {
       {!websitesQuery.isLoading && !websitesQuery.isError && filtered.length > 0 && (
         <WebsiteTable
           websites={filtered}
+          knowledgeBases={knowledgeBases}
           onEdit={setEditing}
           onDelete={setDeleting}
           onDetails={setDetails}

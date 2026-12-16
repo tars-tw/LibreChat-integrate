@@ -22,17 +22,6 @@
       "count": 2
     }
   },
-  "client/src/components/Admin/Tars/Databases/Modal.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    },
-    "shadcn/no-raw-colors": {
-      "count": 13
-    },
-    "shadcn/no-restyle": {
-      "count": 2
-    }
-  },
   "client/src/components/Admin/Tars/Databases/Table.tsx": {
     "shadcn/no-arbitrary-values": {
       "count": 1
@@ -122,11 +111,6 @@
     },
     "shadcn/no-restyle": {
       "count": 5
-    }
-  },
-  "client/src/components/Admin/Tars/Knowledge/Detail/DatabaseBindDialog.tsx": {
-    "shadcn/no-restyle": {
-      "count": 2
     }
   },
   "client/src/components/Admin/Tars/Knowledge/Detail/DatabasePromptDialog.tsx": {
@@ -344,9 +328,6 @@
   "client/src/components/Admin/Tars/SystemSettings/Sso/ImportPreview.tsx": {
     "shadcn/no-raw-colors": {
       "count": 4
-    },
-    "shadcn/no-restyle": {
-      "count": 1
     }
   },
   "client/src/components/Admin/Tars/SystemSettings/Sso/Tree.tsx": {

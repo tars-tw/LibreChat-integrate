@@ -3,8 +3,8 @@ import { markdownElements, markdownPreviewElements } from '@librechat/chat/compo
 import { PermissionTypes, Permissions, isTarsSourceLink } from 'librechat-data-provider';
 import type { MarkdownCodeBlockProps } from '@librechat/chat/react';
 import type { ElementType, ReactNode } from 'react';
+import CodeBlock, { CodeBlocksExpanded } from '~/components/Messages/Content/CodeBlock';
 import Mermaid, { MermaidErrorBoundary } from '~/components/Messages/Content/Mermaid';
-import CodeBlock from '~/components/Messages/Content/CodeBlock';
 import useHasAccess from '~/hooks/Roles/useHasAccess';
 import { setAppMarkdownSlots } from './Parts/slots';
 import TarsSourceAnchor from './TarsSourceAnchor';
@@ -40,6 +40,7 @@ setAppMarkdownSlots({
 });
 
 const ChatAnchor: ElementType = markdownElements.a;
+const PreviewCode: ElementType = markdownPreviewElements.code;
 
 /** A pwc_tars 資料來源 link downloads through the relay as the user; every other link is the
  *  package's. */
@@ -58,7 +59,20 @@ MarkdownAnchor.displayName = 'MarkdownAnchor';
  *  them from here is what registers the slots above. `a` is this app's, so the reply renderer
  *  takes it through `markdownConfig`'s elements. */
 export const code: ElementType = markdownElements.code;
-export const codeNoExecution: ElementType = markdownPreviewElements.code;
+export const codeNoExecution: ElementType = PreviewCode;
+
+/** `codeNoExecution` with its blocks started shown, for the prompt and skill pages, which exist
+ *  to read their content; a reply's blocks start hidden. */
+export const codeNoExecutionExpanded: ElementType = memo(function CodeNoExecutionExpanded(props: {
+  className?: string;
+  children?: ReactNode;
+}) {
+  return (
+    <CodeBlocksExpanded>
+      <PreviewCode {...props} />
+    </CodeBlocksExpanded>
+  );
+});
 export const a: ElementType = MarkdownAnchor;
 export const p: ElementType = markdownElements.p;
 export const img: ElementType = markdownElements.img;
