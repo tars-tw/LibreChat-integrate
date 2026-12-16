@@ -1,11 +1,12 @@
+import { useMemo } from 'react';
 import { Button } from '@librechat/client';
 import { ExternalLink, Info, LayoutList, Pencil, Trash2 } from 'lucide-react';
 import type { TTarsWebsiteSource } from 'librechat-data-provider';
 import Pagination, { usePagination } from '../Knowledge/Pagination';
 import KnowledgeBaseChips from '../Sources/KnowledgeBaseChips';
 import { formatCount } from '../Knowledge/Detail/helpers';
+import { boundIds, boundKnowledgeBases } from './helpers';
 import { hiddenGrantCount } from '../Sources/helpers';
-import { boundIds, boundNames } from './helpers';
 import { useLocalize } from '~/hooks';
 
 /**
@@ -17,12 +18,15 @@ import { useLocalize } from '~/hooks';
  */
 export default function WebsiteTable({
   websites,
+  knowledgeBases,
   onEdit,
   onDelete,
   onDetails,
   onChunks,
 }: {
   websites: TTarsWebsiteSource[];
+  /** The page's import targets, which name a bound base pwc_tars left unnamed. */
+  knowledgeBases: { id: string; name: string }[];
   onEdit: (website: TTarsWebsiteSource) => void;
   onDelete: (website: TTarsWebsiteSource) => void;
   onDetails: (website: TTarsWebsiteSource) => void;
@@ -30,6 +34,10 @@ export default function WebsiteTable({
 }) {
   const localize = useLocalize();
   const paged = usePagination(websites);
+  const targets = useMemo(
+    () => new Map(knowledgeBases.map((kb) => [kb.id, kb.name])),
+    [knowledgeBases],
+  );
 
   return (
     <div className="space-y-3">
@@ -88,7 +96,8 @@ export default function WebsiteTable({
                   </td>
                   <td className="px-3 py-1.5">
                     <KnowledgeBaseChips
-                      names={boundNames(website)}
+                      knowledgeBases={boundKnowledgeBases(website, targets)}
+                      tab="websites"
                       emptyLabel={localize('com_ui_tars_web_unbound')}
                       hiddenCount={hiddenGrantCount(website)}
                     />

@@ -1,4 +1,5 @@
 import type { TTarsWebsiteSource } from 'librechat-data-provider';
+import type { GrantedKnowledgeBase } from '../Sources/helpers';
 import { formatDateTime } from '../Users/helpers';
 
 export {
@@ -16,6 +17,21 @@ export const boundIds = (w: TTarsWebsiteSource): string[] => w.knowledge_base_id
 
 export const boundNames = (w: TTarsWebsiteSource): string[] =>
   w.knowledge_base_names?.length ? w.knowledge_base_names : boundIds(w);
+
+/**
+ * Each bound knowledge base with its name. pwc_tars skips the name of a base it cannot find,
+ * so names pair with ids by position only when both lists are the same length; otherwise the
+ * page's import targets name what they can.
+ */
+export const boundKnowledgeBases = (
+  w: TTarsWebsiteSource,
+  targets: ReadonlyMap<string, string>,
+): GrantedKnowledgeBase[] => {
+  const ids = boundIds(w);
+  const names = w.knowledge_base_names ?? [];
+  const paired = ids.length === names.length;
+  return ids.map((id, index) => ({ id, name: paired ? names[index] : targets.get(id) }));
+};
 
 /**
  * pwc_tars' limits for a website's chunks, in characters: the crawled page is

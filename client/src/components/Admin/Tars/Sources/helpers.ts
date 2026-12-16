@@ -29,6 +29,18 @@ export const knowledgeBaseNames = (
   namesById: Map<string, string>,
 ): string[] => allowedKmIds.map((id) => namesById.get(id) ?? id);
 
+/** A knowledge base a source is granted to; `name` is absent when no listed base has the id. */
+export interface GrantedKnowledgeBase {
+  id: string;
+  name?: string;
+}
+
+/** The same grants as `knowledgeBaseNames`, keeping each id so a known base can be linked to. */
+export const grantedKnowledgeBases = (
+  allowedKmIds: string[],
+  namesById: ReadonlyMap<string, string>,
+): GrantedKnowledgeBase[] => allowedKmIds.map((id) => ({ id, name: namesById.get(id) }));
+
 const byLabel = (a: PickerOption, b: PickerOption): number =>
   a.label.localeCompare(b.label, 'zh-Hant');
 
