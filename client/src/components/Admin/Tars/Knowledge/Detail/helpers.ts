@@ -4,6 +4,7 @@ import type {
   TTarsFileSystemFileListing,
   TTarsFileSystemSyncResult,
   TTarsDatasetFileSystemLink,
+  TTarsDatasetDatabase,
   TTarsDatasetWebsite,
   TTarsDatasetLimits,
   TTarsDocument,
@@ -124,6 +125,14 @@ export const websiteLabel = (website: TTarsDatasetWebsite): string =>
 
 export const fileSystemLabel = (link: TTarsDatasetFileSystemLink): string =>
   link.name ?? link.dataset_file_system_id;
+
+/** How a database connection identifies itself when its name is not enough. */
+export const databaseTarget = (database: TTarsDatasetDatabase): string => {
+  const parts = [database.db_type, database.host, database.database_name].filter(
+    (part) => part != null && part !== '',
+  );
+  return parts.length > 0 ? parts.join(' · ') : '—';
+};
 
 /** What pwc_tars chunks a group's new files with when its binding recorded nothing (`schedule_job`). */
 export const FILE_SYSTEM_DEFAULT_CHUNK = { chunkSize: 1000, overlap: 100 } as const;

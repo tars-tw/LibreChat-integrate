@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { FileText, Table2, Unlink } from 'lucide-react';
 import { Alert, Button, useToastContext } from '@librechat/client';
 import type { TTarsDatasetDatabase } from 'librechat-data-provider';
+import { databaseTarget, enabledStatusMeta, matchesName } from './helpers';
 import { useUnbindTarsDatabaseMutation } from '~/data-provider';
-import { enabledStatusMeta, matchesName } from './helpers';
 import DatabasePromptDialog from './DatabasePromptDialog';
 import Pagination, { usePagination } from '../Pagination';
 import DatabaseBindDialog from './DatabaseBindDialog';
@@ -12,14 +12,6 @@ import ConfirmDialog from './ConfirmDialog';
 import StatusBadge from './StatusBadge';
 import { useLocalize } from '~/hooks';
 import Toolbar from './Toolbar';
-
-/** How a connection identifies itself when its name is not enough. */
-const target = (database: TTarsDatasetDatabase): string => {
-  const parts = [database.db_type, database.host, database.database_name].filter(
-    (part) => part != null && part !== '',
-  );
-  return parts.length > 0 ? parts.join(' · ') : '—';
-};
 
 /**
  * The SQL connections bound to a knowledge base.
@@ -132,8 +124,8 @@ export default function DatabasesTab({
                     </span>
                   </td>
                   <td className="text-text-secondary max-w-0 px-3 py-1.5">
-                    <span className="block truncate" title={target(database)}>
-                      {target(database)}
+                    <span className="block truncate" title={databaseTarget(database)}>
+                      {databaseTarget(database)}
                     </span>
                   </td>
                   <td className="px-3 py-1.5">
