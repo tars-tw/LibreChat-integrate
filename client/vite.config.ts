@@ -10,7 +10,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import { nodePolyfills } from 'vite-plugin-node-polyfills';
 import { compression, defineAlgorithm } from 'vite-plugin-compression2';
 import type { Plugin, Rollup } from 'vite';
-import { sandpackConsoleIsolation } from './src/lib/sandpack.ts';
+import { sandpackConsoleIsolation, sandpackInsecureDigest } from './src/lib/sandpack.ts';
 import { bundledThemeBoot, injectThemeCacheVersion } from './src/Providers/bootVersion.ts';
 import { localeAliases, resolveLocale, supportedLocales } from './src/locales/resolve.ts';
 
@@ -76,6 +76,7 @@ export default defineConfig(({ command }) => ({
   envPrefix: ['VITE_', 'SCRIPT_', 'DOMAIN_', 'ALLOW_', 'REACT_APP_THEME_'],
   plugins: [
     sandpackConsoleIsolation(),
+    sandpackInsecureDigest(),
     react(),
     {
       name: 'node-polyfills-shims-resolver',
@@ -222,7 +223,7 @@ export default defineConfig(({ command }) => ({
     }),
   ],
   optimizeDeps: {
-    rolldownOptions: { plugins: [sandpackConsoleIsolation()] },
+    rolldownOptions: { plugins: [sandpackConsoleIsolation(), sandpackInsecureDigest()] },
     include: [
       'vite-plugin-node-polyfills/shims/buffer',
       'vite-plugin-node-polyfills/shims/process',
