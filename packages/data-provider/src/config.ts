@@ -4870,6 +4870,8 @@ export type TStartupConfig = {
   tarsMcpEnabled?: boolean;
   /** Whether pwc_tars's personal memory (Memory Assist) serves this deployment's memory panel */
   tarsMemoryEnabled?: boolean;
+  /** Whether the message audit offers to replay a message (`tars.messageReplay.enabled`) */
+  tarsMessageReplayEnabled?: boolean;
   /** How often an open memory panel re-reads the list, in ms; `0` turns it off */
   tarsMemoryRefreshMs?: number;
   /** Whether OpenAI models run the web search switch on OpenAI's own tool (`endpoints.openAI.nativeWebSearch`) */

@@ -21,10 +21,10 @@ import type {
   CodeEnvironmentUserSettings,
   TAgentsEndpoint,
 } from './config';
+import type { TTarsRagSelection, TTarsReplayMemory } from './types/tars';
 import type { BalanceRefillMode, RefillIntervalUnit } from './balance';
 import type { StatefulCodeEnvironment } from './stateful-code';
 import type { CodeApprovalMode } from './code/approval';
-import type { TTarsRagSelection } from './types/tars';
 import type { EToolResources } from './types/tools';
 import type { SettingDefinition } from './generate';
 import type { TMinimalFeedback } from './feedback';
@@ -145,6 +145,10 @@ export type TEphemeralAgent = {
   tars_plugins?: string[];
   /** A saved agent's 知識庫檢索 narrowed for this chat; absent = every pick. */
   tars_rag_selection?: TTarsRagSelection | null;
+  /** The audited message this chat replays, sent with each turn so the audit report can say so. */
+  tars_replay_of?: string;
+  /** That message's recalled memory, when the reader chose to bring it along. */
+  tars_replay_memory?: TTarsReplayMemory[];
   file_search?: boolean;
   execute_code?: boolean;
   artifacts?: string;
