@@ -7,6 +7,15 @@ import type {
 import type { SandpackStartupConfig } from '~/utils/artifacts';
 import type { ArtifactFiles } from '~/common';
 import { sharedFiles, buildSandpackOptions } from '~/utils/artifacts';
+import { StaticPreview } from './Static';
+
+type PreviewFile = string | { code: string } | undefined;
+
+/** The static template always renders `index.html`; the other files only feed the editor. */
+function readStaticEntry(files: Record<string, PreviewFile>): string {
+  const entry = files['index.html'];
+  return typeof entry === 'string' ? entry : (entry?.code ?? '');
+}
 
 export const ArtifactPreview = memo(function ({
   files,
@@ -46,6 +55,10 @@ export const ArtifactPreview = memo(function ({
 
   if (Object.keys(artifactFiles).length === 0) {
     return null;
+  }
+
+  if (template === 'static') {
+    return <StaticPreview html={readStaticEntry(artifactFiles)} />;
   }
 
   return (
