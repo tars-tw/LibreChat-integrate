@@ -136,6 +136,11 @@ const loadAuditMessagesView = () =>
     Component: m.AuditView,
   }));
 
+const loadReplayEntry = () =>
+  import('~/components/Tars/Replay/Entry').then((m) => ({
+    Component: m.default,
+  }));
+
 const loadAuditOperationsView = () =>
   import('~/components/Admin/Tars/Operations').then((m) => ({
     Component: m.OperationsView,
@@ -532,6 +537,10 @@ export const router = createBrowserRouter(
                 {
                   path: 'audit/messages',
                   lazy: loadAuditMessagesView,
+                },
+                {
+                  path: 'audit/replay',
+                  lazy: loadReplayEntry,
                 },
                 {
                   path: 'audit/operations',

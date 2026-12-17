@@ -8,15 +8,19 @@ import {
 } from 'librechat-data-provider';
 import type {
   TAttachment,
+  TEphemeralAgent,
   TTarsMemory,
   TTarsMemoryRecall,
+  TTarsReplayMemory,
   TTarsMemoryAssistConfig,
 } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { TurnConversationRequest } from '~/conversations/save';
 import type { CheckAccessParams } from '~/middleware/access';
 import type { TarsHistoryMessage } from './plugins/context';
+import type { TarsReplayRequest } from './replay/source';
 import { TarsRequestError, isTarsConfigured, tarsErrorReply, tarsFetch } from './client';
+import { tarsReplayMemory, tarsReplaySource } from './replay/source';
 import { resolveLangflowModelName } from './langflow/client';
 import { isTemporaryTurn } from '~/conversations/retention';
 import { getTarsSysConfigValue } from './sysconfig';
@@ -180,6 +184,7 @@ export interface TarsMemoryRequest extends TarsTemporaryTurnFields {
     domain_id?: string | null;
     isTemporary?: boolean;
     compact?: boolean;
+    ephemeralAgent?: TEphemeralAgent | null;
   } | null;
 }
 
@@ -255,6 +260,31 @@ function toRecall(records: TarsRecallRecord[]): TTarsMemoryRecall | null {
   };
 }
 
+/** Said ahead of a replay's memory: pwc_tars's own preamble is not part of the trace. */
+const REPLAY_MEMORY_INTRO =
+  'What was remembered about the user when this question was first asked. It is background only: ' +
+  'it describes their habits and preferences, not a task, and the latest question, conversation ' +
+  'and documents win over it.';
+
+/**
+ * A replay is given the audited user's memory when the reader brought it along, and none
+ * otherwise: the reader's own would answer a question that was never theirs.
+ */
+function replayedRecall(records: TTarsReplayMemory[]): TarsMemoryRecallResult {
+  if (records.length === 0) {
+    return NO_RECALL;
+  }
+  return {
+    context: [REPLAY_MEMORY_INTRO, ...records.map(({ content }) => `- ${content}`)].join('\n'),
+    recall: null,
+    audit: {
+      context_available: true,
+      retrieval_ms: null,
+      records: records.map((record) => ({ ...record, score: null, created_at: null })),
+    },
+  };
+}
+
 async function fetchTarsMemoryRecall(
   req: TarsMemoryRequest,
   { conversationId, config, getRoleByName }: TarsMemoryContextSource,
@@ -263,6 +293,10 @@ async function fetchTarsMemoryRecall(
   /** No `text` is an API caller (the LLM gateway, `/v1`), which runs on someone else's prompt. */
   if (!query || req.body?.compact === true || isTemporaryChat(req)) {
     return NO_RECALL;
+  }
+  const replay = req as TarsReplayRequest;
+  if (tarsReplaySource(replay) != null) {
+    return replayedRecall(tarsReplayMemory(replay));
   }
   const note = req.user?.personalization?.memoryAutoUpdate === false ? MANUAL_UPKEEP_NOTE : null;
   try {

@@ -1675,6 +1675,18 @@ export const getTarsAuditMessageTrace = (messageId: string): Promise<t.TTarsMess
   return request.get(endpoints.tarsAuditMessageTrace(messageId));
 };
 
+/** Copies the messages an audited turn followed into a new conversation of the caller's own. */
+export const createTarsReplayConversation = (
+  input: t.TTarsReplayInput,
+): Promise<t.TTarsReplayConversation> => {
+  return request.post(endpoints.tarsAuditReplay(), input);
+};
+
+/** What is left of the conversation an audited turn followed. */
+export const getTarsReplaySource = (messageId: string): Promise<t.TTarsReplaySource> => {
+  return request.get(endpoints.tarsAuditReplaySource(messageId));
+};
+
 /** A file the audited message's trace names, for an auditor to open. */
 export const downloadTarsAuditMemoryDocument = (
   documentId: string,

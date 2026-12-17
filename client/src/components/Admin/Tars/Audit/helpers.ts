@@ -1,6 +1,7 @@
 import type { TTarsAuditMessage } from 'librechat-data-provider';
 import type { CsvContinuation } from '../Users/helpers';
 import type { TranslationKeys } from '~/hooks';
+import { stripCitations } from '~/utils/citations';
 import { toDateValue } from '../Users/helpers';
 
 /** A column the operator can show or hide. `locked` columns are always on. */
@@ -467,7 +468,7 @@ export interface CellFormat {
 export const cellText = (row: AuditRow, column: AuditColumn, format: CellFormat): string => {
   switch (column.kind) {
     case 'response':
-      return row.model_response ?? '';
+      return stripCitations(row.model_response ?? '');
     case 'boolean':
       return row[column.field as 'is_web_search' | 'is_sql_agent'] === true ? 'V' : '';
     case 'comments':

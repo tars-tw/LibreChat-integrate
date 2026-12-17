@@ -168,6 +168,31 @@ describe('tars memory', () => {
       expect(context).toContain('Personal memory');
     });
 
+    it("gives a replay the audited user's memory when it came along, never the reader's", async () => {
+      const replay = (memory?: { memory_type: string | null; content: string }[]) => ({
+        user,
+        body: {
+          text: 'hello',
+          ephemeralAgent: { tars_replay_of: 'm-0', tars_replay_memory: memory },
+        },
+      });
+      expect(await prime(replay())).toBeNull();
+      expect(
+        await prime({ user, body: { text: 'hi' }, resolvedConversation: { tarsReplayOf: 'm-0' } }),
+      ).toBeNull();
+
+      const req = replay([
+        { memory_type: 'profile', content: 'Prefers tables' },
+        { memory_type: null, content: ' ' },
+      ]);
+      expect(await prime(req)).toContain('- Prefers tables');
+      expect(await getTarsMemoryAttachment(req, {})).toBeNull();
+      expect((await getTarsMemoryAudit(req))?.records).toEqual([
+        { memory_type: 'profile', content: 'Prefers tables', score: null, created_at: null },
+      ]);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('goes on without memory when pwc_tars fails', async () => {
       fetchMock.mockResolvedValue(reply(503, { message: 'warming up' }));
       await expect(prime({ user, body: { text: 'q' } })).resolves.toBeNull();

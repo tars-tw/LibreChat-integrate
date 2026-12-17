@@ -10,6 +10,7 @@ import {
   PermissionTypes,
   TARS_MESSAGE_STATUS,
 } from 'librechat-data-provider';
+import { tarsAgentFingerprint } from './snapshot';
 import type { TarsChatMirrorDeps, TarsMirrorDelivery, TarsMirrorRequest } from './chat';
 import type { TarsTurnSource } from './mirror';
 import { noteTarsMcpToolCall, noteTarsMcpToolError } from './failure';
@@ -142,6 +143,36 @@ describe('createTarsChatMirror', () => {
     });
   });
 
+  it('records which audited message a replay asks again, on the trace and the conversation', async () => {
+    const tars = mockTars({ createdId: 'tc-1' });
+    const deps = makeDeps();
+    const conversationId = nextConvo();
+    await createTarsChatMirror(deps)(
+      makeReq({
+        body: {
+          ephemeralAgent: {
+            web_search: true,
+            tars_replay_of: 'm-0',
+            tars_replay_memory: [{ memory_type: null, content: 'x' }],
+          },
+        },
+      }),
+      { conversationId, query: 'Again?', messageId: 'm-1', turn: answer('Yes.') },
+    );
+
+    expect(deps.saveConvo).toHaveBeenCalledWith(
+      { userId: 'lc-user' },
+      { conversationId, tarsConversationId: 'tc-1', tarsReplayOf: 'm-0' },
+      expect.anything(),
+    );
+    const trace = tars.message()?.trace as { type: string; payload?: object }[];
+    expect(trace.find(({ type }) => type === 'request_raw')?.payload).toMatchObject({
+      replay_of: 'm-0',
+      ephemeral_agent: { web_search: true },
+    });
+    expect(JSON.stringify(trace)).not.toContain('tars_replay_');
+  });
+
   /** The audit's 執行明細 names what the turn's 知識庫檢索 could search, not the 專用腦's. */
   /** Chat tools run definitions-only: the saved agent's tool names live in its definitions. */
   it("lists the knowledge bases a saved agent's 知識庫檢索 reached in the request row", async () => {
@@ -196,6 +227,61 @@ describe('createTarsChatMirror', () => {
       type: 'provenance',
       available_tools: ['tars_knowledge_search', 'web_search'],
     });
+  });
+
+  it('records which settings of the saved agent ran, and mirrors without them when unreadable', async () => {
+    const requestOf = async (getAgent: jest.Mock) => {
+      const tars = mockTars();
+      await createTarsChatMirror({ ...makeDeps(), getAgent })(
+        makeReq({ body: { agent_id: 'agent_sales' }, turnStartedAt: Date.now() }),
+        {
+          conversationId: nextConvo(),
+          query: 'hi',
+          turn: answer('hello'),
+          agent: { id: 'agent_sales' },
+        },
+      );
+      return JSON.stringify(tars.posted);
+    };
+    const saved = { model: 'm', instructions: 'Secret wording', updatedAt: new Date(0) };
+    const posted = await requestOf(jest.fn().mockResolvedValue(saved));
+    expect(posted).toContain(tarsAgentFingerprint(saved));
+    expect(posted).not.toContain('Secret wording');
+    const unread = await requestOf(jest.fn().mockRejectedValue(new Error('offline')));
+    expect(unread).toContain('agent_sales');
+    expect(unread).not.toContain('agent_fingerprint');
+  });
+
+  it('records a saved agent’s name, the MCP titles and the applied skills, but not an ephemeral agent’s name', async () => {
+    const config = { mcpConfig: { tars_crm: { title: 'Customer records' } } };
+    const recordsOf = async (id: string) => {
+      const tars = mockTars();
+      await createTarsChatMirror(makeDeps())(makeReq({ config, body: { agent_id: id } }), {
+        conversationId: nextConvo(),
+        query: 'q',
+        turn: answer('a'),
+        agent: {
+          id,
+          name: 'Sales helper',
+          toolDefinitions: [{ name: 'find_mcp_tars_crm' }],
+          manualSkillPrimes: [{ name: 'brand-guide' }],
+          alwaysApplySkillPrimes: [{ name: 'tone' }],
+        },
+      });
+      return tars.message()?.trace as Record<string, unknown>[];
+    };
+
+    const saved = await recordsOf('agent_sales');
+    expect(saved[0]).toMatchObject({ agent_id: 'agent_sales', agent_name: 'Sales helper' });
+    expect(saved.find((record) => record.type === 'provenance')).toMatchObject({
+      mcp_servers: [{ name: 'tars_crm', title: 'Customer records' }],
+      applied_skills: [
+        { name: 'brand-guide', trigger: 'manual' },
+        { name: 'tone', trigger: 'always_apply' },
+      ],
+    });
+    jest.restoreAllMocks();
+    expect((await recordsOf('openAI__gpt-5.4-mini'))[0]).not.toHaveProperty('agent_name');
   });
 
   it('reuses an existing link and only pushes the title', async () => {
@@ -344,6 +430,23 @@ describe('createTarsChatMirror', () => {
     const message = tars.message();
     expect(message?.model_name).toBe('gpt-5.4-mini');
     expect(JSON.stringify(message)).not.toContain('sk-secret');
+  });
+
+  /** An initialized Azure agent has `provider: 'openAI'`, so its name alone would read as OpenAI's. */
+  it('records the endpoint that served a saved agent, not the SDK provider it runs on', async () => {
+    const tars = mockTars();
+    const initialized = { provider: 'openAI', endpoint: 'azureOpenAI', model: 'gpt-5.4-mini' };
+
+    await createTarsChatMirror(makeDeps())(makeReq(), {
+      conversationId: nextConvo(),
+      query: 'q',
+      turn: answer('a'),
+      agent: initialized,
+    });
+
+    const trace = (tars.message()?.trace ?? []) as Record<string, unknown>[];
+    expect(trace.find(({ type }) => type === 'request')?.endpoint).toBe('agents');
+    expect(trace.find(({ type }) => type === 'provenance')?.provider).toBe('azureOpenAI');
   });
 
   it('records a saved agent on a Vertex model under its profile, not the bare id it sends', async () => {
@@ -778,6 +881,8 @@ describe('createTarsChatMirror', () => {
         { config: { interfaceConfig: { retentionMode: RetentionMode.EPHEMERAL } } },
       ],
       ['a compaction turn', { body: { compact: true } }],
+      ['the first turn of a replay', { body: { ephemeralAgent: { tars_replay_of: 'm-0' } } }],
+      ['a later turn of a replay', { resolvedConversation: { tarsReplayOf: 'm-0' } }],
     ] as const)('does not teach from %s', async (_label, overrides) => {
       const { paths } = mockTars();
       const req = memoryReq();

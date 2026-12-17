@@ -148,7 +148,11 @@ describe('AgentClient code approval persistence', () => {
     (requested) => {
       const write = turnWrite(noWorkspaceClient({ requested, stored: 'acceptEdits' }));
       expect(write.endpointOptions).not.toHaveProperty('codeApprovalMode');
-      expect(write.preservedFields).toEqual(['codeApprovalMode', 'tarsConversationId']);
+      expect(write.preservedFields).toEqual([
+        'codeApprovalMode',
+        'tarsConversationId',
+        'tarsReplayOf',
+      ]);
     },
   );
 
@@ -165,7 +169,7 @@ describe('AgentClient code approval persistence', () => {
     };
     const write = turnWrite(noWorkspaceClient({ requested: 'acceptEdits', agent }));
     expect(write.endpointOptions).toMatchObject({ codeApprovalMode: 'acceptEdits' });
-    expect(write.preservedFields).toEqual(['tarsConversationId']);
+    expect(write.preservedFields).toEqual(['tarsConversationId', 'tarsReplayOf']);
   });
 
   /** The pwc_tars link is no turn option; unset by a turn save, the next turn would open a

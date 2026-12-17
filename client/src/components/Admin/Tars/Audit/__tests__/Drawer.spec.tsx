@@ -23,8 +23,8 @@ jest.mock('../MessageEmbeddingUsage', () => ({
 }));
 
 jest.mock('../Trace', () => ({
-  TraceDialog: ({ messageId }: { messageId: string }) => {
-    mockTrace(messageId);
+  TraceDialog: ({ messageId, feedback }: { messageId: string; feedback: TTarsAuditMessage }) => {
+    mockTrace(messageId, feedback);
     return <div>{`trace of ${messageId}`}</div>;
   },
 }));
@@ -136,7 +136,10 @@ describe('ConversationDrawer', () => {
     await user.click(
       within(second).getByRole('button', { name: 'com_ui_tars_audit_trace_view_button' }),
     );
-    expect(mockTrace).toHaveBeenLastCalledWith('m-2');
+    expect(mockTrace).toHaveBeenLastCalledWith(
+      'm-2',
+      expect.objectContaining({ dislike_counts: 1, comments: '- wrong total' }),
+    );
   });
 
   it('folds a very long answer until asked', async () => {

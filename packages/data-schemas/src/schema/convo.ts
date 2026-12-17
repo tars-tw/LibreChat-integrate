@@ -463,6 +463,10 @@ const convoSchema: Schema<IConversation> = new Schema(
     tarsConversationId: {
       type: String,
     },
+    /** The audited message this conversation replays, so its turns are told apart from real use */
+    tarsReplayOf: {
+      type: String,
+    },
     tags: {
       type: [String],
       default: [],
