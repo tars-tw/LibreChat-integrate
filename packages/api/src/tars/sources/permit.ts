@@ -1,5 +1,5 @@
 import { logger } from '@librechat/data-schemas';
-import { hasTarsKnowledgeSearch, isTarsSourceDownloadEnabled } from 'librechat-data-provider';
+import { hasTarsSourceFileTool, isTarsSourceDownloadEnabled } from 'librechat-data-provider';
 import type { TarsDownloadCheckInput, TarsDownloadDecision } from './access';
 import type { TarsSourceFileRef } from './link';
 import { TARS_SOURCE_SCOPE_GENERAL, isTarsSourceAgentScope, tarsSourceRefKey } from './link';
@@ -36,8 +36,8 @@ type ScopeRule = Pick<TarsDownloadCheckInput, 'general' | 'defaultAllowed'>;
 /**
  * Which cited files the signed-in user may download right now, as
  * {@link tarsSourceRefKey} keys. A link from a saved agent needs the agent to still exist,
- * still carry 知識庫檢索 and still be usable by this user; its 參考資料下載 switch is what a
- * file with no setting of its own falls back to. A link from a chat without one has no
+ * still carry 知識庫檢索 or the read-file tool, and still be usable by this user; its
+ * 參考資料下載 switch is what a file with no setting of its own falls back to. A link from a chat without one has no
  * such fallback, and in 通用腦 the general knowledge base counts as open to every active
  * user. pwc_tars decides the rest from the file, document group and knowledge-base
  * settings. Fails closed: an unlinked account or a pwc_tars that cannot answer gets nothing.
@@ -50,7 +50,7 @@ export function createTarsSourcePermit<TId>(deps: TarsSourcePermitDeps<TId>) {
       return { general: scope === TARS_SOURCE_SCOPE_GENERAL, defaultAllowed: false };
     }
     const agent = await deps.findAgent(scope);
-    if (!agent || !hasTarsKnowledgeSearch(agent.tools)) {
+    if (!agent || !hasTarsSourceFileTool(agent.tools)) {
       return null;
     }
     if (!(await deps.canViewAgent(viewer, agent))) {
