@@ -1,6 +1,7 @@
-import { TooltipAnchor } from '@librechat/client';
+import { useState } from 'react';
+import { Button, TooltipAnchor } from '@librechat/client';
 import { TARS_TRACE_EVENT } from 'librechat-data-provider';
-import { Hourglass, Sparkles, Workflow, Wrench } from 'lucide-react';
+import { Ban, CircleX, Hourglass, Sparkles, Workflow, Wrench } from 'lucide-react';
 import type { CSSProperties, ReactNode } from 'react';
 import type { TraceSummary } from './summary';
 import type { ChartRow } from './layout';
@@ -26,18 +27,32 @@ const TRACK_LABEL_PX = 96;
 const RULER_PX = 21;
 
 /**
- * A tool that ran is green and one that failed is red, on the status roles the
- * shared `Chip` uses for those tones. Model time takes the series color the
- * native trace viewer gives a generation, since it is neither outcome.
+ * Red and amber are kept for calls that failed or were stopped, so they stand out: the model takes
+ * the series color the native trace viewer gives a generation, and a tool that ran is gray. The
+ * borders hold 3:1 against the chart in both themes, which the `*-border` status roles do not.
  */
 const BAR_TONES = {
-  model: 'border-series-2/40 bg-series-2/15 text-text-primary',
-  good: 'border-status-success-border bg-status-success-subtle text-status-success',
-  bad: 'border-status-error-border bg-status-error-subtle text-status-error',
+  model: 'border-series-2/80 bg-series-2/15',
+  tool: 'border-text-tertiary/70 bg-text-tertiary/15',
+  bad: 'border-status-error/80 bg-status-error/15',
+  warn: 'border-status-warning/80 bg-status-warning/15',
 } as const;
 
-/** A bar that did not fail takes its track's tone. */
-const TRACK_TONES = { model: 'model', tool: 'good' } as const;
+/** How a call that did not succeed is marked, so color is never the only sign. */
+const BAR_OUTCOMES = {
+  bad: {
+    icon: CircleX,
+    className: 'text-status-error',
+    labelKey: 'com_ui_tars_audit_trace_fail',
+  },
+  warn: { icon: Ban, className: 'text-status-warning', labelKey: 'com_ui_cancelled' },
+} as const;
+
+/**
+ * Concurrent calls each take a row, and a model can ask for hundreds at once:
+ * past this many the rest wait behind a button instead of burying the reply.
+ */
+const MAX_TOOL_LANES = 10;
 
 /** One labelled row of the chart, with a gridline under each ruler tick. */
 function Track({
@@ -106,6 +121,9 @@ export default function TraceChart({
   const localize = useLocalize();
   const { chart, modelRows, topToolRows, nestedByParent, chartTicks, tickStep } = summary;
   const total = chart.total;
+  const [showAllTools, setShowAllTools] = useState(false);
+  const hasHiddenTools = summary.topToolLanes > MAX_TOOL_LANES;
+  const toolLanes = hasHiddenTools && !showAllTools ? MAX_TOOL_LANES : summary.topToolLanes;
   const DOT = localize('com_ui_tars_audit_trace_inline_separator');
 
   const renderBar = (row: ChartRow, index: number, laneCount: number, small = false) => {
@@ -113,7 +131,9 @@ export default function TraceChart({
       row.ok === false &&
       (row.event_type === TARS_TRACE_EVENT.toolResult ||
         row.event_type === TARS_TRACE_EVENT.langflowRoute);
-    const tone = failed ? 'bad' : TRACK_TONES[row._track];
+    const settledOutcome = failed ? 'bad' : null;
+    const outcome = row._cancelled ? 'warn' : settledOutcome;
+    const mark = outcome && BAR_OUTCOMES[outcome];
     const label = rowLabel(localize, row);
     const { left, width } = barGeometry(row._start, row._end, total);
     const { top, bottom } = laneBox(
@@ -126,6 +146,7 @@ export default function TraceChart({
     const description = [
       label,
       row.tool_name && row.tool_name !== label ? row.tool_name : null,
+      mark && localize(mark.labelKey),
       fmtMs(row.duration_ms ?? row._end - row._start, localize),
       row.attempt > 1
         ? localize('com_ui_tars_audit_trace_retry_tooltip', {
@@ -145,14 +166,28 @@ export default function TraceChart({
           <button
             type="button"
             className={cn(
-              'hover:ring-border-heavy focus-visible:ring-ring-primary absolute flex min-w-2 items-center gap-1 overflow-hidden rounded-md border px-1.5 text-xs font-medium whitespace-nowrap hover:z-10 hover:ring-1 focus-visible:z-10 focus-visible:ring-2 focus-visible:outline-none',
-              BAR_TONES[tone],
+              'hover:ring-border-heavy focus-visible:ring-ring-primary text-text-primary @container absolute flex min-w-2 items-center gap-1 overflow-hidden rounded-md border px-1.5 text-xs font-medium whitespace-nowrap hover:z-10 hover:ring-1 focus-visible:z-10 focus-visible:ring-2 focus-visible:outline-none',
+              BAR_TONES[outcome ?? row._track],
             )}
             style={style}
             onClick={() => onSelect(row)}
           >
+            {mark && (
+              <>
+                <mark.icon className={cn('size-3 shrink-0', mark.className)} aria-hidden="true" />
+                <span className="sr-only">{localize(mark.labelKey)}</span>
+              </>
+            )}
             <RowIcon row={row} className="size-3" />
-            <span className="truncate">{label}</span>
+            {/* A bar too short for a few characters keeps its icon alone; the tooltip has the name. */}
+            <span
+              className={cn(
+                'sr-only @min-[4rem]:not-sr-only @min-[4rem]:truncate',
+                row.tool_name?.includes(label) && 'font-mono',
+              )}
+            >
+              {label}
+            </span>
             {row.attempt > 1 && (
               <span className="border-status-warning-border bg-status-warning-subtle text-status-warning rounded-full border px-1.5 text-xs font-semibold tabular-nums">
                 #{row.attempt}
@@ -203,15 +238,19 @@ export default function TraceChart({
             {modelRows.map((row, index) => renderBar(row, index, summary.modelLanes))}
           </Track>
         )}
-        <Track
-          icon={Wrench}
-          label={localize('com_ui_tars_audit_trace_tool_label')}
-          laneCount={summary.topToolLanes}
-          ticks={chartTicks}
-          total={total}
-        >
-          {topToolRows.map((row, index) => renderBar(row, index, summary.topToolLanes))}
-        </Track>
+        {topToolRows.length > 0 && (
+          <Track
+            icon={Wrench}
+            label={localize('com_ui_tars_audit_trace_tool_label')}
+            laneCount={toolLanes}
+            ticks={chartTicks}
+            total={total}
+          >
+            {topToolRows
+              .filter((row) => (row._lane ?? 0) < toolLanes)
+              .map((row, index) => renderBar(row, index, toolLanes))}
+          </Track>
+        )}
         {Object.entries(nestedByParent).map(([parentId, rows]) => (
           <Track
             key={parentId}
@@ -278,6 +317,19 @@ export default function TraceChart({
           })}
         </div>
       </div>
+      {hasHiddenTools && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="mt-1 w-full"
+          aria-expanded={showAllTools}
+          onClick={() => setShowAllTools((shown) => !shown)}
+        >
+          {showAllTools
+            ? localize('com_ui_show_less')
+            : localize('com_ui_show_all_count', { 0: topToolRows.length.toLocaleString() })}
+        </Button>
+      )}
     </div>
   );
 }

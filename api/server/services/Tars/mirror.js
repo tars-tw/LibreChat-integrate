@@ -9,7 +9,14 @@ const {
   toTarsResumedTurnMirror,
   deleteTarsConversationMemories,
 } = require('@librechat/api');
-const { getConvo, saveConvo, getMessage, getMessages, getRoleByName } = require('~/models');
+const {
+  getAgent,
+  getConvo,
+  saveConvo,
+  getMessage,
+  getMessages,
+  getRoleByName,
+} = require('~/models');
 
 let chatMirror;
 
@@ -19,7 +26,13 @@ let chatMirror;
  * `@librechat/api` without it, and a throw here would break the chat controller.
  */
 function mirrorChatToTars(req, input) {
-  chatMirror ??= createTarsChatMirror?.({ getConvo, saveConvo, getMessages, getRoleByName });
+  chatMirror ??= createTarsChatMirror?.({
+    getAgent,
+    getConvo,
+    saveConvo,
+    getMessages,
+    getRoleByName,
+  });
   return chatMirror?.(req, input);
 }
 

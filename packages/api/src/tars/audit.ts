@@ -2,9 +2,11 @@ import { Readable } from 'stream';
 import { logger } from '@librechat/data-schemas';
 import {
   FileSources,
+  splitMCPToolKey,
   stripAgentIdSuffix,
   isEphemeralAgentId,
   TARS_SWITCH_TOOLS,
+  TARS_MIRROR_SOURCE,
   TARS_AUDIT_NO_AGENT,
   normalizeTarsMessageTrace,
   TARS_GENERAL_KNOWLEDGE_BASE_ID,
@@ -12,8 +14,12 @@ import {
 import type {
   TTarsAuditQuery,
   TTarsAuditReport,
+  TTarsTraceNames,
+  TTarsTraceAgent,
+  TTarsTraceRow,
   TTarsAuditMessage,
   TTarsMessageTrace,
+  TTarsTracePayload,
   TTarsAuditSummary,
   TTarsAuditFeedback,
   TTarsAuditAgentStat,
@@ -24,6 +30,8 @@ import type {
 } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { StoredFileRef } from '~/storage/path';
+import type { TarsAgentHistory } from './snapshot';
+import type { TarsMcpTitles } from './trace';
 import {
   tarsFetch,
   bearerHeaders,
@@ -33,9 +41,14 @@ import {
   TARS_SECRET_MISSING_MESSAGE,
   TARS_NOT_CONFIGURED_MESSAGE,
 } from './client';
+import {
+  toTarsTraceAgent,
+  tarsLinkedAgentIds,
+  tarsPickedSkillIds,
+  tarsAgentSettingsAt,
+} from './snapshot';
 import { pipeTarsDownload, sendTarsFileStream, tarsAttachmentDisposition } from './files/route';
 import { resolveDownloadPath } from '~/storage/path';
-import { TARS_MIRROR_SOURCE } from './trace';
 
 /**
  * A message audit row as pwc_tars sends it (`POST /api/settings/query_message_reports`
@@ -409,6 +422,165 @@ function keepListedKnowledgeBases(trace: TTarsMessageTrace): TTarsMessageTrace {
         : row,
     ),
   };
+}
+
+/** Agent lookups for one trace. */
+export interface TarsTraceAgentDirectory extends TarsAuditAgentDirectory {
+  /** The agent with its versions ({@link TARS_AGENT_HISTORY_FIELDS}); null once deleted. */
+  findAgentHistory: (id: string) => Promise<TarsAgentHistory | null>;
+  /** The skills that still exist among these ids. */
+  findSkills: (ids: string[]) => Promise<{ _id: { toString(): string }; name: string }[]>;
+}
+
+/** Where a trace's agent and MCP servers are named from, besides what the trace recorded. */
+export interface TarsTraceNameSources {
+  directory: TarsTraceAgentDirectory;
+  /** The current MCP servers (`AppConfig.mcpConfig`). */
+  mcpConfig?: TarsMcpTitles | null;
+}
+
+/** The trimmed text; a title comes from config, so anything but a string counts as none. */
+const nonBlank = (value: unknown): string | undefined =>
+  typeof value === 'string' ? value.trim() || undefined : undefined;
+
+/** The saved agent's current name, as the report lists it, else the one the trace recorded. */
+async function nameTraceAgent(
+  payload: TTarsTracePayload | null | undefined,
+  directory: TarsAuditAgentDirectory,
+): Promise<string | null | undefined> {
+  const agentId = savedAgentId(payload?.agent_id);
+  if (agentId == null) {
+    return undefined;
+  }
+  const recorded = nonBlank(payload?.agent_name);
+  try {
+    const [agent] = await directory.findAgents([agentId]);
+    return agent ? (nonBlank(agent.name) ?? recorded ?? agent.id) : (recorded ?? null);
+  } catch (error) {
+    logger.warn('[tars-audit] Could not read the name of the agent a trace ran', error);
+    return recorded;
+  }
+}
+
+/** Titles for every MCP server the trace mentions, whether listed or only named by a tool. */
+function nameTraceServers(
+  trace: TTarsTraceRow[],
+  mcpConfig: TarsMcpTitles | null | undefined,
+  agentTools: readonly string[] = [],
+): Record<string, string> {
+  const recorded = new Map<string, string | undefined>();
+  const addTool = (toolName: string | null): void => {
+    const server = toolName ? splitMCPToolKey(toolName)[1] : undefined;
+    if (server && !recorded.has(server)) {
+      recorded.set(server, undefined);
+    }
+  };
+  agentTools.forEach(addTool);
+  for (const { tool_name: toolName, payload } of trace) {
+    addTool(toolName);
+    payload?.available_tools?.forEach(addTool);
+    payload?.mcp_servers?.forEach(({ name, title }) => {
+      if (name) {
+        recorded.set(name, nonBlank(title) ?? recorded.get(name));
+      }
+    });
+  }
+  return Object.fromEntries(
+    [...recorded].flatMap(([name, title]) => {
+      const current = nonBlank(mcpConfig?.[name]?.title) ?? title;
+      return current ? [[name, current]] : [];
+    }),
+  );
+}
+
+/** A stored skill id; anything else in an agent's list would fail the whole lookup. */
+const OBJECT_ID = /^[0-9a-f]{24}$/i;
+
+/**
+ * The saved agent's settings when the turn ran. Its knowledge bases, skills and linked agents are named
+ * best-effort, by id otherwise; undefined when there is no agent to read.
+ */
+async function readTraceAgent(
+  tarsId: string,
+  request: TTarsTraceRow,
+  directory: TarsTraceAgentDirectory,
+  baseUrl?: string,
+): Promise<TTarsTraceAgent | undefined> {
+  const agentId = savedAgentId(request.payload?.agent_id);
+  if (agentId == null) {
+    return undefined;
+  }
+  try {
+    const agent = await directory.findAgentHistory(agentId);
+    if (!agent) {
+      return undefined;
+    }
+    const found = tarsAgentSettingsAt(
+      agent,
+      request.started_at,
+      request.payload?.agent_fingerprint,
+    );
+    const linked = tarsLinkedAgentIds(agentId, found.settings);
+    const linkedIds = [...new Set([...linked.handoffs, ...linked.subagents])];
+    const picksKnowledge = Object.values(found.settings.tars_knowledge_bases ?? {}).some(
+      (picks) => Array.isArray(picks) && picks.length > 0,
+    );
+    const skillIds = tarsPickedSkillIds(found.settings).filter((id) => OBJECT_ID.test(id));
+    const [agents, skills, pickers] = await Promise.allSettled([
+      linkedIds.length ? directory.findAgents(linkedIds) : [],
+      skillIds.length ? directory.findSkills(skillIds) : [],
+      picksKnowledge ? fetchAuditPickerData(tarsId, baseUrl) : undefined,
+    ]);
+    return toTarsTraceAgent(agentId, found, {
+      agents: new Map(
+        (agents.status === 'fulfilled' ? agents.value : []).map(({ id, name }) => [
+          id,
+          nonBlank(name) ?? id,
+        ]),
+      ),
+      skills: new Map(
+        (skills.status === 'fulfilled' ? skills.value : []).map(({ _id, name }) => [
+          _id.toString(),
+          name,
+        ]),
+      ),
+      knowledgeBases: new Map(
+        toOptions(pickers.status === 'fulfilled' ? pickers.value?.knowledge_bases : undefined).map(
+          ({ id, label }) => [id, label],
+        ),
+      ),
+    });
+  } catch (error) {
+    logger.warn('[tars-audit] Could not read the settings of the agent a trace ran', error);
+    return undefined;
+  }
+}
+
+/**
+ * Adds what LibreChat calls the agent and MCP servers a mirrored trace holds by id. The
+ * current name wins, as in the report's list; the one recorded with the turn stands in once
+ * the agent or server is gone. The saved agent's settings at the time ride along
+ * ({@link readTraceAgent}). pwc_tars's own traces are returned as they are.
+ */
+export async function nameTarsMessageTrace(
+  tarsId: string,
+  trace: TTarsMessageTrace,
+  { directory, mcpConfig }: TarsTraceNameSources,
+  baseUrl?: string,
+): Promise<TTarsMessageTrace> {
+  const request = trace.trace.find((row) => row.event_type === 'request');
+  if (request?.payload?.source !== TARS_MIRROR_SOURCE) {
+    return trace;
+  }
+  const [agentName, agent] = await Promise.all([
+    nameTraceAgent(request.payload, directory),
+    readTraceAgent(tarsId, request, directory, baseUrl),
+  ]);
+  const names: TTarsTraceNames = {
+    ...(agentName !== undefined && { agent: agentName }),
+    servers: nameTraceServers(trace.trace, mcpConfig, agent?.tools),
+  };
+  return { ...trace, names, ...(agent && { agent }) };
 }
 
 /**

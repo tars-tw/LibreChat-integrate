@@ -18,7 +18,7 @@ import type BarComponent from '../Composer/Bar';
 import type { ChatFormValues } from '~/common';
 import { createMessageCache } from '~/Providers/ChatHostContext';
 import { ChatContext, ChatFormProvider } from '~/Providers';
-import { startupConfig, stubRequests } from 'test/requests';
+import { replayAtom } from '~/components/Tars/Replay/state';
 import { TargetContext } from '~/Providers/TargetContext';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import { SteerHostTestProvider } from 'test/steerHost';
@@ -332,6 +332,37 @@ describe('ChatForm action bar', () => {
     expect(screen.queryByTestId('during-run-send-button')).not.toBeInTheDocument();
   }, 20000);
 });
+
+/** Losing the mount drops a replayed turn's switches, files and picks without any error. */
+test('mounts the TARS replay notice above the composer', async () => {
+  renderComposer();
+  await screen.findByTestId('text-input');
+  expect(screen.queryByText('Replay')).not.toBeInTheDocument();
+  act(() =>
+    getDefaultStore().set(replayAtom, {
+      plan: {
+        messageId: 'm-0',
+        settings: { endpoint: EModelEndpoint.openAI, model: 'gpt-4o' },
+        prompt: 'question',
+        picks: { quotes: [], manualSkills: [], reasoning: null },
+        switches: {},
+        ragSelection: null,
+        servers: [],
+        knowledgeBases: [],
+        agentDrift: null,
+        history: [],
+        memory: [],
+        leftOut: [],
+        hasFiles: false,
+      },
+      carried: { messages: 0, toolCalls: 0, files: 0, memories: 0 },
+      files: [],
+    }),
+  );
+  expect(await screen.findByText('Replay')).toBeInTheDocument();
+  act(() => getDefaultStore().set(replayAtom, null));
+  expect(screen.queryByText('Replay')).not.toBeInTheDocument();
+}, 20000);
 
 describe('ChatForm while a reply streams', () => {
   const turn = (text: string): TMessage[] =>

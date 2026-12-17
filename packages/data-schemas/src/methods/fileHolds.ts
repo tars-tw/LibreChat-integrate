@@ -4,12 +4,14 @@ import type { IMongoFile } from '~/types';
 import { getTenantId, SYSTEM_TENANT_ID } from '~/config/tenantContext';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 
-/** Uploads made for an agent, an assistant, a skill or an avatar follow their own retention rules. */
+/** Uploads made for an agent, an assistant, a skill or an avatar follow their own retention rules,
+ *  and a replay's copy of someone else's file goes on its date whatever still names it. */
 export const UNHELD_CONTEXTS: string[] = [
   FileContext.agents,
   FileContext.assistants,
   FileContext.skill_file,
   FileContext.avatar,
+  FileContext.tars_replay,
 ];
 
 /** What references an upload: a holder that never ends has no `expiredAt`. */

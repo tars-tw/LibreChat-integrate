@@ -94,6 +94,7 @@ import useProjectNotice from '~/hooks/Input/useProjectNotice';
 import { useTargetContext } from '~/Providers/TargetContext';
 import useAttachTarget from '~/hooks/Input/useAttachTarget';
 import { handedComposerFilesFamily } from '~/store/handoff';
+import ReplayNotice from '~/components/Tars/Replay/Notice';
 import { chatDirectionAtom } from '~/store/chatDirection';
 import { DraftField, DraftHints } from './Composer/Draft';
 import UpdateComposer from '~/components/Update/Composer';
@@ -873,6 +874,13 @@ const ChatForm = memo(function ChatForm({
       }
       queue={
         <>
+          {routed && (
+            <ReplayNotice
+              conversationId={conversationId ?? Constants.NEW_CONVO}
+              conversation={conversation}
+              sending={isSubmitting}
+            />
+          )}
           {quotaGuard.exceeded && (
             <div
               role="status"

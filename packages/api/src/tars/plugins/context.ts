@@ -49,19 +49,25 @@ const partText = (part: ContentPart | undefined): string => {
  * `tars_trace` attachment and the message text is only the model's closing
  * line, so it is put back in front of that line.
  */
-const pluginAnswers = (message: StoredMessage): string[] =>
+const pluginAnswers = (message: Pick<StoredMessage, 'attachments'>): string[] =>
   (message.attachments ?? []).flatMap((attachment) => {
     const answer =
       attachment.type === Tools.tars_trace ? attachment[Tools.tars_trace]?.step?.answer : undefined;
     return answer?.trim() ? [answer.trim()] : [];
   });
 
-/** What the message said to the user: plugin answers, then its text parts (or `text`). */
-const messageText = (message: StoredMessage): string => {
-  const fromParts = Array.isArray(message.content)
-    ? message.content.map(partText).filter(Boolean).join('\n')
-    : '';
-  const text = (fromParts || message.text || '').trim();
+/**
+ * What the message said to the user: plugin answers, then its text parts, else
+ * `text`. A reply with parts but no text part said nothing: when the user stops one,
+ * LibreChat stores the model's thinking in `text`.
+ */
+export const tarsMessageText = (
+  message: Omit<StoredMessage, 'messageId' | 'parentMessageId'>,
+): string => {
+  const parts = Array.isArray(message.content) ? message.content : [];
+  const fromParts = parts.map(partText).filter(Boolean).join('\n');
+  const saidNothing = !message.isCreatedByUser && parts.length > 0;
+  const text = (fromParts || (saidNothing ? '' : message.text) || '').trim();
   const answers = message.isCreatedByUser ? [] : pluginAnswers(message);
   return [...answers, text].filter(Boolean).join('\n\n');
 };
@@ -90,7 +96,7 @@ export async function loadTarsPluginHistory(
     if (!row) {
       break;
     }
-    const content = messageText(row);
+    const content = tarsMessageText(row);
     if (content) {
       chain.push({ role: row.isCreatedByUser ? 'user' : 'assistant', content });
     }

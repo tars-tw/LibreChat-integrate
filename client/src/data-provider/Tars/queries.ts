@@ -80,6 +80,7 @@ import type {
   TTarsAuditReport,
   TTarsAuditOptionsResponse,
   TTarsMessageTrace,
+  TTarsReplaySource,
   TTarsTicket,
   TTarsTicketDetail,
   TTarsTicketsResponse,
@@ -1162,6 +1163,18 @@ export const useTarsAuditMessageTraceQuery = (
       ...adminQueryOptions,
       ...config,
     },
+  );
+};
+
+/** Admin: what is left of the conversation an audited turn followed, for a replay to bring along. */
+export const useTarsReplaySourceQuery = (
+  messageId: string,
+  config?: UseQueryOptions<TTarsReplaySource>,
+): QueryObserverResult<TTarsReplaySource> => {
+  return useQuery<TTarsReplaySource>(
+    [QueryKeys.tarsReplaySource, messageId],
+    () => dataService.getTarsReplaySource(messageId),
+    { cacheTime: 0, retry: false, ...adminQueryOptions, ...config },
   );
 };
 

@@ -1,5 +1,6 @@
 import { TARS_TRACE_EVENT } from 'librechat-data-provider';
 import type { TTarsTraceRow, TTarsJsonField, TTarsTracePayload } from 'librechat-data-provider';
+import type { ChartRow } from './layout';
 import { rowDurationMs } from './time';
 import { stringList } from './values';
 import { rowTurn } from './layout';
@@ -23,7 +24,7 @@ function parseJsonIfString(val: TTarsJsonField): TTarsJsonField {
  * displayed in the trace detail dialog card.
  */
 export function buildDetailExportJson(
-  row: TTarsTraceRow,
+  row: TTarsTraceRow & Pick<ChartRow, '_cancelled'>,
   call: TTarsTraceRow | undefined,
   result: TTarsTraceRow | undefined,
 ): TraceDetailExport {
@@ -44,7 +45,8 @@ export function buildDetailExportJson(
     }
 
     if (primary.ok != null) {
-      data.status = primary.ok ? 'success' : 'error';
+      const status = primary.ok ? 'success' : 'error';
+      data.status = row._cancelled ? 'cancelled' : status;
       data.ok = primary.ok;
     }
 

@@ -1,19 +1,19 @@
 import { FileOutput } from 'lucide-react';
 import type { TraceSummary } from '../summary';
-import { Row, None, Group, Section, SECTION_TINTS } from '../Parts';
+import { Row, None, Group, Section } from '../Parts';
 import { useLocalize } from '~/hooks';
 
 /** The file-generation settings the request carried. */
 export default function TraceFiles({ summary }: { summary: TraceSummary }) {
   const localize = useLocalize();
   const { rawPayload, rawTruncated, styleEntries } = summary;
+  /** LibreChat's 產生檔案 takes no settings up front; what it made is on the timeline. */
+  if (summary.mirrored) {
+    return null;
+  }
 
   return (
-    <Section
-      icon={FileOutput}
-      tint={SECTION_TINTS.files}
-      title={localize('com_ui_tars_audit_trace_file_generate_settings')}
-    >
+    <Section icon={FileOutput} title={localize('com_ui_tars_audit_trace_file_generate_settings')}>
       {rawTruncated && <None>—</None>}
       {!rawTruncated && !rawPayload.is_file_generate_active && (
         <None>{localize('com_ui_tars_audit_trace_file_generate_not_active')}</None>

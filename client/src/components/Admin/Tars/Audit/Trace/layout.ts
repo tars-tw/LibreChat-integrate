@@ -7,6 +7,7 @@ import type {
   TTarsTracePayload,
 } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
+import { stripCitations } from '~/utils/citations';
 import { formatJSON } from '~/utils/json';
 import { ownValue } from './values';
 
@@ -31,6 +32,8 @@ export type ChartRow = TTarsTraceRow & {
   _end: number;
   _track: TraceTrack;
   _lane?: number;
+  /** The run stopped before this call returned, so it neither worked nor failed. */
+  _cancelled?: boolean;
 };
 
 export type StatusMarker = TTarsTraceRow & { _start: number };
@@ -364,7 +367,7 @@ export function planStatusLabel(t: Localize, status: string | null | undefined):
  */
 export function historyContentText(content: TTarsJsonField | undefined): string {
   if (typeof content === 'string') {
-    return content;
+    return stripCitations(content);
   }
   if (Array.isArray(content)) {
     return content
@@ -374,7 +377,7 @@ export function historyContentText(content: TTarsJsonField | undefined): string 
         }
         if (part && typeof part === 'object' && !Array.isArray(part)) {
           if (typeof part.text === 'string') {
-            return part.text;
+            return stripCitations(part.text);
           }
           if (typeof part.type === 'string') {
             return `[${part.type}]`;
@@ -555,36 +558,27 @@ export function groupToolRows(
 }
 
 /**
- * Top-level call count plus a success/fail split that always sums to it. A call
- * with no failure counts as success, including one aborted before its result
- * arrived — a deliberate simplification. A delegate's own sub-calls failing does
+ * Top-level call count plus a success/fail/cancelled split that always sums to it.
+ * Only a LibreChat call is ever marked cancelled; a pwc_tars one aborted before its
+ * result arrived counts as success, a deliberate simplification. A delegate's own sub-calls failing does
  * not make the delegate call itself a failure.
  */
 export function toolCallStats(topToolRows: ChartRow[]): {
   toolCallTotal: number;
   toolSuccessCount: number;
   toolFailDisplayCount: number;
-  toolCallTone: Tone | null;
+  toolCancelledCount: number;
 } {
-  const failCount = topToolRows.filter((row) => row.ok === false).length;
+  const cancelledCount = topToolRows.filter((row) => row._cancelled).length;
+  const failCount = topToolRows.filter((row) => row.ok === false && !row._cancelled).length;
   const toolCallTotal = topToolRows.length;
-  const toolSuccessCount = toolCallTotal - failCount;
+  const toolSuccessCount = toolCallTotal - failCount - cancelledCount;
   return {
     toolCallTotal,
     toolSuccessCount,
     toolFailDisplayCount: failCount,
-    toolCallTone: toolCallTone(toolCallTotal, failCount),
+    toolCancelledCount: cancelledCount,
   };
-}
-
-function toolCallTone(total: number, failCount: number): Tone | null {
-  if (total === 0) {
-    return null;
-  }
-  if (failCount === 0) {
-    return 'good';
-  }
-  return failCount === total ? 'bad' : 'warn';
 }
 
 /**
@@ -660,4 +654,17 @@ export function buildWaitRegions(
     }
   }
   return regions;
+}
+
+/** A recalled memory's kind, as the memory panel names it; a kind it does not know stays as stored. */
+export function memoryTypeLabel(localize: Localize, type: string | null | undefined): string {
+  const kind = type?.toLowerCase();
+  if (kind === 'profile') {
+    return localize('com_ui_tars_memory_section_profile');
+  }
+  /** `cross_semantic` is the same kind of memory, from another conversation. */
+  if (kind === 'semantic' || kind === 'cross_semantic') {
+    return localize('com_ui_tars_memory_section_semantic');
+  }
+  return type || '—';
 }

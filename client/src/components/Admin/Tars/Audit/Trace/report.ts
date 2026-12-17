@@ -7,22 +7,37 @@ import {
   fmtClock,
   fmtValue,
   labelForRow,
-  requestFlag,
   statusLabel,
   fmtJsonInline,
   pairedToolRows,
   planStatusLabel,
   statusKindLabel,
+  memoryTypeLabel,
   historyRoleLabel,
   historyContentText,
   reasoningEffortLabel,
 } from './layout';
+import {
+  turnAgentLabel,
+  turnToolNames,
+  mirroredEffort,
+  agentToolRows,
+  agentSettingRows,
+  agentVersionNote,
+  agentVersionLabel,
+  availableToolRows,
+  TURN_TOOL_LABEL_KEYS,
+  USAGE_SOURCE_LABEL_KEYS,
+} from './turn';
+import { noReplyKey, callOutcomeLabel, finishReasonLabel, TOOL_USE_LABEL_KEYS } from './outcome';
+import { ragStats, noMemoryKey, knowledgeNoteKey, hasRetrievalSettings } from './summary';
 import { memoryDocumentId, labeledMemoryDocuments } from './documents';
 import { breakdownShares, formatBreakdownText } from './breakdown';
+import { tarsSwitchLabel, resolveTarsSwitches } from './switches';
 import { fixedNumber, stringList } from './values';
-import { finishReasonLabel } from './outcome';
+import { modelPathText } from './provider';
+import { modelSettings } from './settings';
 import { fmtTimestamp } from './time';
-import { ragStats } from './summary';
 
 /** Suggested-question timing fields, in the order the card lists them. */
 export const SUGGEST_TIMING_FIELDS = [
@@ -44,14 +59,12 @@ type ReportWriter = {
   field: (label: string, value: string | number | null | undefined) => void;
   /** null means unknown (truncated request_raw), which must not print as off. */
   onOff: (on: boolean | null) => string;
-  /** A request switch, or null when the truncated request_raw cannot say. */
-  flag: (value: unknown) => boolean | null;
   text: () => string;
 };
 
 type ReportSection = (w: ReportWriter, summary: TraceSummary) => void;
 
-function createReportWriter(t: Localize, summary: TraceSummary): ReportWriter {
+function createReportWriter(t: Localize): ReportWriter {
   const COLON = t('com_ui_tars_audit_trace_colon');
   const lines: string[] = [];
   const push = (line = '') => {
@@ -75,7 +88,6 @@ function createReportWriter(t: Localize, summary: TraceSummary): ReportWriter {
       }
       return on ? t('com_ui_tars_audit_trace_on') : t('com_ui_tars_audit_trace_off');
     },
-    flag: (value) => requestFlag(summary.rawTruncated, value),
     text: () => lines.join('\n'),
   };
 }
@@ -86,6 +98,9 @@ const writeHeader: ReportSection = (w, s) => {
   w.field(t('com_ui_tars_audit_trace_message_id'), s.message.id);
   w.field(t('com_ui_tars_audit_trace_conversation_id'), s.message.conversation_id);
   w.field(t('com_ui_tars_audit_trace_export_time'), new Date().toISOString());
+  if (s.rawPayload.replay_of) {
+    w.push(t('com_ui_tars_audit_trace_replay_banner', { id: s.rawPayload.replay_of }));
+  }
   if (s.notAppliedRow) {
     w.push(t('com_ui_tars_audit_trace_regenerate_not_applied_banner'));
   } else if (s.unappliedRegenerateCount > 0) {
@@ -111,24 +126,49 @@ const writeIdentity: ReportSection = (w, s) => {
     t('com_ui_tars_audit_trace_user'),
     s.user?.username || t('com_ui_tars_audit_trace_user_deleted'),
   );
-  w.field(t('com_ui_tars_audit_trace_model_label'), s.message.model_name);
+  if (s.mirrored) {
+    const version = agentVersionLabel(t, s.agent);
+    const label = turnAgentLabel(t, s.requestRow, s.names);
+    w.field(t('com_ui_tars_audit_col_agent'), version ? `${label}${w.DOT}${version}` : label);
+  }
   w.field(
-    t('com_ui_tars_audit_trace_reasoning_effort'),
-    s.rawTruncated ? '—' : reasoningEffortLabel(t, s.rawPayload.reasoning_effort),
+    t('com_ui_tars_audit_trace_model_label'),
+    modelPathText(s.provider, s.message.model_name),
+  );
+  const effort = s.rawPayload.reasoning_effort;
+  w.field(
+    t(s.mirrored ? 'com_endpoint_reasoning_effort' : 'com_ui_tars_audit_trace_reasoning_effort'),
+    s.rawTruncated ? '—' : reasoningEffortLabel(t, s.mirrored ? mirroredEffort(effort) : effort),
   );
 };
 
-/** A switch line, followed by what it reached (`→ a、b`) when anything is named. */
-const writeSwitch = (
-  w: ReportWriter,
-  label: string,
-  on: boolean | null,
-  names?: readonly string[] | null,
-) => {
-  w.field(label, w.onOff(on));
-  if (names?.length) {
-    w.push(`  → ${names.join(w.SEP)}`);
+/** A LibreChat turn's tools, each with whether it was used and what it reached. */
+const writeTurnTools: ReportSection = (w, s) => {
+  const { t } = w;
+  const { tools, recorded } = s.turnTools;
+  tools.forEach((tool) => {
+    w.field(t(TURN_TOOL_LABEL_KEYS[tool.kind]), t(TOOL_USE_LABEL_KEYS[tool.use]));
+    if (tool.names.length) {
+      w.push(`  → ${turnToolNames(t, s.names, tool).join(w.SEP)}`);
+    }
+  });
+  if (!recorded) {
+    w.push(t('com_ui_tars_audit_trace_tools_unrecorded'));
+  } else if (!tools.length) {
+    w.push(t('com_ui_tars_audit_trace_tools_none'));
   }
+};
+
+/** pwc_tars's own chat: every switch it has, whether the run used it and what it reached (`→ a、b`). */
+const writeTarsSwitches: ReportSection = (w, s) => {
+  const { t } = w;
+  resolveTarsSwitches(s).forEach(({ kind, on, use, names }) => {
+    const usage = t(TOOL_USE_LABEL_KEYS[use]);
+    w.field(tarsSwitchLabel(t, kind), on ? `${w.onOff(on)}${w.DOT}${usage}` : w.onOff(on));
+    if (names.length) {
+      w.push(`  → ${names.join(w.SEP)}`);
+    }
+  });
 };
 
 const writeRequestConfig: ReportSection = (w, s) => {
@@ -147,80 +187,26 @@ const writeRequestConfig: ReportSection = (w, s) => {
       t('com_ui_tars_audit_trace_records_unit', { count: provenance?.image_input_count ?? 0 }),
     );
   }
-  writeSwitch(
-    w,
-    t('com_ui_tars_audit_trace_database'),
-    w.flag(rawPayload.is_database_bound),
-    request?.database_names,
-  );
-  writeSwitch(w, t('com_ui_tars_audit_trace_web_search'), w.flag(rawPayload.is_enable_web_search));
-  writeSwitch(
-    w,
-    t('com_ui_tars_audit_trace_kb_retrieval'),
-    !!request?.knowledge_base_names?.length,
-    request?.knowledge_base_names,
-  );
-  const fileType =
-    rawPayload.is_file_generate_active && rawPayload.file_generate_type
-      ? [String(rawPayload.file_generate_type).toUpperCase()]
-      : null;
-  writeSwitch(
-    w,
-    t('com_ui_tars_audit_trace_file_generate'),
-    w.flag(rawPayload.is_file_generate_active),
-    fileType,
-  );
-  writeSwitch(
-    w,
-    t('com_ui_tars_audit_trace_suggested_question'),
-    w.flag(rawPayload.is_enable_suggested_questions !== false),
-  );
-  writeSwitch(
-    w,
-    'MCP',
-    w.flag(rawPayload.is_mcp_enabled),
-    stringList(provenance?.mcp_servers?.map((server) => server.name)),
-  );
-  writeSwitch(
-    w,
-    'Langflow',
-    s.isLangflowRoute || w.flag(rawPayload.is_enable_langflow),
-    request?.langflow_names,
-  );
-  if (rawPayload.is_regenerate) {
-    w.field(t('com_ui_tars_audit_trace_regenerate'), t('com_ui_tars_audit_trace_yes'));
+  if (s.mirrored) {
+    writeTurnTools(w, s);
+  } else {
+    writeTarsSwitches(w, s);
   }
   if (request?.system_version) {
     w.field(t('com_ui_tars_audit_trace_system_version'), request.system_version);
   }
 };
 
-/** Tool calls, tokens, status and speed; a Langflow-routed message has none of these. */
-const writeRunStats: ReportSection = (w, s) => {
+/** How the run ended and how long it took; a Langflow-routed message records neither, nor its usage. */
+const writeResult: ReportSection = (w, s) => {
   if (s.isLangflowRoute) {
     return;
   }
   const { t } = w;
   w.section(
-    `${t('com_ui_tars_audit_trace_tool_calls')} / ${t('com_ui_tars_audit_trace_token_usage')} / ${t('com_ui_tars_audit_trace_status')}`,
-  );
-  w.field(
-    t('com_ui_tars_audit_trace_tool_calls'),
-    t('com_ui_tars_audit_trace_tool_call_breakdown', {
-      total: s.toolCallTotal,
-      success: s.toolSuccessCount,
-      fail: s.toolFailDisplayCount,
-    }),
-  );
-  w.field(
-    t('com_ui_tars_audit_trace_token_usage'),
-    `${t('com_ui_tars_audit_trace_input')} ${s.totalIn}  ${t('com_ui_tars_audit_trace_output')} ${s.totalOut}`,
+    `${t('com_ui_tars_audit_trace_status')} / ${t('com_ui_tars_audit_trace_response_latency')}`,
   );
   w.field(t('com_ui_tars_audit_trace_status'), statusLabel(t, s.statusCode, s.isAborted));
-  w.field(
-    t('com_ui_tars_audit_trace_sent_at'),
-    fmtTimestamp(s.message.created_at || s.requestRow?.started_at || s.trace?.[0]?.started_at),
-  );
   if (s.errorMessage) {
     w.field(t('com_ui_tars_audit_trace_status_reason'), s.errorMessage);
   }
@@ -230,6 +216,49 @@ const writeRunStats: ReportSection = (w, s) => {
       fmtMs(Math.round((s.message.response_latency ?? 0) * 1000), t),
     );
   }
+  const shares = breakdownShares(s);
+  if (shares.length > 0) {
+    w.field(t('com_ui_tars_audit_trace_duration_breakdown'), formatBreakdownText(shares, t));
+  }
+  if (s.toolWaitDurationMs > 0) {
+    w.field(t('com_ui_tars_audit_trace_tool_wait_duration'), fmtMs(s.toolWaitDurationMs, t));
+  }
+  w.field(t('com_ui_tars_audit_trace_sent_at'), fmtTimestamp(s.sentAt));
+};
+
+/** What the run cost: tokens, tool calls and speed. */
+const writeUsage: ReportSection = (w, s) => {
+  if (s.isLangflowRoute) {
+    return;
+  }
+  const { t } = w;
+  w.section(
+    `${t('com_ui_tars_audit_trace_token_usage')} / ${t('com_ui_tars_audit_trace_tool_calls')}`,
+  );
+  const thinking =
+    s.totalReasoning > 0
+      ? t('com_ui_tars_audit_trace_output_thinking', { tokens: s.totalReasoning })
+      : '';
+  w.field(
+    t('com_ui_tars_audit_trace_token_usage'),
+    `${t('com_ui_tars_audit_trace_input')} ${s.totalIn}  ${t('com_ui_tars_audit_trace_output')} ${s.totalOut}${thinking}${s.mirrored && s.usageEstimated ? `  ${t('com_ui_tars_audit_trace_estimated')}` : ''}`,
+  );
+  w.field(
+    t('com_ui_tars_audit_trace_tool_calls'),
+    s.toolCallTotal === 0
+      ? '0'
+      : t(
+          s.toolCancelledCount > 0
+            ? 'com_ui_tars_audit_trace_tool_call_breakdown_cancelled'
+            : 'com_ui_tars_audit_trace_tool_call_breakdown',
+          {
+            total: s.toolCallTotal,
+            success: s.toolSuccessCount,
+            fail: s.toolFailDisplayCount,
+            cancelled: s.toolCancelledCount,
+          },
+        ),
+  );
   if (s.promptTps != null) {
     w.field(
       t('com_ui_tars_audit_trace_prompt_tps'),
@@ -242,15 +271,8 @@ const writeRunStats: ReportSection = (w, s) => {
       t('com_ui_tars_audit_trace_tokens_per_second', { tps: s.tps.toFixed(2) }),
     );
   }
-  const shares = breakdownShares(s);
-  if (shares.length > 0) {
-    w.field(t('com_ui_tars_audit_trace_duration_breakdown'), formatBreakdownText(shares, t));
-  }
   if (s.generationDurationMs > 0) {
     w.field(t('com_ui_tars_audit_trace_generation_duration'), fmtMs(s.generationDurationMs, t));
-  }
-  if (s.toolWaitDurationMs > 0) {
-    w.field(t('com_ui_tars_audit_trace_tool_wait_duration'), fmtMs(s.toolWaitDurationMs, t));
   }
 };
 
@@ -309,8 +331,7 @@ function writeTimelineStep(
     row.event_type === TARS_TRACE_EVENT.langflowRoute;
   let outcome = '';
   if (hasOutcome) {
-    outcome =
-      row.ok === false ? t('com_ui_tars_audit_trace_fail') : t('com_ui_tars_audit_trace_success');
+    outcome = callOutcomeLabel(t, row);
   }
   w.push(
     `[${track}] ${labelForRow(t, row)} | ${fmtClock(row.started_at)} → ${fmtClock(row.ended_at)} | ${fmtMs(duration, t)}${outcome ? ` | ${outcome}` : ''}`,
@@ -359,12 +380,10 @@ const writeTimeline: ReportSection = (w, s) => {
 const writeResponse: ReportSection = (w, s) => {
   const { t } = w;
   w.section(t('com_ui_tars_audit_trace_system_response'));
-  w.push(
-    s.message.response ||
-      (s.isLangflowRoute
-        ? t('com_ui_tars_audit_trace_langflow_no_response')
-        : t('com_ui_tars_audit_trace_aborted_no_response')),
-  );
+  if (s.regenerated) {
+    w.field(t('com_ui_tars_audit_trace_regenerate'), t('com_ui_tars_audit_trace_yes'));
+  }
+  w.push(s.replyText || t(noReplyKey(s)));
 };
 
 const writeSuggestedQuestions = (w: ReportWriter, row: TTarsTraceRow) => {
@@ -388,7 +407,11 @@ const writeClarification = (w: ReportWriter, row: TTarsTraceRow) => {
   w.push(
     `  ${t('com_ui_tars_audit_trace_clarification_question')}${COLON}${row.payload?.question || '—'}`,
   );
-  const options = stringList(row.payload?.options?.map((option) => option.label));
+  const options = stringList(
+    Array.isArray(row.payload?.options)
+      ? row.payload.options.map((option) => option?.label)
+      : undefined,
+  );
   if (options.length) {
     w.push(`  ${t('com_ui_tars_audit_trace_clarification_options')}${COLON}${options.join(w.SEP)}`);
   }
@@ -443,7 +466,7 @@ const writeNotices: ReportSection = (w, s) => {
 const writeUserInfo: ReportSection = (w, s) => {
   const { t, SEP } = w;
   w.section(t('com_ui_tars_audit_trace_more_user_info'));
-  w.field('Email', s.user?.email);
+  w.field(t('com_auth_email'), s.user?.email);
   w.field(
     t('com_ui_tars_audit_trace_user_groups'),
     s.user?.user_groups?.length ? s.user.user_groups.map((group) => group.name).join(SEP) : null,
@@ -454,24 +477,27 @@ const writeUserInfo: ReportSection = (w, s) => {
 
 const writeUserMemory: ReportSection = (w, s) => {
   const { t, COLON, DOT } = w;
-  w.push(`${t('com_ui_tars_audit_trace_user_memory')}${COLON}`);
   const memory = s.memoryRow?.payload;
-  if (memory && (memory.retrieval_ms != null || memory.context_available === false)) {
+  if (s.mirrored && !memory) {
+    return;
+  }
+  w.push(
+    `${t(s.mirrored ? 'com_ui_tars_memory_title' : 'com_ui_tars_audit_trace_user_memory')}${COLON}`,
+  );
+  const unread = !s.mirrored && memory?.context_available === false;
+  if (memory && (memory.retrieval_ms != null || unread)) {
     const recall = memory.retrieval_ms != null ? fmtMs(Math.round(memory.retrieval_ms), t) : '—';
-    const unavailable =
-      memory.context_available === false
-        ? `${DOT}${t('com_ui_tars_audit_trace_memory_not_available')}`
-        : '';
+    const unavailable = unread ? `${DOT}${t('com_ui_tars_audit_trace_memory_not_available')}` : '';
     w.push(`  ${t('com_ui_tars_audit_trace_memory_recall')}${COLON}${recall}${unavailable}`);
   }
   if (!memory?.records?.length) {
-    w.push(`  ${t('com_ui_tars_audit_trace_not_triggered')}`);
+    w.push(`  ${t(noMemoryKey(s))}`);
     return;
   }
   memory.records.forEach((record) => {
-    const score = typeof record.score === 'number' ? record.score.toFixed(4) : record.score;
+    const score = fixedNumber(record.score, 2);
     w.push(
-      `  [${record.memory_type}]${DOT}${t('com_ui_tars_audit_trace_similarity')} ${score}${DOT}${t('com_ui_tars_audit_trace_created_at')} ${(record.created_at || '').slice(0, 10)}`,
+      `  [${memoryTypeLabel(t, record.memory_type)}]${DOT}${t('com_ui_tars_audit_trace_similarity')} ${score}${DOT}${t('com_ui_tars_audit_trace_created_at')} ${(record.created_at || '').slice(0, 10)}`,
     );
     w.pushIndented(String(record.content || ''), '    ');
   });
@@ -479,8 +505,13 @@ const writeUserMemory: ReportSection = (w, s) => {
 
 const writeLongTermMemory: ReportSection = (w, s) => {
   const { t, COLON } = w;
-  w.push(`${t('com_ui_tars_audit_trace_long_term_memory')}${COLON}`);
   const documents = s.longTermRow?.payload?.documents ?? [];
+  if (s.mirrored && !documents.length) {
+    return;
+  }
+  w.push(
+    `${t(s.mirrored ? 'com_ui_tars_audit_trace_chat_attachments' : 'com_ui_tars_audit_trace_long_term_memory')}${COLON}`,
+  );
   const websites = s.longTermRow?.payload?.websites ?? [];
   if (documents.some((doc) => memoryDocumentId(doc))) {
     w.push(`  ${t('com_ui_tars_audit_trace_download_in_panel')}`);
@@ -501,9 +532,13 @@ const writeLongTermMemory: ReportSection = (w, s) => {
 
 const writeKnowledgeRetrieval: ReportSection = (w, s) => {
   const { t, COLON, SEP } = w;
+  const note = knowledgeNoteKey(s);
+  if (!s.ragRows.length && note == null) {
+    return;
+  }
   w.push(`${t('com_ui_tars_audit_trace_kb_retrieval')}${COLON}`);
-  if (!s.ragRows.length) {
-    w.push(`  ${t('com_ui_tars_audit_trace_not_enabled')}`);
+  if (!s.ragRows.length && note != null) {
+    w.push(`  ${t(note)}`);
     return;
   }
   s.ragRows.forEach((row) => {
@@ -536,13 +571,16 @@ const writeKnowledgeRetrieval: ReportSection = (w, s) => {
 /** Earlier tool results replayed into the prompt, the web pages read and the schema injected. */
 const writeInjectedContext: ReportSection = (w, s) => {
   const { t, COLON } = w;
-  w.push(`${t('com_ui_tars_audit_trace_prior_tool_context')}${COLON}`);
   const replay = s.toolContextRow?.payload;
-  if (replay?.text) {
-    w.push(`  ${t('com_ui_tars_audit_trace_records_unit', { count: replay.entry_count || 0 })}`);
-    w.pushIndented(replay.text, '  ');
-  } else {
-    w.push(`  ${t('com_ui_tars_audit_trace_not_triggered')}`);
+  /** pwc_tars takes no replay rows from LibreChat, so a mirrored turn has nothing to say here. */
+  if (!s.mirrored) {
+    w.push(`${t('com_ui_tars_audit_trace_prior_tool_context')}${COLON}`);
+    if (replay?.text) {
+      w.push(`  ${t('com_ui_tars_audit_trace_records_unit', { count: replay.entry_count || 0 })}`);
+      w.pushIndented(replay.text, '  ');
+    } else {
+      w.push(`  ${t('com_ui_tars_audit_trace_not_triggered')}`);
+    }
   }
   if (s.webSources.length) {
     w.push(`${t('com_ui_tars_audit_trace_web_sources')}${COLON}`);
@@ -596,7 +634,7 @@ type Provenance = NonNullable<TTarsTraceRow['payload']>;
 
 const writeRetrievalSettings = (w: ReportWriter, provenance: Provenance) => {
   const { t, COLON } = w;
-  w.push(`Embedding${COLON}`);
+  w.push(`${t('com_ui_tars_audit_trace_embedding')}${COLON}`);
   if (provenance.embedding_profiles?.length) {
     provenance.embedding_profiles.forEach((profile) => {
       const dims =
@@ -617,7 +655,7 @@ const writeRetrievalSettings = (w: ReportWriter, provenance: Provenance) => {
   }
   const params = provenance.retrieval_params;
   if (provenance.rerank_backend) {
-    w.push(`Rerank${COLON}`);
+    w.push(`${t('com_ui_tars_audit_trace_rerank')}${COLON}`);
     w.push(`  ${t('com_ui_tars_audit_trace_engine')}${COLON}${provenance.rerank_backend}`);
     if (provenance.rerank_model_name) {
       w.push(
@@ -646,20 +684,32 @@ const writeRetrievalSettings = (w: ReportWriter, provenance: Provenance) => {
   }
 };
 
-const writeGenerationSettings = (w: ReportWriter, provenance: Provenance) => {
+const writeGenerationSettings = (
+  w: ReportWriter,
+  { provider, mirrored }: TraceSummary,
+  provenance: Provenance,
+  listTools: boolean,
+) => {
   const { t, COLON, SEP } = w;
   w.push(`${t('com_ui_tars_audit_trace_generation')}${COLON}`);
-  w.push(`  ${t('com_ui_tars_audit_trace_model_label')}${COLON}${provenance.model_name || '—'}`);
-  const temperature = provenance.temperature;
   w.push(
-    `  ${t('com_ui_tars_audit_trace_sampling_params')}${COLON}${temperature != null ? fmtJsonInline({ temperature }) : '—'}`,
+    `  ${t('com_ui_tars_audit_trace_model_label')}${COLON}${modelPathText(provider, provenance.model_name) || '—'}`,
   );
-  if (Object.keys(provenance.model_kwargs ?? {}).length) {
+  let params = provenance.model_kwargs;
+  if (mirrored) {
+    const { rows, rest } = modelSettings(t, provenance);
+    rows.forEach(({ label, value }) => w.push(`  ${label}${COLON}${value}`));
+    params = rest;
+  } else {
+    const temperature = provenance.temperature;
     w.push(
-      `  ${t('com_ui_tars_audit_trace_model_call_params')}${COLON}${fmtJsonInline(provenance.model_kwargs)}`,
+      `  ${t('com_ui_tars_audit_trace_sampling_params')}${COLON}${temperature != null ? fmtJsonInline({ temperature }) : '—'}`,
     );
   }
-  if (provenance.available_tools?.length) {
+  if (Object.keys(params ?? {}).length) {
+    w.push(`  ${t('com_ui_tars_audit_trace_model_call_params')}${COLON}${fmtJsonInline(params)}`);
+  }
+  if (listTools && provenance.available_tools?.length) {
     w.push(
       `  ${t('com_ui_tars_audit_trace_available_tools')}${COLON}${provenance.available_tools.join(SEP)}`,
     );
@@ -675,7 +725,69 @@ const writeGenerationSettings = (w: ReportWriter, provenance: Provenance) => {
   }
 };
 
+/** A LibreChat turn's model settings, the tools it offered and who spent the tokens. */
+const writeMirroredModel: ReportSection = (w, s) => {
+  const { t, COLON, SEP } = w;
+  const provenance = s.provenanceRow?.payload;
+  if (provenance && hasRetrievalSettings(provenance)) {
+    w.section(t('com_ui_tars_audit_trace_retrieval_settings'));
+    writeRetrievalSettings(w, provenance);
+  }
+  w.section(t('com_ui_tars_audit_trace_model_params'));
+  if (provenance) {
+    writeGenerationSettings(w, s, provenance, false);
+    const groups = availableToolRows(t, provenance.available_tools ?? [], s.names);
+    if (groups.length) {
+      w.push(`${t('com_ui_tars_audit_trace_available_tools')}${COLON}`);
+      groups.forEach(({ label, tools }) => w.push(`  ${label}${COLON}${tools.join(SEP)}`));
+    }
+  } else {
+    w.push(t('com_ui_tars_audit_trace_no_record'));
+  }
+  if (s.usageShares.some(({ source }) => source !== 'model')) {
+    w.push(`${t('com_ui_tars_audit_trace_token_usage')}${COLON}`);
+    s.usageShares.forEach(({ source, input, output }) =>
+      w.push(
+        `  ${t(USAGE_SOURCE_LABEL_KEYS[source])}${COLON}${t('com_ui_tars_audit_trace_input')} ${input}  ${t('com_ui_tars_audit_trace_output')} ${output}`,
+      ),
+    );
+  }
+};
+
+const writeAgentSettings: ReportSection = (w, { agent, names: traceNames }) => {
+  if (!agent) {
+    return;
+  }
+  const { t, COLON, SEP } = w;
+  const note = agentVersionNote(agent);
+  const version = agentVersionLabel(t, agent);
+  const suffix = note ? ` ${t(note)}` : '';
+  w.section(t('com_ui_tars_audit_trace_agent_settings'));
+  if (version) {
+    w.push(`${t('com_ui_agent_version')}${COLON}${version}${suffix}`);
+  }
+  w.push(
+    `${t('com_ui_tars_audit_trace_agent_updated_at')}${COLON}${fmtTimestamp(agent.updated_at)}${version ? '' : suffix}`,
+  );
+  agentSettingRows(t, agent, SEP).forEach(({ label, value }) => w.push(`${label}${COLON}${value}`));
+  const toolRows = agentToolRows(t, agent, traceNames);
+  if (toolRows.length) {
+    w.push(`${t('com_ui_tools')}${COLON}`);
+    toolRows.forEach(({ label, tools }) => w.push(`  ${label}${COLON}${tools.join(SEP)}`));
+  }
+  if (agent.knowledge_bases.length) {
+    w.push(`${t('com_ui_tars_audit_trace_agent_knowledge')}${COLON}`);
+    agent.knowledge_bases.forEach(({ switch: id, names }) =>
+      w.push(`  ${t(TURN_TOOL_LABEL_KEYS[id])}${COLON}${names.join(SEP)}`),
+    );
+  }
+};
+
 const writeModelParams: ReportSection = (w, s) => {
+  if (s.mirrored) {
+    writeMirroredModel(w, s);
+    return;
+  }
   w.section(w.t('com_ui_tars_audit_trace_model_params'));
   const provenance = s.provenanceRow?.payload;
   if (!provenance) {
@@ -683,10 +795,13 @@ const writeModelParams: ReportSection = (w, s) => {
     return;
   }
   writeRetrievalSettings(w, provenance);
-  writeGenerationSettings(w, provenance);
+  writeGenerationSettings(w, s, provenance, true);
 };
 
 const writeFileGenerate: ReportSection = (w, s) => {
+  if (s.mirrored) {
+    return;
+  }
   const { t, COLON } = w;
   const { rawPayload, styleEntries } = s;
   w.section(t('com_ui_tars_audit_trace_file_generate_settings'));
@@ -726,14 +841,16 @@ const writeFileGenerate: ReportSection = (w, s) => {
 /** The report's sections in print order, one per block of the trace card. */
 const REPORT_SECTIONS: readonly ReportSection[] = [
   writeHeader,
+  writeResult,
   writeIdentity,
+  writeUsage,
   writeRequestConfig,
-  writeRunStats,
   writeQuestion,
   writeTimeline,
   writeResponse,
   writeNotices,
   writeUserInfo,
+  writeAgentSettings,
   writeReferences,
   writeModelParams,
   writeFileGenerate,
@@ -748,7 +865,7 @@ const REPORT_SECTIONS: readonly ReportSection[] = [
  * admin's session, so a printed address would not open from the text file.
  */
 export function buildTraceDownloadText(t: Localize, summary: TraceSummary): string {
-  const writer = createReportWriter(t, summary);
+  const writer = createReportWriter(t);
   REPORT_SECTIONS.forEach((writeSection) => writeSection(writer, summary));
   return writer.text();
 }

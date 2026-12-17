@@ -108,6 +108,41 @@ describe('TARS finish reason seam in the model-end handler', () => {
     expect(tarsFinishReasonOf(collectedUsage[0])).toBe('length');
   });
 
+  it('notes when the model call was sent beside the usage it collected', async () => {
+    const { buildTarsTraceRecords } = jest.requireActual('@librechat/api');
+    const collectedUsage = [];
+    const handlers = getDefaultHandlers({
+      res: { write: jest.fn() },
+      aggregateContent: jest.fn(),
+      contentParts: [],
+      stepMap: new Map(),
+      toolEndCallback: jest.fn(),
+      collectedUsage,
+    });
+    const metadata = { run_id: 'run-1', langgraph_step: 1, langgraph_checkpoint_ns: 'agent:1' };
+    const graph = { getAgentContext: () => ({}) };
+
+    await handlers[GraphEvents.CHAT_MODEL_START].handle(
+      GraphEvents.CHAT_MODEL_START,
+      {},
+      metadata,
+      graph,
+    );
+    await handlers[GraphEvents.CHAT_MODEL_END].handle(
+      GraphEvents.CHAT_MODEL_END,
+      { output: { usage_metadata: { input_tokens: 10, output_tokens: 5, total_tokens: 15 } } },
+      { ...metadata },
+      graph,
+    );
+
+    const records = buildTarsTraceRecords({
+      content: [],
+      usage: collectedUsage,
+      finishedAt: Date.now(),
+    });
+    expect(records.find(({ type }) => type === 'usage').requested_at).toEqual(expect.any(String));
+  });
+
   it('bills a pwc_tars Vertex call under its profile name, not the bare Vertex id', async () => {
     const collectedUsage = [];
     const handlers = getDefaultHandlers({

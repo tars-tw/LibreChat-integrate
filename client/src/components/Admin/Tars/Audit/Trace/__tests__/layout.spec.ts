@@ -211,15 +211,8 @@ describe('groupToolRows / toolCallStats', () => {
       toolCallTotal: 2,
       toolSuccessCount: 1,
       toolFailDisplayCount: 1,
-      toolCallTone: 'warn',
+      toolCancelledCount: 0,
     });
-  });
-
-  it('tones all-good, all-failed and no calls', () => {
-    const r = (ok: boolean) => ({ ...row('tool_result', { ok }), _start: 0, _end: 1 }) as ChartRow;
-    expect(toolCallStats([r(true)]).toolCallTone).toBe('good');
-    expect(toolCallStats([r(false)]).toolCallTone).toBe('bad');
-    expect(toolCallStats([]).toolCallTone).toBeNull();
   });
 });
 
@@ -388,11 +381,11 @@ describe('long-term memory files', () => {
         document.filename,
       ]),
     ).toEqual([
-      ['檔案內容注入', 'notes.md'],
-      ['原檔交給模型', 'report.pdf'],
-      ['圖片交給模型', 'photo.png'],
+      ['以文字內容提供給模型', 'notes.md'],
+      ['以原始檔案提供給模型', 'report.pdf'],
+      ['以圖片提供給模型', 'photo.png'],
       ['掛載為檔案', 'sales.xlsx'],
-      ['附件（未直接交給模型）', 'logs.zip'],
+      ['附件（未直接提供給模型）', 'logs.zip'],
     ]);
   });
 

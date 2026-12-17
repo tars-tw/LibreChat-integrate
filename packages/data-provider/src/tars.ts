@@ -618,6 +618,32 @@ export const TARS_TRACE_EVENT = {
   regenerateNotApplied: 'regenerate_not_applied',
 } as const;
 
+/** The `source` LibreChat puts on a trace it mirrors, which tells it from pwc_tars's own. */
+export const TARS_MIRROR_SOURCE = 'librechat';
+
+/**
+ * Tools LibreChat's runtime mounts behind a switch, by what the audit panel files them
+ * under. The names belong to the agents SDK and `packages/api`, which the client cannot
+ * import, so `tars/runtime.spec.ts` there fails when one is added or renamed.
+ */
+export const TARS_AUDIT_RUNTIME_TOOLS: Readonly<
+  Record<'code' | 'skill' | 'fileAuthoring' | 'support', readonly string[]>
+> = {
+  code: [
+    'execute_code',
+    'bash_tool',
+    'run_tools_with_code',
+    'run_tools_with_bash',
+    'search_workspace',
+    'list_workspace_files',
+  ],
+  skill: ['skill'],
+  /** Mounted by both 執行程式碼 and 技能. */
+  fileAuthoring: ['create_file', 'edit_file'],
+  /** Mounted for other tools' sake; naming them would say nothing about the turn. */
+  support: ['read_file', 'tool_search', 'ask_user_question', 'check_background_task'],
+};
+
 /**
  * How a trace field is read: `text` takes a string (a number is stringified,
  * as ids may be numeric), `scalar` a string or number, `texts` a list of
@@ -702,6 +728,15 @@ function readTraceFields(
   return result;
 }
 
+/** The settings, beside the endpoint, that a replayed conversation keeps. */
+export const TARS_REPLAY_SETTINGS = [
+  'model',
+  'agent_id',
+  'reasoning_effort',
+  'effort',
+  'thinkingLevel',
+] as const;
+
 const TRACE_REQUEST_BODY_SCHEMA: TraceSchema = {
   reasoning_effort: 'text',
   upload_filename: 'text',
@@ -717,6 +752,8 @@ const TRACE_REQUEST_BODY_SCHEMA: TraceSchema = {
   is_mcp_enabled: 'boolean',
   is_enable_langflow: 'boolean',
   is_regenerate: 'boolean',
+  replay_of: 'text',
+  ephemeral_agent: 'object',
 };
 
 /** Every `TTarsTracePayload` field the audit panel reads, by the kind its type declares. */
@@ -724,6 +761,7 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
   ...Object.fromEntries(
     [
       'type',
+      'title',
       'source',
       'timing',
       'text',
@@ -732,8 +770,13 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'error_message',
       'query',
       'domain_name',
+      'endpoint',
+      'agent_id',
+      'agent_name',
+      'agent_fingerprint',
       'system_version',
       'sql_schema_injected',
+      'provider',
       'model_name',
       'model_endpoint',
       'milvus_url',
@@ -741,6 +784,7 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'rerank_model_name',
       'question',
       'finish_reason',
+      'requested_at',
       'error_code',
       'message',
       'kind',
@@ -753,6 +797,7 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'status',
       'input_tokens',
       'output_tokens',
+      'reasoning_tokens',
       'payload_original_chars',
       'temperature',
       'image_input_count',
@@ -769,9 +814,14 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
     ].map((key) => [key, 'number']),
   ),
   ...Object.fromEntries(
-    ['truncated', 'aborted', 'payload_truncated', 'native_tool_calling', 'context_available'].map(
-      (key) => [key, 'boolean'],
-    ),
+    [
+      'truncated',
+      'aborted',
+      'estimated',
+      'payload_truncated',
+      'native_tool_calling',
+      'context_available',
+    ].map((key) => [key, 'boolean']),
   ),
   ...Object.fromEntries(
     [
@@ -794,7 +844,8 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
     item: { rerank_floor_ratio: 'number', score_threshold: 'number', default_limit: 'number' },
   },
   floor_filter: { item: { threshold: 'scalar' } },
-  mcp_servers: { list: { name: 'text' } },
+  mcp_servers: { list: { name: 'text', title: 'text' } },
+  applied_skills: { list: { name: 'text', trigger: 'text' } },
   embedding_profiles: {
     list: {
       kb_id: 'text',
@@ -1035,6 +1086,22 @@ export const tarsConfigSchema = z.object({
         .prefault({}),
     })
     .prefault({}),
+  /** 「重現這則訊息」 in the message audit. Off, the button is hidden and its routes answer 404. */
+  messageReplay: z.object({ enabled: z.boolean().default(true) }).prefault({}),
+  /** The copies of an audited message's attachments that replaying it makes for the auditor. */
+  replayFiles: z
+    .object({
+      /** Days until a copy is removed, even while the replayed conversation still names it. */
+      retentionDays: z.number().int().min(1).max(365).default(7),
+      /** Largest combined size one replay copies; files past it are named as left out. */
+      maxTotalBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(1024 * 1024 * 1024)
+        .default(100 * 1024 * 1024),
+    })
+    .prefault({}),
   /** PDFs read into text by pwc_tars's knowledge-base reader (`POST
    *  /api/langflow-service/documents/parse`) wherever LibreChat parses a document for a model
    *  that takes documents as text (a vLLM model): the text layer and tables as a knowledge base
@@ -1125,6 +1192,8 @@ export interface TTarsMemory {
 
 export type TTarsMemoryAssistConfig = z.infer<typeof tarsConfigSchema>['memoryAssist'];
 export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflowFiles'];
+export type TTarsReplayFilesConfig = z.infer<typeof tarsConfigSchema>['replayFiles'];
+export type TTarsConfig = z.infer<typeof tarsConfigSchema>;
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
 export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];

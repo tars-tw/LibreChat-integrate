@@ -1,4 +1,12 @@
-import type { TTarsDatabaseType, TTarsFileProtocol, TTarsPluginFunctionState } from '../tars';
+import type {
+  TTarsToolSwitch,
+  TTarsDatabaseType,
+  TTarsFileProtocol,
+  TTarsPluginFunctionState,
+} from '../tars';
+import type { SkillsScope, TReasoningOverride } from '../schemas';
+import type { TEphemeralAgent } from '../types';
+import type { TFile } from './files';
 
 /**
  * A pwc_tars specialized brain ("專用腦") as surfaced to the LibreChat client.
@@ -2087,6 +2095,10 @@ export type TTarsTraceRequestBody = {
   is_mcp_enabled?: boolean | null;
   is_enable_langflow?: boolean | null;
   is_regenerate?: boolean | null;
+  /** LibreChat traces: the audited message this turn's conversation replays. */
+  replay_of?: string | null;
+  /** LibreChat traces: the chat's own switches, as the composer sent them. */
+  ephemeral_agent?: TEphemeralAgent | null;
 };
 
 /**
@@ -2096,11 +2108,16 @@ export type TTarsTraceRequestBody = {
  */
 export type TTarsTracePayload = {
   type?: string;
-  /** `request`: `'librechat'` when LibreChat built this trace for a chat it mirrored. */
+  /**
+   * `request`: `'librechat'` when LibreChat built this trace for a chat it mirrored.
+   * `usage`: what a side call was for (`tool`, `subagent`, `summarization`); absent on the chat model's own.
+   */
   source?: string;
   /** `'inferred'` when the span was placed by content order rather than measured. */
   timing?: string;
   text?: string | null;
+  /** `tool_call`: pwc_tars puts an MCP tool's server before its name, `<server>: <tool>`. */
+  title?: string | null;
   input?: TTarsJsonField;
   output?: string | null;
   summary?: string | null;
@@ -2118,6 +2135,12 @@ export type TTarsTracePayload = {
   /** `usage`. */
   input_tokens?: number | null;
   output_tokens?: number | null;
+  /** LibreChat traces: the part of `output_tokens` spent thinking, when the provider said. */
+  reasoning_tokens?: number | null;
+  /** `usage` rows: when the call was sent; absent on messages from before it was measured. */
+  requested_at?: string | null;
+  /** LibreChat's own count, used because the provider reported none. */
+  estimated?: boolean;
   /** `request_raw`: the body, or null with `payload_truncated` when it was too large to keep. */
   payload?: TTarsTraceRequestBody | null;
   payload_truncated?: boolean;
@@ -2125,6 +2148,14 @@ export type TTarsTracePayload = {
   /** `request`. */
   query?: string | null;
   domain_name?: string | null;
+  /** LibreChat traces: the endpoint the turn ran on. */
+  endpoint?: string | null;
+  /** LibreChat traces: the agent the turn ran; an ephemeral id or none means 通用腦. */
+  agent_id?: string | null;
+  /** LibreChat traces: that agent's name when the turn ran; absent on older ones. */
+  agent_name?: string | null;
+  /** LibreChat traces: a digest of that agent's settings at the time, to find its version by. */
+  agent_fingerprint?: string | null;
   database_names?: string[];
   knowledge_base_names?: string[];
   /** What 知識庫檢索 could search, as LibreChat listed it when it mirrored the turn. */
@@ -2134,6 +2165,8 @@ export type TTarsTracePayload = {
   sql_schema_injected?: string | null;
   /** `provenance`. */
   model_name?: string | null;
+  /** LibreChat traces: the endpoint that served the model (`azureOpenAI`); absent on older ones. */
+  provider?: string | null;
   temperature?: number | null;
   model_kwargs?: Record<string, TTarsJsonField>;
   model_endpoint?: string | null;
@@ -2141,7 +2174,13 @@ export type TTarsTracePayload = {
   native_tool_calling?: boolean | null;
   data_files?: string[];
   image_input_count?: number | null;
-  mcp_servers?: { name?: string | null }[];
+  /** `name` is the server's config key; `title`, as it read when the turn ran, is LibreChat's alone. */
+  mcp_servers?: { name?: string | null; title?: string | null }[];
+  /**
+   * LibreChat's alone: the skills whose instructions were put in the turn without a tool
+   * call. `trigger` is `manual` (the user picked it) or `always_apply`.
+   */
+  applied_skills?: { name?: string | null; trigger?: string | null }[];
   degradation_notes?: string[];
   embedding_profiles?: {
     kb_id?: string | null;
@@ -2229,6 +2268,38 @@ export type TTarsTraceRow = {
   domain_id?: string | null;
 };
 
+/** The saved agent's settings when the turn ran, read from its version history. */
+export type TTarsTraceAgent = {
+  /** False when no version is known to be what ran and these are today's settings. */
+  at_run: boolean;
+  /** The agent was edited after the turn, so it now reads differently. */
+  changed_since: boolean;
+  /** Its number in the agent's version history; null unless it is known for certain. */
+  version: number | null;
+  updated_at: string | null;
+  description: string | null;
+  provider: string | null;
+  model: string | null;
+  recursion_limit: number | null;
+  skills_scope: SkillsScope;
+  /** The picked skills, by name; only for the `selected` scope. */
+  skills: string[];
+  /** The tool keys as the agent stores them, one per MCP tool. */
+  tools: string[];
+  knowledge_bases: { switch: TTarsToolSwitch; names: string[] }[];
+  handoffs: string[];
+  subagents: string[];
+};
+
+/** What LibreChat calls the agent and MCP servers a mirrored trace holds by id. */
+export type TTarsTraceNames = {
+  /** Null when the saved agent is gone and its name was never recorded; absent when there is none
+   *  or it could not be looked up. */
+  agent?: string | null;
+  /** MCP server config key → title, for the servers that have one. */
+  servers: Record<string, string>;
+};
+
 /** One message's execution trace (`GET /api/tars/audit/messages/:messageId/trace`). */
 export type TTarsMessageTrace = {
   message: {
@@ -2254,9 +2325,91 @@ export type TTarsMessageTrace = {
   } | null;
   /** The newest batch that produced the stored answer, ordered by `seq`. */
   trace: TTarsTraceRow[];
+  /** What LibreChat calls the agent and MCP servers the trace holds by id; absent on pwc_tars's own. */
+  names?: TTarsTraceNames;
+  /** Absent without a saved agent, and once it is deleted. */
+  agent?: TTarsTraceAgent;
   unapplied_regenerate_count: number;
   conversation_history: { role: string; content: TTarsJsonField }[];
 };
+
+/** One message of the conversation an audited turn followed. */
+export type TTarsReplayMessage = { role: 'user' | 'assistant'; text: string };
+
+/** The chat settings a replayed conversation opens with. */
+export type TTarsReplaySettings = {
+  endpoint: string;
+  model?: string;
+  agent_id?: string;
+  reasoning_effort?: string;
+  /** Anthropic's reasoning level. */
+  effort?: string;
+  thinkingLevel?: string;
+};
+
+export type TTarsReplayInput = {
+  title: string;
+  /** The audited message being replayed. */
+  replayOf: string;
+  settings: TTarsReplaySettings;
+  messages: TTarsReplayMessage[];
+  /** Bring the earlier turns' tool calls and their results along, from LibreChat's own copy. */
+  tools: boolean;
+  /** Copy the turn's attachments to the caller: the question's, and the earlier messages' own. */
+  files: boolean;
+};
+
+/** The caller's copy of an attachment, as a message or the composer refers to it. */
+export type TTarsReplayFile = Pick<
+  TFile,
+  'file_id' | 'filename' | 'filepath' | 'type' | 'bytes' | 'width' | 'height' | 'source'
+> & { llmDeliveryPath?: TFile['llmDeliveryPath'] };
+
+export type TTarsReplayConversation = {
+  /** Null when no earlier message was asked for, so only files were copied. */
+  conversationId: string | null;
+  messages: number;
+  toolCalls: number;
+  /** The question's attachments, to send with it. */
+  files: TTarsReplayFile[];
+  /** Every attachment copied, the earlier messages' included. */
+  fileCount: number;
+  /** The names of those that could not be copied after all. */
+  missingFiles: string[];
+};
+
+/** The attachments a replay can copy, each counted once, and the names of those it cannot. */
+export type TTarsReplayFileSource = {
+  question: number;
+  earlier: number;
+  missing: { question: string[]; earlier: string[] };
+};
+
+/** What the audited question was sent with beside its text, as the composer holds it. */
+export type TTarsReplayPicks = {
+  /** Excerpts of earlier messages quoted with the question. */
+  quotes: string[];
+  /** Skills picked for this one question, by name. */
+  manualSkills: string[];
+  /** The reasoning level picked in the composer, then or on an earlier turn it carried over from. */
+  reasoning: TReasoningOverride | null;
+};
+
+/** What is left of the conversation an audited turn followed. */
+export type TTarsReplaySource = {
+  /** Whether LibreChat still holds it; the trace's text is there either way. */
+  available: boolean;
+  messages: number;
+  /** How many of them are left when their tool calls stay behind. */
+  textMessages: number;
+  toolCalls: number;
+  files: TTarsReplayFileSource;
+  /** Null once LibreChat no longer holds the question. */
+  picks: TTarsReplayPicks | null;
+};
+
+/** One memory the audited turn was given. */
+export type TTarsReplayMemory = { memory_type: string | null; content: string };
 
 /**
  * Why reading a message's trace or downloading one of its files failed, as the

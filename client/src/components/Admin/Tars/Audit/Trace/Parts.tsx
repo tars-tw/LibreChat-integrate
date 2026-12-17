@@ -1,4 +1,5 @@
 import {
+  Fragment,
   Component,
   useRef,
   useMemo,
@@ -28,9 +29,11 @@ import type { TTarsJsonField } from 'librechat-data-provider';
 import type { ChipProps } from '@librechat/client';
 import type { ReactNode, RefObject } from 'react';
 import type { TraceErrorInfo } from './errors';
+import type { ToolUse } from './outcome';
 import type { Tone } from './layout';
 import { readTraceError, traceErrorDetails } from './errors';
 import { downloadBlob } from '../../Users/helpers';
+import { TOOL_USE_LABEL_KEYS } from './outcome';
 import { useCopyFeedback } from './copy';
 import { useLocalize } from '~/hooks';
 import { fmtValue } from './layout';
@@ -160,18 +163,68 @@ export function CapabilityChip({
   );
 }
 
+const TOOL_USE_STYLES: Record<ToolUse, { box: string; icon: string; dot: keyof typeof DOT_TONES }> =
+  {
+    used: {
+      box: 'border-status-success-border bg-status-success-subtle font-medium',
+      icon: 'text-status-success',
+      dot: 'good',
+    },
+    failed: {
+      box: 'border-status-error-border bg-status-error-subtle font-medium',
+      icon: 'text-status-error',
+      dot: 'bad',
+    },
+    cancelled: {
+      box: 'border-status-warning-border bg-status-warning-subtle font-medium',
+      icon: 'text-status-warning',
+      dot: 'warn',
+    },
+    unused: {
+      box: 'border-border-light bg-surface-primary',
+      icon: 'text-text-secondary',
+      dot: 'off',
+    },
+  };
+
+/** A tool the turn had on: colored by how its calls went, plain when it was never called. */
+export function TurnToolChip({
+  icon: Icon,
+  label,
+  use,
+  note,
+}: {
+  icon: React.ElementType;
+  label: string;
+  use: ToolUse;
+  note?: ReactNode;
+}) {
+  const localize = useLocalize();
+  const { box, icon, dot } = TOOL_USE_STYLES[use];
+  return (
+    <div
+      className={cn(
+        'text-text-primary inline-flex max-w-full flex-wrap items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs',
+        box,
+      )}
+    >
+      <Icon className={cn('size-3.5 shrink-0', icon)} aria-hidden="true" />
+      <span>{label}</span>
+      {note && <span className="text-text-secondary min-w-0 font-normal break-words">{note}</span>}
+      <Dot tone={dot} />
+      <span className="text-text-secondary font-normal">{localize(TOOL_USE_LABEL_KEYS[use])}</span>
+    </div>
+  );
+}
+
 /** A secondary note after a value, e.g. the bound names after a switch. */
 export function Note({ children }: { children: ReactNode }) {
   return <span className="text-text-tertiary/70">{children}</span>;
 }
 
 /** The `<dl>` that holds a strip of MetaItems, laid out like the native trace summary bar. */
-export function MetaStrip({ className, children }: { className?: string; children: ReactNode }) {
-  return (
-    <dl className={cn('flex flex-wrap items-center gap-x-5 gap-y-2 text-xs', className)}>
-      {children}
-    </dl>
-  );
+export function MetaStrip({ children }: { children: ReactNode }) {
+  return <dl className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs">{children}</dl>;
 }
 
 /**
@@ -193,25 +246,42 @@ export function HelpHint({ text }: { text: string }) {
 /** One `icon label value` pair inside a MetaStrip. */
 export function MetaItem({
   icon: Icon,
+  mark,
   label,
   children,
   tooltip,
+  hint = 'icon',
 }: {
   icon?: React.ElementType;
+  /** Drawn in place of `icon`, where the value has a mark of its own. */
+  mark?: ReactNode;
   label: string;
   children: ReactNode;
   tooltip?: string;
+  /** What opens the tooltip: a help glyph, or the label itself where the term explains itself. */
+  hint?: 'icon' | 'label';
 }) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex min-w-0 items-center gap-1.5">
       {/* Weight is left at normal: CJK fonts ship no medium, so a heavier label
           renders bold for Latin ("MCP") but not for Chinese next to it. */}
       <dt className="text-text-secondary inline-flex shrink-0 items-center gap-1.5 text-xs whitespace-nowrap">
-        {Icon != null && <Icon className="text-text-tertiary size-3.5 shrink-0" aria-hidden />}
-        {label}
-        {tooltip && <HelpHint text={tooltip} />}
+        {mark ??
+          (Icon != null && <Icon className="text-text-tertiary size-3.5 shrink-0" aria-hidden />)}
+        {tooltip && hint === 'label' ? (
+          <>
+            {/* The trigger is named by its tooltip, so the label is read out beside it. */}
+            <span className="sr-only">{label}</span>
+            <InfoHoverCard text={tooltip}>
+              <span aria-hidden="true">{label}</span>
+            </InfoHoverCard>
+          </>
+        ) : (
+          label
+        )}
+        {tooltip && hint === 'icon' && <HelpHint text={tooltip} />}
       </dt>
-      <dd className="text-text-primary inline-flex items-center gap-1.5 text-xs tabular-nums">
+      <dd className="text-text-primary inline-flex min-w-0 flex-wrap items-center gap-x-1.5 text-xs wrap-anywhere tabular-nums">
         {children}
       </dd>
     </div>
@@ -337,34 +407,23 @@ export function TraceErrorAlert({
   );
 }
 
-/** The neutral icon tile a section or card shows when it names no tint of its own. */
+/** The icon tile of a section or card: neutral, since color in the trace says how something went. */
 const ICON_TILE = 'bg-surface-tertiary text-text-primary';
 
-/**
- * The icon tile of each kind of section, so the reader can tell them apart
- * before reading the titles: the categorical tints the audit page uses for the
- * same things (people, knowledge, models), the warning role for notices.
- */
-export const SECTION_TINTS = {
-  user: 'bg-series-2/15 text-series-2',
-  references: 'bg-series-4/15 text-series-4',
-  model: 'bg-series-8/15 text-series-8',
-  files: 'bg-series-7/15 text-series-7',
-  notices: 'bg-status-warning-subtle text-status-warning',
-  answer: 'bg-accent-primary/10 text-accent-primary',
-} as const;
+/** The icon tile of a section that holds something gone wrong. */
+export const WARNING_TILE = 'bg-status-warning-subtle text-status-warning';
 
 /** A collapsible section; most are closed by default since most messages need none. */
 export function Section({
   title,
   icon: Icon,
-  tint = ICON_TILE,
+  tile = ICON_TILE,
   children,
 }: {
   title: string;
   icon?: React.ElementType;
-  /** The icon tile's classes, one of {@link SECTION_TINTS}. */
-  tint?: string;
+  /** The icon tile's classes, {@link WARNING_TILE} where the section reports a problem. */
+  tile?: string;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
@@ -379,7 +438,7 @@ export function Section({
           >
             {Icon != null && (
               <span
-                className={cn('flex size-5 shrink-0 items-center justify-center rounded-md', tint)}
+                className={cn('flex size-5 shrink-0 items-center justify-center rounded-md', tile)}
               >
                 <Icon className="size-3.5" aria-hidden="true" />
               </span>
@@ -408,18 +467,18 @@ export function Section({
 export function QuestionAnswer({
   label,
   icon: Icon,
-  tint = ICON_TILE,
   content,
   children,
   badge,
+  footer,
 }: {
   label: string;
   icon?: React.ElementType;
-  /** The icon tile's classes; the answer takes the brand accent, as in the side panel. */
-  tint?: string;
   content: string | null | undefined;
   children: ReactNode;
   badge?: ReactNode;
+  /** Shown under the text, outside its scroll area. */
+  footer?: ReactNode;
 }) {
   const localize = useLocalize();
   const { isCopied, copyText } = useCopyFeedback();
@@ -430,7 +489,10 @@ export function QuestionAnswer({
         <div className="text-text-secondary flex items-center gap-2 text-xs font-medium">
           {Icon != null && (
             <span
-              className={cn('flex size-5 shrink-0 items-center justify-center rounded-md', tint)}
+              className={cn(
+                'flex size-5 shrink-0 items-center justify-center rounded-md',
+                ICON_TILE,
+              )}
             >
               <Icon className="size-3.5" aria-hidden="true" />
             </span>
@@ -447,9 +509,10 @@ export function QuestionAnswer({
           />
         ) : null}
       </div>
-      <ScrollBox content={content} className="max-h-72 text-xs leading-relaxed">
+      <ScrollBox content={content} className="max-h-72 text-sm leading-relaxed">
         <TraceErrorBoundary title={label}>{children}</TraceErrorBoundary>
       </ScrollBox>
+      {footer}
     </div>
   );
 }
@@ -504,12 +567,55 @@ export function None({ children }: { children: ReactNode }) {
   return <div className="text-text-tertiary text-xs">{children}</div>;
 }
 
-/** Inline or block JSON, e.g. sampling and model call parameters. */
+/** Inline JSON, e.g. sampling and model call parameters: no taller than the rows around it. */
 export function Code({ children }: { children: ReactNode }) {
   return (
-    <div className="border-border-light bg-surface-secondary text-text-primary rounded-lg border px-2 py-1.5 font-mono text-xs leading-relaxed break-words whitespace-pre-wrap">
+    <code className="bg-surface-secondary text-text-primary rounded box-decoration-clone px-1 py-0.5 font-mono text-xs break-words whitespace-pre-wrap">
       {children}
-    </div>
+    </code>
+  );
+}
+
+/** Tool and model names, addresses and the like, which are read character by character. */
+export function Mono({ children }: { children: ReactNode }) {
+  return <span className="font-mono break-words">{children}</span>;
+}
+
+/** An agent, message, record or MCP server id, as it stands inside a sentence or a list of names. */
+const ID_PATTERN =
+  /(\b(?:agent|workflow|tars)_[\w-]+|\b[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\b|\b(?:[0-9a-f]{32}|[0-9a-f]{24})\b)/i;
+
+/** Text whose ids are set in monospace: what is gone or unnamed is shown by its id. */
+export function IdText({ children }: { children: string }) {
+  /** Split by a single capturing group, so every odd part is an id; one element, so a flex row keeps it whole. */
+  return (
+    <span>
+      {children
+        .split(ID_PATTERN)
+        .map((part, index) => (index % 2 === 1 ? <Mono key={index}>{part}</Mono> : part))}
+    </span>
+  );
+}
+
+/** A name a program uses, e.g. `bash_tool`, with any note in brackets after it. */
+const CODE_NAME = /^((?=[a-z]|[\w.:-]*_)[\w.:-]+)(\s?[（(].*)?$/;
+
+/** A list of names with only the ones a program uses in monospace: titles and labels are prose. */
+export function Names({ names }: { names: readonly string[] }) {
+  const { SEP } = useSeparators();
+  return (
+    <span className="break-words">
+      {names.map((name, index) => {
+        const [, code, note] = CODE_NAME.exec(name) ?? [];
+        return (
+          <Fragment key={`${name}-${index}`}>
+            {index > 0 && SEP}
+            {code ? <Mono>{code}</Mono> : <IdText>{name}</IdText>}
+            {note}
+          </Fragment>
+        );
+      })}
+    </span>
   );
 }
 
@@ -732,13 +838,13 @@ export function MemoryDocument({
   );
 }
 
-/** Why the message failed or stopped, with its full diagnostic one copy away. */
-export function StatusErrorAlert({ message }: { message: string }) {
+/** Why the message failed or stopped, with its full diagnostic one copy away. Amber for a stop, as its status is. */
+export function StatusErrorAlert({ message, stopped }: { message: string; stopped: boolean }) {
   const localize = useLocalize();
   const { isCopied, copyText } = useCopyFeedback();
 
   return (
-    <Alert variant="error" className="mb-3">
+    <Alert variant={stopped ? 'warning' : 'error'} className="mb-3">
       <div className="text-xs">
         <div className="flex items-center justify-between gap-2">
           <p className="font-medium">{localize('com_ui_tars_audit_trace_status_reason')}</p>
