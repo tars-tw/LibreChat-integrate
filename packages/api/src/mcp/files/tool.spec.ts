@@ -2,6 +2,7 @@ import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { logger } from '@librechat/data-schemas';
 import type { MCPFileToolCandidate } from './tool';
+import type { MCPLinkFetchResult } from './links';
 import type { MCPFileArtifact } from '../types';
 import { attachMCPFileOutputs, processMCPFileOutput, readMCPFileText } from './tool';
 import { formatToolContent } from '../parsers';
@@ -274,6 +275,135 @@ describe('text files (tars.mcpFiles.textTypes)', () => {
 
     expect(artifact).toBeUndefined();
     expect(content).toContain('exceeds the 5-byte limit');
+  });
+});
+
+describe('links in the tool output (tars.mcpFiles.links)', () => {
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  const link = 'https://reports.example.com/dl?id=46';
+  const reply = JSON.stringify({ message: '已產生 2026W46 管理報表', download_url: link });
+  const links = { enabled: true, allowedDomains: [], allowedAddresses: [], maxLinks: 5 };
+  const workbook = Buffer.from('PK\u0003\u0004 workbook');
+
+  it('fetches the links of a result by default', async () => {
+    const fetchLink = jest.fn().mockResolvedValue({ ok: false, error: { code: 'not_a_file' } });
+
+    await processMCPFileOutput([reply, undefined], { fetchLink });
+
+    expect(fetchLink).toHaveBeenCalledWith(link, expect.any(Object));
+  });
+
+  it('leaves the output alone while turned off, without fetching', async () => {
+    const fetchLink = jest.fn();
+    const output: [string, undefined] = [reply, undefined];
+
+    await expect(
+      processMCPFileOutput(output, { config: { links: { ...links, enabled: false } }, fetchLink }),
+    ).resolves.toBe(output);
+    expect(fetchLink).not.toHaveBeenCalled();
+  });
+
+  it('fetches several links at once and keeps, in order, what fits the total', async () => {
+    const two = `${link} https://files.example.net/b.pdf https://files.example.net/c.pdf`;
+    const names: Record<string, string> = {
+      [link]: 'a.xlsx',
+      'https://files.example.net/b.pdf': 'b.pdf',
+      'https://files.example.net/c.pdf': 'c.pdf',
+    };
+    const started: string[] = [];
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const fetchLink = jest.fn(async (url: string): Promise<MCPLinkFetchResult> => {
+      started.push(url);
+      if (started.length === 3) {
+        release();
+      }
+      await gate;
+      return {
+        ok: true,
+        file: { filename: names[url], mimeType: XLSX, buffer: Buffer.alloc(8) },
+      };
+    });
+
+    const [content, artifact] = (await processMCPFileOutput([two, undefined], {
+      config: { links, maxTotalBytes: 20 },
+      fetchLink,
+      readText: async () => undefined,
+    })) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(started).toHaveLength(3);
+    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['a.xlsx', 'b.pdf']);
+    expect(content).toContain('File "c.pdf" (8 bytes) exceeds the 20-byte total limit');
+    expect(content).toContain('https://files.example.net/c.pdf');
+  });
+
+  it('saves the linked file as an attachment and names it in place of the link', async () => {
+    const fetchLink = jest.fn().mockResolvedValue({
+      ok: true,
+      file: { filename: '管理報表.xlsx', mimeType: XLSX, buffer: workbook },
+    });
+
+    const [content, artifact] = (await processMCPFileOutput([reply, undefined], {
+      config: { links },
+      fetchLink,
+      call: 'call-1',
+    })) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(fetchLink).toHaveBeenCalledWith(link, expect.objectContaining({ call: 'call-1' }));
+    expect(content).not.toContain(link);
+    expect(content).toContain('[attached file: 管理報表.xlsx]');
+    expect(content).toContain('File "管理報表.xlsx" was saved and attached to your reply');
+    const [file] = artifact.mcp_files;
+    expect(file).toMatchObject({
+      filename: '管理報表.xlsx',
+      mimeType: XLSX,
+      bytes: workbook.length,
+    });
+    expect(file.buffer).toEqual(workbook);
+    expect(JSON.stringify(artifact)).not.toContain('workbook');
+  });
+
+  it('keeps a link that is a page, and the other files, as they were', async () => {
+    const fetchLink = jest.fn().mockResolvedValue({ ok: false, error: { code: 'not_a_file' } });
+
+    const [content, artifact] = (await processMCPFileOutput([reply, { mcp_files: [zipFile] }], {
+      config: { links },
+      fetchLink,
+    })) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(content.startsWith(reply)).toBe(true);
+    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
+  });
+
+  it('caps a linked file by what the other files left of the total, and says so', async () => {
+    const fetchLink = jest.fn().mockResolvedValue({
+      ok: false,
+      error: { code: 'too_large', bytes: 50 },
+    });
+
+    const [content] = (await processMCPFileOutput([reply, { mcp_files: [zipFile] }], {
+      config: { links, maxTotalBytes: 20 },
+      fetchLink,
+    })) as [string];
+
+    expect(fetchLink).toHaveBeenCalledWith(link, expect.objectContaining({ maxBytes: 15 }));
+    expect(content).toContain('exceeds the 20-byte total limit');
+    expect(content).toContain(link);
+  });
+
+  it('rewrites the link in text parts too', async () => {
+    const fetchLink = jest.fn().mockResolvedValue({
+      ok: true,
+      file: { filename: 'r.xlsx', mimeType: XLSX, buffer: workbook },
+    });
+    const parts = [{ type: 'text', text: `下載：${link}` }];
+
+    const [content] = (await processMCPFileOutput([parts, undefined], {
+      config: { links },
+      fetchLink,
+    })) as [Array<{ type: string; text: string }>];
+
+    expect(content).toEqual([{ type: 'text', text: '下載：[attached file: r.xlsx]' }]);
   });
 });
 

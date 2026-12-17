@@ -294,6 +294,17 @@ tars:
     # model: 'Qwen3.6-35B-A3B'
     maxVisionPages: 10       # pages per document the model may read, earliest first (0 = pwc_tars's PDF_VISION_MAX_PAGES)
     timeoutMs: 180000        # how long an upload waits for pwc_tars before reading the text layer here
+  # Download links an MCP tool returns (a resource_link, or a URL in its text / JSON) are fetched
+  # by LibreChat and attached to the reply, from every host, so the user never clicks a link the
+  # browser cannot open. No user credentials are sent, so a link that needs the user's own login
+  # stays a link; a web page, a JSON reply or an inline picture stays a link too. Links that
+  # resolve to a private address (an intranet report server) are refused unless listed below.
+  # mcpFiles:
+  #   links:
+  #     enabled: true                            # false turns link fetching off
+  #     allowedAddresses: ['10.0.0.5:443']       # host:port on a private network links may reach
+  #     allowedDomains: []                       # empty = every host; list hosts to narrow it
+  #     maxLinks: 5                              # links fetched per tool result (1-20)
   memoryAssist:
     enabled: true            # false also turns off the panel and /api/tars/memory
     contextTimeoutMs: 6000   # how long a turn waits for the recall (500-30000 ms)

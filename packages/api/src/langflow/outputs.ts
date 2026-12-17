@@ -1,5 +1,6 @@
 import { logger } from '@librechat/data-schemas';
-import type { MCPFileDownloader, MCPFileDownloadResult } from '~/mcp/files/tool';
+import type { MCPFileDownloader } from '~/mcp/files/tool';
+import { combineSignals, readResponseWithLimit } from '~/mcp/files/read';
 
 const LOG_TAG = '[langflow/outputs]';
 
@@ -61,64 +62,6 @@ function parseWorkflowOutputFilePath(value: string): ParsedOutputFilePath | null
  */
 export function isValidWorkflowOutputFilePath(value: string): boolean {
   return parseWorkflowOutputFilePath(value) !== null;
-}
-
-function parseContentLength(header: string | null): number | undefined {
-  if (!header) {
-    return undefined;
-  }
-  const parsed = Number(header.trim());
-  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : undefined;
-}
-
-async function readResponseWithLimit(
-  response: Response,
-  maxBytes: number,
-): Promise<MCPFileDownloadResult> {
-  const declared = parseContentLength(response.headers.get('content-length'));
-  if (declared !== undefined && declared > maxBytes) {
-    await response.body?.cancel().catch(() => undefined);
-    return { ok: false, error: { code: 'too_large', bytes: declared } };
-  }
-
-  if (response.body && typeof response.body.getReader === 'function') {
-    const reader = response.body.getReader();
-    const chunks: Uint8Array[] = [];
-    let total = 0;
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) {
-          break;
-        }
-        if (!value || value.byteLength === 0) {
-          continue;
-        }
-        total += value.byteLength;
-        if (total > maxBytes) {
-          await reader.cancel().catch(() => undefined);
-          return { ok: false, error: { code: 'too_large', bytes: total } };
-        }
-        chunks.push(value);
-      }
-      return { ok: true, buffer: Buffer.concat(chunks, total) };
-    } finally {
-      reader.releaseLock();
-    }
-  }
-
-  const buffer = Buffer.from(await response.arrayBuffer());
-  if (buffer.byteLength > maxBytes) {
-    return { ok: false, error: { code: 'too_large', bytes: buffer.byteLength } };
-  }
-  return { ok: true, buffer };
-}
-
-function combineSignals(timeoutSignal: AbortSignal, callerSignal?: AbortSignal): AbortSignal {
-  if (!callerSignal) {
-    return timeoutSignal;
-  }
-  return AbortSignal.any([callerSignal, timeoutSignal]);
 }
 
 export interface WorkflowOutputFileFetcherOptions {

@@ -27,7 +27,7 @@ import {
   resolveStatefulCodeEnvironment,
   isAssistantsEndpoint,
   TARS_TOOL_SWITCHES,
-  hasTarsKnowledgeSearch,
+  hasTarsSourceFileTool,
   TARS_REQUIRED_KNOWLEDGE_SWITCHES,
 } from 'librechat-data-provider';
 import type {
@@ -236,8 +236,8 @@ export function missingTarsKnowledgeSwitches(
 }
 
 /**
- * The 參考資料下載 switch to persist. The builder hides it once the knowledge search
- * is removed, so a hidden `true` is saved as off rather than left to reopen the links
+ * The 參考資料下載 switch to persist. The builder hides it once no tool with downloadable
+ * files (knowledge search, read-file) is left, so a hidden `true` is saved as off rather than left to reopen the links
  * when the tool comes back; an untouched switch stays unset.
  */
 function resolveTarsSourceDownload(
@@ -247,7 +247,7 @@ function resolveTarsSourceDownload(
   if (enabled === undefined) {
     return undefined;
   }
-  return enabled && hasTarsKnowledgeSearch(tools);
+  return enabled && hasTarsSourceFileTool(tools);
 }
 
 /**

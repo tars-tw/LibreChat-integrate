@@ -10,6 +10,12 @@ import { createTarsSourcePermit } from './permit';
 const agents: Record<string, TarsSourceAgent<string>> = {
   agent_on: { _id: 'on', tools: ['tars_knowledge_search'], tars_source_download: true },
   agent_off: { _id: 'off', tools: ['tars_knowledge_search'] },
+  agent_reader: {
+    _id: 'reader',
+    tools: ['tars_plugin_read_knowledge_file'],
+    tars_source_download: true,
+  },
+  agent_plain: { _id: 'plain', tools: ['web_search'], tars_source_download: true },
 };
 
 const viewer = { id: 'lc-1', tarsId: 'u1' };
@@ -57,6 +63,13 @@ describe('createTarsSourcePermit', () => {
     );
     expect(checkDownloads).toHaveBeenCalledTimes(4);
     expect(rules).toEqual({ 'false/true': 2, 'false/false': 1, 'true/false': 1 });
+  });
+
+  it('decides for an agent whose read-file tool named the file, not for one with neither tool', async () => {
+    const { permit, checkDownloads } = setup((input) => input.defaultAllowed);
+    const allowed = await permit(viewer, [ref('agent_reader'), ref('agent_plain')]);
+    expect(allowed).toEqual(new Set([tarsSourceRefKey(ref('agent_reader'))]));
+    expect(checkDownloads).toHaveBeenCalledTimes(1);
   });
 
   it('decides nothing for an agent that is gone or that the user may no longer use', async () => {
