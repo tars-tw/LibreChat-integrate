@@ -24,3 +24,48 @@ export function sandpackConsoleIsolation() {
     },
   } satisfies Plugin;
 }
+
+const digestCall = 'crypto.subtle.digest("SHA-256", data)';
+const guardedDigestCall = `(globalThis.crypto && globalThis.crypto.subtle ? ${digestCall} : Promise.resolve(__tarsSandpackDigest(data)))`;
+const digestFallback = `
+function __tarsSandpackDigest(data) {
+  var bytes = new Uint8Array(32);
+  var hash = 2166136261;
+  for (var i = 0; i < data.length; i++) {
+    hash = Math.imul(hash ^ data[i], 16777619);
+  }
+  for (var j = 0; j < bytes.length; j++) {
+    hash = Math.imul(hash ^ j, 16777619);
+    bytes[j] = hash & 255;
+  }
+  return bytes.buffer;
+}
+`;
+
+/**
+ * Sandpack 2.19.10 hashes every preview's id with `crypto.subtle`, which browsers expose only in
+ * secure contexts, so a deployment served over plain http (`http://<ip>`) never creates a client
+ * and every artifact ends in TIME_OUT. The id only names the sandbox, so off a secure context any
+ * stable digest serves; secure contexts keep the real SHA-256.
+ */
+export function sandpackInsecureDigest() {
+  return {
+    name: 'sandpack-insecure-digest',
+    transform: {
+      filter: {
+        id: /[\\/]node_modules[\\/]@codesandbox[\\/]sandpack-react[\\/]dist[\\/](?:unstyled[\\/])?index\.(?:mjs|js)(?:\?|$)/,
+      },
+      handler: (code: string) => {
+        if (!code.includes('function generateShortId(')) {
+          return null;
+        }
+        if (code.split(digestCall).length !== 2) {
+          throw new Error(
+            'Sandpack preview id hashing changed; update the insecure digest fallback.',
+          );
+        }
+        return { code: code.replace(digestCall, guardedDigestCall) + digestFallback, map: null };
+      },
+    },
+  } satisfies Plugin;
+}

@@ -14,7 +14,15 @@ import type { Ref } from 'react';
 import type { SandpackStartupConfig } from '~/utils/artifacts';
 import type { ArtifactFiles } from '~/common';
 import { sharedFiles, buildSandpackOptions } from '~/utils/artifacts';
-import { Away, useAway } from '~/components/Away';
+import { StaticPreview } from './Static';
+
+type PreviewFile = string | { code: string } | undefined;
+
+/** The static template always renders `index.html`; the other files only feed the editor. */
+function readStaticEntry(files: Record<string, PreviewFile>): string {
+  const entry = files['index.html'];
+  return typeof entry === 'string' ? entry : (entry?.code ?? '');
+}
 
 type PreviewClient = SandpackState['clients'][string];
 
@@ -105,12 +113,8 @@ export const ArtifactPreview = memo(function ({
     return null;
   }
 
-  if (isAway) {
-    return (
-      <div className="flex h-full flex-col">
-        <Away />
-      </div>
-    );
+  if (template === 'static') {
+    return <StaticPreview html={readStaticEntry(artifactFiles)} />;
   }
 
   return (

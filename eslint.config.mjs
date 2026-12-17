@@ -188,6 +188,7 @@ export default [
   {
     ignores: [
       'vendor/code/**/*',
+      'vendor/artifacts/**/*',
       'client/dist/**/*',
       'client/public/**/*',
       'client/coverage/**/*',
@@ -479,6 +480,8 @@ export default [
             'scrollbar-gutter-spacer',
             'progress-text-wrapper',
             'progress-text-content',
+            // client/src/mobile.css: Sandpack's preview frame, shared by the static preview's frame
+            'sp-preview-iframe',
             'active',
             // put in the DOM by a dependency, not by Tailwind
             'lucide',
