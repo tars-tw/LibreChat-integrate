@@ -26,6 +26,36 @@ describe('loadTarsPluginHistory', () => {
     }),
   ];
 
+  it('keeps a question stored in text beside parts that are not text', async () => {
+    const question = message('m1', null, true, {
+      text: 'What is this?',
+      content: [{ type: ContentTypes.IMAGE_FILE }] as TMessage['content'],
+    });
+    await expect(
+      loadTarsPluginHistory({
+        conversationId: 'conv-1',
+        parentMessageId: 'm1',
+        userId: 'user-1',
+        getMessages: jest.fn().mockResolvedValue([question]),
+      }),
+    ).resolves.toEqual([{ role: 'user', content: 'What is this?' }]);
+  });
+
+  it('leaves out the thinking LibreChat stores as the text of a stopped reply', async () => {
+    const stopped = message('m2', 'm1', false, {
+      text: 'hidden thinking',
+      content: [{ type: ContentTypes.THINK, think: 'hidden thinking' }] as TMessage['content'],
+    });
+    await expect(
+      loadTarsPluginHistory({
+        conversationId: 'conv-1',
+        parentMessageId: 'm2',
+        userId: 'user-1',
+        getMessages: jest.fn().mockResolvedValue([rows[0], stopped]),
+      }),
+    ).resolves.toEqual([{ role: 'user', content: '第一個問題' }]);
+  });
+
   it('walks the branch above the message being answered, oldest first', async () => {
     const getMessages = jest.fn().mockResolvedValue(rows);
     await expect(

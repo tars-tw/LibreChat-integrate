@@ -34,6 +34,8 @@ export enum FileContext {
   image_generation = 'image_generation',
   /** A file an MCP tool returned, saved as an attachment of the reply. */
   mcp_tool = 'mcp_tool',
+  /** An auditor's own copy of a file an audited message had, made to replay that message. */
+  tars_replay = 'tars_replay',
   assistants_output = 'assistants_output',
   message_attachment = 'message_attachment',
   run_artifact = 'run_artifact',

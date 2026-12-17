@@ -2,16 +2,29 @@ jest.mock('@librechat/data-schemas', () => ({
   logger: { info: jest.fn(), warn: jest.fn(), debug: jest.fn(), error: jest.fn() },
 }));
 
-import { Providers, ContentTypes } from 'librechat-data-provider';
+import {
+  AuthKeys,
+  Providers,
+  ContentTypes,
+  ThinkingLevel,
+  EModelEndpoint,
+} from 'librechat-data-provider';
 import { formatAgentMessages, createContentAggregator } from '@librechat/agents';
 import { noteTarsMcpToolCall, noteTarsMcpToolError, takeTarsFailedToolCalls } from './failure';
-import type { TMessageContentParts } from 'librechat-data-provider';
+import type { TMessageContentParts, TReasoningOverride } from 'librechat-data-provider';
 import type { TarsStepTiming, TarsTraceInput, TarsTraceRecord } from './trace';
+import type { InitializedAgent } from '~/agents/initialize';
+import { getLLMConfig } from '~/endpoints/anthropic/llm';
+import { getOpenAIConfig } from '~/endpoints/openai/config';
+import { getGoogleConfig } from '~/endpoints/google/llm';
 import {
   sumTarsUsage,
+  tarsAppliedSkills,
   resolveTarsUsage,
   stampTarsStepTiming,
   buildTarsMirrorTrace,
+  noteTarsModelStart,
+  noteTarsRequestTime,
   noteTarsFinishReason,
   buildTarsTraceRecords,
   resolveTarsTurnSwitches,
@@ -129,6 +142,46 @@ describe('buildTarsTraceRecords', () => {
     }
   });
 
+  it('keeps the names of the agent and MCP servers as they read when the turn ran', () => {
+    const records = build({
+      agentId: 'agent_abc',
+      agentName: 'Sales helper',
+      mcpConfig: { tars_crm: { title: 'Customer records' }, tars_hr: {} },
+      availableTools: ['find_mcp_tars_crm', 'list_mcp_tars_hr'],
+    });
+    expect(records[0]).toMatchObject({ agent_id: 'agent_abc', agent_name: 'Sales helper' });
+    expect(records[2]).toMatchObject({
+      mcp_servers: [{ name: 'tars_crm', title: 'Customer records' }, { name: 'tars_hr' }],
+    });
+    expect(build({ agentName: '' })[0]).not.toHaveProperty('agent_name');
+  });
+
+  it('records the tokens of thinking the provider keeps hidden, and only when counted', () => {
+    const rows = build({
+      usage: [
+        { input_tokens: 9, output_tokens: 8, output_token_details: { reasoning: 5 } },
+        { input_tokens: 9, output_tokens: 8, output_token_details: { reasoning_tokens: 4 } },
+        { input_tokens: 9, output_tokens: 8, output_token_details: { reasoning: 0 } },
+        { input_tokens: 9, output_tokens: 8 },
+      ],
+    }).filter((record) => record.type === 'usage');
+    expect(rows.map((record) => record.reasoning_tokens)).toEqual([5, 4, undefined, undefined]);
+  });
+
+  /** Typed off the initialized agent: a field renamed upstream fails the typecheck here. */
+  it('reads the applied skills off an initialized agent', () => {
+    const prime = { name: 'tone', body: '' } as NonNullable<
+      InitializedAgent['manualSkillPrimes']
+    >[number];
+    const agent: Required<Pick<InitializedAgent, 'manualSkillPrimes' | 'alwaysApplySkillPrimes'>> =
+      { manualSkillPrimes: [prime], alwaysApplySkillPrimes: [prime] };
+    expect(tarsAppliedSkills(agent)).toEqual([
+      { name: 'tone', trigger: 'manual' },
+      { name: 'tone', trigger: 'always_apply' },
+    ]);
+    expect(tarsAppliedSkills(null)).toEqual([]);
+  });
+
   /** `model_parameters` is the whole client config; only the settings themselves are recorded. */
   it('records the model settings but never the client config’s credentials', () => {
     const provenance = ofType(
@@ -161,6 +214,90 @@ describe('buildTarsTraceRecords', () => {
     expect(
       ofType(build({ modelParameters: { reasoning: { effort: 'high' } } }), 'request_raw')[0],
     ).toMatchObject({ payload: { reasoning_effort: 'high' } });
+  });
+
+  /** Built by the endpoints' own config builders: each keeps the effort somewhere else. */
+  it('records the effort each endpoint was sent', () => {
+    const recorded = (modelParameters: object, reasoningOverride?: TReasoningOverride) => {
+      const records = build({ modelParameters: { ...modelParameters }, reasoningOverride });
+      return (ofType(records, 'request_raw')[0].payload as Record<string, unknown>)
+        .reasoning_effort;
+    };
+    const openAI = (modelOptions: object, endpoint: string = EModelEndpoint.openAI) =>
+      getOpenAIConfig('key', { modelOptions }, endpoint).llmConfig;
+    const google = (modelOptions: object) =>
+      getGoogleConfig({ [AuthKeys.GOOGLE_API_KEY]: 'key' }, { modelOptions }).llmConfig;
+    const claude = (modelOptions: object) => getLLMConfig('key', { modelOptions }).llmConfig;
+
+    const mini = { model: 'gpt-5.4-mini' };
+    expect(recorded(openAI({ ...mini, reasoning_effort: 'none' }))).toBe('none');
+    expect(recorded(openAI({ ...mini, reasoning_effort: 'high' }))).toBe('high');
+    expect(recorded(openAI({ ...mini, reasoning_effort: 'low', useResponsesApi: true }))).toBe(
+      'low',
+    );
+    expect(recorded(openAI(mini))).toBeNull();
+    expect(recorded(openAI({ model: 'Qwen3.6-35B-A3B', reasoning_effort: 'low' }, 'vLLM'))).toBe(
+      'low',
+    );
+    expect(recorded(google({ model: 'gemini-3-pro-preview', thinkingLevel: 'low' }))).toBe('low');
+    expect(recorded(google({ model: 'gemini-3-pro-preview' }))).toBeNull();
+    const flash = google({ model: 'gemini-3.5-flash' });
+    expect(flash).toMatchObject({ thinkingConfig: { thinkingLevel: 'MEDIUM' } });
+    expect(recorded(flash)).toBeNull();
+    expect(recorded(flash, { key: 'thinkingLevel', value: ThinkingLevel.medium })).toBe('medium');
+    expect(recorded(google({ model: 'gemini-3.5-flash', thinkingLevel: 'high' }))).toBe('high');
+    expect(recorded(claude({ model: 'claude-opus-4-6', effort: 'medium' }))).toBe('medium');
+
+    const kwargs = ofType(
+      build({ modelParameters: { ...openAI({ ...mini, reasoning_effort: 'none' }) } }),
+      'provenance',
+    )[0].model_kwargs;
+    expect(kwargs).toMatchObject({ model: 'gpt-5.4-mini', reasoning_effort: 'none' });
+  });
+
+  it('keeps the trace when an operator sends an effort that is not text', () => {
+    const recorded = (modelParameters: object) =>
+      ofType(build({ modelParameters: { ...modelParameters } }), 'request_raw');
+    expect(recorded({ modelKwargs: { reasoning_effort: 5 } })[0]).toMatchObject({
+      payload: { reasoning_effort: null },
+    });
+    expect(
+      recorded({ modelKwargs: { reasoning_effort: 5 }, reasoning: { effort: 'High' } })[0],
+    ).toMatchObject({ payload: { reasoning_effort: 'high' } });
+    expect(recorded({ model: 5, thinkingConfig: { thinkingLevel: 'HIGH' } })[0]).toMatchObject({
+      payload: { reasoning_effort: 'high' },
+    });
+  });
+
+  /** The client configs rename these too; one kept under a name not listed would vanish. */
+  it('records the sampling settings and output limit each endpoint was sent', () => {
+    const recorded = (modelParameters: object) =>
+      ofType(build({ modelParameters: { ...modelParameters } }), 'provenance')[0];
+    const sampling = { temperature: 0.3, top_p: 0.8 };
+    const openAI = (modelOptions: object, endpoint: string = EModelEndpoint.openAI) =>
+      recorded(getOpenAIConfig('key', { modelOptions }, endpoint).llmConfig);
+
+    for (const endpoint of [EModelEndpoint.openAI, 'vLLM']) {
+      const model = endpoint === 'vLLM' ? 'Qwen3.6-35B-A3B' : 'gpt-4o';
+      expect(
+        openAI({ model, ...sampling, max_tokens: 500, frequency_penalty: 0.1 }, endpoint),
+      ).toMatchObject({
+        temperature: 0.3,
+        model_kwargs: { temperature: 0.3, topP: 0.8, maxTokens: 500, frequencyPenalty: 0.1 },
+      });
+    }
+    expect(
+      openAI({ model: 'gpt-5.4-mini', max_tokens: 500, useResponsesApi: true }).model_kwargs,
+    ).toMatchObject({ max_output_tokens: 500 });
+    expect(
+      recorded(
+        getGoogleConfig(
+          { [AuthKeys.GOOGLE_API_KEY]: 'key' },
+          { modelOptions: { model: 'gemini-2.5-flash', temperature: 0.3, topP: 0.8, topK: 20 } },
+        ).llmConfig,
+      ),
+    ).toMatchObject({ temperature: 0.3, model_kwargs: { topP: 0.8, topK: 20 } });
+    expect(openAI({ model: 'gpt-5', ...sampling }).temperature).toBeNull();
   });
 
   it('records a model that thought without a configured effort as thinking by default', () => {
@@ -537,6 +674,55 @@ describe('buildTarsTraceRecords', () => {
   });
 
   /** The audit report flags a call cut off by its token limit or a content filter. */
+  it('starts each turn when its model call was sent, not when the question came in', () => {
+    const now = jest.spyOn(Date, 'now');
+    const graph = {};
+    const usages = [T0 + 4000, T0 + 9000].map((time, step) => {
+      const usage = { input_tokens: 5, output_tokens: 1 };
+      const metadata = { langgraph_step: step };
+      now.mockReturnValueOnce(time);
+      noteTarsModelStart(graph, metadata);
+      noteTarsRequestTime(usage, graph, metadata);
+      return usage;
+    });
+    now.mockRestore();
+    const text = (value: string, start: number) => {
+      const part = { type: 'text', text: value };
+      stampTarsStepTiming(part, { created_at: T0 + start, closed_at: T0 + start + 500 });
+      return part;
+    };
+    const records = build({
+      startedAt: T0,
+      finishedAt: T0 + 11_000,
+      usage: usages,
+      content: [
+        text('Looking', 5000),
+        {
+          type: 'tool_call',
+          tool_call: {
+            id: 'c1',
+            name: 'x',
+            output: 'ok',
+            runStepClosedAt: T0 + 8000,
+            runStepDurationMs: 2000,
+          },
+        },
+        text('Done', 10_000),
+      ] as never,
+    });
+    const sent = [at(4000), at(9000)];
+    expect(ofType(records, 'turn').map((row) => row.started_at)).toEqual(sent);
+    expect(ofType(records, 'usage').map((row) => row.requested_at)).toEqual(sent);
+  });
+
+  it('keeps no request time for a call whose start was not seen', () => {
+    const usage = { input_tokens: 5, output_tokens: 1 };
+    noteTarsModelStart({}, { langgraph_step: 1 });
+    noteTarsRequestTime(usage, {}, { langgraph_step: 1 });
+    expect(ofType(build({ usage: [usage] }), 'usage')[0]).not.toHaveProperty('requested_at');
+    expect(() => noteTarsModelStart(undefined, undefined)).not.toThrow();
+  });
+
   it('records why each model call stopped beside its usage', () => {
     const first = { input_tokens: 10, output_tokens: 5 };
     const second = { input_tokens: 20, output_tokens: 4096 };
@@ -1078,6 +1264,11 @@ describe('malformed input', () => {
     const frozen = Object.freeze({ type: ContentTypes.TEXT, text: 'a' });
     expect(() => stampTarsStepTiming(frozen, { created_at: T0, closed_at: T0 + 1 })).not.toThrow();
     expect(frozen).not.toHaveProperty('tarsStepStartedAt');
+
+    const badMeta = { langgraph_checkpoint_ns: Object.create(null), langgraph_step: Symbol('s') };
+    const graph = {};
+    expect(() => noteTarsModelStart(graph, badMeta)).not.toThrow();
+    expect(() => noteTarsRequestTime({}, graph, badMeta)).not.toThrow();
   });
 
   it('counts nothing for usage that is not a list of entries', () => {

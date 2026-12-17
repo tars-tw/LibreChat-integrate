@@ -182,6 +182,8 @@ class ModelEndHandler {
       /** TARS: why this model call stopped, for the audit trace's `message_stop` rows. Keep it
        *  one standalone line after the push; `?.` because upstream specs mock `@librechat/api`. */
       require('@librechat/api').noteTarsFinishReason?.(taggedUsage, data?.output);
+      /** TARS: when this call was sent (noted by the CHAT_MODEL_START handler), same rule. */
+      require('@librechat/api').noteTarsRequestTime?.(taggedUsage, graph, metadata);
 
       if (this.emitUsage) {
         /** Normalize Anthropic/Bedrock top-level and OpenAI GPT-5.6
@@ -454,6 +456,11 @@ function getDefaultHandlers({
   });
   const handlers = {
     [StepEvents.ON_TOOL_CALLS_DISPATCHED]: toolTiming.dispatch,
+    /** TARS: when each model call goes out, for the audit trace's prompt speed. */
+    [GraphEvents.CHAT_MODEL_START]: {
+      handle: (_event, _data, metadata, graph) =>
+        require('@librechat/api').noteTarsModelStart?.(graph, metadata),
+    },
     [GraphEvents.CHAT_MODEL_END]: new ModelEndHandler(
       collectedUsage,
       collectedThoughtSignatures,

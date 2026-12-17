@@ -1,6 +1,6 @@
 import { Activity } from 'lucide-react';
 import type { TraceSummary } from '../summary';
-import { Row, Group, Section, SubLabel, useSeparators, SECTION_TINTS } from '../Parts';
+import { Row, Group, Section, SubLabel, useSeparators, WARNING_TILE } from '../Parts';
 import { fmtMs, planStatusLabel } from '../layout';
 import { SUGGEST_TIMING_FIELDS } from '../report';
 import { finishReasonLabel } from '../outcome';
@@ -14,15 +14,13 @@ export default function TraceNotices({ summary }: { summary: TraceSummary }) {
   const { errorRows, degradationNotes, clarificationRow, planRow, notableStops, suggestedRow } =
     summary;
   const clarificationOptions = stringList(
-    clarificationRow?.payload?.options?.map((option) => option.label),
+    Array.isArray(clarificationRow?.payload?.options)
+      ? clarificationRow.payload.options.map((option) => option?.label)
+      : undefined,
   ).join(SEP);
+  const wentWrong = errorRows.length > 0 || degradationNotes.length > 0 || notableStops.length > 0;
   const hasNotices =
-    errorRows.length > 0 ||
-    degradationNotes.length > 0 ||
-    clarificationRow != null ||
-    planRow != null ||
-    notableStops.length > 0 ||
-    suggestedRow != null;
+    wentWrong || clarificationRow != null || planRow != null || suggestedRow != null;
   if (!hasNotices) {
     return null;
   }
@@ -30,7 +28,7 @@ export default function TraceNotices({ summary }: { summary: TraceSummary }) {
   return (
     <Section
       icon={Activity}
-      tint={SECTION_TINTS.notices}
+      tile={wentWrong ? WARNING_TILE : undefined}
       title={localize('com_ui_tars_audit_trace_execution_notices')}
     >
       {/* Fatal errors have no bar of their own, so this is their only place. */}

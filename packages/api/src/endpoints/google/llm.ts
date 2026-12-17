@@ -291,6 +291,11 @@ function getGeminiFlashThinkingRule(model: string): GeminiFlashThinkingRule | un
   return geminiFlashThinkingRules.find((rule) => matchesGeminiModelId(model, rule.id));
 }
 
+/** The level a Flash model is sent when nobody picked one; undefined when none is sent. */
+export function defaultGeminiThinkingLevel(model: string): string | undefined {
+  return getGeminiFlashThinkingRule(model)?.default;
+}
+
 function isVertexMultiRegionOnlyModel(model: string): boolean {
   return vertexMultiRegionOnlyModels.some((id) => matchesGeminiModelId(model, id));
 }

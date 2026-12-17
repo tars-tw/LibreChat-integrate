@@ -673,6 +673,9 @@ export const tarsAuditMessages = () => `${BASE_URL}/api/tars/audit/messages`;
 export const tarsAuditMessageOptions = () => `${BASE_URL}/api/tars/audit/messages/options`;
 export const tarsAuditMessageTrace = (messageId: string) =>
   `${BASE_URL}/api/tars/audit/messages/${encodeURIComponent(messageId)}/trace`;
+export const tarsAuditReplay = () => `${BASE_URL}/api/tars/audit/messages/replay`;
+export const tarsAuditReplaySource = (messageId: string) =>
+  `${BASE_URL}/api/tars/audit/messages/${encodeURIComponent(messageId)}/replay`;
 export const tarsAuditMemoryDocument = (documentId: string, messageId: string) =>
   `${BASE_URL}/api/tars/audit/memory-documents/${encodeURIComponent(documentId)}?messageId=${encodeURIComponent(messageId)}`;
 

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { TTarsJsonField, TTarsTraceRow } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
+import type { ChartRow } from './layout';
 import { DialogBar, ScrollBox, DetailField, DialogFrame, TraceErrorBoundary } from './Parts';
 import { fmtMs, fmtClock, rowTurn, pairedToolRows } from './layout';
 import { retryFailureReason } from './outcome';
@@ -64,7 +65,7 @@ export default function TraceDetail({
   onClose,
 }: {
   trace: TTarsTraceRow[];
-  row: TTarsTraceRow | null;
+  row: (TTarsTraceRow & Pick<ChartRow, '_cancelled'>) | null;
   onClose: () => void;
 }) {
   const localize = useLocalize();
@@ -118,7 +119,9 @@ export default function TraceDetail({
     <Icon className="size-3.5 shrink-0" aria-hidden="true" />
   );
   let statusBadge: ReactNode;
-  if (primary.ok === true) {
+  if (row._cancelled) {
+    statusBadge = <Chip tone="warning">{localize('com_ui_cancelled')}</Chip>;
+  } else if (primary.ok === true) {
     statusBadge = (
       <Chip tone="success" leading={chipIcon(Check)}>
         {localize('com_ui_tars_audit_trace_success')}
@@ -179,11 +182,15 @@ export default function TraceDetail({
               </div>
               <CopyButton
                 isCopied={jsonCopy.isCopied}
-                onClick={() =>
-                  jsonCopy.copyText(
-                    JSON.stringify(buildDetailExportJson(row, call, result), null, 2),
-                  )
-                }
+                onClick={() => {
+                  try {
+                    jsonCopy.copyText(
+                      JSON.stringify(buildDetailExportJson(row, call, result), null, 2),
+                    );
+                  } catch (error) {
+                    console.error('[TraceDetail] Could not serialize event JSON', error);
+                  }
+                }}
                 label={localize('com_ui_tars_audit_trace_copy_json')}
                 className="ml-0 text-xs font-medium"
               />

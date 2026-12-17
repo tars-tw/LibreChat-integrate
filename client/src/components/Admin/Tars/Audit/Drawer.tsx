@@ -37,6 +37,7 @@ import { CodeBlocksExpanded } from '~/components/Messages/Content/CodeBlock';
 import { flattenDetails } from '~/components/Chat/Messages/Content/details';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import MessageEmbeddingUsage from './MessageEmbeddingUsage';
+import { stripCitations } from '~/utils/citations';
 import { useCopyFeedback } from './Trace/copy';
 import { useLocalize } from '~/hooks';
 import { TraceDialog } from './Trace';
@@ -71,11 +72,11 @@ function Answer({
 }: {
   row: AuditRow;
   showAgent: boolean;
-  onViewTrace: (messageId: string) => void;
+  onViewTrace: (row: AuditRow) => void;
 }) {
   const localize = useLocalize();
   const responseCopy = useCopyFeedback();
-  const response = row.model_response ?? '';
+  const response = stripCitations(row.model_response ?? '');
   const isLong = response.length > LONG_RESPONSE_CHARS;
   const [expanded, setExpanded] = useState(!isLong);
   const [showUsage, setShowUsage] = useState(false);
@@ -142,12 +143,7 @@ function Answer({
         )}
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            onClick={() => onViewTrace(row.message_id)}
-          >
+          <Button type="button" variant="outline" size="xs" onClick={() => onViewTrace(row)}>
             <Activity className="size-3.5" aria-hidden="true" />
             {localize('com_ui_tars_audit_trace_view_button')}
           </Button>
@@ -204,7 +200,7 @@ export default function ConversationDrawer({
   const localize = useLocalize();
   const idCopy = useCopyFeedback();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const [traceMessageId, setTraceMessageId] = useState<string | null>(null);
+  const [traceRow, setTraceRow] = useState<AuditRow | null>(null);
 
   const index = openId == null ? -1 : conversations.findIndex((item) => item.id === openId);
   const conversation = index === -1 ? null : conversations[index];
@@ -379,11 +375,7 @@ export default function ConversationDrawer({
                     aria-label={clockTime(row.created_at, locale)}
                   >
                     <Question row={row} locale={locale} />
-                    <Answer
-                      row={row}
-                      showAgent={agents.length > 1}
-                      onViewTrace={setTraceMessageId}
-                    />
+                    <Answer row={row} showAgent={agents.length > 1} onViewTrace={setTraceRow} />
                   </article>
                 </Fragment>
               );
@@ -407,8 +399,12 @@ export default function ConversationDrawer({
             ) : null}
           </footer>
         </div>
-        {traceMessageId != null && (
-          <TraceDialog messageId={traceMessageId} onClose={() => setTraceMessageId(null)} />
+        {traceRow != null && (
+          <TraceDialog
+            messageId={traceRow.message_id}
+            feedback={traceRow}
+            onClose={() => setTraceRow(null)}
+          />
         )}
       </OGDialogContent>
     </OGDialog>

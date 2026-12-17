@@ -1,6 +1,4 @@
-import { Download } from 'lucide';
 import { Activity, FileSearch } from 'lucide-react';
-import { CopyButton, ActionButton } from '@librechat/chat/components';
 import {
   Alert,
   Spinner,
@@ -8,8 +6,8 @@ import {
   EmptyState,
   OGDialogTitle,
   OGDialogContent,
-  useToastContext,
 } from '@librechat/client';
+import type { TraceFeedbackData } from './Feedback';
 import {
   DialogBar,
   ScrollBox,
@@ -20,12 +18,10 @@ import {
   TraceMessageContext,
 } from './Parts';
 import { useTarsAuditMessageTraceQuery } from '~/data-provider';
-import { downloadBlob } from '../../Users/helpers';
-import { buildTraceDownloadText } from './report';
-import { summarizeTrace } from './summary';
 import { traceErrorInfo } from './errors';
-import { useCopyFeedback } from './copy';
 import { useLocalize } from '~/hooks';
+import TraceReplay from './Replay';
+import TraceMenu from './Menu';
 import TraceView from './View';
 
 /**
@@ -34,9 +30,12 @@ import TraceView from './View';
  */
 export default function TraceDialog({
   messageId,
+  feedback,
   onClose,
 }: {
   messageId: string;
+  /** What the user thought of the reply, as the report lists it. */
+  feedback?: TraceFeedbackData;
   onClose: () => void;
 }) {
   const localize = useLocalize();
@@ -64,7 +63,7 @@ export default function TraceDialog({
             </div>
           )}
         >
-          <TraceDialogPanel messageId={messageId} />
+          <TraceDialogPanel messageId={messageId} feedback={feedback} />
         </TraceErrorBoundary>
       </OGDialogContent>
     </OGDialog>
@@ -72,30 +71,15 @@ export default function TraceDialog({
 }
 
 /** The header and body; a child of the dialog's boundary, so anything it throws is caught there. */
-function TraceDialogPanel({ messageId }: { messageId: string }) {
+function TraceDialogPanel({
+  messageId,
+  feedback,
+}: {
+  messageId: string;
+  feedback?: TraceFeedbackData;
+}) {
   const localize = useLocalize();
   const query = useTarsAuditMessageTraceQuery(messageId);
-  const { showToast } = useToastContext();
-  const messageIdCopy = useCopyFeedback();
-  const conversationIdCopy = useCopyFeedback();
-  const message = query.data?.message;
-
-  /** A trace the report cannot be built from is announced: a silent failure looks like a dead button. */
-  const handleDownload = () => {
-    if (!query.data) {
-      return;
-    }
-    try {
-      const text = buildTraceDownloadText(localize, summarizeTrace(query.data));
-      downloadBlob(
-        new Blob([text], { type: 'text/plain;charset=utf-8' }),
-        `trace_${query.data.message.id || 'unknown'}.txt`,
-      );
-    } catch (error) {
-      console.error('[TraceDialog] Could not build the trace report', error);
-      showToast({ message: localize('com_ui_tars_audit_trace_download_failed'), status: 'error' });
-    }
-  };
 
   const renderBody = () => {
     if (query.isLoading) {
@@ -115,7 +99,7 @@ function TraceDialogPanel({ messageId }: { messageId: string }) {
         <TraceErrorAlert info={info} context={messageId} onRetry={() => query.refetch()} />
       );
     }
-    if (!query.data?.trace.length) {
+    if (!query.data?.trace?.length) {
       return (
         <EmptyState icon={FileSearch} description={localize('com_ui_tars_audit_trace_no_data')} />
       );
@@ -128,7 +112,7 @@ function TraceDialogPanel({ messageId }: { messageId: string }) {
         resetKey={query.data}
       >
         <TraceMessageContext.Provider value={query.data.message.id}>
-          <TraceView data={query.data} />
+          <TraceView data={query.data} feedback={feedback} />
         </TraceMessageContext.Provider>
       </TraceErrorBoundary>
     );
@@ -145,32 +129,8 @@ function TraceDialogPanel({ messageId }: { messageId: string }) {
             <OGDialogTitle>{localize('com_ui_tars_audit_trace_dialog_title')}</OGDialogTitle>
           </div>
           <div className="flex items-center gap-1.5">
-            {message?.id ? (
-              <CopyButton
-                isCopied={messageIdCopy.isCopied}
-                onClick={() => messageIdCopy.copyText(message.id)}
-                label={localize('com_ui_tars_audit_trace_copy_message_id')}
-                className="ml-0 text-xs font-medium"
-              />
-            ) : null}
-            {message?.conversation_id ? (
-              <CopyButton
-                isCopied={conversationIdCopy.isCopied}
-                onClick={() => conversationIdCopy.copyText(message.conversation_id)}
-                label={localize('com_ui_tars_audit_trace_copy_conversation_id')}
-                className="ml-0 text-xs font-medium"
-              />
-            ) : null}
-            {query.data?.trace.length ? (
-              <ActionButton
-                icon={Download}
-                isActive={false}
-                label={localize('com_ui_tars_audit_trace_download_trace')}
-                activeLabel={localize('com_ui_tars_audit_trace_download_trace')}
-                onClick={handleDownload}
-                className="ml-0 text-xs font-medium"
-              />
-            ) : null}
+            {query.data?.trace?.length ? <TraceReplay data={query.data} /> : null}
+            {query.data && <TraceMenu data={query.data} />}
           </div>
         </div>
       </DialogBar>

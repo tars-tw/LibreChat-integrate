@@ -368,6 +368,8 @@ export interface IConversation extends Document {
   agentEventActorSuspension?: IAgentEventActorSuspension;
   /** Linked pwc_tars conversation id (LibreChat → pwc_tars mirror mapping) */
   tarsConversationId?: string;
+  /** The audited message this conversation replays, so its turns are told apart from real use */
+  tarsReplayOf?: string;
   assistant_id?: string;
   instructions?: string;
   stop?: string[];

@@ -14,14 +14,18 @@ import { finished } from 'stream/promises';
 import {
   FileSources,
   TARS_AUDIT_NO_AGENT,
+  normalizeTarsMessageTrace,
   TARS_GENERAL_KNOWLEDGE_BASE_ID,
 } from 'librechat-data-provider';
+import { tarsAgentFingerprint } from './snapshot';
 import type { Response as ExpressResponse } from 'express';
 import type { TTarsMessageTrace, TTarsAgentKnowledgeBases } from 'librechat-data-provider';
 import type { JwtPayload } from 'jsonwebtoken';
 import type { TarsAuditStoredFile } from './audit';
+import type { TarsAgentHistory } from './snapshot';
 import {
   fetchTarsAuditReport,
+  nameTarsMessageTrace,
   fetchTarsMessageTrace,
   fetchTarsAuditFilterOptions,
   tarsAuditErrorReply,
@@ -662,6 +666,241 @@ describe('fetchTarsMessageTrace', () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { success: true, data: {} }));
     await expect(fetchTarsMessageTrace('42', 'm-1', BASE_URL)).rejects.toMatchObject({
       status: 502,
+    });
+  });
+});
+
+describe('nameTarsMessageTrace', () => {
+  const SKILL_ID = 'a'.repeat(24);
+  const traceOf = (
+    request: Record<string, unknown>,
+    provenance: Record<string, unknown> = {},
+    toolName?: string,
+    startedAt?: string,
+  ): TTarsMessageTrace => {
+    const trace = normalizeTarsMessageTrace({
+      message: { id: 'm-1' },
+      trace: [
+        {
+          event_type: 'request',
+          started_at: startedAt,
+          payload: { source: 'librechat', ...request },
+        },
+        { event_type: 'provenance', payload: provenance },
+        ...(toolName ? [{ event_type: 'tool_call', tool_name: toolName, payload: {} }] : []),
+      ],
+    });
+    if (!trace) {
+      throw new Error('fixture');
+    }
+    return trace;
+  };
+  const directoryOf = (
+    agents: { id: string; name?: string | null }[],
+    history: TarsAgentHistory | null = null,
+  ) => ({
+    findAgents: jest.fn(async (ids?: string[]) => agents.filter(({ id }) => ids?.includes(id))),
+    findAgentHistory: jest.fn(async () => history),
+    findSkills: jest.fn(async () => [{ _id: SKILL_ID, name: 'brand-guide' }]),
+  });
+
+  it('prefers the current names and falls back to the recorded ones', async () => {
+    const trace = traceOf(
+      { agent_id: 'agent_abc', agent_name: 'Old name' },
+      {
+        mcp_servers: [
+          { name: 'tars_crm', title: 'Old CRM' },
+          { name: 'tars_gone', title: 'Removed server' },
+          { name: 'tars_bare' },
+        ],
+      },
+    );
+    const mcpConfig = { tars_crm: { title: 'CRM' } };
+    const current = await nameTarsMessageTrace(ADMIN, trace, {
+      directory: directoryOf([{ id: 'agent_abc', name: 'New name' }]),
+      mcpConfig,
+    });
+    expect(current.names).toEqual({
+      agent: 'New name',
+      servers: { tars_crm: 'CRM', tars_gone: 'Removed server' },
+    });
+    const gone = await nameTarsMessageTrace(ADMIN, trace, {
+      directory: directoryOf([]),
+      mcpConfig,
+    });
+    expect(gone.names?.agent).toBe('Old name');
+  });
+
+  /** Traces stored before the names were recorded hold ids alone. */
+  it('names an older trace from today’s agents and servers, tools it only called included', async () => {
+    const result = await nameTarsMessageTrace(
+      ADMIN,
+      traceOf(
+        { agent_id: 'agent_abc____1' },
+        { available_tools: ['list_mcp_tars_hr'] },
+        'run_mcp_workflow_0a1b2c3d',
+      ),
+      {
+        directory: directoryOf([{ id: 'agent_abc', name: 'Helper' }]),
+        mcpConfig: { tars_hr: { title: 'HR' }, workflow_0a1b2c3d: { title: 'Reports' } },
+      },
+    );
+    expect(result.names).toEqual({
+      agent: 'Helper',
+      servers: { tars_hr: 'HR', workflow_0a1b2c3d: 'Reports' },
+    });
+  });
+
+  it('tells a deleted agent from one it could not look up, and never fails the trace', async () => {
+    const trace = traceOf({ agent_id: 'agent_abc' });
+    const deleted = await nameTarsMessageTrace(ADMIN, trace, { directory: directoryOf([]) });
+    expect(deleted.names).toEqual({ agent: null, servers: {} });
+    const unread = await nameTarsMessageTrace(ADMIN, trace, {
+      directory: {
+        findAgents: jest.fn().mockRejectedValue(new Error('offline')),
+        findAgentHistory: jest.fn().mockRejectedValue(new Error('offline')),
+        findSkills: jest.fn(),
+      },
+    });
+    expect(unread.names).toEqual({ servers: {} });
+  });
+
+  it('ignores a title that is not text', async () => {
+    const mcpConfig = { tars_crm: { title: 42 as unknown as string }, tars_hr: null };
+    const result = await nameTarsMessageTrace(
+      ADMIN,
+      traceOf({}, { available_tools: ['find_mcp_tars_crm', 'list_mcp_tars_hr'] }),
+      { directory: directoryOf([]), mcpConfig },
+    );
+    expect(result.names).toEqual({ servers: {} });
+  });
+
+  it('looks nothing up for a chat without a saved agent or a trace pwc_tars wrote', async () => {
+    const directory = directoryOf([]);
+    const general = await nameTarsMessageTrace(ADMIN, traceOf({ agent_id: 'openAI__gpt' }), {
+      directory,
+    });
+    expect(general.names).toEqual({ servers: {} });
+    const native = traceOf({ source: undefined, agent_id: 'agent_abc' });
+    expect(await nameTarsMessageTrace(ADMIN, native, { directory })).toBe(native);
+    expect(directory.findAgents).not.toHaveBeenCalled();
+    expect(directory.findAgentHistory).not.toHaveBeenCalled();
+  });
+
+  describe('the agent settings', () => {
+    const history: TarsAgentHistory = {
+      id: 'agent_abc',
+      instructions: 'Now answer in verse.',
+      model: 'new-model',
+      updatedAt: new Date('2026-12-10T00:00:00Z'),
+      versions: [
+        {
+          description: 'Sales helper',
+          instructions: 'Secret wording',
+          provider: 'vLLM',
+          model: 'old-model',
+          tars_knowledge_bases: { rag_agent: ['kb-1', 'kb-gone'] },
+          edges: [{ from: 'agent_abc', to: ['agent_next'], edgeType: 'handoff' }],
+          subagents: { enabled: true, agent_ids: ['agent_sub'] },
+          skills_enabled: true,
+          skills: [SKILL_ID, 'not-an-id'],
+          tools: ['web_search', 'find_mcp_tars_crm'],
+          updatedAt: new Date('2026-12-01T00:00:00Z'),
+        },
+        { model: 'new-model', updatedAt: new Date('2026-12-10T00:00:00Z') },
+      ],
+    };
+    const ranAt = (time: string) => traceOf({ agent_id: 'agent_abc' }, {}, undefined, time);
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('shows the version in force when the turn ran, with names, never the instructions', async () => {
+      jest.spyOn(global, 'fetch').mockResolvedValue(
+        buildResponse(200, {
+          success: true,
+          data: { knowledge_bases: [{ id: 'kb-1', name: 'Price list' }] },
+        }),
+      );
+      const directory = directoryOf([{ id: 'agent_next', name: 'Closer' }], history);
+      const { agent, names } = await nameTarsMessageTrace(
+        ADMIN,
+        ranAt('2026-12-05T00:00:00.000Z'),
+        { directory, mcpConfig: { tars_crm: { title: 'CRM' } } },
+        BASE_URL,
+      );
+      expect(agent).toEqual({
+        at_run: true,
+        changed_since: true,
+        version: null,
+        updated_at: '2026-12-01T00:00:00.000Z',
+        description: 'Sales helper',
+        provider: 'vLLM',
+        model: 'old-model',
+        recursion_limit: null,
+        skills_scope: 'selected',
+        skills: ['brand-guide', 'not-an-id'],
+        tools: ['web_search', 'find_mcp_tars_crm'],
+        knowledge_bases: [{ switch: 'rag_agent', names: ['Price list', 'kb-gone'] }],
+        handoffs: ['Closer'],
+        subagents: ['agent_sub'],
+      });
+      expect(directory.findSkills).toHaveBeenCalledWith([SKILL_ID]);
+      /** The agent's servers are named even when the turn offered none of their tools. */
+      expect(names?.servers).toEqual({ tars_crm: 'CRM' });
+      expect(JSON.stringify(agent)).not.toContain('Secret wording');
+    });
+
+    it('says when the settings still stand, and when no version reaches back to the turn', async () => {
+      const directory = directoryOf([], history);
+      const after = await nameTarsMessageTrace(ADMIN, ranAt('2026-12-11T00:00:00.000Z'), {
+        directory,
+      });
+      expect(after.agent).toMatchObject({
+        model: 'new-model',
+        at_run: true,
+        changed_since: false,
+      });
+      const before = await nameTarsMessageTrace(ADMIN, ranAt('2026-11-01T00:00:00.000Z'), {
+        directory,
+      });
+      expect(before.agent).toMatchObject({ model: 'new-model', at_run: false });
+    });
+
+    it('goes by the fingerprint recorded with the turn rather than by time', async () => {
+      const directory = directoryOf([], history);
+      const agent_fingerprint = tarsAgentFingerprint(history.versions![0]);
+      const { agent } = await nameTarsMessageTrace(
+        ADMIN,
+        traceOf(
+          { agent_id: 'agent_abc', agent_fingerprint },
+          {},
+          undefined,
+          '2026-12-11T00:00:00Z',
+        ),
+        { directory },
+      );
+      expect(agent).toMatchObject({ model: 'old-model', version: 1, at_run: true });
+    });
+
+    /** Anything that touches the document moves its updatedAt, settings changed or not. */
+    it('does not call an agent edited when its settings are the same', async () => {
+      const directory = directoryOf([], {
+        id: 'agent_abc',
+        model: 'm',
+        edges: [],
+        updatedAt: new Date('2026-12-10T00:00:00Z'),
+        versions: [{ model: 'm', updatedAt: new Date('2026-12-01T00:00:00Z') }],
+      });
+      const { agent } = await nameTarsMessageTrace(ADMIN, ranAt('2026-12-05T00:00:00.000Z'), {
+        directory,
+      });
+      expect(agent).toMatchObject({ at_run: true, changed_since: false });
+    });
+
+    it('is left out once the agent is deleted or cannot be read', async () => {
+      const trace = ranAt('2026-12-05T00:00:00.000Z');
+      const deleted = await nameTarsMessageTrace(ADMIN, trace, { directory: directoryOf([]) });
+      expect(deleted).not.toHaveProperty('agent');
     });
   });
 });

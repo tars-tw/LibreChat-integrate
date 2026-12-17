@@ -44,6 +44,20 @@ describe('normalizeTarsMessageTrace', () => {
     expect(normalizeTarsMessageTrace(raw)).toEqual(raw);
   });
 
+  it('drops chat switches and an estimate flag of the wrong kind', () => {
+    const payloadOf = (payload: Record<string, unknown>) =>
+      normalizeTarsMessageTrace({ message, trace: [row({ payload })] })?.trace[0].payload;
+    expect(payloadOf({ payload: { ephemeral_agent: 'on' }, estimated: 'yes' })).toEqual({
+      payload: {},
+    });
+    const good = {
+      payload: { ephemeral_agent: { web_search: true } },
+      estimated: true,
+      provider: 'azureOpenAI',
+    };
+    expect(payloadOf(good)).toEqual(good);
+  });
+
   it('is null without a message object', () => {
     expect(normalizeTarsMessageTrace(null)).toBeNull();
     expect(normalizeTarsMessageTrace('oops')).toBeNull();
