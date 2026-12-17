@@ -1,20 +1,23 @@
 import { logger } from '@librechat/data-schemas';
 import {
   Tools,
-  Constants,
   ContentTypes,
+  splitMCPToolKey,
   TARS_TRACE_EVENT,
   TARS_SWITCH_TOOLS,
+  TARS_MIRROR_SOURCE,
   inputTokensIncludesCache,
 } from 'librechat-data-provider';
 import type {
   TTarsToolStep,
   TEphemeralAgent,
   StoredContentPart,
+  TReasoningOverride,
   TMessageContentParts,
 } from 'librechat-data-provider';
 import type { TarsMemoryAudit } from './memory';
 import { isTarsToolFailureOutput, isSdkToolErrorOutput } from './failure';
+import { defaultGeminiThinkingLevel } from '~/endpoints/google/llm';
 
 /**
  * One pwc_tars `message_execution_trace` record, in the shape its events'
@@ -29,9 +32,6 @@ export type TarsTraceRecord = {
   [key: string]: unknown;
 };
 
-/** Tags what LibreChat wrote to pwc_tars, so pwc_tars and the audit report can tell it from their own. */
-export const TARS_MIRROR_SOURCE = 'librechat';
-
 /** One model call's token usage, as the agents run collects it. */
 export interface TarsTraceUsage {
   input_tokens?: number;
@@ -43,6 +43,7 @@ export interface TarsTraceUsage {
     cache_creation?: number;
     cache_write_tokens?: number;
   } | null;
+  output_token_details?: { reasoning?: number; reasoning_tokens?: number } | null;
   cache_read_input_tokens?: number;
   cache_creation_input_tokens?: number;
   cache_write_tokens?: number;
@@ -120,6 +121,57 @@ export function noteTarsFinishReason(usage: object | null | undefined, output: u
   }
 }
 
+/** When each running model call was sent, by the graph running it and the node step it is in. */
+const modelStarts = new WeakMap<object, Map<string, number>>();
+
+/** When the call behind a usage entry was sent, held beside the entry as {@link finishReasons} is. */
+const requestTimes = new WeakMap<object, number>();
+
+const modelCallKey = (metadata: unknown): string =>
+  isObject(metadata)
+    ? `${String(metadata.langgraph_checkpoint_ns ?? '')}|${String(metadata.langgraph_step ?? '')}`
+    : '';
+
+/** Notes that a model call is going out now; a retry in the same step replaces the failed call's time. */
+export function noteTarsModelStart(graph: object | null | undefined, metadata: unknown): void {
+  if (!isObject(graph)) {
+    return;
+  }
+  try {
+    const starts = modelStarts.get(graph) ?? new Map<string, number>();
+    starts.set(modelCallKey(metadata), Date.now());
+    modelStarts.set(graph, starts);
+  } catch {
+    /** Never let audit timing interrupt a chat turn. */
+  }
+}
+
+/** Holds the time {@link noteTarsModelStart} noted for a call beside the usage that call reported. */
+export function noteTarsRequestTime(
+  usage: object | null | undefined,
+  graph: object | null | undefined,
+  metadata: unknown,
+): void {
+  if (!isObject(usage) || !isObject(graph)) {
+    return;
+  }
+  try {
+    const sentAt = modelStarts.get(graph)?.get(modelCallKey(metadata));
+    if (sentAt != null) {
+      requestTimes.set(usage, sentAt);
+    }
+  } catch {
+    /** Never let audit timing interrupt a chat turn. */
+  }
+}
+
+/** When the chat model's own calls were sent; a side call's request starts no turn. */
+const chatRequestTimes = (usage: TarsTraceInput['usage']): number[] =>
+  asList(usage).flatMap((entry) => {
+    const sentAt = isObject(entry) && !entry.usage_type ? requestTimes.get(entry) : undefined;
+    return sentAt == null ? [] : [sentAt];
+  });
+
 /** The finish reason noted for a collected usage entry, if any. */
 export function tarsFinishReasonOf(usage: object | null | undefined): string | undefined {
   return usage ? finishReasons.get(usage) : undefined;
@@ -174,6 +226,9 @@ export function sumTarsUsage(usage: TarsTraceUsage[] | null | undefined): {
   return { messageTokens, responseTokens };
 }
 
+/** MCP servers by config key; only their titles are read. */
+export type TarsMcpTitles = Readonly<Record<string, { title?: string | null } | null | undefined>>;
+
 /** What a finished LibreChat turn knows about itself when it is mirrored. */
 export interface TarsTraceInput {
   query: string;
@@ -184,19 +239,33 @@ export interface TarsTraceInput {
   finishedAt: number;
   model?: string | null;
   endpoint?: string | null;
+  /** The endpoint that served the model; a saved agent's turn has `agents` as its `endpoint`. */
+  provider?: string | null;
   agentId?: string | null;
+  /** The saved agent's name, kept so the turn still reads by it once the agent is gone. */
+  agentName?: string | null;
+  /** Which settings of it ran (`tarsAgentFingerprint`), to find its version by. */
+  agentFingerprint?: string | null;
+  /** The MCP servers as the app config holds them, for their titles. */
+  mcpConfig?: TarsMcpTitles | null;
   /** The 專用腦 this turn ran under; a conversation can switch brains between turns. */
   domainId?: string | number | null;
   ephemeralAgent?: TEphemeralAgent | null;
   isRegenerate?: boolean;
+  /** The audited message this turn's conversation replays. */
+  replayOf?: string | null;
   /** This message's own attachments; earlier turns' files are in `threadFiles`. */
   turnFiles?: ReadonlyArray<TarsTurnFile | null | undefined> | null;
   modelParameters?: Record<string, unknown> | null;
+  /** The reasoning level picked in the composer for this message. */
+  reasoningOverride?: TReasoningOverride | null;
   /**
    * The tools the agent was equipped with, whether or not it called them: names
    * on a stored agent, tool instances once the run has initialized it.
    */
   availableTools?: Array<string | { name?: string } | null> | null;
+  /** Skills whose instructions entered the turn without a tool call (see {@link tarsAppliedSkills}). */
+  appliedSkills?: ReadonlyArray<TarsAppliedSkill> | null;
   usage?: TarsTraceUsage[] | null;
   /**
    * Audit-only records pwc_tars returned for a tool call (`rag_retrieval`), by
@@ -617,11 +686,15 @@ const AUDITED_MODEL_KWARGS = [
   'top_p',
   'topP',
   'topK',
+  'top_k',
   'max_tokens',
   'maxTokens',
   'max_completion_tokens',
   'maxOutputTokens',
+  'max_output_tokens',
+  'frequencyPenalty',
   'frequency_penalty',
+  'presencePenalty',
   'presence_penalty',
   'reasoning_effort',
   'reasoningEffort',
@@ -655,8 +728,10 @@ export function auditedModelKwargs(
   parameters: Record<string, unknown> | null | undefined,
 ): Record<string, unknown> {
   const kwargs: Record<string, unknown> = {};
+  /** Settings the client has no field of its own for, sent as they are (`reasoning_effort`). */
+  const extra = isObject(parameters?.modelKwargs) ? parameters.modelKwargs : {};
   for (const key of AUDITED_MODEL_KWARGS) {
-    const value = plainSetting(parameters?.[key]);
+    const value = plainSetting(parameters?.[key] ?? extra[key]);
     if (value !== undefined) {
       kwargs[key] = value;
     }
@@ -679,17 +754,53 @@ function modelEndpoint(parameters: Record<string, unknown>): string | null {
   }
 }
 
-/** The configured effort, wherever the provider keeps it; null when none was set. */
-function reasoningEffort(parameters: Record<string, unknown>): string | null {
-  const reasoning = parameters.reasoning as { effort?: unknown } | undefined;
-  const thinking = parameters.thinking as { type?: unknown } | undefined;
-  const value =
-    parameters.reasoning_effort ??
-    parameters.reasoningEffort ??
-    reasoning?.effort ??
-    parameters.thinkingLevel ??
-    (thinking?.type === 'enabled' ? 'enabled' : undefined);
-  return typeof value === 'string' && value ? value : null;
+/** Where the client configs keep the reasoning effort. */
+type ModelSettings = {
+  model?: string | null;
+  reasoning_effort?: string | null;
+  reasoningEffort?: string | null;
+  thinkingLevel?: string | null;
+  thinking?: { type?: string } | null;
+  reasoning?: { effort?: string | null } | null;
+  outputConfig?: { effort?: string | null } | null;
+  thinkingConfig?: { thinkingLevel?: string | null } | null;
+  invocationKwargs?: { output_config?: { effort?: string | null } | null } | null;
+  modelKwargs?: {
+    reasoning_effort?: string | null;
+    reasoning?: { effort?: string | null } | null;
+  } | null;
+};
+
+/** A provider value that only says no level was given. */
+const UNSET_EFFORTS: ReadonlySet<string> = new Set(['', 'thinking_level_unspecified']);
+
+/**
+ * The effort the request was sent with; null when it named none, or when LibreChat filled in a
+ * Gemini Flash model's default because nobody `picked` a level. Each endpoint's client config
+ * keeps it elsewhere: OpenAI's Responses API in `reasoning`, Chat Completions and custom endpoints
+ * (vLLM) in `modelKwargs`, Claude in `outputConfig`, Gemini in `thinkingConfig`.
+ */
+function reasoningEffort(parameters: ModelSettings, picked: boolean): string | null {
+  const { modelKwargs, thinkingConfig, outputConfig, invocationKwargs } = parameters;
+  const level = thinkingConfig?.thinkingLevel;
+  const model = typeof parameters.model === 'string' ? parameters.model : '';
+  const filledIn = !picked && level === defaultGeminiThinkingLevel(model);
+  const effort = [
+    parameters.reasoning_effort,
+    parameters.reasoningEffort,
+    parameters.reasoning?.effort,
+    modelKwargs?.reasoning_effort,
+    modelKwargs?.reasoning?.effort,
+    outputConfig?.effort,
+    invocationKwargs?.output_config?.effort,
+    parameters.thinkingLevel,
+    filledIn ? null : level,
+    parameters.thinking?.type === 'enabled' ? 'enabled' : null,
+  ].find(
+    /** An operator's `addParams` may put a number here, and a throw would cost the whole trace. */
+    (value) => typeof value === 'string' && !UNSET_EFFORTS.has(value.toLowerCase()),
+  );
+  return effort?.toLowerCase() ?? null;
 }
 
 /**
@@ -720,6 +831,33 @@ const toolName = (tool: unknown): unknown => (isObject(tool) ? tool.name : tool)
 const toolNames = (tools: TarsTraceInput['availableTools']): string[] =>
   asList(tools).map(toolName).filter(nonEmptyString);
 
+/** A skill the turn carried, and whether the user picked it or it applies to every turn. */
+export interface TarsAppliedSkill {
+  name: string;
+  trigger: 'manual' | 'always_apply';
+}
+
+/** The skill fields of an initialized agent (`trace.spec.ts` holds them to its type). */
+export interface TarsSkillPrimes {
+  manualSkillPrimes?: ReadonlyArray<{ name: string }> | null;
+  alwaysApplySkillPrimes?: ReadonlyArray<{ name: string }> | null;
+}
+
+/** The skills an initialized agent primed the turn with; the model's own calls are tool calls. */
+export function tarsAppliedSkills(agent: TarsSkillPrimes | null | undefined): TarsAppliedSkill[] {
+  const named = (
+    primes: ReadonlyArray<{ name: string }> | null | undefined,
+    trigger: TarsAppliedSkill['trigger'],
+  ): TarsAppliedSkill[] =>
+    (primes ?? []).flatMap((prime) =>
+      nonEmptyString(prime?.name) ? [{ name: prime.name, trigger }] : [],
+    );
+  return [
+    ...named(agent?.manualSkillPrimes, 'manual'),
+    ...named(agent?.alwaysApplySkillPrimes, 'always_apply'),
+  ];
+}
+
 /** The switches a turn ran with, as pwc_tars's request records them. */
 export interface TarsTurnSwitches {
   knowledge: boolean;
@@ -743,9 +881,9 @@ export function resolveTarsTurnSwitches(
   const has = (names: readonly string[]) => names.some((name) => tools.has(name));
   const mcpServers = new Set(asList(switches.mcp).filter(nonEmptyString));
   for (const name of tools) {
-    const at = name.lastIndexOf(Constants.mcp_delimiter);
-    if (at > 0) {
-      mcpServers.add(name.slice(at + Constants.mcp_delimiter.length));
+    const [, server] = splitMCPToolKey(name);
+    if (server) {
+      mcpServers.add(server);
     }
   }
   return {
@@ -758,7 +896,12 @@ export function resolveTarsTurnSwitches(
 }
 
 function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
-  const switches = isObject(input.ephemeralAgent) ? input.ephemeralAgent : {};
+  /** A replay's mark and memory are not switches; they are recorded beside them. */
+  const {
+    tars_replay_of: _replayOf,
+    tars_replay_memory: _replayMemory,
+    ...switches
+  }: TEphemeralAgent = isObject(input.ephemeralAgent) ? input.ephemeralAgent : {};
   const turnSwitches = resolveTarsTurnSwitches(input.ephemeralAgent, input.availableTools);
   const mcpServers = turnSwitches.mcpServers;
   const parameters = isObject(input.modelParameters) ? input.modelParameters : {};
@@ -769,7 +912,9 @@ function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
     (part) =>
       isObject(part) && part.type === ContentTypes.THINK && partText(part.think).trim() !== '',
   );
-  const reasoning = reasoningEffort(parameters) ?? (thought ? 'default' : null);
+  const reasoning =
+    reasoningEffort(parameters, Boolean(input.reasoningOverride?.value)) ??
+    (thought ? 'default' : null);
   const dataFiles = asList(input.threadFiles?.dataFiles)
     .map((file) => (isObject(file) ? file.filename : undefined))
     .filter(nonEmptyString);
@@ -789,6 +934,8 @@ function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
       query: input.query,
       endpoint: input.endpoint ?? null,
       agent_id: input.agentId ?? null,
+      ...(nonEmptyString(input.agentName) && { agent_name: input.agentName }),
+      ...(nonEmptyString(input.agentFingerprint) && { agent_fingerprint: input.agentFingerprint }),
       domain_id: input.domainId != null && input.domainId !== '' ? String(input.domainId) : null,
       /** pwc_tars reads the switch off this flag, and names the brain's knowledge bases
        *  when none are listed with it. */
@@ -819,6 +966,7 @@ function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
         is_mcp_enabled: mcpServers.length > 0,
         is_enable_langflow: false,
         is_regenerate: input.isRegenerate === true,
+        ...(nonEmptyString(input.replayOf) && { replay_of: input.replayOf }),
         endpoint: input.endpoint ?? null,
         model: input.model ?? null,
         agent_id: input.agentId ?? null,
@@ -829,11 +977,16 @@ function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
       type: TARS_TRACE_EVENT.provenance,
       started_at: at,
       model_name: input.model ?? null,
+      ...(nonEmptyString(input.provider) && { provider: input.provider }),
       model_endpoint: modelEndpoint(parameters),
       temperature,
       model_kwargs: auditedModelKwargs(parameters),
-      mcp_servers: mcpServers.map((name) => ({ name })),
+      mcp_servers: mcpServers.map((name) => {
+        const title = input.mcpConfig?.[name]?.title;
+        return nonEmptyString(title) ? { name, title } : { name };
+      }),
       ...(availableTools.length && { available_tools: availableTools }),
+      ...(input.appliedSkills?.length && { applied_skills: input.appliedSkills }),
       ...(dataFiles.length && { data_files: dataFiles }),
       ...(imageInputCount && { image_input_count: imageInputCount }),
       ...retrievalProvenance(input),
@@ -893,10 +1046,22 @@ export function buildTarsTraceRecords(input: TarsTraceInput): TarsTraceRecord[] 
   }
   const records: TarsTraceRecord[] = requestRecords(input, iso(t0));
 
+  const requests = chatRequestTimes(input.usage);
   let cursor = t0;
+  /** When the previous turn last started writing or calling: a request before that was its own. */
+  let lastOutput = -Infinity;
   turns.forEach((turn, index) => {
     const turnNumber = index + 1;
     const turnTimings = timings[index];
+    const outputs = [
+      ...turn.model.map((part) => part.start),
+      ...turnTimings.map((timing) => timing.modelEnd),
+    ].filter(validTime);
+    const firstOutput = Math.min(...outputs);
+    const requestedAt = outputs.length
+      ? Math.max(...requests.filter((time) => time <= firstOutput && time >= lastOutput))
+      : -Infinity;
+    lastOutput = Math.max(lastOutput, ...outputs);
     const toolStarts = turnTimings.map((timing) => timing.modelEnd).filter(validTime);
     /** The model writes until its first tool call starts streaming, or until the response ends. */
     let modelEnd = index === turns.length - 1 ? input.finishedAt : cursor;
@@ -904,7 +1069,11 @@ export function buildTarsTraceRecords(input: TarsTraceInput): TarsTraceRecord[] 
       modelEnd = toolStarts.reduce((min, time) => Math.min(min, time));
     }
     modelEnd = Math.max(cursor, modelEnd);
-    records.push({ type: TARS_TRACE_EVENT.turn, turn: turnNumber, started_at: iso(cursor) });
+    records.push({
+      type: TARS_TRACE_EVENT.turn,
+      turn: turnNumber,
+      started_at: iso(Number.isFinite(requestedAt) ? requestedAt : cursor),
+    });
 
     let turnEnd = modelEnd;
     const slice = turn.model.length ? (modelEnd - cursor) / turn.model.length : 0;
@@ -993,12 +1162,19 @@ export function buildTarsTraceRecords(input: TarsTraceInput): TarsTraceRecord[] 
     }
     const turn = Math.max(modelTurn, 1);
     const { input: inputTokens, output: outputTokens } = resolvedUsageTokens(usage);
+    const details = isObject(usage.output_token_details) ? usage.output_token_details : undefined;
+    const reasoningTokens = tokenCount(details?.reasoning ?? details?.reasoning_tokens);
+    const requestedAt = sideCall ? undefined : requestTimes.get(usage);
     records.push({
       type: TARS_TRACE_EVENT.usage,
       turn,
       started_at: iso(t0),
       input_tokens: inputTokens,
       output_tokens: outputTokens,
+      /** The only sign of thinking a provider keeps hidden. */
+      ...(reasoningTokens > 0 && { reasoning_tokens: reasoningTokens }),
+      /** Matches the `started_at` of the turn this call answered. */
+      ...(requestedAt != null && { requested_at: iso(requestedAt) }),
       ...(nonEmptyString(usage.model) && { model: usage.model }),
       ...(usage.estimated === true && { estimated: true }),
       ...(sideCall && { source: usage.usage_type }),

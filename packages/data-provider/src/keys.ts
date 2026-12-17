@@ -100,6 +100,7 @@ export enum QueryKeys {
   tarsOperationLogDetail = 'tarsOperationLogDetail',
   tarsAuditOptions = 'tarsAuditOptions',
   tarsAuditMessageTrace = 'tarsAuditMessageTrace',
+  tarsReplaySource = 'tarsReplaySource',
   tarsProviderUsage = 'tarsProviderUsage',
   tarsTokenPrepareData = 'tarsTokenPrepareData',
   tarsTokenUsers = 'tarsTokenUsers',

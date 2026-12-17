@@ -3,13 +3,21 @@ import { logger } from '@librechat/data-schemas';
 import { TARS_MESSAGE_STATUS } from 'librechat-data-provider';
 import type {
   TEphemeralAgent,
+  TReasoningOverride,
   TTarsMemoryAssistConfig,
   TTarsAgentKnowledgeBases,
 } from 'librechat-data-provider';
+import type {
+  TarsMcpTitles,
+  TarsTraceInput,
+  TarsTraceUsage,
+  TarsSkillPrimes,
+  TarsTurnFile,
+} from './trace';
 import type { TarsMemoryUser, TarsMemoryAccessDeps, TarsTemporaryTurnFields } from './memory';
 import type { TarsTurnSource, TarsTurnOutcome, TarsMessageInput } from './mirror';
-import type { TarsTraceInput, TarsTraceUsage, TarsTurnFile } from './trace';
 import type { TarsPluginHistorySource } from './plugins/context';
+import type { TarsAgentReader } from './snapshot';
 import {
   createTarsMessage,
   buildTarsTurnFields,
@@ -21,6 +29,7 @@ import {
 import {
   sumTarsUsage,
   resolveTarsUsage,
+  tarsAppliedSkills,
   buildTarsMirrorTrace,
   resolveTarsTurnSwitches,
 } from './trace';
@@ -28,8 +37,10 @@ import { tarsSwitchScope, tarsAgentKnowledgeBasesOf, listTarsScopedKnowledgeBase
 import { isTemporaryChat, getTarsMemoryAudit, scheduleTarsMemoryUpdate } from './memory';
 import { reportTarsUsage, savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
 import { getTarsToolAuditTrace } from './tools/auditTrace';
+import { readTarsAgentFingerprint } from './snapshot';
 import { withTarsVertexUsageModel } from './vertex';
 import { takeTarsFailedToolCalls } from './failure';
+import { tarsReplaySource } from './replay/source';
 import { getTarsTurnFiles } from './files/turn';
 import { isTarsConfigured } from './client';
 import { deferTarsWrite } from './outbox';
@@ -46,10 +57,16 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 /** The request fields a mirrored turn reads. */
 export interface TarsMirrorRequest extends TarsTemporaryTurnFields {
   user?: TarsMemoryUser | null;
-  /** The resolved app config, for `tars.memoryAssist` and the retention mode. */
+  /** The resolved app config, for the `tars` switches, the retention mode and the MCP titles. */
   config?:
     | (NonNullable<TarsTemporaryTurnFields['config']> & {
-        config?: { tars?: { memoryAssist?: Partial<TTarsMemoryAssistConfig> } };
+        config?: {
+          tars?: {
+            memoryAssist?: Partial<TTarsMemoryAssistConfig>;
+            messageReplay?: { enabled?: boolean };
+          };
+        };
+        mcpConfig?: TarsMcpTitles | null;
       })
     | null;
   body?: {
@@ -63,6 +80,7 @@ export interface TarsMirrorRequest extends TarsTemporaryTurnFields {
     ephemeralAgent?: TEphemeralAgent | null;
     isRegenerate?: boolean;
     parentMessageId?: string;
+    reasoningOverride?: TReasoningOverride | null;
   } | null;
   ip?: string;
   /** Epoch ms the turn started; set by the chat controllers. */
@@ -72,7 +90,10 @@ export interface TarsMirrorRequest extends TarsTemporaryTurnFields {
 /** The agent the turn ran, as `client.options.agent` holds it. */
 export interface TarsMirrorAgent {
   id?: string | null;
+  name?: string | null;
   model?: string | null;
+  /** The endpoint that serves the model; `provider` becomes the SDK's, which reads Azure as OpenAI. */
+  endpoint?: string | null;
   model_parameters?: Record<string, unknown> | null;
   tools?: TarsTraceInput['availableTools'];
   /**
@@ -81,6 +102,9 @@ export interface TarsMirrorAgent {
    */
   toolDefinitions?: ReadonlyArray<{ name?: string } | null> | null;
   tars_knowledge_bases?: TTarsAgentKnowledgeBases | null;
+  /** Skills the turn was primed with, set when the agent is initialized. */
+  manualSkillPrimes?: TarsSkillPrimes['manualSkillPrimes'];
+  alwaysApplySkillPrimes?: TarsSkillPrimes['alwaysApplySkillPrimes'];
 }
 
 /** Every tool the turn equipped, by name, whether as an instance or as a definition. */
@@ -157,12 +181,14 @@ export interface TarsChatMirrorDeps {
   /** Resolves null when `noUpsert` finds no conversation to update. */
   saveConvo: (
     ctx: { userId: string },
-    data: { conversationId: string; tarsConversationId: string },
+    data: { conversationId: string; tarsConversationId: string; tarsReplayOf?: string },
     options: { context: string; noUpsert?: boolean },
   ) => Promise<unknown>;
   getMessages: TarsPluginHistorySource['getMessages'];
   /** Resolves the role that decides whether this user's memory may be updated. */
   getRoleByName?: TarsMemoryAccessDeps['getRoleByName'];
+  /** Reads the saved agent a turn ran, to record which of its settings did. */
+  getAgent?: TarsAgentReader;
 }
 
 /**
@@ -170,9 +196,13 @@ export interface TarsChatMirrorDeps {
  * carry them. Each save unsets every stored field its options leave out, and the
  * pwc_tars link is not an option: when that save landed after the mirror
  * re-asserted the link, the conversation lost it, so its next turn opened a
- * second pwc_tars conversation and deleting it no longer reached pwc_tars.
+ * second pwc_tars conversation and deleting it no longer reached pwc_tars. A replay's
+ * source is kept likewise, or its later turns would count as the reader's own.
  */
-export const TARS_PRESERVED_CONVERSATION_FIELDS: readonly string[] = ['tarsConversationId'];
+export const TARS_PRESERVED_CONVERSATION_FIELDS: readonly string[] = [
+  'tarsConversationId',
+  'tarsReplayOf',
+];
 
 /**
  * A mirrored turn as it is sent to pwc_tars, and kept for a retry when sending fails:
@@ -186,6 +216,8 @@ export interface TarsMirrorDelivery {
   /** The link captured before generation; the agent's own convo save wipes it. */
   existingTarsConversationId?: string | null;
   title?: string | null;
+  /** The audited message this conversation replays, kept on it with the link. */
+  replayOf?: string | null;
   /** For the pwc_tars conversation a conversation's first turn creates. */
   newConversation: {
     domainId?: string | null;
@@ -262,7 +294,11 @@ export async function deliverTarsMirror(
   // minutes) would come back as an empty chat holding only the link.
   const linked = await deps.saveConvo(
     { userId: delivery.userId },
-    { conversationId: delivery.conversationId, tarsConversationId },
+    {
+      conversationId: delivery.conversationId,
+      tarsConversationId,
+      ...(delivery.replayOf && { tarsReplayOf: delivery.replayOf }),
+    },
     {
       context: 'api/server/services/Tars/mirror.js - link pwc_tars conversation',
       noUpsert: true,
@@ -466,11 +502,15 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
           });
       const turnFields = buildTarsTurnFields(turn);
       const toolNames = equippedToolNames(agent);
-      const history = await loadHistory(
-        req,
-        conversationId,
-        textOf(input.parentMessageId) || req.body?.parentMessageId,
-      );
+      const replayOf = tarsReplaySource(req);
+      const [history, agentFingerprint] = await Promise.all([
+        loadHistory(
+          req,
+          conversationId,
+          textOf(input.parentMessageId) || req.body?.parentMessageId,
+        ),
+        readTarsAgentFingerprint(agentId, startedAt, deps.getAgent),
+      ]);
       const message: TarsMirrorDelivery['message'] = {
         requestId: randomUUID(),
         agentId,
@@ -491,13 +531,21 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
           finishedAt,
           model,
           endpoint: req.body?.endpoint,
+          provider: textOf(agent?.endpoint) || null,
           agentId: req.body?.agent_id,
+          /** An ephemeral agent's name is its model's, so only a saved one's is kept. */
+          agentName: agentId ? textOf(agent?.name).trim() : null,
+          agentFingerprint,
+          mcpConfig: req.config?.mcpConfig,
           domainId: input.domainId,
           ephemeralAgent: req.body?.ephemeralAgent,
           isRegenerate: req.body?.isRegenerate,
+          replayOf,
           turnFiles,
           modelParameters,
+          reasoningOverride: req.body?.reasoningOverride,
           availableTools: toolNames,
+          appliedSkills: tarsAppliedSkills(agent),
           usage: turnUsage,
           threadFiles: getTarsTurnFiles(req),
           memoryContext: await getTarsMemoryAudit(req),
@@ -520,6 +568,7 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
         conversationId,
         existingTarsConversationId: input.existingTarsConversationId,
         title: input.title,
+        replayOf,
         newConversation: {
           domainId: input.domainId,
           modelName: model,
@@ -540,8 +589,15 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
       if (!delivered) {
         return;
       }
-      /** Only a finished turn teaches anything; a stopped or failed one may be half an answer. */
-      if (status === TARS_MESSAGE_STATUS.success && req.body?.compact !== true) {
+      /**
+       * Only a finished turn teaches anything; a stopped or failed one may be half an answer. A
+       * replay never does: its question and history are someone else's, not this user's.
+       */
+      if (
+        status === TARS_MESSAGE_STATUS.success &&
+        req.body?.compact !== true &&
+        replayOf == null
+      ) {
         await scheduleTarsMemoryUpdate(req, {
           conversationId,
           query: textOf(input.query),

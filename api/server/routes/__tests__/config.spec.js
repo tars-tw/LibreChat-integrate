@@ -467,6 +467,16 @@ describe('GET /api/config', () => {
       expect(anonymous.body).not.toHaveProperty('ragEnabled');
     });
 
+    it('says whether the message audit offers to replay a message', async () => {
+      const offered = async (config) => {
+        mockGetAppConfig.mockResolvedValue({ ...baseAppConfig, config });
+        return (await request(createApp(mockUser)).get('/api/config')).body
+          .tarsMessageReplayEnabled;
+      };
+      expect(await offered(undefined)).toBe(true);
+      expect(await offered({ tars: { messageReplay: { enabled: false } } })).toBe(false);
+    });
+
     it('drops a policy link that would run script and keeps the rest of the interface', async () => {
       mockGetAppConfig.mockResolvedValue({
         ...baseAppConfig,

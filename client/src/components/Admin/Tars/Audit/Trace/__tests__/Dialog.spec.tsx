@@ -1,9 +1,11 @@
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { render, screen, within } from '@testing-library/react';
+import { render as renderBare, screen, within } from '@testing-library/react';
 import type { TTarsMessageTrace, TTarsTraceRow } from 'librechat-data-provider';
 import { breakdownShares } from '../breakdown';
 import { TraceErrorBoundary } from '../Parts';
+import { buildTraceExport } from '../export';
 import { summarizeTrace } from '../summary';
 import TraceDialog from '../Dialog';
 
@@ -20,6 +22,9 @@ const mockDownloadBlob = jest.fn();
 const mockCopy = jest.fn((_text: string) => true);
 const mockDownloadDocument = jest.fn();
 let mockQuery: QueryState;
+const mockRole = 'ADMIN';
+
+const render = (ui: React.ReactElement) => renderBare(ui, { wrapper: MemoryRouter });
 
 jest.mock('copy-to-clipboard', () => (text: string) => mockCopy(text));
 
@@ -36,6 +41,8 @@ jest.mock('librechat-data-provider', () => {
 });
 
 jest.mock('~/data-provider', () => ({
+  useGetStartupConfig: () => ({ data: {} }),
+  useGetEndpointsQuery: () => ({ data: {} }),
   useTarsAuditMessageTraceQuery: () => mockQuery,
 }));
 
@@ -45,6 +52,7 @@ jest.mock('@librechat/client', () => ({
 }));
 
 jest.mock('~/hooks', () => ({
+  useAuthContext: () => ({ user: { role: mockRole } }),
   useLocalize: () => (key: string, options?: Record<string, string | number>) =>
     options ? `${key}:${Object.values(options).join(',')}` : key,
 }));
@@ -141,6 +149,17 @@ const data: TTarsMessageTrace = {
 };
 
 const renderDialog = () => render(<TraceDialog messageId="m-1" onClose={jest.fn()} />);
+
+/** Opens the header's menu and picks an item. */
+const pick = async (item: string) => {
+  /** The menu opts back into pointer events through a class, whose CSS jsdom does not load. */
+  const user = userEvent.setup({ pointerEventsCheck: 0 });
+  await user.click(screen.getByRole('button', { name: 'com_ui_more_options' }));
+  await user.click(
+    await screen.findByRole('menuitem', { name: `com_ui_tars_audit_trace_${item}` }),
+  );
+};
+const downloadAs = (format: 'txt' | 'json') => pick(`download_${format}`);
 
 describe('TraceDialog', () => {
   beforeEach(() => {
@@ -239,9 +258,18 @@ describe('TraceDialog', () => {
     expect(screen.getByText('Which flights?')).toBeInTheDocument();
     expect(screen.getByTestId('markdown')).toHaveTextContent('Here are the **flights**.');
     /** Two top-level calls, one failed: the retry does not hide the failure. */
-    expect(screen.getByText('com_ui_tars_audit_trace_tool_calls').parentElement).toHaveTextContent(
-      '2',
-    );
+    const toolCalls = screen.getAllByText('com_ui_tars_audit_trace_tool_calls')[0].closest('div');
+    expect(toolCalls).toHaveTextContent('2');
+    expect(screen.getByText(/^1 com_ui_tars_audit_trace_fail$/)).toHaveClass('text-status-error');
+  });
+
+  it('says how the run ended first, then who ran it, then what it cost', () => {
+    renderDialog();
+    const text = screen.getByRole('dialog').textContent ?? '';
+    const labels = ['status', 'response_latency', 'sent_at', 'user', 'model_label', 'token_usage'];
+    const places = labels.map((label) => text.search(`com_ui_tars_audit_trace_${label}(?!_)`));
+    expect(places).not.toContain(-1);
+    expect(places).toEqual([...places].sort((a, b) => a - b));
   });
 
   /** Both the status strip and the answer's badge say how the run ended, in the same color. */
@@ -288,6 +316,12 @@ describe('TraceDialog', () => {
     const bars = screen.getAllByRole('button', { name: /web_search/ });
     expect(bars).toHaveLength(2);
     expect(within(bars[1]).getByText('#2')).toBeInTheDocument();
+    /** The failure is said in words and by an icon, not by color alone. */
+    expect(within(bars[0]).getByText('com_ui_tars_audit_trace_fail')).toBeInTheDocument();
+    expect(bars[0].querySelector('svg.lucide-circle-x')).not.toBeNull();
+    expect(bars[0]).toHaveClass('border-status-error/80');
+    expect(within(bars[1]).queryByText('com_ui_tars_audit_trace_fail')).toBeNull();
+    expect(bars[1]).toHaveClass('border-text-tertiary/70');
     expect(
       screen.getByRole('button', { name: /com_ui_tars_audit_trace_thinking/ }),
     ).toBeInTheDocument();
@@ -317,7 +351,8 @@ describe('TraceDialog', () => {
     expect(await screen.findByText('com_ui_tars_audit_trace_tool_input')).toBeInTheDocument();
     expect(screen.getByText('com_ui_tars_audit_trace_tool_output')).toBeInTheDocument();
     expect(screen.getByText('rate limited')).toBeInTheDocument();
-    expect(screen.getByText('com_ui_tars_audit_trace_fail')).toBeInTheDocument();
+    /** Once on the bar, once in the detail's stat strip. */
+    expect(screen.getAllByText('com_ui_tars_audit_trace_fail')).toHaveLength(2);
     expect(screen.getAllByText('com_ui_tars_audit_trace_turn_n:1').length).toBeGreaterThanOrEqual(
       2,
     );
@@ -336,12 +371,27 @@ describe('TraceDialog', () => {
   });
 
   it('downloads the plain-text report named after the message', async () => {
-    const user = userEvent.setup();
     renderDialog();
-    await user.click(
-      screen.getByRole('button', { name: /com_ui_tars_audit_trace_download_trace/ }),
-    );
+    await downloadAs('txt');
     expect(mockDownloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'trace_m-1.txt');
+  });
+
+  it('downloads the records as JSON, beside a summary that names no UI text', async () => {
+    renderDialog();
+    await downloadAs('json');
+    expect(mockDownloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'trace_m-1.json');
+
+    const file = JSON.parse(JSON.stringify(buildTraceExport(data)));
+    expect(file).toMatchObject({ format: 'tars-message-trace', format_version: 1 });
+    expect(file.trace).toEqual(data.trace);
+    expect(file.summary).toMatchObject({
+      source: 'tars',
+      outcome: 'completed',
+      tool_calls: { total: 2, success: 1, failed: 1, cancelled: 0 },
+      tokens: { input: 1200, output: 34, reasoning: null, estimated: false },
+    });
+    expect(file.summary.tools).toContainEqual({ kind: 'webSearch', status: 'used', names: [] });
+    expect(JSON.stringify(file)).not.toContain('com_ui_');
   });
 
   it('lists each attachment under how the model read it, downloadable by its id', async () => {
@@ -472,6 +522,22 @@ describe('TraceDialog', () => {
   });
 
   /** pwc_tars's own trace, or one from before the list, carries no long-term-memory row. */
+  it('says which audited message a replay asked again', () => {
+    mockQuery = {
+      data: {
+        ...data,
+        trace: [
+          ...trace,
+          row('r10', 'request_raw', { payload: { payload: { replay_of: 'm-0' } } }),
+        ],
+      },
+      isLoading: false,
+      isError: false,
+    };
+    renderDialog();
+    expect(screen.getByText('com_ui_tars_audit_trace_replay_banner:m-0')).toBeInTheDocument();
+  });
+
   it('keeps the legacy file fields for a trace without the attachment list', () => {
     mockQuery = {
       data: {
@@ -495,42 +561,73 @@ describe('TraceDialog', () => {
     expect(screen.queryByText('com_ui_tars_audit_trace_attachments')).toBeNull();
   });
 
-  it('copies the message ID when clicking copy message button', async () => {
-    const user = userEvent.setup();
+  it.each([
+    ['message', 'm-1'],
+    ['conversation', 'c-1'],
+    ['user', 'u-1'],
+  ])('copies the %s ID from the menu, and says whether it did', async (kind, id) => {
     renderDialog();
-    const button = screen.getByRole('button', { name: /com_ui_tars_audit_trace_copy_message_id/ });
-    await user.click(button);
-    expect(mockCopy).toHaveBeenCalledWith('m-1');
-    expect(mockShowToast).not.toHaveBeenCalled();
-    /** The native CopyButton confirms by relabeling itself. */
-    expect(button).toHaveAccessibleName('Copied');
+    await pick(`copy_${kind}_id`);
+    expect(mockCopy).toHaveBeenCalledWith(id);
+    expect(mockShowToast).toHaveBeenLastCalledWith({
+      message: 'com_ui_copied',
+      status: 'success',
+    });
 
     mockCopy.mockReturnValueOnce(false);
-    await user.click(button);
-    expect(mockShowToast).toHaveBeenCalledWith({
+    await pick(`copy_${kind}_id`);
+    expect(mockShowToast).toHaveBeenLastCalledWith({
       message: 'com_ui_tars_audit_trace_copy_failed',
       status: 'error',
     });
   });
 
-  it('copies the conversation ID when clicking copy conversation button', async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    const button = screen.getByRole('button', {
-      name: /com_ui_tars_audit_trace_copy_conversation_id/,
+  it('copies the saved agent’s ID, and offers none for a chat without one', async () => {
+    const withAgent = (agent_id: string) => ({
+      ...data,
+      trace: [row('r1', 'request', { payload: { agent_id } }), ...trace.slice(1)],
     });
-    await user.click(button);
-    expect(mockCopy).toHaveBeenCalledWith('c-1');
-    expect(mockShowToast).not.toHaveBeenCalled();
-    /** The native CopyButton confirms by relabeling itself. */
-    expect(button).toHaveAccessibleName('Copied');
+    mockQuery = { data: withAgent('agent_abc'), isLoading: false, isError: false };
+    const { unmount } = renderDialog();
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    await user.click(screen.getByRole('button', { name: 'com_ui_more_options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'com_ui_trace_copy_agent_id' }));
+    expect(mockCopy).toHaveBeenCalledWith('agent_abc');
+    unmount();
 
-    mockCopy.mockReturnValueOnce(false);
-    await user.click(button);
-    expect(mockShowToast).toHaveBeenCalledWith({
-      message: 'com_ui_tars_audit_trace_copy_failed',
-      status: 'error',
-    });
+    mockQuery = { data, isLoading: false, isError: false };
+    renderDialog();
+    await user.click(screen.getByRole('button', { name: 'com_ui_more_options' }));
+    await screen.findByRole('menuitem', { name: 'com_ui_tars_audit_trace_copy_message_id' });
+    expect(screen.queryByRole('menuitem', { name: 'com_ui_trace_copy_agent_id' })).toBeNull();
+  });
+
+  it('shows the user’s feedback under the reply, and nothing when there is none', () => {
+    const none = { like_counts: 0, dislike_counts: 0, comments: '' };
+    const { rerender } = render(
+      <TraceDialog
+        messageId="m-1"
+        feedback={{ ...none, dislike_counts: 1, comments: '- wrong total' }}
+        onClose={jest.fn()}
+      />,
+    );
+    expect(screen.getByText('com_ui_tars_audit_tab_feedback')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_audit_dislikes_count:1')).toBeInTheDocument();
+    expect(screen.getByText('wrong total')).toBeInTheDocument();
+    rerender(<TraceDialog messageId="m-1" feedback={none} onClose={jest.fn()} />);
+    expect(screen.queryByText('com_ui_tars_audit_tab_feedback')).toBeNull();
+  });
+
+  it('offers no user ID once the account is gone', async () => {
+    mockQuery = { data: { ...data, user: null }, isLoading: false, isError: false };
+    renderDialog();
+    await userEvent
+      .setup({ pointerEventsCheck: 0 })
+      .click(screen.getByRole('button', { name: 'com_ui_more_options' }));
+    await screen.findByRole('menuitem', { name: 'com_ui_tars_audit_trace_copy_message_id' });
+    expect(
+      screen.queryByRole('menuitem', { name: 'com_ui_tars_audit_trace_copy_user_id' }),
+    ).toBeNull();
   });
 
   it('copies the tool call JSON when clicking copy tool call JSON button in detail modal', async () => {
@@ -565,17 +662,10 @@ describe('TraceDialog', () => {
   });
 });
 
-/** A row whose payload breaks the summary: `sources` must be a list of URLs. */
+/** A trace whose history breaks the summary: it must be a list of messages. */
 const unreadable: TTarsMessageTrace = {
   ...data,
-  trace: [
-    ...trace,
-    row('r9', 'tool_result', {
-      tool_name: 'web_search',
-      tool_use_id: 'c3',
-      payload: { sources: 'https://a.example' as unknown as string[] },
-    }),
-  ],
+  conversation_history: 'broken' as unknown as TTarsMessageTrace['conversation_history'],
 };
 
 describe('TraceDialog with a trace it cannot read', () => {
@@ -593,22 +683,24 @@ describe('TraceDialog with a trace it cannot read', () => {
   it('shows the error in the dialog instead of taking the page down', () => {
     renderDialog();
     expect(screen.getByRole('alert')).toHaveTextContent('com_ui_tars_audit_trace_view_error');
-    expect(
-      screen.getByRole('button', { name: /com_ui_tars_audit_trace_copy_message_id/ }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'com_ui_more_options' })).toBeInTheDocument();
   });
 
   it('says the report download failed rather than doing nothing', async () => {
-    const user = userEvent.setup();
     renderDialog();
-    await user.click(
-      screen.getByRole('button', { name: /com_ui_tars_audit_trace_download_trace/ }),
-    );
+    await downloadAs('txt');
     expect(mockDownloadBlob).not.toHaveBeenCalled();
     expect(mockShowToast).toHaveBeenCalledWith({
       message: 'com_ui_tars_audit_trace_download_failed',
       status: 'error',
     });
+  });
+
+  it('still downloads the records as JSON, without the summary', async () => {
+    renderDialog();
+    await downloadAs('json');
+    expect(mockDownloadBlob).toHaveBeenCalledWith(expect.any(Blob), 'trace_m-1.json');
+    expect(buildTraceExport(unreadable)).toMatchObject({ summary: null, trace: unreadable.trace });
   });
 });
 

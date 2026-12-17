@@ -13,6 +13,7 @@ const {
   getCloudFrontConfig,
   isTarsMcpEnabled,
   isTarsMemoryEnabled,
+  isTarsMessageReplayEnabled,
   getTarsMemoryRefreshMs,
   getAppConfigOptionsFromUser,
   resolveBuildInfo,
@@ -422,6 +423,7 @@ router.get('/', async function (req, res) {
       endpointsDropParamsMap: endpointsDropParamsMap,
       ...(tarsVersion ? { tarsVersion } : {}),
       tarsMemoryEnabled: isTarsMemoryEnabled(appConfig?.config?.tars),
+      tarsMessageReplayEnabled: isTarsMessageReplayEnabled(appConfig?.config?.tars),
       tarsMemoryRefreshMs: getTarsMemoryRefreshMs(appConfig?.config?.tars),
       openAINativeWebSearch: isOpenAINativeWebSearchEnabled(appConfig),
     };

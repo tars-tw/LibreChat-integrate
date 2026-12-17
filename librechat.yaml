@@ -305,6 +305,13 @@ tars:
   #     allowedAddresses: ['10.0.0.5:443']       # host:port on a private network links may reach
   #     allowedDomains: []                       # empty = every host; list hosts to narrow it
   #     maxLinks: 5                              # links fetched per tool result (1-20)
+  # 「重現這則訊息」 in 訊息稽核 is shown by default. Uncomment both lines and restart to hide it.
+  # messageReplay:
+  #   enabled: false
+  # The auditor's own copies of an audited message's attachments, made by 「重現這則訊息」.
+  replayFiles:
+    retentionDays: 7         # days until a copy is removed (1-365), even while a chat still names it
+    maxTotalBytes: 104857600 # largest combined size one replay copies (100MB)
   memoryAssist:
     enabled: true            # false also turns off the panel and /api/tars/memory
     contextTimeoutMs: 6000   # how long a turn waits for the recall (500-30000 ms)

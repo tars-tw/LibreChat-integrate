@@ -11,6 +11,8 @@ export type BreakdownInput = {
   toolSuccessWaitMs?: number | null;
   toolFailWaitMs?: number | null;
   otherWaitMs?: number | null;
+  /** Calls the user stopped; their time is in the success share, which then says so. */
+  toolCancelledCount?: number;
 };
 
 export type BreakdownKey = 'model' | 'toolSuccess' | 'toolFail' | 'other';
@@ -25,18 +27,40 @@ export type BreakdownShare = {
 
 /**
  * One color per share, for the bar's segments and the hover card's dots alike:
- * the model on the chart's generation series, tool outcomes on the status
- * roles. A dot is solid, its segment a lighter tint.
+ * the timeline's own, so red is the only share that asks for attention. A dot
+ * is solid, its segment a lighter tint.
  */
 export const BREAKDOWN_TONES: Record<BreakdownKey, { dot: string; segment: string }> = {
-  model: { dot: 'bg-series-2', segment: 'bg-series-2/40' },
-  toolSuccess: { dot: 'bg-status-success', segment: 'bg-status-success/40' },
-  toolFail: { dot: 'bg-status-error', segment: 'bg-status-error/40' },
-  other: { dot: 'bg-text-tertiary', segment: 'bg-border-medium' },
+  model: { dot: 'bg-series-2', segment: 'bg-series-2/70' },
+  toolSuccess: { dot: 'bg-text-tertiary', segment: 'bg-text-tertiary/70' },
+  toolFail: { dot: 'bg-status-error', segment: 'bg-status-error/70' },
+  other: { dot: 'bg-border-heavy', segment: 'bg-border-medium' },
 };
 
 /** Below this, "other" is rounding noise rather than time worth naming. */
 const OTHER_MIN_PERCENT = 1;
+
+/** What the non-failed tool share is called: plain "tools" unless failures have their own. */
+function successShareKeys(
+  split: boolean,
+  hasCancelled: boolean,
+): Pick<BreakdownShare, 'labelKey' | 'descKey'> {
+  if (!split) {
+    return {
+      labelKey: 'com_ui_tars_audit_trace_tool_label',
+      descKey: 'com_ui_tars_audit_trace_breakdown_desc_tool',
+    };
+  }
+  return hasCancelled
+    ? {
+        labelKey: 'com_ui_tars_audit_trace_tools_misc',
+        descKey: 'com_ui_tars_audit_trace_breakdown_desc_cancelled_tool',
+      }
+    : {
+        labelKey: 'com_ui_tars_audit_trace_success_tool',
+        descKey: 'com_ui_tars_audit_trace_breakdown_desc_success_tool',
+      };
+}
 
 /**
  * The shares of the run's time, in legend order, that the bar, the hover card
@@ -65,12 +89,7 @@ export function breakdownShares(summary: BreakdownInput): BreakdownShare[] {
       key: 'toolSuccess',
       percent: success,
       durationMs: summary.toolSuccessWaitMs ?? null,
-      labelKey: split
-        ? 'com_ui_tars_audit_trace_success_tool'
-        : 'com_ui_tars_audit_trace_tool_label',
-      descKey: split
-        ? 'com_ui_tars_audit_trace_breakdown_desc_success_tool'
-        : 'com_ui_tars_audit_trace_breakdown_desc_tool',
+      ...successShareKeys(split, (summary.toolCancelledCount ?? 0) > 0),
     });
   }
   if (fail > 0) {

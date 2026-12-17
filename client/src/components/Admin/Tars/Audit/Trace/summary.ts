@@ -1,7 +1,9 @@
 import { TARS_TRACE_EVENT } from 'librechat-data-provider';
 import type { TTarsMessageTrace, TTarsTraceRow } from 'librechat-data-provider';
-import type { ChartLayout, ChartRow, MessageOutcome, Tone, WaitRegion } from './layout';
+import type { ChartLayout, ChartRow, MessageOutcome, WaitRegion } from './layout';
+import type { TurnTools, UsageShare } from './turn';
 import type { HistoryTurnEntry } from './history';
+import type { TranslationKeys } from '~/hooks';
 import {
   pct,
   assignLanes,
@@ -14,8 +16,13 @@ import {
   styleSpecEntries,
   resolveMessageOutcome,
 } from './layout';
+import { usageShares, resolveTurnTools, isMirroredTrace } from './turn';
+import { stripCitations } from '~/utils/citations';
 import { annotateHistoryTurns } from './history';
 import { computeToolWaitDuration } from './time';
+import { isCancelledCall } from './outcome';
+import { turnProvider } from './provider';
+import { stringList } from './values';
 
 /** Only reasons that mean the answer may be incomplete; a normal stop happens every turn. */
 const NOTEWORTHY_FINISH_REASONS = new Set(['length', 'content_filter', 'max_tokens']);
@@ -30,9 +37,27 @@ export type TraceSummary = MessageOutcome &
     user: TTarsMessageTrace['user'];
     conversationHistory: TTarsMessageTrace['conversation_history'];
     unappliedRegenerateCount: number;
+    /** The reply shown came from a regeneration; one that was not applied left the earlier reply. */
+    regenerated: boolean;
     chart: ChartLayout;
     isLangflowRoute: boolean;
+    /** LibreChat wrote the trace; false for pwc_tars's own chat, whose switches differ. */
+    mirrored: boolean;
+    /** What LibreChat calls the agent and MCP servers the trace holds by id. */
+    names: TTarsMessageTrace['names'];
+    /** The endpoint that served the model; null when it is not known. */
+    provider: string | null;
+    /** The saved agent's settings when the turn ran. */
+    agent: TTarsMessageTrace['agent'];
+    turnTools: TurnTools;
+    usageShares: UsageShare[];
+    /** Some of the tokens are LibreChat's own count, as the provider reported none. */
+    usageEstimated: boolean;
     queryText: string | null | undefined;
+    /** The stored reply as a reader sees it, without the chat's citation anchors. */
+    replyText: string;
+    /** When the question was sent. */
+    sentAt: string | null | undefined;
     requestRow: TTarsTraceRow | undefined;
     provenanceRow: TTarsTraceRow | undefined;
     memoryRow: TTarsTraceRow | undefined;
@@ -49,6 +74,8 @@ export type TraceSummary = MessageOutcome &
     webSources: string[];
     totalIn: number;
     totalOut: number;
+    /** The part of `totalOut` spent thinking; 0 when no provider said. */
+    totalReasoning: number;
     generationDurationMs: number;
     tps: number | null;
     promptTps: number | null;
@@ -81,7 +108,7 @@ export type TraceSummary = MessageOutcome &
     toolCallTotal: number;
     toolSuccessCount: number;
     toolFailDisplayCount: number;
-    toolCallTone: Tone | null;
+    toolCancelledCount: number;
   };
 
 /** A share of the run's time as a percentage with one decimal, held to 0–100. */
@@ -217,6 +244,7 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
   let hasTurnLimit = false;
   let totalIn = 0;
   let totalOut = 0;
+  let totalReasoning = 0;
 
   for (const row of trace) {
     if (!firsts.has(row.event_type)) {
@@ -227,6 +255,7 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
         usageRows.push(row);
         totalIn += row.payload?.input_tokens ?? 0;
         totalOut += row.payload?.output_tokens ?? 0;
+        totalReasoning += row.payload?.reasoning_tokens ?? 0;
         break;
       case TARS_TRACE_EVENT.ragRetrieval:
         ragRows.push(row);
@@ -254,7 +283,7 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
       case TARS_TRACE_EVENT.toolResult:
         /** The same URL can be hit by more than one call, hence the set. */
         if (row.tool_name && WEB_TOOL_NAMES.has(row.tool_name)) {
-          row.payload?.sources?.forEach((url) => webSourceSet.add(url));
+          stringList(row.payload?.sources).forEach((url) => webSourceSet.add(url));
         }
         break;
       default:
@@ -265,8 +294,15 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
   const raw = resolveRawRequest(firsts.get(TARS_TRACE_EVENT.requestRaw));
   const requestRow = firsts.get(TARS_TRACE_EVENT.request);
   const provenanceRow = firsts.get(TARS_TRACE_EVENT.provenance);
+  const mirrored = isMirroredTrace(requestRow);
   const chart = buildChartRows(trace);
   const { topToolRows, nestedByParent } = groupToolRows(trace, chart.rows);
+  const outcome = resolveMessageOutcome(trace, message);
+  if (mirrored) {
+    topToolRows.forEach((row) => {
+      row._cancelled = isCancelledCall(row, outcome.isAborted);
+    });
+  }
   const modelRows = chart.rows.filter((row) => row._track === 'model');
   const modelLanes = assignLanes(modelRows);
   const topToolLanes = assignLanes(topToolRows);
@@ -279,22 +315,57 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
   /** Speeds describe the final reply: its own turn's usage, else the last one recorded. */
   const textRows = modelRows.filter((row) => row.event_type === TARS_TRACE_EVENT.text);
   const finalReplyRow = textRows[textRows.length - 1] ?? modelRows[modelRows.length - 1];
-  const finalUsageRow =
-    (finalReplyRow?.turn != null
-      ? usageRows.find((row) => row.turn === finalReplyRow.turn)
-      : undefined) ?? usageRows[usageRows.length - 1];
-  const finalReplyOut = finalUsageRow?.payload?.output_tokens ?? totalOut;
-  const finalPromptIn = finalUsageRow?.payload?.input_tokens ?? totalIn;
+  /**
+   * A mirrored turn's side calls carry a source, and a stopped call reports no usage:
+   * another call's tokens over this one's time would be a made-up speed.
+   */
+  const chatUsageRows = mirrored ? usageRows.filter((row) => !row.payload?.source) : usageRows;
+  const finalRequestAt =
+    finalReplyRow?.turn != null
+      ? chart.baseMs + (chart.requestSentByTurn[finalReplyRow.turn] ?? NaN)
+      : NaN;
+  /** Calls are matched by when they were sent: calls in a row that only use tools share one turn. */
+  const requestMeasured = chatUsageRows.some((row) => row.payload?.requested_at);
+  const finalTurnUsage = requestMeasured
+    ? chatUsageRows.find(
+        (row) => new Date(row.payload?.requested_at ?? NaN).getTime() === finalRequestAt,
+      )
+    : chatUsageRows.find((row) => finalReplyRow?.turn != null && row.turn === finalReplyRow.turn);
+  const finalUsageRow = finalTurnUsage ?? (mirrored ? undefined : usageRows[usageRows.length - 1]);
+  /** An estimate counts the reply's text alone, over a time that also covers thinking. */
+  const speedKnown = !(mirrored && finalUsageRow?.payload?.estimated);
+  const finalReplyOut = finalUsageRow?.payload?.output_tokens ?? (mirrored ? 0 : totalOut);
+  const finalPromptIn = finalUsageRow?.payload?.input_tokens ?? (mirrored ? 0 : totalIn);
 
   const modelExecDurationMs = modelRows.reduce((sum, row) => sum + spanMs(row), 0);
   const latencyMs = Math.round((message.response_latency ?? 0) * 1000);
-  let generationDurationMs = finalReplyRow ? spanMs(finalReplyRow) : 0;
-  if (generationDurationMs <= 0) {
+  /** LibreChat counts thinking in a call's output tokens, so its time counts too. */
+  const finalWritingRows =
+    mirrored && finalReplyRow?.turn != null
+      ? modelRows.filter((row) => row.turn === finalReplyRow.turn)
+      : modelRows.filter((row) => row === finalReplyRow);
+  /** Thinking tokens the provider counted but never showed: no row here covers the time they took. */
+  const hiddenThinkingTokens =
+    mirrored && !finalWritingRows.some((row) => row.event_type === TARS_TRACE_EVENT.thinking)
+      ? (finalUsageRow?.payload?.reasoning_tokens ?? 0)
+      : 0;
+  let generationDurationMs = finalWritingRows.reduce((sum, row) => sum + spanMs(row), 0);
+  /** With nothing written there is no speed: the whole run's time would read as a writing speed of 0. */
+  const wroteNothing = mirrored && modelRows.length === 0;
+  if (generationDurationMs <= 0 && !wroteNothing) {
     generationDurationMs = modelExecDurationMs > 0 ? modelExecDurationMs : latencyMs;
   }
 
   const waitRegions = buildWaitRegions(modelRows, chart.requestSentByTurn);
   const ttftMs = firstTokenMs(finalReplyRow, waitRegions, chart.requestSentByTurn, requestRow);
+  /**
+   * A mirrored turn's prompt speed needs the request and the first token both known. An older first
+   * turn counts from the question, memory recall and setup included; and thinking a provider keeps
+   * hidden comes before the first token that is seen.
+   */
+  const firstTokenKnown =
+    !mirrored ||
+    ((requestMeasured || (finalReplyRow?.turn ?? 1) > 1) && hiddenThinkingTokens === 0);
 
   const history = data.conversation_history ?? [];
   const historyTurns = history.filter((m) => m.role === 'user').length;
@@ -306,8 +377,9 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
   const modelDurationMs = modelExecDurationMs + modelWaitDurationMs;
 
   const toolWaitDurationMs = computeToolWaitDuration(topToolRows);
-  const successToolRows = topToolRows.filter((r) => r.ok !== false);
-  const failedToolRows = topToolRows.filter((r) => r.ok === false);
+  /** Cancelled calls waited without failing, so their time goes with the rest (see `breakdownShares`). */
+  const failedToolRows = topToolRows.filter((r) => r.ok === false && !r._cancelled);
+  const successToolRows = topToolRows.filter((r) => r.ok !== false || r._cancelled);
   const toolSuccessWaitMs = computeToolWaitDuration(successToolRows);
   const toolFailWaitMs = computeToolWaitDuration(failedToolRows);
   /** The recorded latency, else the chart's span; never less than the time accounted for. */
@@ -318,7 +390,7 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
   totalDurationMs = Math.max(totalDurationMs, modelDurationMs + toolWaitDurationMs);
 
   return {
-    ...resolveMessageOutcome(trace, message),
+    ...outcome,
     ...raw,
     ...toolCallStats(topToolRows),
     ...timeShares({
@@ -335,9 +407,33 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
     user: data.user,
     conversationHistory: history,
     unappliedRegenerateCount: data.unapplied_regenerate_count ?? 0,
+    regenerated: raw.rawPayload.is_regenerate === true && outcome.notAppliedRow == null,
     chart,
     isLangflowRoute,
+    mirrored,
+    names: data.names,
+    agent: data.agent,
+    provider: turnProvider(data.message, data.agent, requestRow, provenanceRow),
+    turnTools: resolveTurnTools(
+      data,
+      requestRow,
+      provenanceRow,
+      {
+        switches: raw.rawPayload.ephemeral_agent,
+        truncated: raw.rawTruncated,
+      },
+      outcome.isAborted,
+    ),
+    usageShares: usageShares(usageRows),
+    usageEstimated: usageRows.some((row) => row.payload?.estimated === true),
     queryText: message.query || requestRow?.payload?.query,
+    replyText: stripCitations(message.response ?? ''),
+    /** A mirrored message is created once the reply is done; its request row holds the start. */
+    sentAt:
+      (mirrored ? requestRow?.started_at : undefined) ||
+      message.created_at ||
+      requestRow?.started_at ||
+      trace[0]?.started_at,
     requestRow,
     provenanceRow,
     memoryRow: firsts.get(TARS_TRACE_EVENT.memoryContext),
@@ -354,9 +450,10 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
     webSources: [...webSourceSet],
     totalIn,
     totalOut,
+    totalReasoning,
     generationDurationMs,
-    tps: perSecond(finalReplyOut, generationDurationMs),
-    promptTps: perSecond(finalPromptIn, ttftMs),
+    tps: speedKnown ? perSecond(finalReplyOut - hiddenThinkingTokens, generationDurationMs) : null,
+    promptTps: speedKnown && firstTokenKnown ? perSecond(finalPromptIn, ttftMs) : null,
     modelDurationMs,
     toolWaitDurationMs,
     toolSuccessWaitMs,
@@ -386,6 +483,49 @@ export function barGeometry(start: number, end: number, total: number) {
   const left = pct(start, total);
   return { left, width: Math.max(pct(end, total) - left, 2) };
 }
+
+/**
+ * What to say where no retrieval was recorded: a LibreChat turn tells "on but
+ * not searched" from "searched, nothing recorded", and null when it was not on.
+ */
+export function knowledgeNoteKey(
+  summary: Pick<TraceSummary, 'mirrored' | 'turnTools'>,
+): TranslationKeys | null {
+  if (!summary.mirrored) {
+    return 'com_ui_tars_audit_trace_not_enabled';
+  }
+  const search = summary.turnTools.tools.find(({ kind }) => kind === 'rag_agent');
+  if (!search) {
+    return null;
+  }
+  return search.use !== 'unused'
+    ? 'com_ui_tars_audit_trace_kb_no_detail'
+    : 'com_ui_tars_audit_trace_kb_not_searched';
+}
+
+/**
+ * Why a turn lists no memory. LibreChat records no retrieval time when the recall itself
+ * failed, which must not read as a recall that matched nothing.
+ */
+export function noMemoryKey({
+  mirrored,
+  memoryRow,
+}: Pick<TraceSummary, 'mirrored' | 'memoryRow'>): TranslationKeys {
+  if (!mirrored) {
+    return 'com_ui_tars_audit_trace_not_triggered';
+  }
+  const memory = memoryRow?.payload;
+  return memory?.context_available === false && memory.retrieval_ms == null
+    ? 'com_ui_tars_audit_trace_memory_not_available'
+    : 'com_ui_tars_audit_trace_memory_none';
+}
+
+/** Whether the turn recorded any retrieval setting: embedding, vector store, reranker or limits. */
+export const hasRetrievalSettings = (provenance: NonNullable<TTarsTraceRow['payload']>): boolean =>
+  (provenance.embedding_profiles?.length ?? 0) > 0 ||
+  !!provenance.milvus_url ||
+  !!provenance.rerank_backend ||
+  provenance.retrieval_params != null;
 
 /** A retrieval row's candidate/kept counts and the ids behind them. */
 export function ragStats(row: TTarsTraceRow) {
