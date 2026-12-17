@@ -291,13 +291,24 @@ export const hasTarsKnowledgeSearch = (tools: readonly string[] | undefined | nu
   TARS_SWITCH_TOOLS.rag_agent.some((name) => tools?.includes(name) === true);
 
 /**
- * Whether an agent offers the files its knowledge search cites for download
- * (Agent Builder「參考資料下載」). The switch only counts while the knowledge
- * search is still equipped, so removing the tool closes the links as well.
+ * pwc_tars plugin tools that name the stored knowledge-base files they list or read
+ * (`knowledge_files`), so their originals can be offered for download like a search's.
+ */
+export const TARS_SOURCE_FILE_PLUGIN_TOOLS = ['tars_plugin_read_knowledge_file'] as const;
+
+/** Whether the agent carries a tool whose knowledge-base files can be downloaded. */
+export const hasTarsSourceFileTool = (tools: readonly string[] | undefined | null): boolean =>
+  hasTarsKnowledgeSearch(tools) ||
+  TARS_SOURCE_FILE_PLUGIN_TOOLS.some((name) => tools?.includes(name) === true);
+
+/**
+ * Whether an agent offers the knowledge-base files its tools cite or read for download
+ * (Agent Builder「參考資料下載」). The switch only counts while such a tool is still
+ * equipped, so removing it closes the links as well.
  */
 export const isTarsSourceDownloadEnabled = (
   agent: { tools?: readonly string[]; tars_source_download?: boolean } | undefined | null,
-): boolean => agent?.tars_source_download === true && hasTarsKnowledgeSearch(agent.tools);
+): boolean => agent?.tars_source_download === true && hasTarsSourceFileTool(agent.tools);
 
 /**
  * Where LibreChat relays the files a knowledge search cites:
@@ -1000,6 +1011,28 @@ export const tarsConfigSchema = z.object({
       textTypes: z
         .array(z.string().trim().toLowerCase().min(1))
         .default(['text/csv', 'application/csv', 'text/tab-separated-values']),
+      /** Download links in an MCP tool's output (a `resource_link`, or an http(s) URL anywhere in
+       *  its text or JSON), fetched by LibreChat and saved as attachments of the reply like the
+       *  files above, so the user never follows a link the browser cannot open. Every host by
+       *  default; each hop, redirects included, must resolve to a public address or one
+       *  `allowedAddresses` exempts. Fetched without credentials, and only a response that is a
+       *  file (not a web page, a JSON reply or an inline image) is kept. `maxBytes`,
+       *  `maxTotalBytes` and `downloadTimeoutMs` apply. */
+      links: z
+        .object({
+          enabled: z.boolean().default(true),
+          /** Limits the hosts whose links are fetched, in `mcpSettings.allowedDomains` syntax
+           *  (`reports.example.com`, `*.example.com`, `https://host:8443`); empty fetches from
+           *  every host. */
+          allowedDomains: z.array(z.string().trim().min(1)).default([]),
+          /** `host:port` pairs on private addresses a link may reach (an intranet report server),
+           *  as in `mcpSettings.allowedAddresses`; anything else private is refused at connect
+           *  time. */
+          allowedAddresses: z.array(z.string().trim().min(1)).default([]),
+          /** Links fetched from one tool result; the rest are left as text. */
+          maxLinks: z.number().int().min(1).max(20).default(5),
+        })
+        .prefault({}),
     })
     .prefault({}),
   /** PDFs read into text by pwc_tars's knowledge-base reader (`POST

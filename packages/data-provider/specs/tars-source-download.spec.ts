@@ -1,4 +1,8 @@
-import { hasTarsKnowledgeSearch, isTarsSourceDownloadEnabled } from '../src/tars';
+import {
+  hasTarsSourceFileTool,
+  hasTarsKnowledgeSearch,
+  isTarsSourceDownloadEnabled,
+} from '../src/tars';
 
 describe('參考資料下載', () => {
   it('recognizes the knowledge search among the agent tools', () => {
@@ -14,5 +18,13 @@ describe('參考資料下載', () => {
     expect(isTarsSourceDownloadEnabled({ tools })).toBe(false);
     expect(isTarsSourceDownloadEnabled({ tools: [], tars_source_download: true })).toBe(false);
     expect(isTarsSourceDownloadEnabled(null)).toBe(false);
+  });
+
+  it('counts the read-file plugin as a tool whose files can be downloaded', () => {
+    const tools = ['tars_plugin_read_knowledge_file'];
+    expect(hasTarsSourceFileTool(tools)).toBe(true);
+    expect(hasTarsKnowledgeSearch(tools)).toBe(false);
+    expect(hasTarsSourceFileTool(['tars_plugin_summarize_text'])).toBe(false);
+    expect(isTarsSourceDownloadEnabled({ tools, tars_source_download: true })).toBe(true);
   });
 });

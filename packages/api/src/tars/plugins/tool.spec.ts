@@ -343,6 +343,62 @@ describe('createTarsPluginTool', () => {
     });
   });
 
+  describe('knowledge-base files a plugin names', () => {
+    const named = {
+      knowledge_files: [
+        {
+          document_id: 'doc-1',
+          knowledge_base_id: 'kb-1',
+          source_path: '16004000_顯示產品開發處/010C3 檢圖記錄表.pdf',
+        },
+      ],
+    };
+    const invoke = async (agentId?: string, domainId?: number) => {
+      mockBackend({ status: 200, body: { success: true, data: output({ artifacts: named }) } });
+      const tool = await createTarsPluginTool({
+        toolName: 'tars_plugin_summarize_text',
+        tarsUserId: 'u1',
+        agentId,
+        domainId,
+      });
+      return tool!.invoke({
+        id: 'call-1',
+        name: 'tars_plugin_summarize_text',
+        type: 'tool_call',
+        args: {},
+      });
+    };
+
+    beforeEach(() => {
+      process.env.JWT_SECRET = 'source-test-secret';
+    });
+
+    afterEach(() => {
+      delete process.env.JWT_SECRET;
+    });
+
+    it('puts each file on the card with a download link named by the saved agent', async () => {
+      const message = await invoke('agent_abc');
+      expect(message.artifact?.[Tools.tars_trace]?.step?.sources).toEqual([
+        {
+          filename: '010C3 檢圖記錄表.pdf',
+          chunks: 0,
+          url: expect.stringMatching(/^\/api\/tars\/kb-files\/agent_abc\/kb-1\/doc-1\?sig=/),
+        },
+      ]);
+      expect(message.content).toContain('「資料來源：」');
+    });
+
+    it('names a chat without a saved agent by its brain', async () => {
+      const chat = await invoke('ephemeral', 7);
+      const general = await invoke(undefined, 100);
+      const urlOf = (message: Awaited<ReturnType<typeof invoke>>) =>
+        message.artifact?.[Tools.tars_trace]?.step?.sources?.[0]?.url;
+      expect(urlOf(chat)).toMatch(/^\/api\/tars\/kb-files\/_chat\//);
+      expect(urlOf(general)).toMatch(/^\/api\/tars\/kb-files\/_general\//);
+    });
+  });
+
   it('refuses for an account not linked to pwc_tars without calling it', async () => {
     const fetchMock = mockBackend({ status: 200, body: {} });
     const tool = await createTarsPluginTool({ toolName: 'tars_plugin_summarize_text' });

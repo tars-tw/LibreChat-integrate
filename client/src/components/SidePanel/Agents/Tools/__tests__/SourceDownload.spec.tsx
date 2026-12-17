@@ -31,6 +31,11 @@ describe('SourceDownload', () => {
     expect(screen.queryByTestId('agent-tars-source-download')).not.toBeInTheDocument();
   });
 
+  it('shows for an agent that reads knowledge-base files without the search', () => {
+    render(<Harness defaults={{ tools: ['tars_plugin_read_knowledge_file'] }} />);
+    expect(screen.getByTestId('agent-tars-source-download')).toBeInTheDocument();
+  });
+
   it('shows the stored state and writes the change into the form', () => {
     render(<Harness defaults={{ tools: ['tars_knowledge_search'] }} />);
     const toggle = screen.getByTestId('agent-tars-source-download');

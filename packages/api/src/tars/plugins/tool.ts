@@ -1,14 +1,20 @@
 import { logger } from '@librechat/data-schemas';
 import { tool } from '@librechat/agents/langchain/tools';
-import { tarsPluginNameFromToolName } from 'librechat-data-provider';
+import { isEphemeralAgentId, tarsPluginNameFromToolName } from 'librechat-data-provider';
 import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
+import type { TTarsToolSource, TTarsToolStep } from 'librechat-data-provider';
 import type { JsonSchemaType } from '@librechat/data-schemas';
-import type { TTarsToolStep } from 'librechat-data-provider';
 import type { TarsProgressReporter, TarsToolRunConfig } from '~/tars/tools/progress';
 import type { TarsPluginManifest, TarsPluginRunResult } from './client';
 import type { LangflowToolResult } from '~/tars/langflow/client';
 import type { TarsDataFile } from '~/tars/files/sign';
 import type { TarsHistoryMessage } from './context';
+import {
+  TARS_SOURCE_SCOPE_CHAT,
+  tarsKnowledgeFileSources,
+  TARS_SOURCE_SCOPE_GENERAL,
+  TARS_KNOWLEDGE_FILES_NOTE,
+} from '~/tars/sources';
 import { getTarsPluginManifest, primeTarsPluginManifests, runTarsPluginTool } from './client';
 import { langflowToolResult, LANGFLOW_TOOL_RESPONSE_FORMAT } from '~/tars/langflow/client';
 import { TARS_NOT_LINKED, tarsPluginToolFailureText } from '~/tars/failure';
@@ -17,6 +23,7 @@ import { toTarsDataFileRefsContext } from '~/tars/files/sign';
 import { recordTarsCallUsage } from '~/tars/tools/usage';
 import { rewriteTarsAssetLinks } from '~/tars/assets';
 import { TarsRequestError } from '~/tars/client';
+import { tarsAccessModeOf } from '~/tars/scope';
 
 /** Shape shared with the definition registry, kept local to avoid a runtime import cycle. */
 export interface TarsPluginToolDefinition {
@@ -57,6 +64,8 @@ export interface TarsPluginToolOptions {
   tarsUserId?: string;
   /** Active 專用腦 the plugin was switched on for. */
   domainId?: string | number | null;
+  /** The agent the turn runs; a saved one names the download links of the files a plugin reads. */
+  agentId?: string;
   /** Model the chat turn runs on; a plugin that needs a model inherits it. */
   model?: string;
   librechatUserId?: string;
@@ -114,7 +123,10 @@ const presentsAnswer = (result: TarsPluginRunResult): boolean =>
  * sys_config `HOST`, so they go through LibreChat's relay like every other
  * generated file.
  */
-export function formatTarsPluginResult(result: TarsPluginRunResult): string {
+export function formatTarsPluginResult(
+  result: TarsPluginRunResult,
+  sources: readonly TTarsToolSource[] = [],
+): string {
   const text = (result.final_text || result.content || '').trim();
   if (result.is_error) {
     return `The plugin tool reported an error: ${text || 'unknown error'}`;
@@ -133,6 +145,9 @@ export function formatTarsPluginResult(result: TarsPluginRunResult): string {
       parts.push(`Sources:\n${lines.join('\n')}`);
     }
   }
+  if (sources.length > 0) {
+    parts.push(TARS_KNOWLEDGE_FILES_NOTE);
+  }
   const body = rewriteTarsAssetLinks(parts.join('\n\n'));
   return presentsAnswer(result) ? `${ENDS_TURN_NOTE}\n\n${body}` : body;
 }
@@ -145,6 +160,7 @@ export function toTarsPluginStep(
   pluginName: string,
   manifest: Pick<TarsPluginManifest, 'display_name'>,
   result: TarsPluginRunResult,
+  sources: TTarsToolSource[] = [],
 ): TTarsToolStep {
   const { chart_url: chartUrl, file_url: fileUrl } = result.artifacts;
   const links = [...relayedLink('chart', chartUrl), ...relayedLink('file', fileUrl)];
@@ -154,6 +170,7 @@ export function toTarsPluginStep(
     title: manifest.display_name,
     ...(result.summary && { summary: result.summary }),
     ...(links.length > 0 && { links }),
+    ...(sources.length > 0 && { sources }),
     ...(presentsAnswer(result) && {
       answer: rewriteTarsAssetLinks((result.final_text || result.content).trim()),
     }),
@@ -191,6 +208,17 @@ async function readHistory(
     );
     return undefined;
   }
+}
+
+/**
+ * Where a plugin's files were read, which the relay decides downloads from, as for a
+ * knowledge search: the saved agent, else 通用腦 or a plain chat.
+ */
+function sourceScopeOf(options: TarsPluginToolOptions): string {
+  if (options.agentId && !isEphemeralAgentId(options.agentId)) {
+    return options.agentId;
+  }
+  return tarsAccessModeOf(options.domainId) ? TARS_SOURCE_SCOPE_GENERAL : TARS_SOURCE_SCOPE_CHAT;
 }
 
 function toErrorMessage(error: unknown): string {
@@ -253,9 +281,10 @@ export async function createTarsPluginTool(
           signal: config?.signal,
         });
         recordTarsCallUsage(options.auditTraceOwner, config, result.tokens);
-        return langflowToolResult(formatTarsPluginResult(result), {
+        const sources = tarsKnowledgeFileSources(result.artifacts, sourceScopeOf(options));
+        return langflowToolResult(formatTarsPluginResult(result, sources), {
           trace: [],
-          step: toTarsPluginStep(pluginName, manifest, result),
+          step: toTarsPluginStep(pluginName, manifest, result, sources),
         });
       } catch (error) {
         return langflowToolResult(

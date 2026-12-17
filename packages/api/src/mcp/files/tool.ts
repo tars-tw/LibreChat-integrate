@@ -11,12 +11,16 @@ import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 import type { TTarsMcpFilesConfig } from 'librechat-data-provider';
 import type { TarsToolRunConfig } from '~/tars/tools/progress';
 import type { MCPFileArtifact, Artifacts } from '../types';
+import type { MCPFileDownloadResult } from './read';
+import type { MCPLinkFetcher } from './links';
 import {
+  mcpFileName,
   baseMimeType,
   withFileBuffer,
   fileArtifactBuffer,
   MCP_FILES_ARTIFACT_KEY,
 } from './artifact';
+import { createMCPLinkFetcher, findMCPFileLinks } from './links';
 import { parseDocument } from '~/files/documents/crud';
 
 const DEFAULTS: TTarsMcpFilesConfig = tarsConfigSchema.parse({}).mcpFiles;
@@ -51,24 +55,6 @@ export interface MCPFileToolCandidate {
 /** Reads a file's text for the model, or `undefined` when its type has no reader. */
 export type MCPFileTextReader = (file: MCPFileArtifact) => Promise<string | undefined>;
 
-export interface MCPFileDownloadError {
-  code:
-    | 'invalid_path'
-    | 'not_configured'
-    | 'too_large'
-    | 'redirect'
-    | 'http_error'
-    | 'timeout'
-    | 'aborted'
-    | 'network';
-  status?: number;
-  bytes?: number;
-}
-
-export type MCPFileDownloadResult =
-  | { ok: true; buffer: Buffer }
-  | { ok: false; error: MCPFileDownloadError };
-
 /** Fetches one deferred Workflow output file out-of-band within a hard byte cap and timeout. */
 export type MCPFileDownloader = (
   downloadPath: string,
@@ -86,6 +72,8 @@ export interface MCPFileOutputOptions {
   readText?: MCPFileTextReader;
   /** Out-of-band fetcher for Workflow `resource_link` files; wired only for Workflow MCP tools. */
   downloadWorkflowFile?: MCPFileDownloader;
+  /** Fetcher for links in the tool's output (`tars.mcpFiles.links`); built from the config when unset. */
+  fetchLink?: MCPLinkFetcher;
   /** Tool-call correlation id for download logs. */
   call?: string;
   /** Cancellation signal from the owning run. */
@@ -190,6 +178,13 @@ function overTotalLimitNote(filename: string, bytes: number, maxTotalBytes: numb
   return `File "${filename}" (${bytes} bytes) exceeds the ${maxTotalBytes}-byte total limit for tool files and was not saved.`;
 }
 
+/** A download cut off at its cap: over the per-file limit, or over what the total left. */
+function tooLargeNote(filename: string, bytes: number, settings: TTarsMcpFilesConfig): string {
+  return bytes > settings.maxBytes
+    ? overFileLimitNote(filename, bytes, settings.maxBytes)
+    : overTotalLimitNote(filename, bytes, settings.maxTotalBytes);
+}
+
 async function processInlineFile(
   file: MCPFileArtifact,
   settings: TTarsMcpFilesConfig,
@@ -265,10 +260,7 @@ async function processDeferredFile(
   });
   if (!result.ok) {
     if (result.error.code === 'too_large') {
-      const reportedBytes = result.error.bytes ?? file.bytes;
-      return reportedBytes > settings.maxBytes
-        ? overFileLimitNote(file.filename, reportedBytes, settings.maxBytes)
-        : overTotalLimitNote(file.filename, reportedBytes, settings.maxTotalBytes);
+      return tooLargeNote(file.filename, result.error.bytes ?? file.bytes, settings);
     }
     logger.warn(
       `[mcp/files] call=${options.call ?? '-'} Could not download "${file.filename}" (code=${result.error.code}${result.error.status ? ` status=${result.error.status}` : ''})`,
@@ -276,19 +268,28 @@ async function processDeferredFile(
     return `File "${file.filename}" could not be downloaded and was not saved.`;
   }
 
-  const buffer = result.buffer;
-  const resolved = withFileBuffer(rest, buffer);
+  return processDownloadedFile(rest, result.buffer, settings, options.readText);
+}
+
+/** A file fetched out-of-band, with its text read for the model where it has any. */
+async function processDownloadedFile(
+  file: Omit<MCPFileArtifact, 'buffer' | 'data' | 'bytes' | 'downloadPath'>,
+  buffer: Buffer,
+  settings: TTarsMcpFilesConfig,
+  readText: MCPFileTextReader,
+): Promise<ProcessedFile> {
+  const resolved = withFileBuffer(file, buffer);
   const saved = savedNote(resolved.filename);
   if (settings.maxTextChars <= 0) {
     return { file: resolved, note: saved };
   }
   const text =
-    (await readTextSafely(resolved, options.readText)) ?? decodeUtf8Text(buffer, resolved.mimeType);
+    (await readTextSafely(resolved, readText)) ?? decodeUtf8Text(buffer, resolved.mimeType);
   if (!text) {
     return { file: resolved, note: saved };
   }
   return {
-    file: withFileBuffer({ ...rest, text: capStoredText(text) }, buffer),
+    file: withFileBuffer({ ...file, text: capStoredText(text) }, buffer),
     note: `${saved}\nText of "${resolved.filename}":\n${truncate(text, settings.maxTextChars)}`,
   };
 }
@@ -314,12 +315,130 @@ function isWantedFile(file: MCPFileArtifact, textTypes: ReadonlySet<string>): bo
   return file.candidate !== true || file.attachment === true || textTypes.has(file.mimeType);
 }
 
+/** `tars.mcpFiles` with the schema defaults under whatever the caller left unset. */
+function resolveSettings(config: Partial<TTarsMcpFilesConfig> | undefined): TTarsMcpFilesConfig {
+  return { ...DEFAULTS, ...config, links: { ...DEFAULTS.links, ...config?.links } };
+}
+
+type TextPart = { type: 'text'; text: string };
+
+const isTextPart = (part: unknown): part is TextPart =>
+  typeof part === 'object' &&
+  part !== null &&
+  (part as TextPart).type === 'text' &&
+  typeof (part as TextPart).text === 'string';
+
+/** The text the model reads of a tool result: the string itself, or its text parts. */
+function contentTexts(content: unknown): string[] {
+  if (typeof content === 'string') {
+    return [content];
+  }
+  return Array.isArray(content) ? content.filter(isTextPart).map((part) => part.text) : [];
+}
+
+/** Each fetched link in the model's text named as the attachment it became, so the model does
+ *  not hand the user a link the browser may not open. */
+function replaceLinks(content: unknown, saved: ReadonlyMap<string, string>): unknown {
+  if (saved.size === 0) {
+    return content;
+  }
+  const rewrite = (text: string): string =>
+    [...saved].reduce(
+      (current, [url, filename]) => current.split(url).join(`[attached file: ${filename}]`),
+      text,
+    );
+  if (typeof content === 'string') {
+    return rewrite(content);
+  }
+  if (!Array.isArray(content)) {
+    return content;
+  }
+  return content.map((part) => (isTextPart(part) ? { ...part, text: rewrite(part.text) } : part));
+}
+
+/** The tool has already answered, so a fetcher that throws costs the file, not the answer. */
+async function fetchLinkSafely(
+  fetchLink: MCPLinkFetcher,
+  ...args: Parameters<MCPLinkFetcher>
+): ReturnType<MCPLinkFetcher> {
+  try {
+    return await fetchLink(...args);
+  } catch (error) {
+    logger.warn('[mcp/files] Link fetcher threw', error);
+    return { ok: false, error: { code: 'network' } };
+  }
+}
+
+interface LinkedFiles {
+  kept: MCPFileArtifact[];
+  notes: string[];
+  /** Fetched link -> the name it was saved under. */
+  saved: Map<string, string>;
+}
+
+/**
+ * Fetches the links in a tool's output at once and keeps, in order, each that turns out to be
+ * a file within what the tool's other files left of the total. A link to a page or an API reply,
+ * or one that fails, stays in the text as it was.
+ */
+async function processLinkedFiles(
+  links: readonly string[],
+  settings: TTarsMcpFilesConfig,
+  remainingTotal: number,
+  options: {
+    readText: MCPFileTextReader;
+    fetchLink: MCPLinkFetcher;
+    call?: string;
+    signal?: AbortSignal;
+  },
+): Promise<LinkedFiles> {
+  const result: LinkedFiles = { kept: [], notes: [], saved: new Map() };
+  const fetches = await Promise.all(
+    links.map((link) =>
+      fetchLinkSafely(options.fetchLink, link, {
+        maxBytes: Math.min(settings.maxBytes, remainingTotal),
+        timeoutMs: settings.downloadTimeoutMs,
+        call: options.call,
+        signal: options.signal,
+      }),
+    ),
+  );
+  let remaining = remainingTotal;
+  for (let i = 0; i < links.length; i++) {
+    const link = links[i];
+    const fetched = fetches[i];
+    if (!fetched.ok) {
+      if (fetched.error.code === 'too_large') {
+        const name = mcpFileName(link, '', 'download');
+        result.notes.push(tooLargeNote(name, fetched.error.bytes ?? 0, settings));
+      }
+      continue;
+    }
+    const { filename, mimeType, buffer } = fetched.file;
+    if (buffer.byteLength > remaining) {
+      result.notes.push(overTotalLimitNote(filename, buffer.byteLength, settings.maxTotalBytes));
+      continue;
+    }
+    const entry = await processDownloadedFile(
+      { filename, mimeType, attachment: true },
+      buffer,
+      settings,
+      options.readText,
+    );
+    remaining -= entry.file.bytes;
+    result.kept.push(entry.file);
+    result.notes.push(entry.note);
+    result.saved.set(link, entry.file.filename);
+  }
+  return result;
+}
+
 /**
  * Applies `tars.mcpFiles` to one MCP tool result: keeps the text files whose type it lists,
- * downloads deferred Workflow output-file links (when `downloadWorkflowFile` is supplied), drops
- * files over per-file or total size limits, reads documents and small text files so the model can
- * use them this turn, and tells the model where each file went. The files left on the artifact are
- * saved by the tool-end callback.
+ * downloads deferred Workflow output-file links (when `downloadWorkflowFile` is supplied) and
+ * the download links in its text (`links`), drops files over per-file or total size limits, reads
+ * documents and small text files so the model can use them this turn, and tells the model where
+ * each file went. The files left on the artifact are saved by the tool-end callback.
  */
 export async function processMCPFileOutput(
   output: unknown,
@@ -327,6 +446,7 @@ export async function processMCPFileOutput(
     config,
     readText = readMCPFileText,
     downloadWorkflowFile,
+    fetchLink,
     call,
     signal,
   }: MCPFileOutputOptions = {},
@@ -335,12 +455,13 @@ export async function processMCPFileOutput(
     return output;
   }
   const [content, artifact] = output as [unknown, Artifacts];
-  const files = artifact?.[MCP_FILES_ARTIFACT_KEY];
-  if (!artifact || !files?.length) {
+  const files = artifact?.[MCP_FILES_ARTIFACT_KEY] ?? [];
+  const settings = resolveSettings(config);
+  const links = settings.enabled ? findMCPFileLinks(contentTexts(content), settings.links) : [];
+  if (files.length === 0 && links.length === 0) {
     return output;
   }
-  const settings: TTarsMcpFilesConfig = { ...DEFAULTS, ...config };
-  const { [MCP_FILES_ARTIFACT_KEY]: _files, ...rest } = artifact;
+  const { [MCP_FILES_ARTIFACT_KEY]: _files, ...rest } = artifact ?? {};
   if (!settings.enabled) {
     return [content, Object.keys(rest).length > 0 ? rest : undefined];
   }
@@ -386,13 +507,29 @@ export async function processMCPFileOutput(
     notes.push(entry.note);
   }
 
-  logMCPFiles(files.length, kept, dropped, viaLinks);
+  const linked =
+    links.length > 0 && remainingTotal > 0
+      ? await processLinkedFiles(links, settings, remainingTotal, {
+          readText,
+          fetchLink: fetchLink ?? createMCPLinkFetcher(settings.links),
+          call,
+          signal,
+        })
+      : undefined;
+  for (const file of linked?.kept ?? []) {
+    viaLinks.add(file);
+    kept.push(file);
+  }
+  notes.push(...(linked?.notes ?? []));
+
+  logMCPFiles(files.length + (linked?.kept.length ?? 0), kept, dropped, viaLinks);
 
   const nextArtifact: Artifacts =
     kept.length > 0 ? { ...rest, [MCP_FILES_ARTIFACT_KEY]: kept } : rest;
   const hasArtifact = nextArtifact != null && Object.keys(nextArtifact).length > 0;
+  const rewritten = replaceLinks(content, linked?.saved ?? new Map());
   const nextContent =
-    typeof content === 'string' ? [content, ...notes].filter(Boolean).join('\n\n') : content;
+    typeof rewritten === 'string' ? [rewritten, ...notes].filter(Boolean).join('\n\n') : rewritten;
   return [nextContent, hasArtifact ? nextArtifact : undefined];
 }
 
