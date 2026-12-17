@@ -34,6 +34,7 @@ import useScaledMaxWidth from '~/hooks/useScaledMaxWidth';
 import { useFocusTrap, useLocalize } from '~/hooks';
 import DownloadArtifact from './DownloadArtifact';
 import ArtifactVersion from './ArtifactVersion';
+import { StaticRefreshContext } from './Static';
 import MermaidExport from './Mermaid/Export';
 import ArtifactTabs from './ArtifactTabs';
 import { cn, logger } from '~/utils';
@@ -66,6 +67,7 @@ export default function Artifacts() {
   const [isVisible, setIsVisible] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [refreshCount, setRefreshCount] = useState(0);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [fullscreenEnabled, setFullscreenEnabled] = useState(
     typeof document === 'undefined' ? false : document.fullscreenEnabled,
@@ -417,6 +419,7 @@ export default function Artifacts() {
 
   const handleRefresh = () => {
     setIsRefreshing(true);
+    setRefreshCount((count) => count + 1);
     const client = previewRef.current?.getClient();
     if (client) {
       client.dispatch({ type: 'refresh' });
@@ -553,9 +556,10 @@ export default function Artifacts() {
                 isVisible && !isClosing ? 'translate-x-0 opacity-100' : 'translate-x-2 opacity-0',
               )}
             >
-              {/* Refresh drives the Sandpack preview client; the Mermaid
-                  renderer has no such client and offers its own retry, so the
-                  action would spin over an unchanged diagram. */}
+              {/* Refresh drives the Sandpack preview client or reloads the
+                  static preview frame; the Mermaid renderer has neither and
+                  offers its own retry, so the action would spin over an
+                  unchanged diagram. */}
               {displayedTab === 'preview' && !isMermaidArtifact && (
                 <Button
                   size="icon"
@@ -661,12 +665,14 @@ export default function Artifacts() {
 
           <div className="bg-surface-primary relative flex min-h-0 flex-1 flex-col overflow-hidden">
             <div className="absolute inset-0 flex flex-col">
-              <ArtifactTabs
-                artifact={currentArtifact}
-                previewRef={previewRef as React.MutableRefObject<SandpackPreviewRef>}
-                isSharedConvo={isSharedConvo}
-                onMermaidExportReady={handleMermaidExportReady}
-              />
+              <StaticRefreshContext.Provider value={refreshCount}>
+                <ArtifactTabs
+                  artifact={currentArtifact}
+                  previewRef={previewRef as React.MutableRefObject<SandpackPreviewRef>}
+                  isSharedConvo={isSharedConvo}
+                  onMermaidExportReady={handleMermaidExportReady}
+                />
+              </StaticRefreshContext.Provider>
             </div>
 
             <div

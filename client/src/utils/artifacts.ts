@@ -322,13 +322,14 @@ export function getProps(type: string): Partial<SandpackProviderProps> {
 /** Fragment hint lets Sandpack's static-template regex detect `.js` from the URL;
  * without it, the versioned CDN path (`/3.4.17`) has no recognised extension and
  * `injectExternalResources` throws "Unable to determine file type". */
-const TAILWIND_CDN = 'https://cdn.tailwindcss.com/3.4.17#tailwind.js';
+export const TAILWIND_CDN = 'https://cdn.tailwindcss.com/3.4.17#tailwind.js';
 
 /** The Play CDN appends its generated `<style>` (preflight included) to the end of
  * `<head>`, so its element resets beat the page's own element rules on source order.
  * Injected after the CDN in static previews, this moves that style in front of the
  * first page stylesheet in `<head>`: utilities still win by specificity, while plain
- * CSS renders as it does standalone. Pages that load the CDN themselves are left alone. */
+ * CSS renders as it does standalone. Pages that load the CDN themselves are left alone;
+ * a copy the static preview inlined keeps its CDN address in `data-inlined-from`. */
 const TAILWIND_ORDER_SCRIPT = `(() => {
   const head = document.head;
   if (!head || typeof MutationObserver === 'undefined') return;
@@ -339,7 +340,8 @@ const TAILWIND_ORDER_SCRIPT = `(() => {
     node.tagName === 'STYLE' &&
     node.attributes.length === 0 &&
     node.textContent.includes('! tailwindcss v');
-  const isCdn = (script) => script.src.split('/')[2] === 'cdn.tailwindcss.com';
+  const isCdn = (script) =>
+    (script.src || script.dataset.inlinedFrom || '').split('/')[2] === 'cdn.tailwindcss.com';
   const order = () => {
     if ([...document.scripts].filter(isCdn).length > 1) return;
     let first = null;
@@ -361,8 +363,11 @@ export const sharedOptions: SandpackProviderProps['options'] = {
   externalResources: [TAILWIND_CDN],
 };
 
+/** What a static preview injects into its document's `<head>`. */
+export const staticResources: readonly string[] = [TAILWIND_CDN, TAILWIND_ORDER];
+
 const staticOptions: SandpackProviderProps['options'] = {
-  externalResources: [TAILWIND_CDN, TAILWIND_ORDER],
+  externalResources: [...staticResources],
 };
 
 export type SandpackStartupConfig = Pick<
