@@ -221,7 +221,7 @@ describe('primeTarsPluginManifests', () => {
     });
     fetchMock.mockClear();
     const stale = await primeTarsPluginManifests();
-    expect([...stale.keys()]).toEqual(['text_stats', 'summarize_text']);
+    expect([...stale.keys()]).toEqual(['text_stats', 'summarize_text', 'read_document']);
     expect([...(await primeTarsBuiltinManifests()).keys()]).toEqual(['knowledge_search']);
     expect(callsTo(fetchMock, '/api/langflow-service/tools')).toHaveLength(2);
 
