@@ -21,6 +21,8 @@ interface SelectedPrincipalsListProps {
   onInsightsAccessChange?: (principalKey: string, enabled: boolean) => void;
   showInsightsAccess?: boolean;
   resourceType?: ResourceType;
+  /** Draws each row's role control instead of the access-role picker, for roles kept elsewhere. */
+  renderRole?: (principal: TPrincipal, principalKey: string) => React.ReactNode;
   className?: string;
 }
 
@@ -32,6 +34,7 @@ export default function SelectedPrincipalsList({
   onInsightsAccessChange,
   showInsightsAccess = false,
   resourceType = ResourceType.AGENT,
+  renderRole,
 }: SelectedPrincipalsListProps) {
   const localize = useLocalize();
   const isMobile = useMediaQuery('(max-width: 768px)');
@@ -135,22 +138,21 @@ export default function SelectedPrincipalsList({
               />
             </div>
           )}
-          {lockOwner ? (
+          {renderRole?.(share, shareKey)}
+          {!renderRole && lockOwner && (
             <span className="text-text-secondary px-3 py-2 text-sm font-medium">
               {localize('com_ui_role_owner')}
             </span>
-          ) : (
-            !!share.accessRoleId &&
-            !!onRoleChange && (
-              <AccessRolesPicker
-                resourceType={resourceType}
-                selectedRoleId={share.accessRoleId}
-                onRoleChange={(newRole) => {
-                  onRoleChange?.(shareKey, newRole);
-                }}
-                className="min-w-0"
-              />
-            )
+          )}
+          {!renderRole && !lockOwner && !!share.accessRoleId && !!onRoleChange && (
+            <AccessRolesPicker
+              resourceType={resourceType}
+              selectedRoleId={share.accessRoleId}
+              onRoleChange={(newRole) => {
+                onRoleChange?.(shareKey, newRole);
+              }}
+              className="min-w-0"
+            />
           )}
           {!lockOwner && (
             <Button

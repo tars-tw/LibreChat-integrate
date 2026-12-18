@@ -227,3 +227,87 @@ export async function requestWorkflowTransfer(
   }
   return (await response.json()) as WorkflowTransferResult;
 }
+
+/** A Langflow project and who created it, for deciding who may share it. */
+export interface WorkflowProjectOwner {
+  projectId: string;
+  name: string;
+  /** The pwc_tars user who created it; null for the system account's and unlinked accounts'. */
+  ownerTarsId: string | null;
+  ownerIsSystem: boolean;
+}
+
+interface LangflowProjectOwnerRow {
+  project_id: string;
+  name: string;
+  owner_tars_id: string | null;
+  owner_is_system: boolean;
+}
+
+/** One `/api/v1/tars/workflow-shares` service call, signed like every other service route. */
+async function workflowSharesCall(
+  origin: string,
+  secret: string,
+  path: string,
+  init: { method?: 'GET' | 'POST'; body?: Record<string, unknown> } = {},
+): Promise<globalThis.Response> {
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${signWorkflowServiceToken(secret)}`,
+  };
+  if (init.body) {
+    headers['Content-Type'] = 'application/json';
+  }
+  try {
+    return await fetch(`${origin}/api/v1/tars/workflow-shares${path}`, {
+      method: init.method ?? 'GET',
+      headers,
+      body: init.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(SERVICE_TIMEOUT_MS),
+    });
+  } catch (error) {
+    throw new WorkflowServiceError(`Langflow is unreachable: ${(error as Error).message}`);
+  }
+}
+
+/**
+ * `GET {langflow}/api/v1/tars/workflow-shares/projects/:id`: the project's name and creator, or
+ * null when Langflow has no such project.
+ */
+export async function fetchWorkflowProjectOwner(
+  origin: string,
+  secret: string,
+  projectId: string,
+): Promise<WorkflowProjectOwner | null> {
+  const response = await workflowSharesCall(
+    origin,
+    secret,
+    `/projects/${encodeURIComponent(projectId)}`,
+  );
+  if (response.status === 404 || response.status === 422) {
+    return null;
+  }
+  if (!response.ok) {
+    throw new WorkflowServiceError('Langflow refused the project call', response.status);
+  }
+  const row = (await response.json()) as LangflowProjectOwnerRow;
+  return {
+    projectId: row.project_id,
+    name: row.name,
+    ownerTarsId: row.owner_tars_id,
+    ownerIsSystem: row.owner_is_system,
+  };
+}
+
+/**
+ * `POST {langflow}/api/v1/tars/workflow-shares/invalidate`: drops every cached share role, so a
+ * saved share takes effect now rather than when Langflow's cache expires.
+ */
+export async function invalidateWorkflowShares(origin: string, secret: string): Promise<void> {
+  const response = await workflowSharesCall(origin, secret, '/invalidate', {
+    method: 'POST',
+    body: {},
+  });
+  if (!response.ok) {
+    throw new WorkflowServiceError('Langflow refused to drop its share cache', response.status);
+  }
+}

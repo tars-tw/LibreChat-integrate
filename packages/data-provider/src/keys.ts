@@ -124,6 +124,7 @@ export enum QueryKeys {
   tarsTicketOptions = 'tarsTicketOptions',
   tarsReleaseNotes = 'tarsReleaseNotes',
   tarsWorkflowAccounts = 'tarsWorkflowAccounts',
+  tarsWorkflowShares = 'tarsWorkflowShares',
   tarsSyncSchedule = 'tarsSyncSchedule',
   tarsUserPrepareData = 'tarsUserPrepareData',
   tarsAdWhitelist = 'tarsAdWhitelist',
