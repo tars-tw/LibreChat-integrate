@@ -66,10 +66,18 @@ export type MCPFileDownloader = (
   },
 ) => Promise<MCPFileDownloadResult>;
 
+/**
+ * The bytes a returned file is read and saved as: decrypted when they are encrypted, else the same
+ * bytes. Throws when an encrypted file cannot be decrypted.
+ */
+export type MCPFileDecryptor = (buffer: Buffer, filename: string) => Promise<Buffer>;
+
 export interface MCPFileOutputOptions {
   /** `tars.mcpFiles` from librechat.yaml; the schema defaults when unset. */
   config?: Partial<TTarsMcpFilesConfig>;
   readText?: MCPFileTextReader;
+  /** Runs on every file's bytes before its text is read or it is saved. */
+  decrypt?: MCPFileDecryptor;
   /** Out-of-band fetcher for Workflow `resource_link` files; wired only for Workflow MCP tools. */
   downloadWorkflowFile?: MCPFileDownloader;
   /** Fetcher for links in the tool's output (`tars.mcpFiles.links`); built from the config when unset. */
@@ -178,6 +186,32 @@ function overTotalLimitNote(filename: string, bytes: number, maxTotalBytes: numb
   return `File "${filename}" (${bytes} bytes) exceeds the ${maxTotalBytes}-byte total limit for tool files and was not saved.`;
 }
 
+function undecryptableNote(filename: string, error: unknown): string {
+  const reason = error instanceof Error && error.message ? ` (${error.message})` : '';
+  return `File "${filename}" is encrypted and could not be decrypted${reason}; it was not saved.`;
+}
+
+/**
+ * `buffer`, decrypted where it is encrypted, or the note the model reads in place of the file:
+ * ciphertext is never read for the model or saved as the file.
+ */
+async function decryptSafely(
+  buffer: Buffer,
+  filename: string,
+  decrypt: MCPFileDecryptor | undefined,
+  call?: string,
+): Promise<Buffer | string> {
+  if (!decrypt) {
+    return buffer;
+  }
+  try {
+    return await decrypt(buffer, filename);
+  } catch (error) {
+    logger.warn(`[mcp/files] call=${call ?? '-'} Could not decrypt "${filename}"`, error);
+    return undecryptableNote(filename, error);
+  }
+}
+
 /** A download cut off at its cap: over the per-file limit, or over what the total left. */
 function tooLargeNote(filename: string, bytes: number, settings: TTarsMcpFilesConfig): string {
   return bytes > settings.maxBytes
@@ -186,11 +220,14 @@ function tooLargeNote(filename: string, bytes: number, settings: TTarsMcpFilesCo
 }
 
 async function processInlineFile(
-  file: MCPFileArtifact,
+  returned: MCPFileArtifact,
   settings: TTarsMcpFilesConfig,
   remainingTotal: number,
   readText: MCPFileTextReader,
+  decrypt?: MCPFileDecryptor,
+  call?: string,
 ): Promise<ProcessedFile | string> {
+  let file = returned;
   if (file.bytes > settings.maxBytes) {
     return overFileLimitNote(file.filename, file.bytes, settings.maxBytes);
   }
@@ -202,6 +239,16 @@ async function processInlineFile(
     const { candidate: _candidate, ...textFile } = file;
     const bounded = textFile.text ? { ...textFile, text: capStoredText(textFile.text) } : textFile;
     return { file: bounded, note: saved };
+  }
+  const raw = fileArtifactBuffer(file);
+  if (raw) {
+    const readable = await decryptSafely(raw, file.filename, decrypt, call);
+    if (typeof readable === 'string') {
+      return readable;
+    }
+    if (readable !== raw) {
+      file = { ...file, data: readable.toString('base64'), bytes: readable.byteLength };
+    }
   }
   const text = settings.maxTextChars > 0 ? await readTextSafely(file, readText) : undefined;
   if (!text) {
@@ -232,6 +279,7 @@ async function processDeferredFile(
   remainingTotal: number,
   options: {
     readText: MCPFileTextReader;
+    decrypt?: MCPFileDecryptor;
     downloadWorkflowFile?: MCPFileDownloader;
     call?: string;
     signal?: AbortSignal;
@@ -268,16 +316,24 @@ async function processDeferredFile(
     return `File "${file.filename}" could not be downloaded and was not saved.`;
   }
 
-  return processDownloadedFile(rest, result.buffer, settings, options.readText);
+  return processDownloadedFile(rest, result.buffer, settings, options);
 }
 
-/** A file fetched out-of-band, with its text read for the model where it has any. */
+/** A file fetched out-of-band, decrypted and with its text read for the model where it has any. */
 async function processDownloadedFile(
   file: Omit<MCPFileArtifact, 'buffer' | 'data' | 'bytes' | 'downloadPath'>,
-  buffer: Buffer,
+  fetched: Buffer,
   settings: TTarsMcpFilesConfig,
-  readText: MCPFileTextReader,
-): Promise<ProcessedFile> {
+  {
+    readText,
+    decrypt,
+    call,
+  }: { readText: MCPFileTextReader; decrypt?: MCPFileDecryptor; call?: string },
+): Promise<ProcessedFile | string> {
+  const buffer = await decryptSafely(fetched, file.filename, decrypt, call);
+  if (typeof buffer === 'string') {
+    return buffer;
+  }
   const resolved = withFileBuffer(file, buffer);
   const saved = savedNote(resolved.filename);
   if (settings.maxTextChars <= 0) {
@@ -387,6 +443,7 @@ async function processLinkedFiles(
   remainingTotal: number,
   options: {
     readText: MCPFileTextReader;
+    decrypt?: MCPFileDecryptor;
     fetchLink: MCPLinkFetcher;
     call?: string;
     signal?: AbortSignal;
@@ -423,8 +480,12 @@ async function processLinkedFiles(
       { filename, mimeType, attachment: true },
       buffer,
       settings,
-      options.readText,
+      options,
     );
+    if (typeof entry === 'string') {
+      result.notes.push(entry);
+      continue;
+    }
     remaining -= entry.file.bytes;
     result.kept.push(entry.file);
     result.notes.push(entry.note);
@@ -445,6 +506,7 @@ export async function processMCPFileOutput(
   {
     config,
     readText = readMCPFileText,
+    decrypt,
     downloadWorkflowFile,
     fetchLink,
     call,
@@ -486,11 +548,12 @@ export async function processMCPFileOutput(
     const entry = isLink
       ? await processDeferredFile(file, settings, remainingTotal, {
           readText,
+          decrypt,
           downloadWorkflowFile,
           call,
           signal,
         })
-      : await processInlineFile(file, settings, remainingTotal, readText);
+      : await processInlineFile(file, settings, remainingTotal, readText, decrypt, call);
     if (typeof entry === 'string') {
       notes.push(entry);
       if (isLink) {
@@ -511,6 +574,7 @@ export async function processMCPFileOutput(
     links.length > 0 && remainingTotal > 0
       ? await processLinkedFiles(links, settings, remainingTotal, {
           readText,
+          decrypt,
           fetchLink: fetchLink ?? createMCPLinkFetcher(settings.links),
           call,
           signal,

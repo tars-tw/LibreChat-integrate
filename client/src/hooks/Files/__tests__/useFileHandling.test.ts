@@ -8,6 +8,7 @@ import {
   EModelEndpoint,
   getEndpointFileConfig,
 } from 'librechat-data-provider';
+import type { TTarsDecryptPolicy } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import { setFileSearchChoice, clearFileSearchChoices } from '~/utils/choices';
 
@@ -32,6 +33,8 @@ type MockUploadMutationOptions = {
 
 /** Mirrors a browser that can (or cannot) decode the bytes it was handed. */
 let mockImageDecodes = true;
+let mockStartupConfig: { tarsAuth?: boolean } = {};
+let mockDecryptPolicy: TTarsDecryptPolicy | undefined;
 
 beforeAll(() => {
   global.URL.createObjectURL = jest.fn(() => 'blob:mock-url');
@@ -142,6 +145,8 @@ jest.mock('@tanstack/react-query', () => ({
 
 jest.mock('~/data-provider', () => ({
   useGetFileConfig: jest.fn(() => ({ data: mockFileConfig })),
+  useGetStartupConfig: jest.fn(() => ({ data: mockStartupConfig })),
+  useTarsFileDecryptionPolicyQuery: jest.fn(() => ({ data: mockDecryptPolicy })),
   useGetEndpointsQuery: jest.fn(() => ({ data: mockEndpointsConfig })),
   useGetAgentByIdQuery: jest.fn(() => ({ data: mockAgentQueryData })),
   useUploadFileMutation: jest.fn(
@@ -2943,6 +2948,76 @@ describe('useFileHandling', () => {
       const addedFile = mockAddFile.mock.calls[0][0] as { file_id: string };
       expect(mockMutate).not.toHaveBeenCalled();
       expect(mockDeleteFileById).toHaveBeenCalledWith(addedFile.file_id, expect.any(Function));
+    });
+
+    describe('with TARS file decryption', () => {
+      const encryptedPolicy: TTarsDecryptPolicy = {
+        enabled: true,
+        trigger_mode: 'magic_bytes',
+        magic_headers: [{ offset: 2, format: 'hex', value: 'CAFE' }],
+        include_extensions: [],
+        exclude_extensions: [],
+        scopes: { librechat_chat: true },
+        max_file_bytes: 1024,
+        on_failure: 'fail_closed',
+      };
+
+      beforeEach(() => {
+        mockImageDecodes = false;
+        mockStartupConfig = { tarsAuth: true };
+      });
+
+      afterEach(() => {
+        mockStartupConfig = {};
+        mockDecryptPolicy = undefined;
+      });
+
+      const upload = async (file: File) => {
+        const useFileHandling = await loadHook();
+        const { result } = renderHook(() => useFileHandling());
+        await act(async () => {
+          await result.current.handleFiles([file]);
+        });
+      };
+
+      it('uploads an encrypted image with a placeholder size for the server to decrypt', async () => {
+        mockDecryptPolicy = encryptedPolicy;
+        await upload(
+          new File([new Uint8Array([0, 0, 0xca, 0xfe, 1])], 'photo.png', { type: 'image/png' }),
+        );
+        await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+
+        const body = mockMutate.mock.calls[0][0] as FormData;
+        expect([body.get('width'), body.get('height')]).toEqual(['1', '1']);
+        expect(mockDeleteFileById).not.toHaveBeenCalled();
+      });
+
+      it('falls back to the default signature until the rules have loaded', async () => {
+        await upload(new File(['IGEFencrypted'], 'photo.png', { type: 'image/png' }));
+        await waitFor(() => expect(mockMutate).toHaveBeenCalledTimes(1));
+      });
+
+      it.each([
+        ['bytes the rules do not match', encryptedPolicy, 'photo.png', 'IGEFbroken'],
+        ['decryption turned off', { ...encryptedPolicy, enabled: false }, 'photo.png', 'IGEF'],
+        [
+          'the chat scope switched off',
+          { ...encryptedPolicy, trigger_mode: 'always', scopes: { librechat_chat: false } },
+          'photo.png',
+          'broken',
+        ],
+        [
+          'an excluded extension',
+          { ...encryptedPolicy, trigger_mode: 'always', exclude_extensions: ['png'] },
+          'photo.png',
+          'broken',
+        ],
+      ] as const)('drops an undecodable image with %s', async (_case, policy, name, bytes) => {
+        mockDecryptPolicy = policy as TTarsDecryptPolicy;
+        await upload(new File([bytes], name, { type: 'image/png' }));
+        await waitFor(() => expect(mockDeleteFileById).toHaveBeenCalledTimes(1));
+        expect(mockMutate).not.toHaveBeenCalled();
+      });
     });
 
     it('reports the failure through the upload lifecycle when a decode fails', async () => {

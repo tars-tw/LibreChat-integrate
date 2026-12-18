@@ -14,6 +14,14 @@
     "api/server/routes/agents/__tests__/openapi.contract.spec.js": [
       "packages/api/openapi/agents.openapi.json"
     ],
+    "api/server/routes/files/decryption.spec.js": [
+      "api/server/controllers/agents/v1.js",
+      "api/server/controllers/assistants/v1.js",
+      "api/server/routes/convos.js",
+      "api/server/routes/files/",
+      "api/server/routes/skills.js",
+      "api/server/services/Files/Audio/STTService.js"
+    ],
     "api/server/services/Config/catalog.tarsVertex.spec.js": [
       "packages/api/src/endpoints/config/",
       "packages/api/src/endpoints/models.ts",

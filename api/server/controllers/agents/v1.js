@@ -43,6 +43,8 @@ const {
   contentFilterUninspectableResponse,
   getBlockedUninspectableFileField,
   isActiveAgentWorkspaceConfiguration,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
   prepareAgentWorkspaceUpdate,
   includesAgentWorkspaceConfiguration,
   resolveAgentWorkspaceRestoreConfiguration,
@@ -1786,6 +1788,12 @@ const uploadAgentAvatarHandler = async (req, res) => {
       return res.status(404).json({ error: 'Agent not found' });
     }
 
+    await decryptTarsFileInPlaceIfNeeded(req.file, {
+      tarsUserId: req.user?.tarsId,
+      sourceChannel: 'librechat_avatar',
+      configOverride: req.config?.config?.tars?.fileDecryption,
+    });
+
     const buffer = await fs.readFile(req.file.path);
     const fileStrategy = getFileStrategy(appConfig, { isAvatar: true });
     const resizedBuffer = await resizeAvatar({
@@ -1850,6 +1858,9 @@ const uploadAgentAvatarHandler = async (req, res) => {
 
     res.status(201).json(presentedAgent);
   } catch (error) {
+    if (isTarsFileDecryptionError(error)) {
+      return res.status(error.userErrorStatusCode).json({ message: error.message });
+    }
     const message = 'An error occurred while updating the Agent Avatar';
     logger.error(
       `[/:agent_id/avatar] ${message} (${req.params?.agent_id ?? 'unknown agent'})`,
