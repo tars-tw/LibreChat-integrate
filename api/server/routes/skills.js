@@ -13,6 +13,7 @@ const {
   restoreTenantContextFromReq,
   skillImportMultipartLimits,
   skillFileMultipartLimits,
+  decryptTarsSkillUpload,
 } = require('@librechat/api');
 const { logger } = require('@librechat/data-schemas');
 const {
@@ -181,15 +182,8 @@ router.post(
   fileUploadUserLimiter,
   skillUpload,
   restoreTenantContextFromReq,
-  createImportHandler(importDeps),
-);
-
-router.post(
-  '/import/github',
-  checkSkillCreate,
-  fileUploadIpLimiter,
-  fileUploadUserLimiter,
-  createImportHandler({ ...importDeps, download: createSkillRepoDownload(axios) }),
+  decryptTarsSkillUpload,
+  importHandler,
 );
 
 router.get('/', maybeStartRequestSkillSync, handlers.list);
@@ -265,6 +259,7 @@ router.post(
   fileUploadUserLimiter,
   singleFileUpload.single('file'),
   restoreTenantContextFromReq,
+  decryptTarsSkillUpload,
   uploadFileHandler,
 );
 

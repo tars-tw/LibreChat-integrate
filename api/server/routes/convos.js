@@ -1,3 +1,4 @@
+const fs = require('fs').promises;
 const multer = require('multer');
 const express = require('express');
 const {
@@ -55,6 +56,8 @@ const {
   isConversationImportError,
   extractConversationTitleContent,
   extractStoredMessageContent,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
   GenerationJobManager,
   isStopConfirmed,
   withToolCallPreviews,
@@ -863,7 +866,14 @@ router.post(
   handleUpload,
   restoreTenantContextFromReq,
   async (req, res) => {
+    let reachedImport = false;
     try {
+      await decryptTarsFileInPlaceIfNeeded(req.file, {
+        tarsUserId: req.user?.tarsId,
+        sourceChannel: 'librechat_convo_import',
+        configOverride: req.config?.config?.tars?.fileDecryption,
+      });
+      reachedImport = true;
       /* TODO: optimize to return imported conversations and add manually */
       const summary = await importConversations({
         filepath: req.file.path,
@@ -878,11 +888,18 @@ router.post(
       });
       res.status(201).json({ message: 'Conversation(s) imported successfully', ...summary });
     } catch (error) {
+      // importConversations cleans up req.file.path internally; clean it up here if decryption failed first.
+      if (!reachedImport && req.file?.path) {
+        await fs.unlink(req.file.path).catch(() => {});
+      }
       if (isContentFilterError(error)) {
         return res.status(error.statusCode).json(error.body);
       }
       if (isConversationImportError(error)) {
         return res.status(error.statusCode).json(error.body);
+      }
+      if (isTarsFileDecryptionError(error)) {
+        return res.status(error.userErrorStatusCode).json({ message: error.message });
       }
       logger.error('Error processing file', error);
       res.status(500).send('Error processing file');

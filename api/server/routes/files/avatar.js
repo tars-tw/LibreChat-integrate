@@ -11,6 +11,8 @@ const {
   contentFilterBlockResponse,
   contentFilterUninspectableResponse,
   getBlockedUninspectableFileField,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
 } = require('@librechat/api');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { resizeAvatar } = require('~/server/services/Files/images/avatar');
@@ -38,6 +40,11 @@ router.post('/', async (req, res) => {
 
     const userId = req.user.id;
     const { manual } = req.body;
+    await decryptTarsFileInPlaceIfNeeded(req.file, {
+      tarsUserId: req.user?.tarsId,
+      sourceChannel: 'librechat_avatar',
+      configOverride: req.config?.config?.tars?.fileDecryption,
+    });
     const input = await fs.readFile(req.file.path);
 
     if (!userId) {
@@ -72,6 +79,9 @@ router.post('/', async (req, res) => {
 
     res.json({ url: toClientImageURL(url, process.env) });
   } catch (error) {
+    if (isTarsFileDecryptionError(error)) {
+      return res.status(error.userErrorStatusCode).json({ message: error.message });
+    }
     const message = 'An error occurred while uploading the profile picture';
     logger.error(message, error);
     res.status(500).json({ message });

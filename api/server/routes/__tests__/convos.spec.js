@@ -28,6 +28,8 @@ jest.mock('@librechat/agents', () => require(MOCKS).agents());
 jest.mock('@librechat/api', () =>
   require(MOCKS).api({
     deleteTarsConversationMemories: jest.fn(),
+    decryptTarsFileInPlaceIfNeeded: jest.fn(),
+    isTarsFileDecryptionError: jest.fn((error) => error?.name === 'TarsFileDecryptionError'),
     createContentFilter: jest.fn((options) => (req, res, next) => {
       const extracted = [...options.extract(req)];
       if (JSON.stringify(extracted).includes('BLOCK-CONTROL')) {
@@ -385,17 +387,27 @@ describe('Convos Routes', () => {
       });
     });
 
-    it('reports imported and failed counts from the importer summary', async () => {
-      importConversations.mockResolvedValue({ imported: 12, failed: 2 });
+    it('decrypts the upload first, and a refusal imports nothing and removes the temp file', async () => {
+      const { decryptTarsFileInPlaceIfNeeded } = require('@librechat/api');
+      importConversations.mockClear();
+      const unlink = jest.spyOn(require('fs').promises, 'unlink').mockResolvedValue();
+      decryptTarsFileInPlaceIfNeeded.mockRejectedValueOnce(
+        Object.assign(new Error('denied'), {
+          name: 'TarsFileDecryptionError',
+          userErrorStatusCode: 422,
+        }),
+      );
 
       const response = await request(app).post('/api/convos/import');
 
-      expect(response.status).toBe(201);
-      expect(response.body).toEqual({
-        message: 'Conversation(s) imported successfully',
-        imported: 12,
-        failed: 2,
-      });
+      expect([response.status, response.body]).toEqual([422, { message: 'denied' }]);
+      expect(decryptTarsFileInPlaceIfNeeded).toHaveBeenCalledWith(
+        expect.objectContaining({ path: '/tmp/test-file.json' }),
+        expect.objectContaining({ sourceChannel: 'librechat_convo_import' }),
+      );
+      expect(importConversations).not.toHaveBeenCalled();
+      expect(unlink).toHaveBeenCalledWith('/tmp/test-file.json');
+      unlink.mockRestore();
     });
 
     it('returns only metadata-safe filter details for a blocked import', async () => {

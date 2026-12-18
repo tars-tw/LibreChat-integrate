@@ -820,6 +820,15 @@ export const tarsPrompt = (id: string, query?: { domainId?: string; knowledgeBas
   return qs ? `${BASE_URL}/api/tars/prompts/${id}?${qs}` : `${BASE_URL}/api/tars/prompts/${id}`;
 };
 export const tarsSysConfigs = () => `${BASE_URL}/api/tars/sys-configs`;
+const tarsFileDecryption = (path = '') => `${BASE_URL}/api/tars/file-decryption${path}`;
+export const tarsFileDecryptionConfig = () => tarsFileDecryption('/config');
+export const tarsFileDecryptionPolicy = () => tarsFileDecryption('/policy');
+export const tarsFileDecryptionVariables = () => tarsFileDecryption('/variables');
+export const tarsFileDecryptionTestHealth = () => tarsFileDecryption('/test-health');
+export const tarsFileDecryptionTestDecrypt = () => tarsFileDecryption('/test-decrypt');
+export const tarsFileDecryptionLogs = (filter?: Record<string, string | number | undefined>) =>
+  tarsFileDecryption(`/logs${buildQuery(filter ?? {})}`);
+export const tarsFileDecryptionUserSettings = () => tarsFileDecryption('/user-settings');
 const tarsNotifications = (path = '') => `${BASE_URL}/api/tars/notifications${path}`;
 export const tarsNotificationOverview = () => tarsNotifications('/overview');
 export const tarsNotificationSettings = () => tarsNotifications('/settings');

@@ -497,9 +497,11 @@ export async function downloadTarsUserImportTemplate(
  * Forwards a filled-in template to pwc_tars, which owns the row validation.
  * A rejected import comes back as a non-2xx JSON body carrying `error` and a
  * per-row `details` array, both surfaced to the caller unchanged.
+ * `tarsId` is the admin whose name goes on the pwc_tars file decryption log.
  */
 export async function bulkImportTarsUsers(
   file: { buffer: Buffer; filename: string; mimetype: string },
+  tarsId?: string,
   baseUrl?: string,
 ): Promise<{ ok: boolean; status: number; body: Record<string, unknown> }> {
   const url = `${getTarsBaseUrl(baseUrl)}/api/user_settings/bulk_import`;
@@ -509,6 +511,9 @@ export async function bulkImportTarsUsers(
     new Blob([new Uint8Array(file.buffer)], { type: file.mimetype }),
     file.filename,
   );
+  if (tarsId) {
+    form.append('operator_id', tarsId);
+  }
 
   const response = await fetch(url, { method: 'POST', body: form });
   let body: Record<string, unknown> = {};

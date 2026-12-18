@@ -15,6 +15,14 @@ import {
   mergeFileConfig,
   isEphemeralAgentId,
   getEndpointFileConfig,
+  defaultAssistantsVersion,
+  TARS_DECRYPT_UNKNOWN_POLICY,
+} from 'librechat-data-provider';
+import type {
+  TError,
+  EModelEndpoint,
+  TEndpointsConfig,
+  EndpointFileConfig,
 } from 'librechat-data-provider';
 import type { TError, EModelEndpoint, EndpointFileConfig } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
@@ -41,7 +49,12 @@ import {
   cancelFileSearchUpload,
   completeFileSearchUpload,
 } from './search';
-import { useGetFileConfig, useUploadFileMutation } from '~/data-provider';
+import {
+  useGetFileConfig,
+  useGetStartupConfig,
+  useUploadFileMutation,
+  useTarsFileDecryptionPolicyQuery,
+} from '~/data-provider';
 import useAgentUploadTarget from '~/hooks/Agents/useAgentUploadTarget';
 import useLocalize, { TranslationKeys } from '~/hooks/useLocalize';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
@@ -49,6 +62,7 @@ import { useDelayedUploadToast } from './useDelayedUploadToast';
 import { useChatContext } from '~/Providers/ChatContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
 import { captureComposerDraft } from '~/utils/drafts';
+import { isTarsEncryptedImage } from './encrypted';
 import { ephemeralAgentByConvoId } from '~/store';
 import useClientResize from './useClientResize';
 import useUpdateFiles from './useUpdateFiles';
@@ -378,6 +392,12 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const { data: fileConfig = null } = useGetFileConfig({
     select: (data) => mergeFileConfig(data),
   });
+  const { data: startupConfig } = useGetStartupConfig();
+  const { data: decryptPolicy } = useTarsFileDecryptionPolicyQuery({
+    enabled: startupConfig?.tarsAuth === true,
+  });
+  const decryptPolicyRef = useRef(decryptPolicy);
+  decryptPolicyRef.current = decryptPolicy;
   const fileConfigRef = useRef(fileConfig);
   fileConfigRef.current = fileConfig;
 
@@ -763,10 +783,40 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       if (!canStageUpload(extendedFile.file_id, uploadLifecycle)) {
         return;
       }
-      const recovery = takeUploadRecovery(extendedFile.file_id);
-      recovery?.dispose?.();
-      recovery?.onError?.(extendedFile.file_id);
-      setError('com_error_files_process');
+      const rejectUndecodable = () => {
+        const recovery = takeUploadRecovery(extendedFile.file_id);
+        recovery?.dispose?.();
+        recovery?.onError?.(extendedFile.file_id);
+        setError('com_error_files_process');
+      };
+      if (startupConfig?.tarsAuth !== true) {
+        rejectUndecodable();
+        return;
+      }
+      /** An encrypted image cannot be decoded here: the server decrypts it, or reports why not.
+       * Only a file the decryption rules match takes this path (the default signature until the
+       * rules have loaded); any other undecodable image is refused as before. The upload route
+       * requires a size, which the stored image's own replaces. */
+      const policy = decryptPolicyRef.current ?? TARS_DECRYPT_UNKNOWN_POLICY;
+      void isTarsEncryptedImage(extendedFile.file, policy).then((encrypted) => {
+        if (!canStageUpload(extendedFile.file_id, uploadLifecycle)) {
+          return;
+        }
+        if (!encrypted) {
+          rejectUndecodable();
+          return;
+        }
+        removePreviewEntry(extendedFile.file_id);
+        const undecoded: ExtendedFile = {
+          ...extendedFile,
+          preview: undefined,
+          width: 1,
+          height: 1,
+          progress: 0.6,
+        };
+        replaceFile(undecoded, uploadLifecycle.isCurrent);
+        void startUpload(undecoded, uploadLifecycle);
+      });
     };
     img.src = preview;
   };
