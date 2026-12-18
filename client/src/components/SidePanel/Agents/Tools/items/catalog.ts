@@ -35,6 +35,8 @@ export interface BuildCatalogInputs {
     webSearch: boolean;
     runCode: boolean;
     fileSearch: boolean;
+    /** `AGENTS.CREATE`, which the Agent Builder card needs on top of its capability. */
+    agentBuilder: boolean;
     ragAgent?: boolean;
     sqlAgent?: boolean;
     chartAgent?: boolean;

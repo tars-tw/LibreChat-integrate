@@ -68,7 +68,6 @@ function DomainSelector() {
       spec: null,
       iconURL: null,
       agent_id: undefined,
-      assistant_id: undefined,
     };
   }, [mappedEndpoints]);
 

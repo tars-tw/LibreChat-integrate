@@ -152,9 +152,11 @@ import { createConfiguredContentInspector, inspectContent } from '../protection/
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
+import { registerAgentBuilderTools, resolveAgentBuilderWrites } from './builder';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
+import { workspaceLifecycleDefinitions } from '~/code/worktree-tools';
 import { getPromptTime, isStableContextEnabled } from './promptCache';
 import { addTarsGeneratedFilesContext } from '~/tars/files/generated';
 import { isValidInstructionsPromptLink } from './instructions/linked';
@@ -333,13 +335,16 @@ function hasTemporalSpecialVars(text: string): boolean {
 
 const currentDateInstruction = 'Current date: {{current_date}}';
 
-function appendAdditionalInstructions(agent: Agent, text?: string | null): void {
-  if (text == null || text === '') {
-    return;
-  }
-  agent.additional_instructions = [agent.additional_instructions ?? '', text]
-    .filter(Boolean)
-    .join('\n\n');
+function appendAdditionalInstructions(
+  agent: Agent,
+  text?: string | null,
+  options: { stable?: boolean } = {},
+): void {
+  appendAgentInstructionTail(
+    agent as Agent & { configuredAdditionalInstructions?: string },
+    text,
+    options,
+  );
 }
 
 function appendProjectContextInstructions(
@@ -3052,6 +3057,7 @@ export async function initializeAgent(
         now: getPromptTime(runtime.appConfig, runtime),
         timezone: runtime.requestBody.timezone,
       }),
+      { stable: false },
     );
   }
 

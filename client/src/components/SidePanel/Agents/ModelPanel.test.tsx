@@ -5,12 +5,14 @@ import React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { fireEvent, render } from '@testing-library/react';
-import type { TStartupConfig } from 'librechat-data-provider';
+import type { TEndpointsConfig, TStartupConfig } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { AgentForm } from '~/common';
 import ModelPanel from './ModelPanel';
 
 const mockWebSearchAllowed = jest.fn(() => true);
+
+const mockEndpoints = jest.fn<Partial<TEndpointsConfig>, []>(() => ({}));
 
 const mockStartupConfig = jest.fn<Partial<TStartupConfig>, []>(() => ({}));
 
@@ -97,7 +99,7 @@ jest.mock('~/components/SidePanel/Parameters/components', () => ({
 }));
 
 jest.mock('~/data-provider', () => ({
-  useGetEndpointsQuery: () => ({ data: {} }),
+  useGetEndpointsQuery: () => ({ data: mockEndpoints() }),
   useGetStartupConfig: () => ({ data: mockStartupConfig() }),
   useReasoningCapabilitiesQuery: () => ({ data: undefined }),
 }));
@@ -163,6 +165,7 @@ describe('ModelPanel', () => {
   beforeEach(() => {
     localStorage.clear();
     capturedFormMethods = null;
+    mockEndpoints.mockReturnValue({});
     mockStartupConfig.mockReturnValue({});
     mockWebSearchAllowed.mockReturnValue(true);
   });
@@ -207,6 +210,23 @@ describe('ModelPanel', () => {
       <TestForm defaultProvider="removed-provider" modelsByProvider={{}} />,
     );
     expect(queryByRole('status')).toBeNull();
+  });
+
+  it('lists a configured model label while keeping the model id', () => {
+    mockEndpoints.mockReturnValue({
+      custom: { order: 0, modelLabels: { 'custom-model': ' Custom Model ' } },
+    });
+    const { getByTestId, getByText } = render(
+      <TestForm
+        defaultProvider="custom"
+        defaultModel="custom-model"
+        modelsByProvider={{ custom: ['custom-model'] }}
+      />,
+    );
+
+    expect(getByTestId('com_ui_model-custom-model')).toHaveTextContent('Custom Model');
+    fireEvent.click(getByText('com_ui_confirm'));
+    expect(capturedFormMethods?.getValues('model')).toBe('custom-model');
   });
 
   it('renders nothing while closed', () => {

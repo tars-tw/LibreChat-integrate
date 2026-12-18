@@ -11,6 +11,7 @@ const {
   getTarsSsoStatus,
   getTarsSysConfigValue,
   getCloudFrontConfig,
+  getArchiveFileKeys,
   isTarsMcpEnabled,
   isTarsMemoryEnabled,
   isTarsMessageReplayEnabled,
@@ -39,6 +40,7 @@ const {
   resolvePreLoginAppConfig,
   withSafePolicyLinks,
   resolveCompactionCapabilities,
+  resolveHandoffCapability,
   isOpenAINativeWebSearchEnabled,
 } = require('@librechat/api');
 const {
@@ -315,6 +317,8 @@ router.get('/', async function (req, res) {
 
       return res.status(200).send(payload);
     }
+
+    const automations = resolveAutomationsAvailability(req, res);
 
     const [appConfig, conversationListLimits, tarsVersion] = await Promise.all([
       getAppConfig({

@@ -40,7 +40,7 @@ import type {
 } from 'librechat-data-provider';
 import type { ToolExecuteBatchRequest, ToolCallRequest, LCTool } from '@librechat/agents';
 import type { BaseMessage, MessageContent } from '@librechat/agents/langchain/messages';
-import type { Response as ServerResponse, Request } from 'express';
+import type { Response as ServerResponse, Request, RequestHandler } from 'express';
 import type {
   ChatCompletionToolChoice,
   ChatCompletionResponse,

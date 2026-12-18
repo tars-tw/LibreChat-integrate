@@ -113,6 +113,7 @@ import type {
   TTarsReleaseNotesResponse,
   TTarsWorkflowAccount,
   TTarsWorkflowAccountsResponse,
+  TTarsWorkflowSharesResponse,
   TTarsScheduleLimit,
 } from 'librechat-data-provider';
 import type { UseQueryOptions, QueryObserverResult } from '@tanstack/react-query';
@@ -1120,6 +1121,28 @@ export const useTarsWorkflowAccountsQuery = (
     () => dataService.getTarsWorkflowAccounts(),
     {
       select: (data) => data.accounts ?? [],
+      refetchOnWindowFocus: false,
+      ...config,
+    },
+  );
+};
+
+/**
+ * Who a Workflow project is shared with, read fresh each time its share dialog opens: Langflow
+ * and other owners change it outside this page.
+ */
+export const useTarsWorkflowSharesQuery = (
+  projectId: string | null | undefined,
+  config?: UseQueryOptions<TTarsWorkflowSharesResponse>,
+): QueryObserverResult<TTarsWorkflowSharesResponse> => {
+  return useQuery<TTarsWorkflowSharesResponse>(
+    [QueryKeys.tarsWorkflowShares, projectId],
+    () => dataService.getTarsWorkflowShares(projectId ?? ''),
+    {
+      enabled: !!projectId,
+      staleTime: 0,
+      cacheTime: 0,
+      retry: false,
       refetchOnWindowFocus: false,
       ...config,
     },

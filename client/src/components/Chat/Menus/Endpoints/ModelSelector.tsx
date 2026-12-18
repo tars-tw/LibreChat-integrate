@@ -10,11 +10,15 @@ import {
   renderSearchResults,
   renderCustomGroups,
 } from './components';
+import { isModelSelectorResolving, readTriggerWidth, writeTriggerWidth } from './bounds';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
+import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
+import { useModelSelectorChatContext } from './ModelSelectorChatContext';
 import { useModelSelectorContext } from './ModelSelectorContext';
 import { getSelectedIcon, getDisplayValue } from './utils';
 import { activateCatalog } from '~/hooks/useCatalogWarmup';
 import { useModelSelectorVisible } from './visibility';
+import { useLocale } from '~/Providers/LocaleContext';
 import { CustomMenu as Menu } from './CustomMenu';
 import DialogManager from './DialogManager';
 import { useLocalize } from '~/hooks';
@@ -40,7 +44,13 @@ export interface ModelSelectorField {
   popoverClassName?: string;
 }
 
-export function ModelSelectorContent({ field }: { field?: ModelSelectorField } = {}) {
+export function ModelSelectorContent({
+  field,
+  resolving = false,
+}: {
+  field?: ModelSelectorField;
+  resolving?: boolean;
+} = {}) {
   const localize = useLocalize();
   const lang = useLocale();
   const modelSelectorHint = useShortcutHint('openModelSelector', localize('com_ui_select_model'));
@@ -271,5 +281,5 @@ export default function ModelSelector({ startupConfig }: ModelSelectorProps) {
     return null;
   }
 
-  return <ModelSelectorContent />;
+  return <ChatModelSelectorContent startupConfig={startupConfig} />;
 }

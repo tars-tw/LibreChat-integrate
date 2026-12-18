@@ -20,7 +20,7 @@ export default function AddedConvo({
   const { data: endpointsConfig } = useGetEndpointsQuery();
   const localize = useLocalize();
   const title = useMemo(() => {
-    // Priority: agent name > modelLabel > model > modelDisplayLabel (the endpoint's name)
+    // Priority: agent name > modelLabel > declared label > model > modelDisplayLabel (the endpoint's name)
     if (isAgentsEndpoint(addedConvo?.endpoint)) {
       const agent = addedConvo?.agent_id ? agentsMap?.[addedConvo.agent_id] : undefined;
       /** Never fall into the model-label chain for agents — it would reveal the
@@ -32,7 +32,7 @@ export default function AddedConvo({
     const modelDisplayName =
       getModelLabel(endpointConfig?.modelLabels, addedConvo?.model) ?? addedConvo?.model;
     const displayLabel =
-      addedConvo?.modelLabel || addedConvo?.model || endpointConfig?.modelDisplayLabel || 'AI';
+      addedConvo?.modelLabel || modelDisplayName || endpointConfig?.modelDisplayLabel || 'AI';
 
     return `+ ${displayLabel}`;
   }, [addedConvo, agentsMap, endpointsConfig, localize]);

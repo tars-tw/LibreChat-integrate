@@ -72,6 +72,8 @@ function isBuiltinSelected(
     case 'ask_user_question':
       // Native tool presented as a builtin — selection lives in agent.tools.
       return form.tools.includes('ask_user_question');
+    case 'agent_builder':
+      return form.tools.includes(AgentCapabilities.agent_builder);
     case 'rag_agent':
     case 'sql_agent':
     case 'chart_agent':

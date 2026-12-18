@@ -96,9 +96,9 @@ describe('pickModelNames', () => {
       modelNames,
     };
     expect(modelNames?.constructor).toBeUndefined();
-    expect(
-      filterModels(endpoint, ['constructor', 'toString'], 'con', undefined, undefined),
-    ).toEqual(['constructor']);
+    expect(filterModels(endpoint, ['constructor', 'toString'], 'con', undefined)).toEqual([
+      'constructor',
+    ]);
     expect(
       getDisplayValue({
         localize,
@@ -113,10 +113,10 @@ describe('pickModelNames', () => {
 describe('model picker search', () => {
   it('finds the endpoint and the model by display name as well as by name', () => {
     expect(filterItems([openAI], '快速', undefined, undefined)).toEqual([openAI]);
-    expect(filterModels(openAI, ['gpt-5.4-mini', 'o3'], '快速', undefined, undefined)).toEqual([
+    expect(filterModels(openAI, ['gpt-5.4-mini', 'o3'], '快速', undefined)).toEqual([
       'gpt-5.4-mini',
     ]);
-    expect(filterModels(openAI, ['gpt-5.4-mini', 'o3'], 'mini', undefined, undefined)).toEqual([
+    expect(filterModels(openAI, ['gpt-5.4-mini', 'o3'], 'mini', undefined)).toEqual([
       'gpt-5.4-mini',
     ]);
   });

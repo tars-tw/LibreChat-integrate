@@ -163,6 +163,8 @@ export function ChipModes({ modes, multiple = false, summary: summaryLabel }: Ch
       total: modes.length,
     });
   }
+  const menu = Ariakit.useMenuStore({ open, setOpen, placement: 'bottom' });
+  const handleEscape = useMenuEscape(menu);
 
   return (
     <Ariakit.MenuProvider store={menu}>
@@ -373,26 +375,12 @@ function Bar({
       return <ServersChip key={entry.key} entry={entry} triggerRef={serversTriggerRef} />;
     }
     const menuModes = chipMenuModes(entry.modes);
-    let modeMenu: React.ReactNode = null;
+    let modeMenu: React.ReactNode;
     if (entry.toolModes != null && entry.toolModes.length > 0) {
       modeMenu = <ChipModes modes={entry.toolModes} multiple summary={entry.toolModesSummary} />;
     } else if (menuModes.length > 0) {
       modeMenu = <ChipModes modes={menuModes} />;
     }
-    const activate = pinnedInactive ? (
-      <IconButton
-        label={localize('com_ui_select_var', { 0: entry.label })}
-        size="xs"
-        className="-mr-1"
-        onClick={entry.onSelect}
-      >
-        {/* Matches the chip's own `tone="surface"` text color: IconButton owns
-            its own color, so the glyph carries it directly rather than
-            inheriting through the button. */}
-        <Plus className="text-text-secondary size-3" aria-hidden="true" />
-      </IconButton>
-    ) : null;
-
     return (
       <Tool
         key={entry.key}
@@ -412,7 +400,7 @@ function Bar({
             anchorRef.current?.querySelector<HTMLElement>('[data-testid="text-input"]')?.focus();
           }
         }}
-        addon={menuModes.length > 0 ? <ChipModes modes={menuModes} /> : undefined}
+        addon={modeMenu}
         data-testid={`composer-active-${entry.itemType}`}
       />
     );

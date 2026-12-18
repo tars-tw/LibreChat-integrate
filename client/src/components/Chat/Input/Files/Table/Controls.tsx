@@ -67,7 +67,7 @@ function Menu({
   );
 }
 
-export function Controls({
+export const Controls = memo(function Controls({
   type,
   onTypeChange,
   showIntermediate,

@@ -10,6 +10,7 @@ import {
   isEnabled,
   mergeHeaders,
   isUserProvided,
+  constructAzureURL,
   isNoUserKeyError,
   checkUserKeyExpiry,
   getAzureCredentials,

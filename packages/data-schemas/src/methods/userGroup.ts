@@ -2,7 +2,6 @@ import { Types } from 'mongoose';
 import { CacheKeys, PrincipalType, SystemRoles } from 'librechat-data-provider';
 import type { Model, ClientSession, QueryFilter, UpdateWithAggregationPipeline } from 'mongoose';
 import type { TPrincipalSearchResult } from 'librechat-data-provider';
-import type { Model, ClientSession, FilterQuery } from 'mongoose';
 import type { CacheStore, GroupSource, IGroup, IRole, IUser } from '~/types';
 import {
   scoreSearchMatch,

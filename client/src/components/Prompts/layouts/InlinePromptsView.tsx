@@ -1,5 +1,5 @@
 import { Button, Spinner } from '@librechat/client';
-import { useParams, useLocation, Navigate } from 'react-router-dom';
+import { useParams, Navigate } from 'react-router-dom';
 import { PermissionTypes, Permissions } from 'librechat-data-provider';
 import { useHasAccess, useAuthContext, useLocalize } from '~/hooks';
 import { useGetRole } from '~/data-provider';
@@ -19,10 +19,6 @@ export default function InlinePromptsView(_props: { workspace?: boolean }) {
   const hasAccess = useHasAccess({
     permissionType: PermissionTypes.PROMPTS,
     permission: Permissions.USE,
-  });
-  const hasCreateAccess = useHasAccess({
-    permissionType: PermissionTypes.PROMPTS,
-    permission: Permissions.CREATE,
   });
 
   // Shares the auth context's role query, which keeps no error of its own.

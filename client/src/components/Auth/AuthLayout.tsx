@@ -7,7 +7,9 @@ import { hasPublishedPolicies } from '~/utils/policies';
 import { TranslationKeys, useLocalize } from '~/hooks';
 import SocialLoginRender from './SocialLoginRender';
 import { BlinkAnimation } from './BlinkAnimation';
+import { withBasePath } from '~/utils/redirect';
 import TarsBrandPanel from './TarsBrandPanel';
+import Logo from '~/components/Brand/Logo';
 import LegalConsent from './LegalConsent';
 import BrandLogo from './BrandLogo';
 import { Banner } from '../Banners';
@@ -27,8 +29,8 @@ const SETTLED: ReadonlyArray<readonly [string, number]> = [
   ['reset-password', 18.75],
 ];
 const DEFAULT_REM = 22.5;
-/** The logo slot (`mt-6` and `h-10`) and the footer margins (`m-4`) around the card. */
-const CHROME_REM = 6;
+/** The logo slot (`mt-6` and `h-20`) and the footer margins (`m-4`) around the card. */
+const CHROME_REM = 8.5;
 /** What the table cannot know (provider and passkey buttons, a consent sentence, a deployment
  *  without the email form) is in the card the loaded config renders, so that card is measured once,
  *  as it mounts, and placed from its own height. A card within this many rem of its table keeps the
@@ -142,7 +144,13 @@ function AuthLayout({
                 isTarsRegister ? 'com_auth_tars_register_subtitle' : 'com_auth_tars_subtitle',
               )}
             </p>
-            <DisplayError />
+            {hasStartupConfigError ? (
+              <ErrorMessage className="mt-0">
+                {localize('com_auth_error_login_server')}
+              </ErrorMessage>
+            ) : (
+              renderRouteError()
+            )}
             {children}
           </div>
         </main>
@@ -154,13 +162,9 @@ function AuthLayout({
   return (
     <div className="bg-surface-primary relative flex min-h-screen flex-col">
       <Banner />
-      <BlinkAnimation active={isFetching}>
-        <div className="mt-6 h-20 w-full bg-cover">
-          <img
-            src="assets/tars/tars_ai_logo.png"
-            className="h-full w-full object-contain"
-            alt={localize('com_ui_logo', { 0: startupConfig?.appTitle ?? 'TARS.ai' })}
-          />
+      <BlinkAnimation active={isInitialLoading}>
+        <div className="mt-6 flex h-20 w-full items-center justify-center bg-cover px-4">
+          <Logo className="h-full w-full" titleFallback />
         </div>
       </BlinkAnimation>
       <div className="absolute inset-s-0 bottom-0 md:m-4">

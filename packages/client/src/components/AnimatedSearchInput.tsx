@@ -43,7 +43,7 @@ const AnimatedSearchInput = ({
             onChange={onChange}
             placeholder={placeholder}
             aria-label={localize('com_ui_search')}
-            className={`peer bg-surface-secondary placeholder:text-field-placeholder focus:ring-focus-control relative z-20 w-full rounded-lg py-2 ps-10 outline-hidden backdrop-blur-xs transition-all duration-500 ease-in-out`}
+            className="peer bg-surface-secondary placeholder:text-field-placeholder focus-visible:ring-focus-control duration-theme-fast relative z-20 w-full rounded-lg py-2 ps-10 pe-8 outline-hidden transition-[color,background-color,border-color,box-shadow] ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 motion-reduce:transition-none"
           />
 
           {/* Subtle searching highlight overlay */}

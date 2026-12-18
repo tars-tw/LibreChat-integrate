@@ -52,6 +52,8 @@ jest.mock('@librechat/api', () => {
 
   return {
     ...jest.requireActual('../__test-utils__/playground'),
+    resolveBranchAuthor: jest.requireActual('../../../../packages/api/src/messages/branch')
+      .resolveBranchAuthor,
     handleArtifactEdit: jest.requireActual('../../../../packages/api/src/artifacts/edit')
       .handleArtifactEdit,
     sanitizeAzureMessages: jest.requireActual('../../../../packages/api/src/cdn/response')

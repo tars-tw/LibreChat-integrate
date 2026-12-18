@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import { BlinkAnimation } from '../BlinkAnimation';
 
 const CHILD_TEXT = 'logo';
@@ -41,6 +41,7 @@ describe('BlinkAnimation', () => {
   });
 
   test('keeps a stable wrapper and child DOM node when active toggles off', () => {
+    jest.useFakeTimers();
     const { container, rerender } = renderBlink(true);
     const wrapperBefore = container.firstElementChild;
     const childBefore = screen.getByText(CHILD_TEXT);
@@ -53,6 +54,11 @@ describe('BlinkAnimation', () => {
 
     expect(container.firstElementChild).toBe(wrapperBefore);
     expect(screen.getByText(CHILD_TEXT)).toBe(childBefore);
+    /* The blink lingers a second past loading, then stops on the same node. */
+    expect(container.querySelector('.animate-logo-blink')).toBeInTheDocument();
+    act(() => jest.advanceTimersByTime(1000));
+    expect(container.firstElementChild).toBe(wrapperBefore);
     expect(container.querySelector('[class*="logo-blink"]')).not.toBeInTheDocument();
+    jest.useRealTimers();
   });
 });

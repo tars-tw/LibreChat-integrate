@@ -9,6 +9,7 @@ export const BlinkAnimation = ({
 }) => {
   const [showAnimation, setShowAnimation] = useState(active);
 
+  /** Keep blinking a moment after loading ends, so a fast load does not flash the logo once. */
   useEffect(() => {
     if (active) {
       setShowAnimation(true);
@@ -22,10 +23,6 @@ export const BlinkAnimation = ({
     return () => clearTimeout(timer);
   }, [active]);
 
-  if (!showAnimation) {
-    return <>{children}</>;
-  }
-
   /**
    * Keep the wrapper mounted across `active` transitions so the child does not switch
    * between a bare flex item and a block wrapper (which alters margin collapse and shifts
@@ -33,7 +30,7 @@ export const BlinkAnimation = ({
    * than an inline `<style>` tag, and `motion-reduce` honours reduced-motion preferences.
    */
   return (
-    <div className={active ? 'animate-logo-blink motion-reduce:animate-none' : undefined}>
+    <div className={showAnimation ? 'animate-logo-blink motion-reduce:animate-none' : undefined}>
       {children}
     </div>
   );

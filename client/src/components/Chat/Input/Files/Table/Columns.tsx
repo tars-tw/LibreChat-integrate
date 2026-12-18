@@ -6,12 +6,12 @@ import { FileIcon, Checkbox, TooltipAnchor } from '@librechat/client';
 import { ImagePreview, getFileType } from '@librechat/chat/components';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { TFile } from 'librechat-data-provider';
+import { formatFileSize, showTooltipOnOverflow, suppressUnclippedFocusTooltip } from '~/utils';
 import { AgentChip, originLabelKeys } from '../Library';
-import { formatFileSize } from '~/utils';
 import { useLocalize } from '~/hooks';
 import { fileLabel } from './labels';
 
-function Filename({
+const Filename = memo(function Filename({
   file,
   detail,
   showAgent = false,
@@ -27,15 +27,17 @@ function Filename({
   const extension = index > 0 && index < file.filename.length - 1 ? file.filename.slice(index) : '';
   const stem = extension ? file.filename.slice(0, index) : file.filename;
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className="flex min-w-0 items-center gap-2 sm:gap-3">
       {image && image !== failedImage ? (
         <span className="shrink-0" onErrorCapture={() => setFailedImage(image)}>
-          <ImagePreview url={image} alt={file.filename} className="size-9 shrink-0" />
+          <ImagePreview url={image} alt={file.filename} className="size-7 shrink-0 sm:size-9" />
         </span>
       ) : (
-        <FileIcon fileType={getFileType(file.type || 'application/octet-stream')} />
+        <span className="shrink-0 max-sm:[&_svg]:size-7">
+          <FileIcon fileType={getFileType(file.type || 'application/octet-stream')} />
+        </span>
       )}
-      <div className="min-w-0">
+      <div className="min-w-0 flex-1">
         <TooltipAnchor
           description={file.filename}
           showOnHover={showTooltipOnOverflow}

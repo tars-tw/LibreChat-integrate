@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import * as Menu from '@ariakit/react/menu';
 import { useNavigate } from 'react-router-dom';
+import { useMenuEscape } from '@librechat/client';
 import {
   Bell,
   Boxes,
@@ -341,8 +342,10 @@ export function SubmenuGroup({
   children: React.ReactNode;
 }) {
   const submenuSide = inlineSide(useDirection(), 'end');
+  const submenu = Menu.useMenuStore({ placement: `${submenuSide}-start` });
+  const handleEscape = useMenuEscape(submenu);
   return (
-    <Menu.MenuProvider placement={`${submenuSide}-start`}>
+    <Menu.MenuProvider store={submenu}>
       <Menu.MenuItem
         hideOnClick={false}
         render={
@@ -354,8 +357,10 @@ export function SubmenuGroup({
         <ChevronRight className="text-text-secondary h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
       </Menu.MenuItem>
       <Menu.Menu
+        data-icon-motion-scope="account-menu"
         portal
         gutter={12}
+        hideOnEscape={handleEscape}
         className="popover-ui popover-from-left z-[126] w-[min(15.25rem,90vw)]"
       >
         {children}

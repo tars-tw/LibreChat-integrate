@@ -20,6 +20,8 @@ import {
   writeTriggerWidth,
   isModelSelectorResolving,
 } from '../bounds';
+import { ModelSelectorChatProvider } from '../ModelSelectorChatContext';
+import { ModelSelectorProvider } from '../ModelSelectorContext';
 import { resetCatalogWarmup } from '~/hooks/useCatalogWarmup';
 import AnnouncerContext from '~/Providers/AnnouncerContext';
 import ModelSelector from '../ModelSelector';
@@ -41,6 +43,9 @@ jest.mock('librechat-data-provider', () => {
     },
   };
 });
+
+/** The brain and agent rules are `visibility.test.ts`'s; they need a chat this spec mounts none of. */
+jest.mock('../visibility', () => ({ useModelSelectorVisible: () => true }));
 
 const getStartupConfig = jest.mocked(dataService.getStartupConfig);
 const getAIEndpoints = jest.mocked(dataService.getAIEndpoints);
@@ -146,7 +151,11 @@ function renderRealModelSelector({
                         setConversation = setter;
                       }}
                     />
-                    <ModelSelector startupConfig={config} />
+                    <ModelSelectorChatProvider>
+                      <ModelSelectorProvider startupConfig={config}>
+                        <ModelSelector startupConfig={config} />
+                      </ModelSelectorProvider>
+                    </ModelSelectorChatProvider>
                   </>
                 }
               />

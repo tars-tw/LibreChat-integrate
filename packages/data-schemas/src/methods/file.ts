@@ -949,7 +949,7 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
       hideIntermediate,
       intermediateExtensions,
     });
-    const hiddenFilter: FilterQuery<IMongoFile> | undefined = library.hidden
+    const hiddenFilter: QueryFilter<IMongoFile> | undefined = library.hidden
       ? { $and: [ownerBase, ...filterClauses, ...library.scope, library.hidden] }
       : undefined;
     filterClauses.push(...library.clauses);

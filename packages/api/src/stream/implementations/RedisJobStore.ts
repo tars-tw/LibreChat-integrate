@@ -84,6 +84,7 @@ import { createCheckpointNamespace } from '~/stream/checkpoints';
 import { createToolTimingTracker } from '~/agents/toolTiming';
 import { parseRunTrigger } from '~/agents/authority/trigger';
 import { retryRedisFinalization } from '../redisOutage';
+import { reconnectOnReadonly } from '~/cache/recovery';
 import { stampTarsStepTiming } from '~/tars/trace';
 import { evalScript } from '~/cache/redisScript';
 

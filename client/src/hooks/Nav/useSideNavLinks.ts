@@ -1,12 +1,5 @@
 import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { OpenAIMinimalIcon } from '@librechat/client';
-import {
-  Permissions,
-  EModelEndpoint,
-  PermissionTypes,
-  isAssistantsEndpoint,
-} from 'librechat-data-provider';
+import { Permissions, EModelEndpoint, PermissionTypes } from 'librechat-data-provider';
 import {
   Bot,
   Brain,
@@ -29,7 +22,7 @@ import { lazyWithRecovery } from '~/lib/assets/lazy';
 const AgentPanelSwitch = lazyWithRecovery(
   () => import('~/components/SidePanel/Agents/AgentPanelSwitch'),
 );
-const PanelSwitch = lazyWithRecovery(() => import('~/components/SidePanel/Builder/PanelSwitch'));
+const AutomationsPanel = lazyWithRecovery(() => import('~/components/Automations/Panel'));
 const FilesPanel = lazyWithRecovery(() => import('~/components/SidePanel/Files/Panel'));
 const TarsMemoryPanel = lazyWithRecovery(
   () => import('~/components/SidePanel/Memories/Tars/Panel'),
@@ -37,8 +30,6 @@ const TarsMemoryPanel = lazyWithRecovery(
 
 export default function useSideNavLinks({
   hidePanel,
-  keyProvided,
-  endpoint,
   interfaceConfig,
   endpointsConfig,
   includeHidePanel = true,
@@ -46,10 +37,6 @@ export default function useSideNavLinks({
   tarsMemoryEnabled = false,
 }: {
   hidePanel?: () => void;
-  keyProvided: boolean;
-  endpoint?: EModelEndpoint | null;
-  /** Upstream reads it for the parameters panel, which TARS does not offer. */
-  endpointType?: EModelEndpoint | null;
   interfaceConfig: Partial<TInterfaceConfig>;
   endpointsConfig: TEndpointsConfig;
   includeHidePanel?: boolean;
@@ -88,7 +75,6 @@ export default function useSideNavLinks({
     permissionType: PermissionTypes.MEMORIES,
     permission: Permissions.READ,
   });
-  const navigate = useNavigate();
   const { data: startupConfig } = useGetStartupConfig();
   const eventsEnabled = startupConfig?.agentEventsEnabled === true;
 
@@ -110,25 +96,6 @@ export default function useSideNavLinks({
         icon: Bot,
         id: EModelEndpoint.agents,
         Component: AgentPanelSwitch,
-      });
-    }
-
-    if (
-      isAssistantsEndpoint(endpoint) &&
-      ((endpoint === EModelEndpoint.assistants &&
-        endpointsConfig?.[EModelEndpoint.assistants] &&
-        endpointsConfig[EModelEndpoint.assistants].disableBuilder !== true) ||
-        (endpoint === EModelEndpoint.azureAssistants &&
-          endpointsConfig?.[EModelEndpoint.azureAssistants] &&
-          endpointsConfig[EModelEndpoint.azureAssistants].disableBuilder !== true)) &&
-      keyProvided
-    ) {
-      links.push({
-        title: 'com_sidepanel_assistant_builder',
-        label: '',
-        icon: OpenAIMinimalIcon,
-        id: EModelEndpoint.assistants,
-        Component: PanelSwitch,
       });
     }
 
@@ -203,9 +170,7 @@ export default function useSideNavLinks({
 
     return links;
   }, [
-    endpoint,
     endpointsConfig,
-    keyProvided,
     hasAccessToAgents,
     hasAccessToCreateAgents,
     workspace,

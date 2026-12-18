@@ -3016,6 +3016,63 @@ export type TTarsWorkflowAccountsResponse = {
   accounts: TTarsWorkflowAccount[];
 };
 
+/** What someone a Workflow project is shared with may do in it; the creator is always `owner`. */
+export type TTarsWorkflowShareRole = 'viewer' | 'editor' | 'owner';
+
+/** A user or group a Workflow project is shared with, as pwc_tars lists them. */
+export type TTarsWorkflowShare = {
+  principal_type: 'user' | 'group';
+  /** The pwc_tars user or group id. */
+  principal_id: string;
+  role: TTarsWorkflowShareRole;
+  name: string;
+  email?: string | null;
+  /** A disabled user or group keeps its row and role until it is removed. */
+  is_active: boolean;
+};
+
+export type TTarsWorkflowShareInput = Pick<
+  TTarsWorkflowShare,
+  'principal_type' | 'principal_id' | 'role'
+>;
+
+/** The Langflow project being shared and who created it. */
+export type TTarsWorkflowShareProject = {
+  projectId: string;
+  name: string;
+  /** The creator's pwc_tars id; null for the system account's projects. */
+  ownerTarsId: string | null;
+  /** The creator's display name; null for the system account's projects. */
+  ownerName: string | null;
+  ownerIsSystem: boolean;
+};
+
+/** `GET` / `PUT /api/tars/workflow/projects/:projectId/shares`. */
+export type TTarsWorkflowSharesResponse = {
+  project: TTarsWorkflowShareProject;
+  shares: TTarsWorkflowShare[];
+};
+
+export type TTarsWorkflowSharesSaveRequest = {
+  shares: TTarsWorkflowShareInput[];
+};
+
+/**
+ * Someone a save could not add or re-role: Workflow (`admin.langflow`) is not theirs, their
+ * account is disabled, or pwc_tars no longer has it.
+ */
+export type TTarsWorkflowShareBlock = {
+  principal_id: string;
+  name: string;
+  standing: 'revoked' | 'disabled' | 'deleted';
+};
+
+/** The 409 body of a save refused by {@link TTarsWorkflowShareBlock}s. */
+export type TTarsWorkflowShareBlockedError = {
+  error: 'TARS_WORKFLOW_SHARE_NO_ACCESS';
+  blocked: TTarsWorkflowShareBlock[];
+};
+
 /** A JSON value as pwc_tars records a tool's arguments. */
 export type TTarsTraceJson =
   | string

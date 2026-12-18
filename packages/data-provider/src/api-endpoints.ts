@@ -728,6 +728,8 @@ export const tarsReleaseNotes = () => `${BASE_URL}/api/tars/home`;
 
 export const tarsWorkflowTicket = () => `${BASE_URL}/api/tars/workflow/ticket`;
 export const tarsWorkflowAccounts = () => `${BASE_URL}/api/tars/workflow/accounts`;
+export const tarsWorkflowProjectShares = (projectId: string) =>
+  `${BASE_URL}/api/tars/workflow/projects/${encodeURIComponent(projectId)}/shares`;
 export const tarsRoles = () => `${BASE_URL}/api/tars/roles`;
 export const tarsRolesExportLog = () => `${tarsRoles()}/export-log`;
 export const tarsRole = (id: string | number) =>

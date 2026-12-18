@@ -11,7 +11,7 @@ export default function ExpandingToggle({
   label,
   pressed,
   onPressedChange,
-  disabled,
+  disabled = false,
   expanded = false,
 }: {
   label: string;
@@ -46,14 +46,14 @@ export default function ExpandingToggle({
         <span
           aria-hidden="true"
           className={cn(
-            'grid transition-all duration-(--resize-dur) ease-(--resize-ease) group-hover:grid-cols-[1fr] group-focus-visible:grid-cols-[1fr] motion-reduce:transition-none',
+            'duration-theme-normal transition-grid-cols grid ease-(--resize-ease) group-focus-visible:grid-cols-[1fr] motion-reduce:transition-none pointer-fine:group-hover:grid-cols-[1fr]',
             expanded ? 'grid-cols-[1fr]' : 'grid-cols-[0fr]',
           )}
         >
           <span className="min-w-0 overflow-hidden">
             <span
               className={cn(
-                'block pe-2.5 text-sm whitespace-nowrap transition-opacity duration-200 ease-out group-hover:opacity-100 group-focus-visible:opacity-100 motion-reduce:transition-none',
+                'duration-theme-normal block pe-2.5 text-sm whitespace-nowrap transition-opacity ease-out group-focus-visible:opacity-100 motion-reduce:transition-none pointer-fine:group-hover:opacity-100',
                 expanded ? 'opacity-100' : 'opacity-0',
               )}
             >

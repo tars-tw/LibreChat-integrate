@@ -26,7 +26,7 @@ import {
   CodeHighlightThrottleContext,
   normalizeCodeHighlightThrottleMs,
 } from '~/components/Chat/Messages/Content/Parts/useLazyHighlight';
-import { DEFAULT_APP_TITLE, getResponseStatus, selectActiveBranchTail } from '~/utils';
+import { cn, DEFAULT_APP_TITLE, getResponseStatus, selectActiveBranchTail } from '~/utils';
 import { siblingIdxFamily, siblingKey } from '~/components/Chat/Messages/Thread/state';
 import AnalyticsConsentToggle from '../Nav/SettingsTabs/Data/AnalyticsConsent';
 import { runPlaygroundAction } from '~/components/Chat/Playground/state';
@@ -202,7 +202,11 @@ function SharedView({ embedded = false }: { embedded?: boolean }) {
   let content: JSX.Element;
   if (!isAuthReady || isLoading || configLoading) {
     content = (
-      <div className={cn('flex items-center justify-center', fullHeight)}>
+      <div
+        role="status"
+        aria-label={localize('com_ui_loading')}
+        className={cn('flex items-center justify-center', fullHeight)}
+      >
         <Spinner className="" />
       </div>
     );
@@ -408,7 +412,7 @@ export function ShareHeader({
       <div className="border-border-light bg-surface-secondary relative mx-auto flex w-full max-w-7xl flex-col gap-3 rounded-2xl border px-4 py-4 shadow-xl md:gap-4 md:rounded-3xl md:px-6 md:py-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5 md:space-y-2">
-            {embedded && isMobile ? (
+            {embedded && !isDesktop ? (
               <div className="flex min-w-0 items-center gap-2">
                 <OpenSidebar className="size-9 shrink-0" testId="shared-open-sidebar-button" />
                 <ShareTitle title={title} />
@@ -457,20 +461,15 @@ export function ShareHeader({
               <OGDialog open={settingsOpen} onOpenChange={setSettingsOpen}>
                 <OGDialogTrigger asChild>
                   <Button
-                    size={isMobile ? 'icon' : 'default'}
+                    size={isDesktop ? 'default' : 'icon'}
                     type="button"
                     variant="outline"
                     shape="round"
                     aria-label={settingsLabel}
-                    className={cn(
-                      'border-border-medium transition-colors',
-                      isMobile
-                        ? 'absolute inset-e-4 bottom-4 justify-center p-0 shadow-lg'
-                        : 'gap-2 self-start px-4 py-2',
-                    )}
+                    className="shrink-0"
                   >
-                    <Settings className="size-4" aria-hidden="true" />
-                    <span className="hidden md:inline">{settingsLabel}</span>
+                    <Settings className="size-4 shrink-0" aria-hidden="true" />
+                    {isDesktop && <span>{settingsLabel}</span>}
                   </Button>
                 </OGDialogTrigger>
                 <OGDialogContent
@@ -490,7 +489,7 @@ export function ShareHeader({
                       portalElement={settingsContent}
                       popoverClassName="z-[150]"
                     />
-                    <Separator orientation="horizontal" className="bg-border-medium/60" />
+                    <Separator orientation="horizontal" />
                     <LangSelector
                       langcode={langcode}
                       onChange={onLangChange}

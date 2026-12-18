@@ -23,11 +23,12 @@ import type {
   FileTypeGroup,
   TFile,
 } from 'librechat-data-provider';
-import type { RowSelectionState, SortingState } from '@tanstack/react-table';
+import type { RowSelectionState, SortingState, Updater } from '@tanstack/react-table';
 import type { ReactNode } from 'react';
 import type { OnTrashed } from '~/hooks/Files/useDeleteFilesFromTable';
 import type { CaptureAttachments } from '~/hooks/Files/useDraftUndo';
 import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
+import type { RowToggleHandler } from './Columns';
 import { useDeleteFilesFromTable } from '~/hooks/Files';
 import { useColumns } from './Columns';
 import { Controls } from './Controls';
@@ -138,6 +139,7 @@ const FilesGrid = memo(function FilesGrid({
     () => ({
       source: false,
       context: false,
+      origin: !isSmallScreen,
       updatedAt: !isSmallScreen,
       bytes: !isSmallScreen,
     }),
@@ -585,49 +587,6 @@ export default function DataTable({
     setRowSelection(next);
   }, []);
 
-  const columns = useColumns(isSmallScreen, handleToggleRow, handleToggleAll, hasNextPage);
-
-  const table = useReactTable({
-    getRowId: (file) => file.file_id,
-    data,
-    columns,
-    manualSorting: true,
-    manualFiltering: true,
-    autoResetPageIndex: false,
-    defaultColumn: {
-      minSize: 0,
-      size: Number.MAX_SAFE_INTEGER,
-      maxSize: Number.MAX_SAFE_INTEGER,
-    },
-    getCoreRowModel: getCoreRowModel(),
-    onRowSelectionChange: setRowSelection,
-    state: {
-      sorting,
-      columnVisibility: {
-        source: false,
-        context: false,
-        origin: !isSmallScreen,
-        updatedAt: !isSmallScreen,
-        bytes: !isSmallScreen,
-      },
-      rowSelection,
-    },
-  });
-
-  const { rows } = table.getRowModel();
-  rowsRef.current = rows;
-
-  const estimateSize = useCallback(() => ESTIMATED_ROW_HEIGHT, []);
-  const getItemKey = useCallback((index: number) => rows[index]?.id ?? index, [rows]);
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => scrollRef.current,
-    estimateSize,
-    getItemKey,
-    overscan: 8,
-    initialRect: { width: 640, height: 480 },
-  });
-
   // Changing search, filters, or sort resets scroll position and clears selection so
   // hidden items from a previous query cannot be deleted accidentally.
   useEffect(() => {
@@ -638,11 +597,6 @@ export default function DataTable({
       scrollRef.current.scrollTop = 0;
     }
   }, [search, activeSearch, origin, type, showIntermediate, sortBy, sortOrder]);
-
-  const handleClearToolbarFilters = useCallback(() => {
-    onSourceChange(undefined);
-    onContextChange(undefined);
-  }, [onSourceChange, onContextChange]);
 
   const selectedFiles = useMemo(() => {
     if (Object.keys(rowSelection).length === 0) {

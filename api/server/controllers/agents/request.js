@@ -113,6 +113,9 @@ const {
 
   admitTurnTitle,
   settleStoppedTurn,
+  createScheduleDispatch,
+  createFixedOccurrenceWriter,
+  toEphemeralRun,
 } = require('@librechat/api');
 const { disposeClient } = require('~/server/cleanup');
 const {
@@ -2068,6 +2071,9 @@ async function continueRequest({
             runCreated: client?.run != null,
             sender: client?.sender,
             initialAgentId: verifiedInitialAgentId,
+            existingTarsConversationId,
+            tarsUsage: client?.collectedUsage,
+            tarsAgent: client?.options?.agent,
           },
         }),
         save: handoffFailureWriter(
@@ -3648,30 +3654,7 @@ async function continueRequest({
           try {
             // completeJob first wins running -> error and atomically parks
             // steers, then publishes. A competing abort/pause emits nothing.
-            ownsScheduledFailure =
-              (await finalization.fail(
-                generationError,
-                () => client?.contentParts,
-                (receivedContent) =>
-                  savePrivateTextErrorTurn(req, error, () =>
-                    saveErrorTurn(req, {
-                      conversationId,
-                      endpointOption,
-                      isNewConvo,
-                      errorText: generationError,
-                      liveUserMessage: userMessage,
-                      liveResponseMessageId,
-                      receivedContent,
-                      runCreated: client?.run != null,
-                      sender: client?.sender,
-                      initialAgentId: verifiedInitialAgentId,
-                      existingTarsConversationId,
-                      tarsUsage: client?.collectedUsage,
-                      tarsAgent: client?.options?.agent,
-                    }),
-                  ),
-                disconnectSnapshots.settle,
-              )) === true;
+            ownsScheduledFailure = (await finalization.fail(error, generationError)) === true;
             /** A true completion means this owner won the terminal CAS and
              * the beforeErrorPublication barrier above finished. Only that
              * combination proves the failed-turn rows are durable enough to
@@ -3885,15 +3868,17 @@ async function continueRequest({
       const completionPromise = persistInitializationError
         ? GenerationJobManager.completeJob(streamId, initializationError, jobCreatedAt, {
             beforeErrorPublication: () =>
-              savePrivateTextErrorTurn(req, error, () =>
-                saveErrorTurn(req, {
-                  conversationId,
-                  endpointOption,
-                  isNewConvo,
-                  errorText: initializationError,
-                  initialAgentId: verifiedInitialAgentId,
-                  existingTarsConversationId,
-                }),
+              occurrence.save(() =>
+                savePrivateTextErrorTurn(req, error, () =>
+                  saveErrorTurn(req, {
+                    conversationId,
+                    endpointOption,
+                    isNewConvo,
+                    errorText: initializationError,
+                    initialAgentId: verifiedInitialAgentId,
+                    existingTarsConversationId,
+                  }),
+                ),
               ),
           })
         : GenerationJobManager.completeJob(streamId, initializationError, jobCreatedAt);

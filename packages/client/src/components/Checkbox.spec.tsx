@@ -1,6 +1,6 @@
 import '@testing-library/jest-dom';
 import { render, screen } from '@testing-library/react';
-import { Checkbox } from './Checkbox';
+import { Checkbox, CheckboxGlyph } from './Checkbox';
 
 describe('Checkbox', () => {
   it('reads its corner and unchecked fill from the checkbox roles', () => {

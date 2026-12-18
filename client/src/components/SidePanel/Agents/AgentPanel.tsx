@@ -12,8 +12,7 @@ import isEqual from 'lodash/isEqual';
 import { LockKeyhole, Plus } from 'lucide-react';
 import { PanelRightClose, PanelRightOpen } from 'lucide';
 import { useWatch, useForm, FormProvider } from 'react-hook-form';
-import { LockKeyhole, PanelRightClose, PanelRightOpen, Plus } from 'lucide-react';
-import { Button, EmptyState, TooltipAnchor, useToastContext } from '@librechat/client';
+import { Button, MorphIcon, EmptyState, TooltipAnchor, useToastContext } from '@librechat/client';
 import {
   MemoryScope,
   SystemRoles,
@@ -24,7 +23,6 @@ import {
   Permissions,
   removeCodeExecutionCaller,
   resolveStatefulCodeEnvironment,
-  isAssistantsEndpoint,
   TARS_TOOL_SWITCHES,
   hasTarsSourceFileTool,
   TARS_REQUIRED_KNOWLEDGE_SWITCHES,
@@ -715,7 +713,6 @@ export default function AgentPanel() {
 
   const { mappedEndpoints: rawEndpoints } = useEndpoints({
     agents,
-    assistantsMap: undefined,
     startupConfig: undefined,
     endpointsConfig: endpointsConfig ?? {},
   });
@@ -1450,7 +1447,8 @@ export default function AgentPanel() {
                   onRetryInstructionsPrompt={retryInstructionsPrompt}
                   channels={channelsSection}
                   events={eventsSection}
-                  capabilitiesAction={historyToggle}
+                  profileAction={historyToggle('single')}
+                  capabilitiesAction={historyToggle('split')}
                 />
               )}
               {showNotAvailable && (
@@ -1576,26 +1574,28 @@ export default function AgentPanel() {
               </div>
             </div>
           )}
-          {canEditAgent &&
-            selectionReady &&
-            !agentQuery.isInitialLoading &&
-            activePanel === Panel.builder && (
-              <AgentConfig
-                modelsByProvider={modelsByProvider}
-                providers={providers}
-                instructionsPromptStatus={instructionsPromptStatus}
-                onRetryInstructionsPrompt={retryInstructionsPrompt}
-                channels={channelsSection}
-                events={eventsSection}
-              />
-            )}
-          {/* Without the editor the builder is not drawn, so a sharer still gets the section here. */}
-          {!canEditAgent && channelsSection}
-          {!canEditAgent && eventsSection}
-          {canEditAgent &&
-            selectionReady &&
-            !agentQuery.isInitialLoading &&
-            activePanel === Panel.advanced && <AdvancedPanel />}
+          <PanelTransition id={activePanel ?? Panel.builder} skipInitial>
+            {canEditAgent &&
+              selectionReady &&
+              !agentQuery.isInitialLoading &&
+              activePanel === Panel.builder && (
+                <AgentConfig
+                  modelsByProvider={modelsByProvider}
+                  providers={providers}
+                  instructionsPromptStatus={instructionsPromptStatus}
+                  onRetryInstructionsPrompt={retryInstructionsPrompt}
+                  channels={channelsSection}
+                  events={eventsSection}
+                />
+              )}
+            {/* Without the editor the builder is not drawn, so a sharer still gets the section here. */}
+            {showNotAvailable && channelsSection}
+            {showNotAvailable && eventsSection}
+            {canEditAgent &&
+              selectionReady &&
+              !agentQuery.isInitialLoading &&
+              activePanel === Panel.advanced && <AdvancedPanel />}
+          </PanelTransition>
         </div>
         {footer}
       </form>

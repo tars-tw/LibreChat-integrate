@@ -15,6 +15,7 @@ import {
   Layers,
   Network,
   Waypoints,
+  Bot,
   BookOpen,
   Database,
   BarChart3,
@@ -68,6 +69,10 @@ const BUILTIN_ICONS: Record<string, ItemIcon> = {
   ask_user_question: {
     Icon: MessageCircleQuestion,
     colorClass: 'bg-series-3/15 text-series-3',
+  },
+  agent_builder: {
+    Icon: Bot,
+    colorClass: 'bg-series-2/15 text-series-2',
   },
   rag_agent: {
     Icon: BookOpen,

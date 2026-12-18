@@ -294,8 +294,8 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
     readPrimary?: boolean,
   ) => Promise<Types.ObjectId[]>;
   findGrantsByPrincipals: (
-    principalsList: Array<{ principalType: string; principalId?: string | Types.ObjectId }>,
-    resourceType: string,
+    principalsList: Array<{ principalType: PrincipalType; principalId?: string | Types.ObjectId }>,
+    resourceType: ResourceType,
     requiredPermBit: number,
   ) => Promise<Array<{ resourceId: string; grantedAt?: Date }>>;
   aggregateAclEntries: (pipeline: PipelineStage[]) => Promise<unknown[]>;
@@ -920,11 +920,11 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
    * @param requiredPermBit - Required permission bit (use PermissionBits enum)
    */
   async function findGrantsByPrincipals(
-    principalsList: Array<{ principalType: string; principalId?: string | Types.ObjectId }>,
-    resourceType: string,
+    principalsList: Array<{ principalType: PrincipalType; principalId?: string | Types.ObjectId }>,
+    resourceType: ResourceType,
     requiredPermBit: number,
   ): Promise<Array<{ resourceId: string; grantedAt?: Date }>> {
-    const principalsQuery = principalsList
+    const principalsQuery: QueryFilter<IAclEntry>[] = principalsList
       .filter((p) => p.principalType !== PrincipalType.PUBLIC && p.principalId != null)
       .map((p) => ({ principalType: p.principalType, principalId: p.principalId }));
     if (principalsQuery.length === 0) {

@@ -1070,20 +1070,18 @@ endpoints:
   # hour); 0 resolves them on every read (a fetched list may still come from the two-minute
   # model-list cache). Only librechat.yaml sets it.
   # catalogModelsTtlMs: 120000
-  # assistants:
-  #   disableBuilder: false # Disable Assistants Builder Interface by setting to `true`
-  #   pollIntervalMs: 3000  # Polling interval for checking assistant updates
-  #   timeoutMs: 180000  # Timeout for assistant operations
-  #   # Should only be one or the other, either `supportedIds` or `excludedIds`
-  #   supportedIds: ["asst_supportedAssistantId1", "asst_supportedAssistantId2"]
-  #   # excludedIds: ["asst_excludedAssistantId"]
-  #   # Only show assistants that the user created or that were created externally (e.g. in Assistants playground).
-  #   # privateAssistants: false # Does not work with `supportedIds` or `excludedIds`
-  #   # (optional) Models that support retrieval, will default to latest known OpenAI models that support the feature
-  #   retrievalModels: ["gpt-4-turbo-preview"]
-  #   # (optional) Assistant Capabilities available to all users. Omit the ones you wish to exclude. Defaults to list below.
-  #   capabilities: ["code_interpreter", "retrieval", "actions", "tools", "image_vision"]
   agents:
+  #   # Limits across all client function tool parameter schemas in one Responses request.
+  #   # Deployment-only. maxValues is capped at 100000 and maxDepth at 96.
+  #   responsesToolSchemaLimits:
+  #     maxValues: 50000
+  #     maxDepth: 64
+  #   # Discord is off by default. Enabling Discord channels enables /link, /status and /ask.
+  #   # A bound agent can answer /ask only for a user linked to that channel with agent access.
+  #   channels:
+  #     enabled: false
+  #     discord:
+  #       enabled: false
   #   # Optional primary-model execution for remote SDK agents. Budgets are per process.
   #   # Restart to change budgets; workers must support builderModel: 1.
   #   # Initial protected-chat admission also requires modelAdmission: 1 on workers.

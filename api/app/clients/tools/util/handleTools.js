@@ -103,12 +103,35 @@ const {
 } = require('~/server/services/Config');
 const { getMCPServersRegistry } = require('~/config');
 const {
-  getRoleByName,
+  getAgent,
   setMemory,
   deleteMemory,
   getMessages,
+  getRoleByName,
   getFormattedMemories,
+  getListAgentsByAccess,
 } = require('~/models');
+const { checkPermission, findAccessibleResources } = require('~/server/services/PermissionService');
+const { hasCapability } = require('~/server/middleware/roles/capabilities');
+const { getEndpointModelsConfig } = require('~/server/controllers/ModelController');
+const agentsController = require('~/server/controllers/agents/v1');
+
+const resolveAgentBuilderTool = createAgentBuilderToolResolver({
+  getAgent: (filter) => getAgent(filter).then(toUpdatableAgent),
+  hasCapability,
+  checkPermission,
+  findAccessibleResources,
+  getListAgentsByAccess,
+  getRoleByName,
+  checkCapability,
+  getEndpointsConfig,
+  getEndpointModels: (req, endpoint) => getEndpointModelsConfig(req, endpoint),
+  createAgent: (req, input) => agentsController.createAgentForRequest(req, input),
+  updateAgent: (req, authorized, input) =>
+    agentsController.updateAgentForRequest(req, authorized, input),
+  getToolFilterDeps: (req) =>
+    agentsController.getAgentToolFilterDeps(req, createMCPPermissionContext(req)),
+});
 
 /** @typedef {typeof import('@librechat/agents/langchain/tools').Tool} ToolConstructor */
 /** @typedef {import('@librechat/agents/langchain/tools').Tool} Tool */

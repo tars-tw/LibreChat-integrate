@@ -27,6 +27,7 @@ import type {
 } from './instructions/access';
 import type { CreatedAgent, CreateAgentDeps, CreateAgentError } from './creates';
 import type { AgentContentCheckInput } from './content';
+import type { TarsAgentShare } from '~/tars/mcp/share';
 import type { AuthorizedAgent } from './access';
 import {
   agentManagementUpdateSchema,
@@ -126,6 +127,8 @@ export interface UpdateAgentDeps
     InstructionsPromptAccess,
     'validateLinkWrite' | 'presentForEditor'
   >;
+  /** Refuses new TARS tools or knowledge bases someone the agent is shared with lacks. */
+  refuseTarsBindings?: TarsAgentShare['refuseNewBindings'];
   /** Whether the user may use MCP servers at all. */
   canUseMCPServers: () => Promise<boolean>;
   /** Adds owner contact fields to each agent in place. */
@@ -363,6 +366,7 @@ async function runUpdateAgent(
     code_environment_id: codeEnvironmentIdField,
     git_identity: gitIdentityField,
     instructionsPrompt: instructionsPromptField,
+    tars_knowledge_bases: tarsKnowledgeBasesField,
     ...rest
   } = validatedData;
   const requested: AgentUpdateData = removeNullishValues(rest);
@@ -380,6 +384,9 @@ async function runUpdateAgent(
   }
   if (instructionsPromptField !== undefined) {
     requested.instructionsPrompt = instructionsPromptField;
+  }
+  if (tarsKnowledgeBasesField !== undefined) {
+    requested.tars_knowledge_bases = tarsKnowledgeBasesField;
   }
 
   const codeConfiguration = applyCodeConfiguration(requested, validatedData, existingAgent, config);
@@ -483,6 +490,14 @@ async function runUpdateAgent(
 
   await applyMCPToolAccess(updateData, existingAgent, ctx);
 
+  const tarsRefusal = await deps.refuseTarsBindings?.(existingAgent, {
+    tools: updateData.tools,
+    tars_knowledge_bases: updateData.tars_knowledge_bases,
+  });
+  if (tarsRefusal) {
+    return { ok: false, error: { code: 'tars_bindings_refused', details: tarsRefusal } };
+  }
+
   if (updateData.code_environment_id === null) {
     delete updateData.code_environment_id;
     updateData.$unset = { code_environment_id: 1 };
@@ -490,6 +505,10 @@ async function runUpdateAgent(
   if (updateData.git_identity === null) {
     delete updateData.git_identity;
     updateData.$unset = { ...updateData.$unset, git_identity: 1 };
+  }
+  if (updateData.tars_knowledge_bases === null) {
+    delete updateData.tars_knowledge_bases;
+    updateData.$unset = { ...updateData.$unset, tars_knowledge_bases: 1 };
   }
   const write = applyInstructionsPromptUnset(updateData);
 

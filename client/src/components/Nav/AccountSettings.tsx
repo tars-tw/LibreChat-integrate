@@ -2,8 +2,8 @@ import { useState, memo, useRef, useCallback } from 'react';
 import { useSetAtom } from 'jotai';
 import * as Menu from '@ariakit/react/menu';
 import { useNavigate } from 'react-router-dom';
-import { GearIcon, Avatar } from '@librechat/client';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
+import { GearIcon, Avatar, Skeleton, TooltipAnchor, useMenuEscape } from '@librechat/client';
 import {
   Archive,
   CircleHelp,
@@ -20,6 +20,7 @@ import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
 import { useEventSetupAccess } from '~/data-provider/Events';
+import { ACTIVITY_PATH } from '~/components/Workspace/paths';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import AdminMenu, { SubmenuGroup } from './Tars/AdminMenu';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
@@ -117,13 +118,25 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   /** Asked once the menu has opened, and only where the deployment has events on. */
   const [opened, setOpened] = useState(false);
   const navigate = useNavigate();
-  const events = useEventSetupAccess(opened && startupConfig?.agentEventsEnabled === true);
-  const setsUpEvents =
+  const eventsEnabled =
     startupConfig?.agentEventsEnabled === true &&
+    startupConfig.automationsUnavailable !== 'clustered';
+  const events = useEventSetupAccess(opened && eventsEnabled);
+  const setsUpEvents =
+    eventsEnabled &&
     (events.data?.read === true || events.data?.manage === true || events.data?.use === true);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
   /** The collapsed rail opens the menu beside it, toward the content. */
   const railSide = inlineSide(useDirection(), 'end');
+  const loadingEvents = events.isInitialLoading;
+  const trimmedEmail = user?.email?.trim();
+  const accountName = user?.name?.trim() || user?.username?.trim() || localize('com_nav_user');
+  const accountEmail = trimmedEmail || localize('com_nav_user');
+  const menu = Menu.useMenuStore({
+    placement: collapsed ? `${railSide}-end` : 'top-start',
+    setOpen: (open) => open && setOpened(true),
+  });
+  const handleEscape = useMenuEscape(menu);
   const { hasAny: hasTarsMenuAccess } = useTarsAdminAccess();
   const { expanded: sidebarExpanded } = useSidebarState();
   const { setSidebarOpen } = useSidebarToggle();
@@ -228,7 +241,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           <Menu.MenuItem
             onClick={() => {
               collapseSidebarIfExpanded();
-              navigate('/automations');
+              navigate(ACTIVITY_PATH);
             }}
             className="select-item text-sm"
             data-testid="nav-event-connections"
@@ -236,6 +249,16 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
             <Plug className="icon-md" aria-hidden="true" />
             {localize('com_nav_event_connections')}
           </Menu.MenuItem>
+        )}
+        {!setsUpEvents && loadingEvents && (
+          <div
+            aria-hidden="true"
+            data-testid="nav-event-connections-loading"
+            className="select-item pointer-events-none cursor-default text-sm"
+          >
+            <Skeleton className="icon-md shrink-0 rounded" />
+            <Skeleton className="h-5 w-24 rounded" />
+          </div>
         )}
         <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
         {hasTarsMenuAccess && <AdminMenu onNavigate={collapseSidebarIfExpanded} />}

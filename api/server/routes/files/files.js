@@ -781,11 +781,6 @@ const handleFileUpload = async (req, res) => {
       return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
     }
 
-    const legacyAssistantUpload = await assertLegacyAssistantUploadAllowed(req, res, metadata);
-    if (!legacyAssistantUpload.ok) {
-      return;
-    }
-
     await decryptTarsFileInPlaceIfNeeded(req.file, {
       tarsUserId: req.user?.tarsId,
       sourceChannel: 'librechat_chat',

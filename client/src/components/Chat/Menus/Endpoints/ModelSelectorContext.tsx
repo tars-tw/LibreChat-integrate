@@ -13,7 +13,6 @@ import {
   PermissionBits,
   isAgentsEndpoint,
   getEndpointField,
-  isAssistantsEndpoint,
 } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { Endpoint, SelectedValues } from '~/common';
@@ -23,16 +22,15 @@ import {
   useTarsModelLabelsQuery,
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
-import { useAgentsMapContext, useAssistantsMapContext, useLiveAnnouncer } from '~/Providers';
 import { useSelectorEffects, useKeyDialog, useEndpoints, useLocalize } from '~/hooks';
 import { useModelSelectorChatContext } from './ModelSelectorChatContext';
 import { useAgentsMapContext, useLiveAnnouncer } from '~/Providers';
 import useSelectMention from '~/hooks/Input/useSelectMention';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
+import { filterItems, getModelName } from './utils';
 import { isTarsProviderKeyMissing } from '~/utils';
 import useModelSpecs from '~/hooks/Agents/specs';
 import { pickModelNames } from './labels';
-import { filterItems } from './utils';
 
 type ModelSelectorContextType = {
   // State
@@ -129,7 +127,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       if (!tarsAllowedSet) {
         return false;
       }
-      if (isAgentsEndpoint(endpoint.value) || isAssistantsEndpoint(endpoint.value)) {
+      if (isAgentsEndpoint(endpoint.value)) {
         return false;
       }
       return !tarsAllowedSet.has(model.toLowerCase());
@@ -144,7 +142,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       return rawEndpoints;
     }
     return rawEndpoints.flatMap((endpoint) => {
-      if (isAgentsEndpoint(endpoint.value) || isAssistantsEndpoint(endpoint.value)) {
+      if (isAgentsEndpoint(endpoint.value)) {
         return endpoint;
       }
       if (!endpoint.hasModels || !endpoint.models?.length) {
@@ -330,7 +328,6 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     [
       agentsMap,
       announcePolite,
-      assistantsMap,
       getModelDisplayName,
       isModelLocked,
       localize,

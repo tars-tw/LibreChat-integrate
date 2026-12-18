@@ -9,7 +9,6 @@ const contexts: Partial<Record<string, TranslationKeys>> = {
   [FileContext.image_generation]: 'com_ui_image_gen',
   [FileContext.mcp_tool]: 'com_ui_mcp_tool_output',
   [FileContext.tars_replay]: 'com_ui_tars_replay_file_copy',
-  [FileContext.assistants_output]: 'com_ui_assistants_output',
   [FileContext.message_attachment]: 'com_ui_attachment',
   [FileContext.run_artifact]: 'com_ui_published_file',
   [FileContext.execute_code]: 'com_files_code_workspace',

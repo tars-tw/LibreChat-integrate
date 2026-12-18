@@ -63,6 +63,18 @@ describe('Sidebar', () => {
     expect(screen.queryByText('Langfuse')).not.toBeInTheDocument();
   });
 
+  it('does not offer the native Memories tab, whose memories pwc_tars keeps', () => {
+    setup({ hasMemoryAccess: true, hasMemoryOptOut: true });
+    expect(screen.queryByText('Memories')).not.toBeInTheDocument();
+  });
+
+  it('offers the Integrations tab only where there is something to connect', () => {
+    setup();
+    expect(screen.queryByText('Integrations')).not.toBeInTheDocument();
+    setup({ hasPullRequestConnect: true });
+    expect(screen.getByText('Integrations')).toBeInTheDocument();
+  });
+
   it('does not offer the data controls tab', () => {
     setup();
     expect(screen.queryByText('Data & Privacy')).not.toBeInTheDocument();

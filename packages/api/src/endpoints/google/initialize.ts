@@ -22,6 +22,7 @@ import {
 } from '~/tars/sysconfig';
 import { isEnabled, mergeHeaders, resolveHeaders, loadServiceKey, isNoUserKeyError } from '~/utils';
 import { nameVertexToolResponses } from '~/agents/vertex';
+import { resolveUserGoogleCredentials } from './auth';
 import { getGoogleModels } from '~/endpoints/models';
 import { resolveEndpointRuntime } from '~/types';
 import { getGoogleTokenConfig } from './pricing';
@@ -127,7 +128,7 @@ export async function initializeGoogle(
   }
 
   const credentials: GoogleCredentials = useUserKey
-    ? (userKey as GoogleCredentials)
+    ? resolveUserGoogleCredentials(userKey)
     : {
         [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey,
         ...(!isVertexEndpoint && { [AuthKeys.GOOGLE_API_KEY]: effectiveGoogleKey }),

@@ -1,10 +1,8 @@
 import { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
-import { useRecoilValue } from 'recoil';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getConfigDefaults } from 'librechat-data-provider';
 import { BarChart3, MessagesSquare, Workflow } from 'lucide-react';
-import { useUserKeyQuery } from 'librechat-data-provider/react-query';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import {
@@ -21,7 +19,6 @@ import { useAuthContext, useProjectsAccess } from '~/hooks';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
 import { ProjectIcon } from '~/components/Projects/icon';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
-import store from '~/store';
 
 const WorkspaceChats = lazyWithRecovery(() => import('~/components/Workspace/Chats'));
 const WorkspaceAgents = lazyWithRecovery(() => import('~/components/Workspace/Agents'));
@@ -41,9 +38,6 @@ export default function useUnifiedSidebarLinks() {
   const guard = useAtomValue(leaveGuardAtom);
   const { user } = useAuthContext();
   const { canUse: canUseProjects } = useProjectsAccess();
-  /** Selector instead of the full conversation atom: the links only depend on
-   * the endpoint, so parameter edits and other conversation writes stay out. */
-  const endpoint = useRecoilValue(store.conversationEndpointByIndex(0)) ?? undefined;
   const { data: startupConfig, isSuccess: isStartupConfigReady } = useGetStartupConfig();
   const { data: endpointsConfig = {} as TEndpointsConfig } = useGetEndpointsQuery();
 
@@ -66,21 +60,7 @@ export default function useUnifiedSidebarLinks() {
     enabled: !!user && insightsFeatureEnabled,
   });
 
-  const userProvidesKey = useMemo(
-    () => !!(endpointsConfig?.[endpoint ?? '']?.userProvide ?? false),
-    [endpointsConfig, endpoint],
-  );
-
-  const { data: keyExpiry = { expiresAt: undefined } } = useUserKeyQuery(endpoint ?? '');
-
-  const keyProvided = useMemo(
-    () => (userProvidesKey ? !!(keyExpiry.expiresAt ?? '') : true),
-    [keyExpiry.expiresAt, userProvidesKey],
-  );
-
   const sideNavLinks = useSideNavLinks({
-    keyProvided,
-    endpoint,
     interfaceConfig,
     endpointsConfig,
     includeHidePanel: false,
@@ -118,16 +98,21 @@ export default function useUnifiedSidebarLinks() {
               label: '',
               icon: Workflow,
               id: 'workflow',
+              navigates: true,
               onClick: () => navigate('/workflow'),
             },
           ]
         : [];
 
-    if (
-      !insightsFeatureEnabled ||
-      (!isInsightsRoute && !isInsightsAccessLoading && insightsAccess?.access !== true)
-    ) {
-      return [conversationLink, ...sideNavLinks, ...trailingLinks];
+    /** An answer that grants nothing, or a 403 or 404, removes the section; any other failed
+     *  lookup keeps it, and Insights itself offers the retry. */
+    const status = (insightsAccessError as { response?: { status?: number } } | null)?.response
+      ?.status;
+    const refused =
+      !isInsightsAccessLoading &&
+      (isInsightsAccessError ? status === 403 || status === 404 : insightsAccess?.access !== true);
+    if (!insightsFeatureEnabled || refused) {
+      return [...leading, ...sideNavLinks, ...trailingLinks];
     }
 
     const insightsLink: NavLink = {
@@ -142,7 +127,7 @@ export default function useUnifiedSidebarLinks() {
     const nextLinks = [...sideNavLinks];
     nextLinks.splice(mcpIndex >= 0 ? mcpIndex + 1 : nextLinks.length, 0, insightsLink);
 
-    return [conversationLink, ...nextLinks, ...trailingLinks];
+    return [...leading, ...nextLinks, ...trailingLinks];
   }, [
     canUseProjects,
     insightsAccess?.access,
@@ -153,6 +138,7 @@ export default function useUnifiedSidebarLinks() {
     insightsAccessError,
     sideNavLinks,
     presentation,
+    navigate,
   ]);
 
   return useMemo(() => {

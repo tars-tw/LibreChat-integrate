@@ -8,7 +8,7 @@ import {
   normalizeFileExtensions,
 } from 'librechat-data-provider';
 import type { FileOrigin, FileTypeGroup, TFileAgent } from 'librechat-data-provider';
-import type { FilterQuery, Model } from 'mongoose';
+import type { QueryFilter, Model } from 'mongoose';
 import type { IAgent, IConversation, IMongoFile } from '~/types';
 
 export type FileLibraryFilter = {
@@ -21,11 +21,11 @@ export type FileLibraryFilter = {
 
 export type FileLibraryClauses = {
   /** Every clause to add: `scope` plus the intermediate exclusion. */
-  clauses: FilterQuery<IMongoFile>[];
+  clauses: QueryFilter<IMongoFile>[];
   /** The origin and type clauses alone. */
-  scope: FilterQuery<IMongoFile>[];
+  scope: QueryFilter<IMongoFile>[];
   /** Matches what `hideIntermediate` left out, to count it; absent when nothing is hidden. */
-  hidden?: FilterQuery<IMongoFile>;
+  hidden?: QueryFilter<IMongoFile>;
 };
 
 export type FileAgentRef = {
@@ -44,7 +44,7 @@ const AGENT_RESOURCE_KEYS = [
   EToolResources.ocr,
 ] as const;
 
-function typeGroupClause(group: FileTypeGroup): FilterQuery<IMongoFile> {
+function typeGroupClause(group: FileTypeGroup): QueryFilter<IMongoFile> {
   const rule = fileTypeGroupRule(group);
   const extensions = fileExtensionPattern([...rule.extensions]);
   return {
@@ -62,7 +62,7 @@ export function buildFileLibraryClauses({
   hideIntermediate,
   intermediateExtensions,
 }: FileLibraryFilter): FileLibraryClauses {
-  const scope: FilterQuery<IMongoFile>[] = [];
+  const scope: QueryFilter<IMongoFile>[] = [];
   if (origin === 'generated') {
     scope.push({ context: { $in: generatedContexts } });
   } else if (origin === 'uploaded') {
@@ -77,7 +77,7 @@ export function buildFileLibraryClauses({
   if (!pattern) {
     return { clauses: scope, scope };
   }
-  const hidden: FilterQuery<IMongoFile> = {
+  const hidden: QueryFilter<IMongoFile> = {
     context: { $in: generatedContexts },
     filename: { $regex: pattern, $options: 'i' },
   };

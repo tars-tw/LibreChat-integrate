@@ -81,7 +81,7 @@
   "com_agents_mcp_icon_size": "Mindestgröße 128 x 128 px",
   "com_agents_mcp_name_placeholder": "Eigenes Tool",
   "com_agents_mcp_trust_subtext": "Benutzerdefinierte Konnektoren werden nicht von TARS.ai verifiziert.",
-  "com_agents_memory_info": "Wenn aktiviert, kann der Agent während der Unterhaltung Erinnerungen über dich speichern, aktualisieren und löschen – mithilfe der Tools set_memory und delete_memory.",
+  "com_agents_memory_info": "Dieser Agent kann sich während des Chats nützliche Informationen über dich merken und sie bei Änderungen aktualisieren oder vergessen.",
   "com_agents_memory_scope": "Erinnerungen für diesen Agenten getrennt speichern",
   "com_agents_memory_scope_info": "Dieser Agent verfügt über eigene Erinnerungen, getrennt von deinen gemeinsamen Erinnerungen und denen anderer Agenten. Er sieht deine bereits gespeicherten Erinnerungen nicht.",
   "com_agents_missing_name": "Bitte gib einen Namen ein, bevor du einen Agenten erstellst.",

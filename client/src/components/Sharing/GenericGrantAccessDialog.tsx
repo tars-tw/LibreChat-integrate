@@ -20,6 +20,7 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TPrincipal, TTarsMcpShareBlock } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
 import {
   useResourcePermissionState,
   useCopyToClipboard,
@@ -30,7 +31,6 @@ import {
 import { computeShareChanges, dedupeNewShares, principalKey } from './shareChanges';
 import DirectoryPeoplePicker from './PeoplePicker/DirectoryPeoplePicker';
 import UnifiedPeopleSearch from './PeoplePicker/UnifiedPeopleSearch';
-import PeoplePickerAdminSettings from './PeoplePickerAdminSettings';
 import { mcpShareBlocks, permissionErrorKey } from './errors';
 import PublicSharingToggle from './PublicSharingToggle';
 import { SelectedPrincipalsList } from './PeoplePicker';
@@ -100,12 +100,24 @@ export default function GenericGrantAccessDialog({
   const canSharePublic = scopes.everyone || sharePublic === true;
   const canEditAgentInsights =
     resourceType === ResourceType.AGENT && user?.role === SystemRoles.ADMIN;
-  const { hasPeoplePickerAccess, peoplePickerTypeFilter } = usePeoplePickerPermissions();
   const { data: startupConfig } = useGetStartupConfig();
   /** With pwc_tars, everyone and every group is listed to every user like an address
-   *  book, so the people-picker permissions do not gate it. */
+   *  book, so the sharing scopes and the directory lookups behind them do not gate it. */
   const useDirectory = startupConfig?.tarsAuth === true;
-  const canManagePrincipals = useDirectory || hasPeoplePickerAccess || canEditAgentInsights;
+  /** Agent admins keep every principal type whatever their role's sharing scopes say. */
+  const grantsAnyone = useDirectory || canEditAgentInsights;
+  const canGrant = grantsAnyone ? undefined : scopes.canGrant;
+  const typeFilter = grantsAnyone ? null : scopes.filter;
+  const canManagePrincipals = grantsAnyone || scopes.types.length > 0;
+  /** Sharing with specific people is off but sharing with everyone is on: say so instead of a dead picker. */
+  const peopleUnavailable = scopes.scoped && !canManagePrincipals;
+  const peopleOff = scopes.scoped && !grantsAnyone && !scopes.canGrant(PrincipalType.USER);
+  const groupsOff =
+    scopes.scoped &&
+    !grantsAnyone &&
+    !scopes.canGrant(PrincipalType.GROUP) &&
+    !scopes.canGrant(PrincipalType.ROLE);
+  const adminName = localize(adminNames[resourceType] ?? 'com_ui_share_admin_agents');
 
   /** Nothing grantable at all keeps the dialog closed, as before: it would have nothing to do. */
   const canUseShareDialog = canManagePrincipals || canSharePublic;
@@ -474,20 +486,40 @@ export default function GenericGrantAccessDialog({
                   </div>
                 ) : (
                   <>
-                    {useDirectory ? (
+                    {useDirectory && (
                       <DirectoryPeoplePicker
                         onAddPeople={handleAddFromSearch}
                         onPendingChange={setPendingShares}
                         excludeIds={allShares.map((s) => s.idOnTheSource)}
                       />
-                    ) : (
+                    )}
+                    {!useDirectory && canManagePrincipals && (
                       <UnifiedPeopleSearch
                         onAddPeople={handleAddFromSearch}
                         label={localize('com_ui_search_people_placeholder')}
                         placeholder={localize('com_ui_search_people_placeholder')}
-                        typeFilter={peoplePickerTypeFilter}
+                        typeFilter={typeFilter}
                         excludeIds={allShares.map((s) => s.idOnTheSource)}
                       />
+                    )}
+
+                    {peopleUnavailable && (
+                      <Alert role="status" variant="info">
+                        <p className="font-medium">{localize('com_ui_share_people_disabled')}</p>
+                        <p className="mt-0.5">
+                          {localize('com_ui_share_people_disabled_hint', { 0: adminName })}
+                        </p>
+                      </Alert>
+                    )}
+                    {canManagePrincipals && peopleOff && (
+                      <Alert role="status" variant="info">
+                        {localize('com_ui_share_people_off_role')}
+                      </Alert>
+                    )}
+                    {canManagePrincipals && groupsOff && (
+                      <Alert role="status" variant="info">
+                        {localize('com_ui_share_groups_off_role')}
+                      </Alert>
                     )}
 
                     {!hasAtLeastOneOwner && hasDraft && (
@@ -545,7 +577,7 @@ export default function GenericGrantAccessDialog({
             </section>
           )}
 
-          {showPublicSharing && !canManagePrincipals && (
+          {showPublicSharing && !canManagePrincipals && !peopleUnavailable && (
             <section className="w-full">
               <PublicSharingToggle
                 isPublic={isPublic}
@@ -558,63 +590,65 @@ export default function GenericGrantAccessDialog({
           )}
         </div>
 
-        <OGDialogFooter className="shrink-0 gap-3 bg-transparent px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:space-x-0 sm:px-6">
-          <div className="flex flex-col-reverse gap-2 sm:flex-row">
-            {!useDirectory && <PeoplePickerAdminSettings />}
-            {resourceId && resourceUrl && (
-              <TooltipAnchor
-                description={
-                  isCopying ? config?.getCopyUrlMessage() : localize('com_ui_copy_url_to_clipboard')
-                }
-                render={
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      if (isCopying) return;
-                      if (!copyResourceUrl(setIsCopying)) return;
-                      showToast({
-                        message: localize('com_ui_agent_url_copied'),
-                        status: 'success',
-                      });
-                    }}
-                    disabled={isCopying}
-                    className={cn('shrink-0', isCopying ? 'cursor-default' : '')}
-                    aria-label={localize('com_ui_copy_url_to_clipboard')}
-                  >
-                    <MorphIcon
-                      icon={isCopying ? CopyCheck : Link}
-                      size="var(--theme-icon-size, 1rem)"
-                    />
-                    {isCopying
+        <div className="border-border-light bg-surface-dialog shrink-0 rounded-b-2xl border-t">
+          <OGDialogFooter className="items-center justify-between gap-3 px-4 py-4 sm:px-6">
+            <div className="flex flex-wrap gap-2">
+              {resourceId && resourceUrl && (
+                <TooltipAnchor
+                  description={
+                    isCopying
                       ? config?.getCopyUrlMessage()
-                      : localize('com_ui_copy_url_to_clipboard')}
-                  </Button>
-                }
-              />
-            )}
-          </div>
-          <Button
-            variant="submit"
-            onClick={handleSave}
-            disabled={
-              updatePermissionsMutation.isLoading ||
-              !submitButtonActive ||
-              (hasDraft && !hasAtLeastOneOwner)
-            }
-            className="w-full sm:w-auto"
-            aria-label={localize('com_ui_save')}
-            aria-describedby={hasDraft && !hasAtLeastOneOwner ? ownerErrorId : undefined}
-          >
-            {updatePermissionsMutation.isLoading ? (
-              <div className="flex items-center gap-2">
-                <Spinner className="size-4" />
-                {localize('com_ui_saving')}
-              </div>
-            ) : (
-              localize('com_ui_save')
-            )}
-          </Button>
-        </OGDialogFooter>
+                      : localize('com_ui_copy_url_to_clipboard')
+                  }
+                  render={
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        if (isCopying) return;
+                        if (!copyResourceUrl(setIsCopying)) return;
+                        showToast({
+                          message: localize('com_ui_agent_url_copied'),
+                          status: 'success',
+                        });
+                      }}
+                      disabled={isCopying}
+                      className={cn('shrink-0', isCopying ? 'cursor-default' : '')}
+                      aria-label={localize('com_ui_copy_url_to_clipboard')}
+                    >
+                      <MorphIcon
+                        icon={isCopying ? CopyCheck : Link}
+                        size="var(--theme-icon-size, 1rem)"
+                      />
+                      {isCopying
+                        ? config?.getCopyUrlMessage()
+                        : localize('com_ui_copy_url_to_clipboard')}
+                    </Button>
+                  }
+                />
+              )}
+            </div>
+            <Button
+              variant="submit"
+              onClick={handleSave}
+              disabled={
+                updatePermissionsMutation.isLoading ||
+                !submitButtonActive ||
+                (hasDraft && !hasAtLeastOneOwner)
+              }
+              aria-label={localize('com_ui_save')}
+              aria-describedby={hasDraft && !hasAtLeastOneOwner ? ownerErrorId : undefined}
+            >
+              {updatePermissionsMutation.isLoading ? (
+                <div className="flex items-center gap-2">
+                  <Spinner className="size-4" />
+                  {localize('com_ui_saving')}
+                </div>
+              ) : (
+                localize('com_ui_save')
+              )}
+            </Button>
+          </OGDialogFooter>
+        </div>
       </OGDialogContent>
     </OGDialog>
   );

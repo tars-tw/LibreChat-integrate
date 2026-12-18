@@ -146,8 +146,8 @@ export function MyFilesModal({
   const handleClearAllFilters = useCallback(() => {
     setSearchInput('');
     setDebouncedSearch('');
-    setSource(undefined);
-    setContext(undefined);
+    setOrigin('all');
+    setType(undefined);
   }, []);
 
   const handleSortChange = useCallback(
@@ -290,12 +290,7 @@ export function MyFilesModal({
                 showIntermediate={showIntermediate}
                 onShowIntermediateChange={setShowIntermediate}
                 hiddenIntermediate={hiddenIntermediate}
-                onClearAllFilters={() => {
-                  setSearchInput('');
-                  setDebouncedSearch('');
-                  setOrigin('all');
-                  setType(undefined);
-                }}
+                onClearAllFilters={handleClearAllFilters}
                 sortBy={sortBy}
                 sortOrder={sortOrder}
                 onSortChange={handleSortChange}

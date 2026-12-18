@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useOutletContext, useSearchParams, useLocation } from 'react-router-dom';
 import { Button, OGDialog, OGDialogTemplate, OpenIDIcon, useToastContext } from '@librechat/client';
 import {
@@ -17,6 +17,7 @@ import SocialButton from '~/components/Auth/SocialButton';
 import { hasPublishedPolicies } from '~/utils/policies';
 import { useAuthContext } from '~/hooks/AuthContext';
 import TarsLicenseUpload from './TarsLicenseUpload';
+import { useAuthImage } from './image';
 import { useLocalize } from '~/hooks';
 import LoginForm from './LoginForm';
 import Footer from './Footer';
@@ -211,17 +212,20 @@ function Login() {
     );
   }
 
+  const isTars = startupConfig?.tarsAuth === true;
+  const loginError = error != null && tarsLicenseStatus == null && (
+    <ErrorMessage className={isTars ? undefined : 'mt-4'}>
+      {tarsLoginAttempt != null
+        ? tarsLoginAttemptText(tarsLoginAttempt, localize)
+        : localize(getLoginError(error))}
+    </ErrorMessage>
+  );
+
   return (
     <>
-      {error != null && tarsLicenseStatus == null && (
-        <ErrorMessage>
-          {tarsLoginAttempt != null
-            ? tarsLoginAttemptText(tarsLoginAttempt, localize)
-            : localize(getLoginError(error))}
-        </ErrorMessage>
-      )}
+      {isTars && loginError}
       {startupConfig?.emailLoginEnabled === true &&
-        (startupConfig.tarsAuth === true ? (
+        (isTars ? (
           <TarsLicenseUpload
             forcedLicenseStatus={tarsLicenseStatus}
             onUploaded={() => setTarsLicenseStatus(undefined)}
@@ -241,13 +245,14 @@ function Login() {
             setError={setError}
           />
         ))}
-      {startupConfig?.tarsAuth !== true && startupConfig?.registrationEnabled === true && (
+      {!isTars && loginError}
+      {!isTars && startupConfig?.registrationEnabled === true && (
         <p className="text-text-secondary my-4 text-center text-sm font-light">
           {' '}
           {localize('com_auth_no_account')}{' '}
           <a
             href={registerPage()}
-            className="text-accent-primary hover:text-accent-primary-hover hover:decoration-accent-primary-hover focus:text-accent-primary-hover focus:decoration-accent-primary-hover inline-flex p-1 text-sm font-medium underline decoration-transparent transition-all duration-200"
+            className="text-accent-primary hover:text-accent-primary-hover hover:decoration-accent-primary-hover focus:text-accent-primary-hover focus:decoration-accent-primary-hover inline-flex p-1 text-sm font-medium underline decoration-transparent transition-colors duration-200"
           >
             {localize('com_auth_sign_up')}
           </a>

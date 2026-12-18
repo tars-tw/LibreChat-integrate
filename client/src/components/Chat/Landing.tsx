@@ -46,7 +46,7 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
   const { user } = useAuthContext();
   const localize = useLocalize();
   const remScale = useRemScale();
-  const { isTemporary } = useChatSettings();
+  const { isTemporary, lang } = useChatSettings();
   const { selectedName: domainName, selectedDescription: domainDescription } =
     useSelectedTarsDomain();
 

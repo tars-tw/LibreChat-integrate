@@ -12,7 +12,6 @@ import {
   OGDialogContent,
   useToastContext,
 } from '@librechat/client';
-import type { TMessage } from 'librechat-data-provider';
 import { useDeleteConversationMutation, useGetStartupConfig } from '~/data-provider';
 import useOpenConversationId from '~/hooks/Conversations/useOpenConversationId';
 import { runPlaygroundAction } from '~/components/Chat/Playground/state';

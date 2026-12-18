@@ -17,6 +17,7 @@ import {
 import type { TRegisterUser, TError } from 'librechat-data-provider';
 import type { TLoginLayoutContext } from '~/common';
 import { useLocalize, TranslationKeys } from '~/hooks';
+import { AUTH_EMAIL_MAX_LENGTH } from '~/utils';
 import { ErrorMessage } from './ErrorMessage';
 import LegalConsent from './LegalConsent';
 import TarsRegister from './TarsRegister';

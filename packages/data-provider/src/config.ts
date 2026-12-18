@@ -6284,7 +6284,7 @@ const endpointsSchema = z
      * endpoint > a custom endpoint's own config.
      */
     all: baseEndpointSchema.omit({ baseURL: true }).optional(),
-    [EModelEndpoint.openAI]: modelListEndpointSchema.optional(),
+    [EModelEndpoint.openAI]: openAIEndpointSchema.optional(),
     [EModelEndpoint.google]: googleEndpointSchema.optional(),
     [EModelEndpoint.anthropic]: anthropicEndpointSchema.optional(),
     [EModelEndpoint.azureOpenAI]: azureEndpointSchema.optional(),
@@ -6673,39 +6673,13 @@ export const configSchema = z.object({
   filters: filtersConfigSchema.optional(),
   outputProtection: outputProtectionSchema.optional(),
   messageFilter: messageFilterSchema.optional(),
-  endpoints: z
-    .object({
-      allowedAddresses: allowedAddressesSchema,
-      /**
-       * Milliseconds the admin config catalog (`GET /api/admin/config/catalog`) reuses a scope's
-       * model lists while its endpoint config is unchanged, up to one hour; `0` resolves them on
-       * every read, where a fetched list may still come from the two-minute model-list cache.
-       * Only librechat.yaml sets it. Omission keeps `DEFAULT_CATALOG_MODELS_TTL_MS` (two minutes).
-       */
-      catalogModelsTtlMs: z.number().int().min(0).max(3_600_000).optional(),
-      /**
-       * Defaults applied to every endpoint. Omit-based, so options added to
-       * `baseEndpointSchema` are inherited here automatically — no list to
-       * maintain (contrast `azureEndpointSchema`, which enumerates via
-       * `.pick()`). Resolution order at read sites is `all` > the named
-       * endpoint > a custom endpoint's own config.
-       */
-      all: baseEndpointSchema.omit({ baseURL: true }).optional(),
-      [EModelEndpoint.openAI]: openAIEndpointSchema.optional(),
-      [EModelEndpoint.google]: googleEndpointSchema.optional(),
-      [EModelEndpoint.anthropic]: anthropicEndpointSchema.optional(),
-      [EModelEndpoint.azureOpenAI]: azureEndpointSchema.optional(),
-      [EModelEndpoint.azureAssistants]: assistantEndpointSchema.optional(),
-      [EModelEndpoint.assistants]: assistantEndpointSchema.optional(),
-      [EModelEndpoint.agents]: agentsEndpointSchema.unwrap().optional(),
-      [EModelEndpoint.custom]: customEndpointsSchema.optional(),
-      [EModelEndpoint.bedrock]: bedrockEndpointSchema.optional(),
-    })
-    .strict()
-    .refine((data) => Object.keys(data).length > 0, {
-      message: 'At least one `endpoints` field must be provided.',
-    })
-    .optional(),
+  endpoints: z.preprocess((input) => {
+    const endpoints = omitRetiredEndpointKeys(input);
+    /** Unlike an explicitly empty object, a retired-only section is ignored. */
+    return endpoints !== input && Object.keys(endpoints as object).length === 0
+      ? undefined
+      : endpoints;
+  }, endpointsSchema),
   /** Serve the OpenAPI spec and docs for the public Agents API. Off by default. */
   openapi: z
     .object({

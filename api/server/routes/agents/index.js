@@ -161,6 +161,7 @@ router.use('/v1', openai);
  */
 router.use('/v1m', passthrough);
 
+router.use('/chat', protectChatReplayTelemetry);
 router.use(requireJwtAuth);
 // Capture the short-lived trigger identity immediately after authentication. Downstream
 // middleware reads this stable decision instead of re-verifying an expired token.
