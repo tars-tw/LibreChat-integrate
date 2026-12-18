@@ -62,6 +62,7 @@ const CREDENTIAL_ROUTES = [
   /\/api\/channels\/workspaces\/connect\/?$/i,
   /\/api\/channels\/links\/(?:preview|accept)\/?$/i,
   /\/api\/agents\/[^/]+\/channels\/[^/]+\/?$/i,
+  /\/api\/tars\/file-decryption(?:\/|$)/i,
 ];
 
 const SEARCH_BODY_ROUTE = /\/api\/(?:messages|convos)\/{0,2}$/i;

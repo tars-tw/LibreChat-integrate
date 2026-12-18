@@ -36,6 +36,8 @@ jest.mock('@librechat/api', () => ({
     source: 'file',
     field,
   })),
+  decryptTarsFileInPlaceIfNeeded: jest.fn(async () => ({ decrypted: false, status: 'skipped' })),
+  isTarsFileDecryptionError: jest.fn((err) => err?.name === 'TarsFileDecryptionError'),
 }));
 jest.mock('~/server/services/Files/strategies', () => ({
   getStrategyFunctions: jest.fn(),
@@ -159,6 +161,25 @@ describe('profile avatar filename content filtering', () => {
     });
     expect(readFileSpy).not.toHaveBeenCalled();
     expect(resizeAvatar).not.toHaveBeenCalled();
+    expect(processAvatar).not.toHaveBeenCalled();
+    expect(unlinkSpy).toHaveBeenCalledWith('/tmp/avatar.png');
+  });
+
+  it('answers with the decryption error before reading or storing the image', async () => {
+    const { decryptTarsFileInPlaceIfNeeded } = require('@librechat/api');
+    decryptTarsFileInPlaceIfNeeded.mockRejectedValueOnce(
+      Object.assign(new Error('denied'), {
+        name: 'TarsFileDecryptionError',
+        userErrorStatusCode: 422,
+      }),
+    );
+    const res = createResponse();
+
+    await uploadAvatar(createRequest({}), res);
+
+    expect(res.status).toHaveBeenCalledWith(422);
+    expect(res.json).toHaveBeenCalledWith({ message: 'denied' });
+    expect(readFileSpy).not.toHaveBeenCalled();
     expect(processAvatar).not.toHaveBeenCalled();
     expect(unlinkSpy).toHaveBeenCalledWith('/tmp/avatar.png');
   });

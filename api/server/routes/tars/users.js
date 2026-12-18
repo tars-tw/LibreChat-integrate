@@ -145,11 +145,14 @@ router.post('/users/import', requireTarsAdmin, upload.single('file'), async (req
   }
 
   try {
-    const { ok, status, body } = await bulkImportTarsUsers({
-      buffer: req.file.buffer,
-      filename: req.file.originalname,
-      mimetype: req.file.mimetype,
-    });
+    const { ok, status, body } = await bulkImportTarsUsers(
+      {
+        buffer: req.file.buffer,
+        filename: req.file.originalname,
+        mimetype: req.file.mimetype,
+      },
+      req.user.tarsId,
+    );
     if (ok) {
       tarsSharing.requestSync();
       workflowTransfer.requestSweep();

@@ -24,6 +24,7 @@ import {
 } from '../SettingsTabs/Speech/STT';
 import { EngineSTTSetting, EngineTTSSetting, SpeechInputPresetSetting } from './SpeechControls';
 import { showTarsMemoryRecallAtom } from '~/components/SidePanel/Memories/Tars/store';
+import DecryptionCredentialsForm from '~/components/Tars/DecryptionCredentialsForm';
 import EnableTwoFactorItem from '../SettingsTabs/Account/TwoFactorAuthentication';
 import LangfuseConnection from '../SettingsTabs/Integrations/LangfuseConnection';
 import ClockFormatSelector from '../SettingsTabs/General/ClockFormatSelector';
@@ -850,6 +851,14 @@ export const registry: SettingEntry[] = [
     keywords: ['passkey', 'webauthn', 'fido', 'security key', 'passwordless'],
     show: (ctx) => ctx.passkeyLoginEnabled,
     Component: Passkeys,
+  },
+  {
+    id: 'tarsFileDecryption',
+    tab: ACCOUNT,
+    section: 'security',
+    labelKey: 'com_ui_tars_decrypt_user_title',
+    keywords: ['decrypt', 'drm', 'token', 'igef', 'file'],
+    Component: DecryptionCredentialsForm,
   },
   // Account · Connected accounts
   {

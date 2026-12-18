@@ -124,6 +124,11 @@ const loadNotificationsView = () =>
     Component: m.NotificationsView,
   }));
 
+const loadFileDecryptionView = () =>
+  import('~/components/Admin/Tars/FileDecryption').then((m) => ({
+    Component: m.FileDecryptionView,
+  }));
+
 const loadAuditMessagesView = () =>
   import('~/components/Admin/Tars/Audit').then((m) => ({
     Component: m.AuditView,
@@ -507,6 +512,10 @@ export const router = createBrowserRouter(
                 {
                   path: 'admin/notifications',
                   lazy: loadNotificationsView,
+                },
+                {
+                  path: 'admin/file-decryption',
+                  lazy: loadFileDecryptionView,
                 },
                 {
                   path: 'admin/issues',

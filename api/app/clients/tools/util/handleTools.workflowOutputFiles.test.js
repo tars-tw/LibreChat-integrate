@@ -1,5 +1,6 @@
-/** TARS: guards the Workflow file downloader passed to `attachMCPFileOutputs` in `loadTools` across
- *  upstream rebases. Without it every file Langflow returns as a link is dropped. */
+/** TARS: guards the Workflow file downloader and the decryptor passed to `attachMCPFileOutputs` in
+ *  `loadTools` across upstream rebases. Without the first every file Langflow returns as a link is
+ *  dropped; without the second an encrypted file a tool returns is read and saved as ciphertext. */
 const mockCreateMCPTool = jest.fn();
 
 jest.mock('~/models', () => ({
@@ -91,5 +92,66 @@ describe('loadTools — Workflow output files', () => {
       expect.objectContaining({ headers: { 'x-api-key': 'sys-key' } }),
     );
     expect(fileArtifactBuffer(artifact.mcp_files[0]).toString()).toBe('zip-bytes');
+  });
+  it('decrypts an encrypted file a tool returns before it is read or saved', async () => {
+    process.env.TARS_AUTH_URL = 'http://tars.test:5000';
+    const plain = Buffer.from('PK\u0003\u0004 workbook');
+    const policy = {
+      enabled: true,
+      trigger_mode: 'magic_bytes',
+      magic_headers: [{ offset: 0, format: 'ascii', value: 'IGEF' }],
+      scopes: { librechat_chat: true },
+    };
+    const sysConfig = [{ key: 'KEY_LANGFLOW_API_KEY', value: 'svc-key', status: 'active' }];
+    const json = (body) =>
+      new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    global.fetch = jest.fn(async (url) => {
+      const target = String(url);
+      if (target.endsWith('/api/settings/list_sys_configs')) {
+        return json(sysConfig);
+      }
+      if (target.endsWith('/api/langflow-service/files/decryption-policy')) {
+        return json({ success: true, data: policy });
+      }
+      if (target.endsWith('/api/langflow-service/files/decrypt')) {
+        return new Response(plain, { headers: { 'X-TARS-Decrypt-Status': 'decrypted' } });
+      }
+      throw new Error(`unexpected fetch ${target}`);
+    });
+    const encrypted = Buffer.concat([Buffer.from('IGEF'), plain]);
+    mockCreateMCPTool.mockResolvedValue({
+      name: TOOL,
+      mcp: true,
+      mcpRawServerName: SERVER,
+      func: async () => [
+        'Done',
+        {
+          mcp_files: [
+            {
+              filename: 'report.zip',
+              mimeType: 'application/zip',
+              data: encrypted.toString('base64'),
+              bytes: encrypted.byteLength,
+              attachment: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    const { loadedTools } = await loadTools({
+      user: 'user-1',
+      tools: [TOOL],
+      functions: true,
+      options: { req: { user: { id: 'user-1', tarsId: 'tars-9' }, body: {}, config: {} } },
+    });
+    const [, artifact] = await loadedTools[0].func({}, undefined, { toolCall: { id: 'call_2' } });
+
+    expect(fileArtifactBuffer(artifact.mcp_files[0])).toEqual(plain);
+    const decryptCall = global.fetch.mock.calls.find(([url]) =>
+      String(url).endsWith('/api/langflow-service/files/decrypt'),
+    );
+    expect(decryptCall[1].headers['X-TARS-Source-Channel']).toBe('librechat_mcp_output');
+    expect(decryptCall[1].headers['X-TARS-User-Id']).toBe('tars-9');
   });
 });
