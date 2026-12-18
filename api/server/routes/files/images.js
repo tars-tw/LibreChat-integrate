@@ -16,6 +16,8 @@ const {
   hasActiveFilePolicy,
   sanitizeFilename,
   checkToolResourceUploadPermission,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
 } = require('@librechat/api');
 const {
   hasActivePiiPatterns,
@@ -136,6 +138,12 @@ router.post('/', async (req, res) => {
       return res.status(403).json({ message: 'Forbidden: Insufficient permissions' });
     }
 
+    await decryptTarsFileInPlaceIfNeeded(req.file, {
+      tarsUserId: req.user?.tarsId,
+      sourceChannel: 'librechat_image',
+      configOverride: req.config?.config?.tars?.fileDecryption,
+    });
+
     await assertUploadContentAllowed({
       filters: req.config?.filters,
       file: req.file,
@@ -194,12 +202,27 @@ router.post('/', async (req, res) => {
     const contentProtectionActive =
       hasActiveFilePolicy(req.config?.filters) ||
       hasActivePiiPatterns(req.config?.messageFilter?.pii);
-    const message = resolveUploadErrorMessage(
-      error,
-      'Error processing file',
-      contentProtectionActive,
-    );
-    sendUploadErrorResponse({ error, res, sseStream, message, metadata });
+    const message = isTarsFileDecryptionError(error)
+      ? error.message
+      : resolveUploadErrorMessage(error, 'Error processing file', contentProtectionActive);
+    const userErrorStatusCode = error?.userErrorStatusCode;
+    const errorStatusCode =
+      Number.isInteger(userErrorStatusCode) &&
+      userErrorStatusCode >= 400 &&
+      userErrorStatusCode <= 599
+        ? userErrorStatusCode
+        : 500;
+    if (sseStream) {
+      sseStream.sendError({
+        message,
+        code: errorStatusCode,
+        temp_file_id: metadata.temp_file_id,
+        tool_resource: metadata.tool_resource,
+        display_to_user: true,
+      });
+    } else {
+      res.status(errorStatusCode).json({ message });
+    }
   } finally {
     try {
       await removeStagedUpload(req.file.path);

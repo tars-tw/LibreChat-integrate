@@ -20,9 +20,8 @@ const {
   contentFilterBlockResponse,
   contentFilterUninspectableResponse,
   getBlockedUninspectableFileField,
-  getBlockedUninspectableSTTErrorField,
-  handleSTTServiceError,
-  removeStagedUpload,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
 } = require('@librechat/api');
 const {
   STTProviders,
@@ -348,6 +347,13 @@ class STTService {
         }
       }
 
+      // Decrypt before STT so decryption errors are not misclassified as uninspectable transcripts.
+      await decryptTarsFileInPlaceIfNeeded(req.file, {
+        tarsUserId: req.user?.tarsId,
+        sourceChannel: 'librechat_stt',
+        configOverride: req.config?.config?.tars?.fileDecryption,
+      });
+
       let text;
       try {
         const audioBuffer = await fs.readFile(req.file.path);
@@ -394,7 +400,15 @@ class STTService {
       }
       res.json({ text });
     } catch (error) {
-      handleSTTServiceError(error, res);
+      if (isTarsFileDecryptionError(error)) {
+        res.status(error.userErrorStatusCode).json({ message: error.message });
+        return;
+      }
+      logger.error(
+        '[STT] An error occurred while processing the audio:',
+        getSafeErrorMetadata(error),
+      );
+      res.sendStatus(500);
     } finally {
       try {
         await removeStagedUpload(req.file.path);

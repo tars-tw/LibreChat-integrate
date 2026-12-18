@@ -5,6 +5,7 @@ import type { MCPFileToolCandidate } from './tool';
 import type { MCPLinkFetchResult } from './links';
 import type { MCPFileArtifact } from '../types';
 import { attachMCPFileOutputs, processMCPFileOutput, readMCPFileText } from './tool';
+import { fileArtifactBuffer } from './artifact';
 import { formatToolContent } from '../parsers';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
@@ -645,5 +646,150 @@ describe('out-of-band deferred files', () => {
     expect(content).toContain('File "declared_big.zip" (500 bytes) exceeds the 100-byte limit');
     expect(content).toContain('File "streamed_big.zip" (120 bytes) exceeds the 100-byte limit');
     expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
+  });
+});
+
+describe('encrypted files (decrypt)', () => {
+  const ENCRYPTED = Buffer.from('IGEF');
+  const encrypt = (plain: Buffer): Buffer => Buffer.concat([ENCRYPTED, plain]);
+  /** Strips the signature as pwc_tars would; a plain file comes back as the same Buffer. */
+  const decrypt = jest.fn(async (buffer: Buffer) =>
+    buffer.subarray(0, 4).equals(ENCRYPTED) ? buffer.subarray(4) : buffer,
+  );
+  const refuse = jest.fn(async () => {
+    throw new Error('檔案解密失敗');
+  });
+
+  beforeEach(() => {
+    decrypt.mockClear();
+    refuse.mockClear();
+  });
+
+  it('reads and saves the plaintext of an encrypted inline file', async () => {
+    const expected = (await readMCPFileText(docxFile())) ?? '';
+    const encrypted = encrypt(sampleDocx);
+
+    const [content, artifact] = (await processMCPFileOutput(
+      [
+        '',
+        {
+          mcp_files: [
+            docxFile({ data: encrypted.toString('base64'), bytes: encrypted.byteLength }),
+            zipFile,
+          ],
+        },
+      ],
+      { decrypt },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(decrypt).toHaveBeenCalledWith(encrypted, 'sample.docx');
+    expect(content).toContain(expected.trim().slice(0, 40));
+    const [docx, zip] = artifact.mcp_files;
+    expect(fileArtifactBuffer(docx)).toEqual(sampleDocx);
+    expect(docx.bytes).toBe(sampleDocx.byteLength);
+    expect(zip).toBe(zipFile);
+  });
+
+  it('drops a file that cannot be decrypted, says why, and keeps the rest', async () => {
+    const [content, artifact] = (await processMCPFileOutput(
+      ['Done', { mcp_files: [docxFile(), zipFile] }],
+      {
+        decrypt: jest.fn(async (buffer: Buffer, name: string) =>
+          name === 'bundle.zip' ? buffer : refuse(),
+        ),
+      },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(content).toContain(
+      'File "sample.docx" is encrypted and could not be decrypted (檔案解密失敗); it was not saved.',
+    );
+    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
+  });
+
+  it('decrypts a downloaded Workflow file and a fetched link before reading them', async () => {
+    const workbook = Buffer.from('PK\u0003\u0004 workbook');
+    const link = 'https://reports.example.com/dl?id=46';
+    const fetchLink = jest.fn(
+      async (): Promise<MCPLinkFetchResult> => ({
+        ok: true,
+        file: { filename: 'report.xlsx', mimeType: 'application/zip', buffer: encrypt(workbook) },
+      }),
+    );
+    const downloadWorkflowFile = jest.fn(async () => ({
+      ok: true as const,
+      buffer: encrypt(sampleDocx),
+    }));
+
+    const [content, artifact] = (await processMCPFileOutput(
+      [
+        JSON.stringify({ download_url: link }),
+        {
+          mcp_files: [
+            {
+              filename: 'sample.docx',
+              mimeType: DOCX,
+              data: '',
+              bytes: sampleDocx.byteLength + 4,
+              downloadPath: '/api/v1/tars/output-files/x/sample.docx?exp=1&sig=s',
+              attachment: true,
+            },
+          ],
+        },
+      ],
+      { decrypt, downloadWorkflowFile, fetchLink },
+    )) as [string, { mcp_files: MCPFileArtifact[] }];
+
+    expect(content).toContain('Text of "sample.docx":');
+    expect(content).toContain('[attached file: report.xlsx]');
+    expect(artifact.mcp_files.map((file) => fileArtifactBuffer(file))).toEqual([
+      sampleDocx,
+      workbook,
+    ]);
+  });
+
+  it('keeps a link it cannot decrypt as a link and saves nothing for it', async () => {
+    const link = 'https://reports.example.com/dl?id=47';
+    const fetchLink = jest.fn(
+      async (): Promise<MCPLinkFetchResult> => ({
+        ok: true,
+        file: {
+          filename: 'report.xlsx',
+          mimeType: 'application/zip',
+          buffer: encrypt(Buffer.from('PK')),
+        },
+      }),
+    );
+
+    const [content, artifact] = (await processMCPFileOutput([`See ${link}`, undefined], {
+      decrypt: refuse,
+      fetchLink,
+    })) as [string, { mcp_files?: MCPFileArtifact[] } | undefined];
+
+    expect(content).toContain(link);
+    expect(content).toContain('File "report.xlsx" is encrypted and could not be decrypted');
+    expect(artifact?.mcp_files).toBeUndefined();
+  });
+
+  it('never decrypts a text body offered as a file', async () => {
+    await processMCPFileOutput(
+      [
+        '',
+        {
+          mcp_files: [
+            {
+              filename: 'a.csv',
+              mimeType: 'text/csv',
+              data: '',
+              bytes: 3,
+              text: 'a,b',
+              candidate: true,
+            },
+          ],
+        },
+      ],
+      { decrypt },
+    );
+
+    expect(decrypt).not.toHaveBeenCalled();
   });
 });

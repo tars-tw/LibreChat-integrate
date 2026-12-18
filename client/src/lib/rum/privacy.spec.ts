@@ -31,6 +31,24 @@ it('keeps chat and other ordinary application routes recordable', () => {
   expect(isReplayRouteAllowed('/search')).toBe(true);
 });
 
+it('treats TARS file decryption endpoints as credential routes', () => {
+  expect(
+    isCredentialRequest({
+      'http.url': 'https://librechat.example/api/tars/file-decryption/config',
+    }),
+  ).toBe(true);
+  expect(
+    isCredentialRequest({
+      'http.url': 'https://librechat.example/app/api/tars/file-decryption/user-settings',
+    }),
+  ).toBe(true);
+  expect(
+    isCredentialRequest({
+      'http.url': 'https://librechat.example/api/tars/file-decryption/test-health',
+    }),
+  ).toBe(true);
+});
+
 it('strips credentials, query strings and fragments without changing useful URL paths', () => {
   expect(sanitizeTelemetryUrl(url)).toBe('https://librechat.example/c/new');
   expect(sanitizeTelemetryUrl(`/c/new?tempToken=${secret}#${secret}`)).toBe('/c/new');

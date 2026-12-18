@@ -13,6 +13,7 @@ import {
   deleteTarsUser,
   updateTarsUser,
   sendTarsHeartbeat,
+  bulkImportTarsUsers,
   resetTarsUserPassword,
   unlockTarsUserLogin,
   bulkUpdateTarsUsers,
@@ -398,5 +399,16 @@ describe('fetchTarsAdWhitelist', () => {
   it('returns [] when no LDAP config is present', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { data: [] }));
     await expect(fetchTarsAdWhitelist('u1', BASE_URL)).resolves.toEqual([]);
+  });
+});
+
+describe('bulkImportTarsUsers', () => {
+  it('names the admin, so a decrypted workbook is audited under them', async () => {
+    const fetchSpy = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, {}));
+    const file = { buffer: Buffer.from('IGEFx'), filename: 'users.xlsx', mimetype: 'text/plain' };
+    await expect(bulkImportTarsUsers(file, 'admin-1', BASE_URL)).resolves.toMatchObject({
+      ok: true,
+    });
+    expect((fetchSpy.mock.calls[0][1]?.body as FormData).get('operator_id')).toBe('admin-1');
   });
 });
