@@ -76,23 +76,25 @@ const TARS_GATEWAY_ENDPOINTS = [
 ] as const satisfies readonly TarsLiteLLMEndpoint[];
 
 /** A default endpoint's entry as the endpoint config service builds it; `false` is off. */
-export interface DefaultEndpointEntry {
+export type DefaultEndpointEntry = {
   userProvide: boolean;
   userProvideURL?: boolean;
-}
+};
 
 /**
  * The default endpoints with OpenAI, Anthropic and Google on, asking no user for a key or URL,
  * whenever pwc_tars is configured: their models come from the gateway pwc_tars's sys_config
  * names, so no `.env` key is needed to enable them and none set there is used.
  */
-export function withTarsGatewayEndpoints<T extends DefaultEndpointEntry>(
-  endpoints: Readonly<Record<string, T | false | undefined>>,
-): Record<string, T | DefaultEndpointEntry | false | undefined> {
+export function withTarsGatewayEndpoints<T extends object = DefaultEndpointEntry>(
+  endpoints: Readonly<Record<string, T | false | null | undefined>>,
+): Record<string, T | DefaultEndpointEntry | false | null | undefined> {
   if (!isTarsConfigured()) {
     return { ...endpoints };
   }
-  const result: Record<string, T | DefaultEndpointEntry | false | undefined> = { ...endpoints };
+  const result: Record<string, T | DefaultEndpointEntry | false | null | undefined> = {
+    ...endpoints,
+  };
   for (const endpoint of TARS_GATEWAY_ENDPOINTS) {
     result[endpoint] = { userProvide: false };
   }
