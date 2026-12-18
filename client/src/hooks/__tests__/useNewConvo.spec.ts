@@ -176,6 +176,7 @@ jest.mock('~/data-provider', () => ({
   useGetFiles: () => ({ data: mockFileList }),
   useGetFileConfig: () => ({ data: null }),
   useGetAgentByIdQuery: () => ({ data: undefined }),
+  useTarsFileDecryptionPolicyQuery: () => ({ data: undefined }),
   useUploadFileMutation: (options) => {
     mockUploadOptions = options;
     return { mutate: mockUploadFile };
