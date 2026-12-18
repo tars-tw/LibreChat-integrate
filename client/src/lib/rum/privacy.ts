@@ -53,6 +53,7 @@ const CREDENTIAL_ROUTES = [
   /\/api\/channels\/workspaces\/connect\/?$/i,
   /\/api\/channels\/links\/(?:preview|accept)\/?$/i,
   /\/api\/agents\/[^/]+\/channels\/[^/]+\/?$/i,
+  /\/api\/tars\/file-decryption(?:\/|$)/i,
 ];
 
 /** Match the request URL, not the current page, so buffered auth calls stay protected. */

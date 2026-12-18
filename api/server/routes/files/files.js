@@ -30,6 +30,8 @@ const {
   resolveDownloadPath,
   pipeToResponse,
   renderOfficePreview,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
 } = require('@librechat/api');
 const {
   isUUID,
@@ -883,6 +885,12 @@ const handleFileUpload = async (req, res) => {
       return;
     }
 
+    await decryptTarsFileInPlaceIfNeeded(req.file, {
+      tarsUserId: req.user?.tarsId,
+      sourceChannel: 'librechat_chat',
+      configOverride: req.config?.config?.tars?.fileDecryption,
+    });
+
     await assertUploadContentAllowed({
       filters: req.config?.filters,
       file: req.file,
@@ -922,11 +930,9 @@ const handleFileUpload = async (req, res) => {
     const contentProtectionActive =
       hasActiveFilePolicy(req.config?.filters) ||
       hasActivePiiPatterns(req.config?.messageFilter?.pii);
-    const message = resolveUploadErrorMessage(
-      error,
-      'Error processing file',
-      contentProtectionActive,
-    );
+    const message = isTarsFileDecryptionError(error)
+      ? error.message
+      : resolveUploadErrorMessage(error, 'Error processing file', contentProtectionActive);
     logger.error('[/files] Error processing file:', getSafeErrorMetadata(error));
 
     try {

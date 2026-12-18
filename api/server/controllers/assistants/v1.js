@@ -12,6 +12,8 @@ const {
   resolveAssistantAvatarIdentity,
   commitAssistantAvatar,
   createAssistantRetriever,
+  decryptTarsFileInPlaceIfNeeded,
+  isTarsFileDecryptionError,
 } = require('@librechat/api');
 const { FileContext } = require('librechat-data-provider');
 const {
@@ -431,6 +433,12 @@ const uploadAssistantAvatar = async (req, res) => {
       getUserById,
     });
 
+    await decryptTarsFileInPlaceIfNeeded(req.file, {
+      tarsUserId: req.user?.tarsId,
+      sourceChannel: 'librechat_avatar',
+      configOverride: req.config?.config?.tars?.fileDecryption,
+    });
+
     const updatedAssistant = await commitAssistantAvatar(
       {
         req,
@@ -464,6 +472,9 @@ const uploadAssistantAvatar = async (req, res) => {
     );
     res.status(201).json(updatedAssistant);
   } catch (error) {
+    if (isTarsFileDecryptionError(error)) {
+      return res.status(error.userErrorStatusCode).json({ message: error.message });
+    }
     const message = 'An error occurred while updating the Assistant Avatar';
     logger.error(message, error);
     res.status(getAssistantErrorStatus(error)).json({ message });

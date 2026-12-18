@@ -2388,6 +2388,53 @@ export const updateTarsSysConfig = (
   return request.put(endpoints.tarsSysConfigs(), data);
 };
 
+export const getTarsFileDecryptionConfig = (): Promise<{ data: t.TTarsDecryptSettings }> =>
+  request.get(endpoints.tarsFileDecryptionConfig());
+
+export const saveTarsFileDecryptionConfig = (
+  data: t.TTarsDecryptSettingsInput,
+): Promise<{ data: t.TTarsDecryptSettings; message?: string }> =>
+  request.put(endpoints.tarsFileDecryptionConfig(), data);
+
+export const getTarsFileDecryptionVariables = (): Promise<{ data: t.TTarsDecryptVariable[] }> =>
+  request.get(endpoints.tarsFileDecryptionVariables());
+
+export const testTarsFileDecryptionHealth = (
+  data: t.TTarsDecryptSettingsInput,
+): Promise<{ data: t.TTarsDecryptHealthResult }> =>
+  request.post(endpoints.tarsFileDecryptionTestHealth(), data);
+
+export const testTarsFileDecryptionFile = (
+  formData: FormData,
+): Promise<{ data: t.TTarsDecryptTestResult }> =>
+  request.postMultiPart(endpoints.tarsFileDecryptionTestDecrypt(), formData);
+
+export const getTarsFileDecryptionLogs = (params?: {
+  page?: number;
+  page_size?: number;
+  status?: string;
+  source_channel?: string;
+  search?: string;
+}): Promise<{ data: t.TTarsDecryptLogPage }> =>
+  request.get(endpoints.tarsFileDecryptionLogs(params));
+
+export const getTarsFileDecryptionPolicy = (): Promise<{ data: t.TTarsDecryptPolicy }> =>
+  request.get(endpoints.tarsFileDecryptionPolicy());
+
+export const getTarsFileDecryptionUserSettings = (): Promise<{
+  data: t.TTarsDecryptUserSetting;
+}> => request.get(endpoints.tarsFileDecryptionUserSettings());
+
+export const saveTarsFileDecryptionUserSettings = (
+  data: t.TTarsDecryptUserSettingInput,
+): Promise<{ data: t.TTarsDecryptUserSetting; message?: string }> =>
+  request.put(endpoints.tarsFileDecryptionUserSettings(), data);
+
+export const clearTarsFileDecryptionUserSettings = (): Promise<{
+  data: t.TTarsDecryptUserSetting;
+  message?: string;
+}> => request.delete(endpoints.tarsFileDecryptionUserSettings());
+
 /* 通知設定 — pwc_tars `/api/notification`, admin only. Every reply is `{ data, message }`. */
 type NotificationReply<T> = Promise<t.TTarsNotificationReply<T>>;
 

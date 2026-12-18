@@ -1671,3 +1671,28 @@ export type TLangfusePromptSyncResult = {
    *  possible outcome. */
   complete?: boolean;
 };
+
+export type {
+  TTarsDecryptAuthType,
+  TTarsDecryptCaInfo,
+  TTarsDecryptFailurePolicy,
+  TTarsDecryptHealthResult,
+  TTarsDecryptKeyValue,
+  TTarsDecryptLogEntry,
+  TTarsDecryptLogPage,
+  TTarsDecryptMagicHeader,
+  TTarsDecryptPolicy,
+  TTarsDecryptRequestBodyMode,
+  TTarsDecryptResponseBodyMode,
+  TTarsDecryptScopes,
+  TTarsDecryptSettings,
+  TTarsDecryptSettingsInput,
+  TTarsDecryptTestResult,
+  TTarsDecryptTlsMode,
+  TTarsDecryptTokenMode,
+  TTarsDecryptTriggerMode,
+  TTarsDecryptUserIdMode,
+  TTarsDecryptUserSetting,
+  TTarsDecryptUserSettingInput,
+  TTarsDecryptVariable,
+} from './tars';

@@ -22,6 +22,7 @@ export * from './keys';
 export * from './databases';
 export * from './datasets';
 export * from './datasource';
+export * from './decryption';
 export * from './filesystems';
 export * from './fileServerTimeout';
 export * from './knowledge';

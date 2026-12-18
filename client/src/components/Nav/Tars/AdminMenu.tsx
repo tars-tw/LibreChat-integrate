@@ -18,6 +18,7 @@ import {
   KeyRound,
   KeySquare,
   List,
+  LockKeyholeOpen,
   MessageSquareText,
   MessageSquareWarning,
   Server,
@@ -215,6 +216,14 @@ export const ADMIN_MENU: AdminMenuNode[] = [
         group: 'system',
         adminOnly: true,
         path: '/admin/notifications',
+      },
+      {
+        labelKey: 'com_ui_tars_nav_file_decryption',
+        icon: LockKeyholeOpen,
+        key: 'admin.system_settings',
+        group: 'system',
+        adminOnly: true,
+        path: '/admin/file-decryption',
       },
       {
         labelKey: 'com_ui_tars_nav_model_keys',

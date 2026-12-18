@@ -56,6 +56,8 @@ jest.mock('@librechat/api', () => ({
     source: 'file',
     field,
   })),
+  decryptTarsFileInPlaceIfNeeded: jest.fn(async () => ({ decrypted: false, status: 'skipped' })),
+  isTarsFileDecryptionError: jest.fn((err) => err?.name === 'TarsFileDecryptionError'),
 }));
 jest.mock('librechat-data-provider', () => ({
   ...jest.requireActual('librechat-data-provider'),
@@ -533,6 +535,24 @@ describe('STT transcript content filtering', () => {
 
     expect(inspectContent).not.toHaveBeenCalled();
     expect(res.json).toHaveBeenCalledWith({ text: 'submitted transcript' });
+  });
+
+  it('answers with the decryption error and transcribes nothing when decryption is refused', async () => {
+    const { decryptTarsFileInPlaceIfNeeded } = require('@librechat/api');
+    decryptTarsFileInPlaceIfNeeded.mockRejectedValueOnce(
+      Object.assign(new Error('denied'), {
+        name: 'TarsFileDecryptionError',
+        userErrorStatusCode: 428,
+      }),
+    );
+    const service = createService('');
+    const res = createResponse();
+
+    await service.processSpeechToText(createRequest({}), res);
+
+    expect(res.status).toHaveBeenCalledWith(428);
+    expect(res.json).toHaveBeenCalledWith({ message: 'denied' });
+    expect(service.sttRequest).not.toHaveBeenCalled();
   });
 
   it('logs only bounded metadata when speech processing fails', async () => {

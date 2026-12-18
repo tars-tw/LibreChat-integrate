@@ -1161,6 +1161,14 @@ export const tarsConfigSchema = z.object({
         .default(7 * 24 * 60 * 60 * 1000),
     })
     .prefault({}),
+  /** Enterprise file decryption integration (single global API configured in pwc_tars). */
+  fileDecryption: z
+    .object({
+      enabled: z.boolean().default(true),
+      policyCacheTtlMs: z.number().int().min(1000).max(300_000).default(30_000),
+      timeoutMs: z.number().int().min(5000).max(900_000).default(120_000),
+    })
+    .prefault({}),
 });
 
 /** The audit report's agent filter value for chats that ran no saved agent. */
@@ -1197,6 +1205,341 @@ export type TTarsConfig = z.infer<typeof tarsConfigSchema>;
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
 export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];
+export type TTarsFileDecryptionConfig = z.infer<typeof tarsConfigSchema>['fileDecryption'];
+
+export type TTarsDecryptTlsMode = 'custom_ca' | 'system' | 'insecure_skip_verify';
+export type TTarsDecryptAuthType = 'bearer' | 'api_key_header' | 'basic' | 'none';
+export type TTarsDecryptTokenMode = 'shared' | 'user_optional' | 'user_required';
+export type TTarsDecryptUserIdMode = 'fixed' | 'user_optional' | 'user_required';
+export type TTarsDecryptTriggerMode = 'magic_bytes' | 'always';
+export type TTarsDecryptFailurePolicy = 'fail_closed' | 'fallback_original';
+export type TTarsDecryptRequestBodyMode = 'raw_binary' | 'multipart_form' | 'json_base64';
+export type TTarsDecryptResponseBodyMode = 'raw_binary' | 'json_base64';
+
+export interface TTarsDecryptMagicHeader {
+  offset: number;
+  format: 'ascii' | 'hex';
+  value: string;
+}
+
+export interface TTarsDecryptKeyValue {
+  name: string;
+  value: string;
+}
+
+export interface TTarsDecryptCaInfo {
+  count?: number;
+  subject?: string;
+  issuer?: string;
+  not_before?: string;
+  not_after?: string;
+  is_expired?: boolean;
+  days_remaining?: number;
+  fingerprint_sha256?: string;
+  error?: string;
+}
+
+export interface TTarsDecryptScopes {
+  librechat_chat: boolean;
+  kb_upload: boolean;
+  file_server_sync: boolean;
+  tars_chat: boolean;
+  workflow: boolean;
+  admin_imports: boolean;
+}
+
+/** The non-secret decryption rules pwc_tars publishes, which every caller checks a file against first. */
+export interface TTarsDecryptPolicy {
+  enabled: boolean;
+  trigger_mode: TTarsDecryptTriggerMode;
+  magic_headers: TTarsDecryptMagicHeader[];
+  include_extensions: string[];
+  exclude_extensions: string[];
+  scopes: Partial<TTarsDecryptScopes>;
+  max_file_bytes: number;
+  on_failure: TTarsDecryptFailurePolicy;
+}
+
+/** Off: nothing is decrypted. */
+export const TARS_DECRYPT_DISABLED_POLICY: TTarsDecryptPolicy = {
+  enabled: false,
+  trigger_mode: 'magic_bytes',
+  magic_headers: [],
+  include_extensions: [],
+  exclude_extensions: ['key'],
+  scopes: {},
+  max_file_bytes: 100 * 1024 * 1024,
+  on_failure: 'fail_closed',
+};
+
+/**
+ * Applies while pwc_tars has never answered: a file with the default signature is still treated as
+ * encrypted, so it is refused rather than used as ciphertext.
+ */
+export const TARS_DECRYPT_UNKNOWN_POLICY: TTarsDecryptPolicy = {
+  ...TARS_DECRYPT_DISABLED_POLICY,
+  enabled: true,
+  magic_headers: [{ offset: 0, format: 'ascii', value: 'IGEF' }],
+};
+
+/** Every LibreChat channel shares pwc_tars's `librechat_chat` scope switch. */
+const TARS_DECRYPT_CHANNEL_SCOPES: Record<string, keyof TTarsDecryptScopes> = {
+  librechat_chat: 'librechat_chat',
+  librechat_image: 'librechat_chat',
+  librechat_avatar: 'librechat_chat',
+  librechat_stt: 'librechat_chat',
+  librechat_skill: 'librechat_chat',
+  librechat_convo_import: 'librechat_chat',
+  librechat_mcp_output: 'librechat_chat',
+};
+
+const HEX_PATTERN = /^[0-9a-f]+$/i;
+
+const ruleOffset = (rule: TTarsDecryptMagicHeader): number =>
+  typeof rule.offset === 'number' && Number.isInteger(rule.offset) && rule.offset >= 0
+    ? rule.offset
+    : 0;
+
+/** A rule's bytes, or `null` for one that is empty or malformed (hex as strict as Python's `bytes.fromhex`). */
+function tarsDecryptRuleBytes(rule: TTarsDecryptMagicHeader | undefined): Uint8Array | null {
+  if (!rule?.value) {
+    return null;
+  }
+  if (rule.format !== 'hex') {
+    return new TextEncoder().encode(rule.value);
+  }
+  const cleaned = rule.value.replace(/\s+/g, '');
+  if (cleaned.length === 0 || cleaned.length % 2 !== 0 || !HEX_PATTERN.test(cleaned)) {
+    return null;
+  }
+  const bytes = new Uint8Array(cleaned.length / 2);
+  for (let i = 0; i < bytes.length; i++) {
+    bytes[i] = parseInt(cleaned.slice(i * 2, i * 2 + 2), 16);
+  }
+  return bytes;
+}
+
+/** How many leading bytes of a file the policy's signature rules need to see. */
+export function tarsDecryptProbeBytes(policy: TTarsDecryptPolicy): number {
+  let maxEnd = 64;
+  for (const rule of policy.magic_headers ?? []) {
+    const bytes = tarsDecryptRuleBytes(rule);
+    if (bytes) {
+      maxEnd = Math.max(maxEnd, ruleOffset(rule) + bytes.length);
+    }
+  }
+  return maxEnd;
+}
+
+const normalizeExtensions = (list: unknown): string[] =>
+  Array.isArray(list)
+    ? list
+        .map((item) =>
+          typeof item === 'string' ? item.trim().toLowerCase().replace(/^\./, '') : '',
+        )
+        .filter(Boolean)
+    : [];
+
+function extensionOf(filename: string): string {
+  const base = (filename || '').split(/[\\/]/).pop() ?? '';
+  const dot = base.lastIndexOf('.');
+  return dot > 0 ? base.slice(dot + 1).toLowerCase() : '';
+}
+
+/**
+ * Whether a file needs decryption, from its first bytes and its name. Must agree with
+ * `matches_trigger` in pwc_tars (`apps/services/file_decryption/service.py`) and `matches_policy`
+ * in langflow_tars (`lfx/base/tars/decryption.py`).
+ */
+export function matchesTarsDecryptPolicy(
+  head: Uint8Array,
+  filename: string,
+  channel: string,
+  policy: TTarsDecryptPolicy,
+): boolean {
+  if (!policy.enabled) {
+    return false;
+  }
+  const scopeKey = TARS_DECRYPT_CHANNEL_SCOPES[channel] ?? 'librechat_chat';
+  if (policy.scopes?.[scopeKey] === false) {
+    return false;
+  }
+  const ext = extensionOf(filename);
+  if (ext && normalizeExtensions(policy.exclude_extensions).includes(ext)) {
+    return false;
+  }
+  const include = normalizeExtensions(policy.include_extensions);
+  if (include.length > 0 && (!ext || !include.includes(ext))) {
+    return false;
+  }
+  if (policy.trigger_mode === 'always') {
+    return true;
+  }
+  return (policy.magic_headers ?? []).some((rule) => {
+    const pattern = tarsDecryptRuleBytes(rule);
+    const offset = ruleOffset(rule);
+    if (!pattern || head.length < offset + pattern.length) {
+      return false;
+    }
+    return pattern.every((byte, i) => head[offset + i] === byte);
+  });
+}
+
+export interface TTarsDecryptSettings {
+  id: string;
+  is_enabled: boolean;
+  decrypt_url: string;
+  http_method: 'POST' | 'PUT';
+  health_check_url: string;
+  health_check_method: 'GET' | 'POST' | 'HEAD';
+  timeout_seconds: number;
+  max_file_size_mb: number;
+  retry_count: number;
+  tls_mode: TTarsDecryptTlsMode;
+  has_custom_ca: boolean;
+  custom_ca_info: TTarsDecryptCaInfo | null;
+  auth_type: TTarsDecryptAuthType;
+  token_mode: TTarsDecryptTokenMode;
+  auth_config: Record<string, string>;
+  has_secret: boolean;
+  secret_preview?: string | null;
+  has_default_token: boolean;
+  user_id_config: {
+    mode: TTarsDecryptUserIdMode;
+    default_value: string;
+    fallback_value: string;
+  };
+  trigger_config: {
+    mode: TTarsDecryptTriggerMode;
+    magic_headers: TTarsDecryptMagicHeader[];
+    include_extensions: string[];
+    exclude_extensions: string[];
+    on_failure: TTarsDecryptFailurePolicy;
+  };
+  request_config: {
+    body_mode: TTarsDecryptRequestBodyMode;
+    content_type: string;
+    headers: TTarsDecryptKeyValue[];
+    query_params: TTarsDecryptKeyValue[];
+    multipart: {
+      file_field: string;
+      extra_fields: TTarsDecryptKeyValue[];
+    };
+    json_template: string;
+  };
+  response_config: {
+    body_mode: TTarsDecryptResponseBodyMode;
+    json_data_path: string;
+    passthrough_status_codes: number[];
+    error_message_paths: string[];
+  };
+  scopes: TTarsDecryptScopes;
+  last_test_at: string | null;
+  last_test_status: 'success' | 'failed' | null;
+  last_test_detail: Record<string, unknown> | null;
+  updated_at: string | null;
+  updated_by: string | null;
+  updated_name: string | null;
+}
+
+export interface TTarsDecryptSettingsInput {
+  is_enabled?: boolean;
+  decrypt_url?: string;
+  http_method?: 'POST' | 'PUT';
+  health_check_url?: string;
+  health_check_method?: 'GET' | 'POST' | 'HEAD';
+  timeout_seconds?: number;
+  max_file_size_mb?: number;
+  retry_count?: number;
+  tls_mode?: TTarsDecryptTlsMode;
+  ca_cert_pem?: string | null;
+  clear_custom_ca?: boolean;
+  auth_type?: TTarsDecryptAuthType;
+  token_mode?: TTarsDecryptTokenMode;
+  auth_config?: Record<string, string>;
+  auth_secret?: string | null;
+  clear_secret?: boolean;
+  user_id_config?: TTarsDecryptSettings['user_id_config'];
+  trigger_config?: TTarsDecryptSettings['trigger_config'];
+  request_config?: TTarsDecryptSettings['request_config'];
+  response_config?: TTarsDecryptSettings['response_config'];
+  scopes?: TTarsDecryptScopes;
+}
+
+export interface TTarsDecryptVariable {
+  name: string;
+  description: string;
+  scope: string;
+  value: string;
+}
+
+export interface TTarsDecryptHealthResult {
+  ok: boolean;
+  http_status: number;
+  duration_ms: number;
+  tls_mode: string;
+  body_preview: string;
+}
+
+export interface TTarsDecryptTestResult {
+  ok: boolean;
+  status: string;
+  trigger_matched: boolean;
+  trigger_reason: string | null;
+  resolved_user_id: string | null;
+  input_bytes: number;
+  output_bytes: number;
+  http_status: number;
+  duration_ms: number;
+  detected_format_before: string;
+  detected_format_after: string;
+}
+
+export interface TTarsDecryptLogEntry {
+  id: string;
+  source_channel: string;
+  user_id: string | null;
+  resolved_user_id: string | null;
+  filename: string;
+  file_ext: string | null;
+  status: 'decrypted' | 'passthrough' | 'skipped' | 'failed' | 'fallback_original';
+  input_bytes: number;
+  output_bytes: number;
+  http_status: number | null;
+  duration_ms: number;
+  error_code: string | null;
+  error_summary: string | null;
+  created_at: string | null;
+}
+
+export interface TTarsDecryptLogPage {
+  items: TTarsDecryptLogEntry[];
+  total: number;
+  page: number;
+  page_size: number;
+}
+
+export interface TTarsDecryptUserSetting {
+  user_id: string;
+  custom_user_id: string;
+  has_secret: boolean;
+  secret_preview?: string | null;
+  updated_at: string | null;
+  is_enabled: boolean;
+  token_mode: TTarsDecryptTokenMode;
+  user_id_mode: TTarsDecryptUserIdMode;
+  can_configure: boolean;
+  requires_token: boolean;
+  allows_token: boolean;
+  requires_user_id: boolean;
+  allows_user_id: boolean;
+}
+
+export interface TTarsDecryptUserSettingInput {
+  custom_user_id?: string;
+  auth_secret?: string;
+  clear_secret?: boolean;
+}
 
 /** Resource `_meta` key an MCP server (pwc_tars / Langflow for attachment responses) sets on a
  *  part it sends as a file, so it is saved whatever `tars.mcpFiles.textTypes` lists. */

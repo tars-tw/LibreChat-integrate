@@ -53,6 +53,7 @@ const SYSCONFIG_FETCH_TIMEOUT_MS = 3_000;
 
 let cachedKeys: Map<string, string> | null = null;
 let cachedAt = 0;
+let hasReadKeys = false;
 let inflight: Promise<Map<string, string> | null> | null = null;
 
 /** All system parameters; callers filter on `is_displayed` where the listing needs it. */
@@ -64,6 +65,7 @@ export async function fetchTarsSysConfigs(baseUrl?: string): Promise<TarsSysConf
 /** Drops the cached key map so the next chat request re-reads sys_config. */
 export function invalidateTarsSysConfigCache(): void {
   cachedKeys = null;
+  hasReadKeys = false;
   cachedAt = 0;
   inflight = null;
 }
@@ -99,6 +101,7 @@ async function refreshKeyCache(): Promise<Map<string, string> | null> {
       }
     }
     cachedKeys = keys;
+    hasReadKeys = true;
   } catch (error) {
     logger.warn(
       `[TarsSysConfig] Failed to refresh sys_config keys; ${
@@ -130,6 +133,11 @@ export async function getTarsSysConfigValue(key: string): Promise<string | undef
     await inflight;
   }
   return cachedKeys?.get(key);
+}
+
+/** Whether sys_config has been read, so an absent key is really unset rather than pwc_tars being down. */
+export function hasReadTarsSysConfig(): boolean {
+  return hasReadKeys;
 }
 
 /** The active sys_config API key for a provider — see {@link getTarsSysConfigValue}. */
