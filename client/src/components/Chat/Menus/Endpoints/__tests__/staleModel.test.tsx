@@ -54,7 +54,6 @@ jest.mock('../ModelSelectorChatContext', () => {
         model: convo?.model,
         spec: convo?.spec,
         agent_id: convo?.agent_id,
-        assistant_id: convo?.assistant_id,
         getConversation: () => convo,
         newConversation: mockNewConversation,
       };
