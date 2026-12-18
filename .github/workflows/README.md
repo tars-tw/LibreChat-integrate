@@ -145,7 +145,8 @@ they burn schedule time for a signal we do not consume:
 |---|---|
 | `a11y.yml` | Job body is gated on `head.repo.full_name == 'danny-avila/LibreChat'`; it was already a permanent no-op, and needs `AXE_LINTER_API_KEY`. |
 | `gitnexus-index.yml`, `gitnexus-deploy.yml`, `gitnexus-cleanup-pr.yml`, `gitnexus-pr-command.yml` | Upstream's code-index droplet. Needs `GITNEXUS_DO_*` SSH secrets and `HF_TOKEN`. `gitnexus-cleanup-pr` fired on every PR close and failed. |
-| `client.yml`, `data-provider.yml`, `data-schemas.yml` | npm publish of `@librechat/*` packages. We consume these workspaces locally and never publish them. |
+| `client.yml`, `data-provider.yml`, `data-schemas.yml`, `chat.yml` | npm publish of `@librechat/*` packages. We consume these workspaces locally and never publish them. |
+| `packed-chat.yml` | Checks the npm tarball of `@librechat/chat` on every PR that touches a frontend package. We never publish it. |
 | `helmcharts.yml`, `sync-helm-chart-tags.yml` | Upstream Helm chart release pipeline. |
 | `build.yml`, `deploy.yml` | Provision an Azure ACI self-hosted runner, hard-coded to `GH_REPOSITORY: 'LibreChat'`. |
 | `locize-i18n-sync.yml` | Syncs translations with upstream's Locize project. |

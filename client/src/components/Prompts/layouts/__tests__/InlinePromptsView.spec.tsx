@@ -1,5 +1,4 @@
 import React from 'react';
-import { Permissions } from 'librechat-data-provider';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import InlinePromptsView from '../InlinePromptsView';
@@ -129,31 +128,11 @@ describe('InlinePromptsView', () => {
     expect(screen.getByTestId('tars-prompt-form')).toHaveTextContent('group-1');
   });
 
-  describe('/prompts/new', () => {
-    const allow = (create: boolean) =>
-      mockUseHasAccess.mockImplementation((options: { permission: string }) =>
-        options.permission === Permissions.CREATE ? create : true,
-      );
-
-    it('opens the new prompt dialog over a new chat for someone who can create', () => {
-      mockRoles = { USER: {} };
-      allow(true);
-      renderAt('/prompts/new');
-      expect(screen.getByTestId('new-chat')).toHaveTextContent('?promptId=new');
-    });
-
-    it('opens the new prompt page in the workspace section', () => {
-      mockRoles = { USER: {} };
-      allow(true);
-      renderAt('/prompts/new', true);
-      expect(screen.getByTestId('new-chat')).toHaveTextContent('prompt=new');
-    });
-
-    it('sends someone who cannot create back to the list', () => {
-      mockRoles = { USER: {} };
-      allow(false);
-      renderAt('/prompts/new', true);
-      expect(screen.getByTestId('new-chat').textContent).toBe('');
-    });
+  it.each([false, true])('creates a TARS prompt on its own page (workspace: %s)', (workspace) => {
+    mockRoles = { USER: {} };
+    mockUseHasAccess.mockReturnValue(true);
+    renderAt('/prompts/new', workspace);
+    expect(screen.getByTestId('tars-prompt-form')).toBeInTheDocument();
+    expect(screen.queryByTestId('new-chat')).not.toBeInTheDocument();
   });
 });

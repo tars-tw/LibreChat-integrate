@@ -106,6 +106,33 @@ describe('ColumnHeader', () => {
     expect(screen.getByTestId('column-icon')).toHaveAttribute('data-endpoint', 'anthropic');
   });
 
+  it('uses a configured custom endpoint model label when no sender is set', () => {
+    renderHeader(
+      { agentId: 'Gateway__claude-opus-4-8' },
+      {
+        endpointsConfig: {
+          Gateway: { order: 0, modelLabels: { 'claude-opus-4-8': 'Opus 4.8' } },
+        },
+      },
+    );
+
+    expect(screen.getByText('Opus 4.8')).toBeInTheDocument();
+    expect(screen.getByTestId('column-icon')).toHaveAttribute('data-model', 'claude-opus-4-8');
+  });
+
+  it('prefers an explicit sender over a model label', () => {
+    renderHeader(
+      { agentId: 'Gateway__claude-opus-4-8___MyGateway' },
+      {
+        endpointsConfig: {
+          Gateway: { order: 0, modelLabels: { 'claude-opus-4-8': 'Opus 4.8' } },
+        },
+      },
+    );
+
+    expect(screen.getByText('MyGateway')).toBeInTheDocument();
+  });
+
   it("names a model picked for the turn the way the host labels it, with the host's note", () => {
     renderHeader({
       agentId: 'vLLM__gemma-4-31B___vLLM____1',

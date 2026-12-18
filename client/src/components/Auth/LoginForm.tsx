@@ -5,8 +5,9 @@ import { Turnstile } from '@marsidev/react-turnstile';
 import { ThemeContext, FieldMessage, Spinner, Button, isDark } from '@librechat/client';
 import type { TLoginUser, TStartupConfig } from 'librechat-data-provider';
 import type { TAuthContext } from '~/common';
+import { AUTH_EMAIL_MAX_LENGTH, validateEmail } from '~/utils';
 import { useResendVerificationEmail } from '~/data-provider';
-import { validateEmail } from '~/utils';
+import { withBasePath } from '~/utils/redirect';
 import { useLocalize } from '~/hooks';
 
 type TLoginFormProps = {
@@ -94,12 +95,12 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
 
   const emailField = register('email', {
     required: localize(useUsernameLogin ? 'com_auth_username_required' : 'com_auth_email_required'),
-    maxLength: {
-      value: 120,
-      message: localize(
-        useUsernameLogin ? 'com_auth_username_too_long' : 'com_auth_email_max_length',
-      ),
-    },
+    maxLength: useUsernameLogin
+      ? { value: 120, message: localize('com_auth_username_too_long') }
+      : {
+          value: AUTH_EMAIL_MAX_LENGTH,
+          message: localize('com_auth_email_max_length_limit', { 0: AUTH_EMAIL_MAX_LENGTH }),
+        },
     validate: useUsernameLogin
       ? undefined
       : (value) => validateEmail(value, localize('com_auth_email_pattern')),
@@ -141,13 +142,14 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
                 placeholder={usernameLabel}
                 {...emailField}
                 aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? 'email-error' : undefined}
                 className={tarsInputClassName}
               />
             </div>
             {renderError('email')}
           </div>
         ) : (
-          <div className="mb-4">
+          <div className="mb-2">
             <div className="relative">
               <Input
                 colorTransition
@@ -157,6 +159,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
                 aria-label={localize('com_auth_email')}
                 {...emailField}
                 aria-invalid={!!errors.email}
+                aria-describedby={errors.email ? 'email-error' : undefined}
                 variant="floating"
                 placeholder=" "
               />
@@ -181,13 +184,14 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
                 placeholder={localize('com_auth_password')}
                 {...passwordField}
                 aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 className={tarsInputClassName}
               />
             </div>
             {renderError('password')}
           </div>
         ) : (
-          <div className="mb-2">
+          <div className="mb-1">
             <div className="relative">
               <SecretInput
                 colorTransition
@@ -196,6 +200,7 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
                 aria-label={localize('com_auth_password')}
                 {...passwordField}
                 aria-invalid={!!errors.password}
+                aria-describedby={errors.password ? 'password-error' : undefined}
                 variant="floating"
                 placeholder=" "
                 label={localize('com_auth_password')}
@@ -265,6 +270,21 @@ const LoginForm: React.FC<TLoginFormProps> = ({ onSubmit, startupConfig, error }
           </Button>
         </div>
       </form>
+      {showResendLink && (
+        <div className="border-status-success-border bg-status-success-subtle text-text-secondary mt-4 rounded-md border px-3 py-2 text-sm">
+          {localize('com_auth_email_verification_resend_prompt')}
+          <Button
+            type="button"
+            variant="hyperlink"
+            size="bare"
+            className="ms-2 inline"
+            onClick={handleResendEmail}
+            disabled={resendLinkMutation.isLoading}
+          >
+            {localize('com_auth_email_resend_link')}
+          </Button>
+        </div>
+      )}
     </>
   );
 };

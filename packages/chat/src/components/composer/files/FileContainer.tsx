@@ -1,9 +1,9 @@
-import { useId } from 'react';
-import { cn, Spinner, useLocalize } from '@librechat/client';
+import { useCallback, useId, useMemo, useRef } from 'react';
 import { MAX_FILE_TEXT_PREVIEW_LENGTH } from 'librechat-data-provider';
+import { cn, Spinner, TooltipAnchor, useLocalize } from '@librechat/client';
 import type { TranslationKeys } from '@librechat/client';
 import type { TFile } from 'librechat-data-provider';
-import type { ReactNode } from 'react';
+import type { FocusEvent, ReactNode } from 'react';
 import type { ExtendedFile } from '../../../core/files';
 import { isTextOverflowing, splitFilename } from './filename';
 import FilePreview from './FilePreview';

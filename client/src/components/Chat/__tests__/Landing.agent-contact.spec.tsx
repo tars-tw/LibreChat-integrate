@@ -8,6 +8,9 @@ import Landing from '../Landing';
 let mockConversation: Record<string, unknown> | null = null;
 let mockAgentsMap: Record<string, any> | undefined;
 let mockInterfaceConfig: Record<string, unknown> = {};
+let mockModelSpec: Record<string, unknown> | undefined;
+/** The startup query's state when a test needs it before the config answers or after it fails. */
+let mockStartupQuery: { data?: Record<string, unknown>; isError?: boolean } | undefined;
 let mockDomains: Array<{ id: number; name: string; description?: string | null }> = [];
 
 jest.mock('@react-spring/web', () => ({
@@ -16,14 +19,18 @@ jest.mock('@react-spring/web', () => ({
   },
 }));
 
-jest.mock('librechat-data-provider', () => ({
-  EModelEndpoint: {
-    azureOpenAI: 'azureOpenAI',
-    openAI: 'openAI',
-  },
-  isAgentsEndpoint: (endpoint?: string | null) => endpoint === 'agents',
-  isEphemeralAgentId: (agentId?: string | null) => agentId === 'ephemeral',
-}));
+jest.mock('librechat-data-provider', () => {
+  const actual = jest.requireActual('librechat-data-provider');
+  return {
+    EModelEndpoint: {
+      azureOpenAI: 'azureOpenAI',
+      openAI: 'openAI',
+    },
+    resolveLocalizedString: actual.resolveLocalizedString,
+    isAgentsEndpoint: (endpoint?: string | null) => endpoint === 'agents',
+    isEphemeralAgentId: (agentId?: string | null) => agentId === 'ephemeral',
+  };
+});
 
 jest.mock('@librechat/client', () => ({
   BirthdayIcon: () => <span data-testid="birthday-icon" />,
@@ -105,7 +112,6 @@ describe('Landing agent contact', () => {
   beforeEach(() => {
     mockConversation = null;
     mockAgentsMap = undefined;
-    mockAssistantMap = undefined;
     mockDomains = [];
   });
 
@@ -249,29 +255,11 @@ describe('Landing agent contact', () => {
     expect(screen.getByText('我超級會做簡報的唷!')).toBeInTheDocument();
     expect(screen.queryByText('什麼都問得到')).not.toBeInTheDocument();
   });
-
-  it('does not show contact for assistants', () => {
-    mockConversation = {
-      endpoint: 'assistants',
-      assistant_id: 'assistant-1',
-    };
-    mockAssistantMap = {
-      'assistant-1': {
-        id: 'assistant-1',
-        name: 'Assistant',
-        description: 'Assistant description',
-      },
-    };
-
-    renderLanding();
-
-    expect(screen.getByText('Assistant')).toBeInTheDocument();
-    expect(screen.queryByText('Contact:')).not.toBeInTheDocument();
-  });
 });
 
 describe('Landing temporary chat empty state', () => {
   beforeEach(() => {
+    mockDomains = [];
     mockConversation = null;
     mockAgentsMap = undefined;
   });
@@ -320,6 +308,7 @@ describe('Landing temporary chat empty state', () => {
 
 describe('Landing heading', () => {
   beforeEach(() => {
+    mockDomains = [];
     mockInterfaceConfig = {};
     mockModelSpec = undefined;
     mockConversation = { endpoint: 'agents', agent_id: 'agent-1' };

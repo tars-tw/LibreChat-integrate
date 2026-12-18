@@ -28,6 +28,7 @@ export default function HeaderMenu({
   className,
   readOnly = false,
   pullRequestConversationId,
+  handoffItem,
   temporaryToggleHidden = false,
 }: {
   startupConfig?: TStartupConfig;

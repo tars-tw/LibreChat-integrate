@@ -1,4 +1,4 @@
-import { isAgentsEndpoint, isAssistantsEndpoint } from 'librechat-data-provider';
+import { isAgentsEndpoint, isRetiredEndpoint } from 'librechat-data-provider';
 import type {
   TPreset,
   TConversation,
@@ -15,8 +15,8 @@ type TDefaultEndpoint = {
   endpointsConfig: TEndpointsConfig;
   /**
    * A TARS new chat starts on the general brain (see `withoutSavedAgent`), which chats with a
-   * model: it neither returns to the last saved agent nor falls back to an agents or assistants
-   * endpoint, where `useTarget` would fill the empty slot with the first listed agent or assistant.
+   * model: it neither returns to the last saved agent nor falls back to the agents
+   * endpoint, where `useTarget` would fill the empty slot with the first listed agent.
    */
   forgetSavedAgent?: boolean;
 };
@@ -59,14 +59,11 @@ const getEndpointFromLocalStorage = (
   }
 };
 
-const isEntityEndpoint = (endpoint: string) =>
-  isAgentsEndpoint(endpoint) || isAssistantsEndpoint(endpoint);
-
 const getDefinedEndpoint = (endpointsConfig: TEndpointsConfig, modelOnly: boolean) => {
-  const endpoints = mapEndpoints(endpointsConfig).filter((e) =>
-    Object.hasOwn(endpointsConfig ?? {}, e),
+  const endpoints = mapEndpoints(endpointsConfig).filter(
+    (e) => !isRetiredEndpoint(e) && Object.hasOwn(endpointsConfig ?? {}, e),
   );
-  return (modelOnly && endpoints.find((e) => !isEntityEndpoint(e))) || endpoints[0];
+  return (modelOnly && endpoints.find((e) => !isAgentsEndpoint(e))) || endpoints[0];
 };
 
 const getDefaultEndpoint = ({

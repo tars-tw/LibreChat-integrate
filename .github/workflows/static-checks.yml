@@ -146,7 +146,7 @@ jobs:
             echo "No source paths affected; skipping dependency install."
           fi
 
-      - name: Set up Node.js 24.22.3
+      - name: Set up Node.js 24.24.0
         if: steps.needs.outputs.install == 'true'
         uses: actions/setup-node@v5
         with:
@@ -176,8 +176,7 @@ jobs:
 
       - name: Install dependencies
         id: install_dependencies
-        if: steps.cache-node-modules.outputs.cache-hit != 'true'
-        if: steps.needs.outputs.install == 'true'
+        if: steps.needs.outputs.install == 'true' && steps.cache-node-modules.outputs.cache-hit != 'true'
         continue-on-error: true
         run: npm ci
 

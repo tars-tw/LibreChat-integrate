@@ -20,6 +20,7 @@ const {
   mapAgentManagementError,
   restoreTenantContextFromReq,
   resolveToolRoleGrants,
+  toUpdatableAgent,
   withTarsAgentPromptCleanup,
 } = require('@librechat/api');
 const {

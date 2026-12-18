@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Button, Spinner } from '@librechat/client';
 import { SystemRoles } from 'librechat-data-provider';
 import type { Workspace } from './WorkspaceSwitcher';
+import type { WorkflowShareRequest } from './Share';
 import type { TranslationKeys } from '~/hooks';
 import WorkspaceSwitcher, { OWN_WORKSPACE, actAsOf } from './WorkspaceSwitcher';
+import { WorkflowShareDialog, useWorkflowShareRequests } from './Share';
+import { langflowOrigin, langflowSignInUrl } from '~/utils/langflow';
 import { useTarsWorkflowTicketMutation } from '~/data-provider';
 import { useAuthContext, useLocalize } from '~/hooks';
-import { langflowSignInUrl } from '~/utils/langflow';
 
 const statusOf = (error: unknown): number | undefined =>
   (error as { response?: { status?: number } })?.response?.status;
@@ -30,7 +32,8 @@ const failureOf = (error: unknown): { message: TranslationKeys; canRetry: boolea
  * Embeds Langflow signed in as the current user's own account. Every visit asks LibreChat for
  * a fresh one-time ticket and loads Langflow through its sign-in address, which trades the
  * ticket for a Langflow session and continues into the app — no second login. An admin can
- * switch the iframe into the system account or another user's workspace.
+ * switch the iframe into the system account or another user's workspace. A project's 分享 in
+ * the iframe opens the Workflow share dialog here, where pwc_tars's users and groups are.
  */
 export default function LangflowView() {
   const localize = useLocalize();
@@ -38,6 +41,9 @@ export default function LangflowView() {
   const isAdmin = user?.role === SystemRoles.ADMIN;
   const [workspace, setWorkspace] = useState<Workspace>(OWN_WORKSPACE);
   const [src, setSrc] = useState<string | null>(null);
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const [shareRequest, setShareRequest] = useState<WorkflowShareRequest | null>(null);
+  useWorkflowShareRequests(frameRef, langflowOrigin(), setShareRequest);
   const { mutate, isError, error } = useTarsWorkflowTicketMutation({
     onSuccess: ({ ticket }) => setSrc(langflowSignInUrl(ticket)),
   });
@@ -88,6 +94,7 @@ export default function LangflowView() {
     }
     return (
       <iframe
+        ref={frameRef}
         src={src}
         title={localize('com_ui_langflow')}
         className="h-full w-full border-0"
@@ -100,6 +107,7 @@ export default function LangflowView() {
     <div className="bg-surface-primary flex h-full w-full flex-col overflow-hidden">
       {isAdmin && <WorkspaceSwitcher value={workspace} onChange={switchWorkspace} />}
       <div className="min-h-0 flex-1">{renderContent()}</div>
+      <WorkflowShareDialog request={shareRequest} onClose={() => setShareRequest(null)} />
     </div>
   );
 }

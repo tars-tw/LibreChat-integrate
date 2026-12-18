@@ -5,13 +5,7 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
 import { reachRow, useIsSubmitting, finishProgressiveRowMounts } from '@librechat/chat/react';
-import {
-  QueryKeys,
-  PermissionTypes,
-  Permissions,
-  SettingsTabValues,
-  isForcedTemporaryRetention,
-} from 'librechat-data-provider';
+import { PermissionTypes, Permissions, isForcedTemporaryRetention } from 'librechat-data-provider';
 import {
   bindingDisplayString,
   bindingFromEvent,
@@ -26,7 +20,7 @@ import type { ShortcutBinding } from '@librechat/chat';
 import type { ShortcutOverride } from '~/store/misc';
 import { findConvoInAllQueries, isTemporaryConversation } from '~/utils';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
-import { openSettingsAtom } from '~/components/Nav/Settings';
+import { mainTextareaId, NotificationSeverity } from '~/common';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import useArchive from '~/hooks/Conversations/useArchive';
 import { showFilesDialogAtom } from '~/store/filesDialog';
@@ -528,15 +522,6 @@ export function useShortcutActions(): ShortcutAction[] {
   const { setSidebarOpen, toggleSidebar } = useSidebarToggle();
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const setShowFilesDialog = useSetAtom(showFilesDialogAtom);
-  const openSettingsTab = useSetAtom(openSettingsAtom);
-  const canUseMemories = useHasAccess({
-    permissionType: PermissionTypes.MEMORIES,
-    permission: Permissions.USE,
-  });
-  const canReadMemories = useHasAccess({
-    permissionType: PermissionTypes.MEMORIES,
-    permission: Permissions.READ,
-  });
   const setIsTemporary = useSetRecoilState(store.isTemporary);
   const setDeleteTarget = useSetRecoilState(store.keyboardDeleteTarget);
   const hasAccessToTemporaryChat = useHasAccess({

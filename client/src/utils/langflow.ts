@@ -9,6 +9,9 @@ const LANGFLOW_BASE = new URL(
 
 const langflowEndpoint = (path: string): URL => new URL(path, LANGFLOW_BASE);
 
+/** The origin the Workflow iframe runs on, the only one whose messages this page acts on. */
+export const langflowOrigin = (): string => LANGFLOW_BASE.origin;
+
 /** Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app. */
 export function langflowSignInUrl(ticket: string): string {
   const url = langflowEndpoint('api/v1/tars/sso');

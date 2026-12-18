@@ -10,8 +10,8 @@ import { mainTextareaId } from '~/common';
 import store from '~/store';
 
 export type UseMultiConvoResult = {
-  /** Assistants render their own comparison surface, and a TARS agent picked from My Agents
-   *  pins its own setup, so the action is offered only on the general brain's model chat. */
+  /** A TARS agent picked from My Agents pins its own setup, so the action is offered only on
+   *  the general brain's model chat. */
   show: boolean;
   addConversation: () => void;
 };
@@ -33,7 +33,7 @@ export default function useMultiConvo(): UseMultiConvoResult {
   }, [getConversation, setAddedConvo]);
 
   return {
-    show: endpoint != null && !isAssistantsEndpoint(endpoint) && !isTarsAgent,
+    show: endpoint != null && !isTarsAgent,
     addConversation,
   };
 }

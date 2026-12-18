@@ -93,6 +93,8 @@ import type {
   TTarsTokenQuotaBatchDeleteResult,
   TTarsWorkflowTicket,
   TTarsWorkflowActAs,
+  TTarsWorkflowSharesResponse,
+  TTarsWorkflowSharesSaveRequest,
 } from 'librechat-data-provider';
 import type { UseMutationResult, UseMutationOptions } from '@tanstack/react-query';
 import { tarsMcpDirectToolsKey } from './queries';
@@ -2427,6 +2429,28 @@ export const useTarsWorkflowTicketMutation = (
   options?: UseMutationOptions<TTarsWorkflowTicket, unknown, TTarsWorkflowActAs | undefined>,
 ): UseMutationResult<TTarsWorkflowTicket, unknown, TTarsWorkflowActAs | undefined> =>
   useMutation((actAs?: TTarsWorkflowActAs) => dataService.createTarsWorkflowTicket(actAs), options);
+
+/** Replaces a Workflow project's share list; the dialog's query takes the saved list. */
+export const useSaveTarsWorkflowSharesMutation = (
+  projectId: string,
+  options?: UseMutationOptions<
+    TTarsWorkflowSharesResponse,
+    unknown,
+    TTarsWorkflowSharesSaveRequest
+  >,
+): UseMutationResult<TTarsWorkflowSharesResponse, unknown, TTarsWorkflowSharesSaveRequest> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    (body: TTarsWorkflowSharesSaveRequest) => dataService.saveTarsWorkflowShares(projectId, body),
+    {
+      ...options,
+      onSuccess: (data, variables, context) => {
+        queryClient.setQueryData([QueryKeys.tarsWorkflowShares, projectId], data);
+        options?.onSuccess?.(data, variables, context);
+      },
+    },
+  );
+};
 
 export const useClearTarsMemoriesMutation = () => {
   const queryClient = useQueryClient();

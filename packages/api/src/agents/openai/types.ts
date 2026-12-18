@@ -6,6 +6,7 @@
  * In the future, this will be extended to support the Responses API.
  */
 
+import type { ScheduleMCPOutcome } from 'librechat-data-provider';
 import type { LCTool } from '@librechat/agents';
 
 /**

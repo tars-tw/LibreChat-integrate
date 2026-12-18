@@ -9,13 +9,6 @@ let mockPresentation: 'panel' | 'workspace' = 'panel';
 let mockRole = 'USER';
 let mockConfig: Record<string, unknown> = {};
 
-jest.mock('recoil', () => ({
-  ...jest.requireActual('recoil'),
-  useRecoilValue: () => undefined,
-}));
-jest.mock('librechat-data-provider/react-query', () => ({
-  useUserKeyQuery: () => ({ data: { expiresAt: undefined } }),
-}));
 let mockAccessStatus: number | null = null;
 jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: {} }),

@@ -57,6 +57,8 @@ const TEST_AUTH: TAuthContext = {
   logout: jest.fn(),
   completeAuthentication: jest.fn(),
   setError: jest.fn(),
+  tarsLicenseStatus: undefined,
+  setTarsLicenseStatus: jest.fn(),
   roles: {
     [SystemRoles.USER]: roleDefaults[SystemRoles.USER],
   },

@@ -116,7 +116,10 @@ const loadBaseConfig = async (mode) => {
     await withTarsMcpConfig(
       withLangflowAllowedAddress(
         await AppService({
-          config: applySlackWorkspaceEnvironment(config, process.env),
+          config: applyLogoEnvironment(
+            applySlackWorkspaceEnvironment(config, process.env),
+            process.env,
+          ),
           paths,
           systemTools,
           expandCustomEndpoint,

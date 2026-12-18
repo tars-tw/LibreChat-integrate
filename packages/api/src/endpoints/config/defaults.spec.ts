@@ -147,12 +147,6 @@ describe('scoped default model discovery', () => {
     expect(deps.withTarsVertexModels).toHaveBeenCalledWith(['gemini']);
   });
 
-  it('never falls through to OpenAI discovery for Azure Assistants', async () => {
-    const deps = loaders();
-    await loadDefaultEndpointModels(req, config, 'azureAssistants', undefined, deps);
-    expect(deps.getOpenAIModels).toHaveBeenCalledWith({ azure: true });
-  });
-
   it('keeps the existing empty-list fallback when a provider fails', async () => {
     const deps = loaders();
     deps.getOpenAIModels.mockRejectedValue(new Error('private upstream failure'));

@@ -78,6 +78,8 @@ const {
   resolveAttachedCodeApprovalMode,
   resolvePersistedCodeApprovalMode,
   getCodeApprovalPreservedFields,
+  createConversationCodeApprovalModeSource,
+  getCodeApprovalModeSince,
   TARS_PRESERVED_CONVERSATION_FIELDS,
   markNativeCodeToolApprovalRequests,
   markToolApprovalAllowAlways,
@@ -259,6 +261,10 @@ const {
   hasEntityEmbeddings,
   restoreGoogleThoughtSignatures,
   getGoogleHistoryFormatOptions,
+  excludeAssistantPrefix,
+  settleAssistantPrefix,
+  assistantFailureNotice,
+  processAssistantStream,
   withTarsVertexUsageModel,
   repairTarsGeneratedLinks,
   reportTarsFallbackUsage,
@@ -1842,6 +1848,7 @@ class AgentClient extends BaseClient {
         ),
         ...TARS_PRESERVED_CONVERSATION_FIELDS,
       ],
+      codeApprovalModeSince: getCodeApprovalModeSince(this),
     };
   }
 

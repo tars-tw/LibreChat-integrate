@@ -343,7 +343,7 @@ export async function sendFileList(
       false,
     );
     const files = await withFileAgents(refreshed, userId, dependencies);
-    return void res.json({ ...page, files });
+    return void res.json({ ...page, files: sanitizeAzureFiles(files) });
   } catch (error) {
     if (error instanceof InvalidFileCursorError) {
       return void res.sendStatus(400);
@@ -410,7 +410,7 @@ export async function sendFileCatalog(
       false,
     );
     const files = await withFileAgents(refreshed, userId, dependencies);
-    return void res.json({ ...page, files });
+    return void res.json({ ...page, files: sanitizeAzureFiles(files) });
   } catch {
     dependencies.logger.warn('[/files/catalog] Could not load files');
     return void res.sendStatus(500);

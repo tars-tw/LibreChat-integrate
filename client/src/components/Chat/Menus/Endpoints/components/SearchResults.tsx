@@ -64,26 +64,12 @@ function prepareSearchResults(
     const models = endpoint.models ?? [];
     const filteredModels = endpointMatches
       ? models
-      : models.filter((model) => {
-          let modelName = model.name;
-          if (
-            isAgentsEndpoint(endpoint.value) &&
-            endpoint.agentNames &&
-            endpoint.agentNames[model.name]
-          ) {
-            modelName = endpoint.agentNames[model.name];
-          } else if (
-            isAssistantsEndpoint(endpoint.value) &&
-            endpoint.assistantNames &&
-            endpoint.assistantNames[model.name]
-          ) {
-            modelName = endpoint.assistantNames[model.name];
-          }
-          return (
-            modelName.toLowerCase().includes(lowerQuery) ||
-            matchesModelName(endpoint, model.name, lowerQuery)
-          );
-        });
+      : models.filter(
+          (model) =>
+            modelSearchNames(endpoint, model.name).some((name) =>
+              name.toLowerCase().includes(lowerQuery),
+            ) || matchesModelName(endpoint, model.name, lowerQuery),
+        );
 
     if (!filteredModels.length && !showMarketplace) {
       return [];

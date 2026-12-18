@@ -18,7 +18,19 @@ jest.mock('@librechat/api', () => {
     generateCheckAccess: () => (req, res, next) => next(),
     createTarsMemoryHandlers: () =>
       new Proxy({}, { get: () => (req, res) => res.json({ memories: [] }) }),
+    TARS_NOTIFICATION_ROUTES: [],
+    createWorkflowSharesReadHandler: () => (req, res) => res.json({}),
+    createWorkflowSharesSaveHandler: () => (req, res) => res.json({}),
+    createTarsUpload: () => ({
+      single: () => (req, res, next) => next(),
+      array: () => (req, res, next) => next(),
+      fields: () => (req, res, next) => next(),
+    }),
     createTarsSourcePermit: () => jest.fn(),
+    createTarsReplayHandlers: () => ({
+      create: (req, res) => res.sendStatus(404),
+      describe: (req, res) => res.sendStatus(404),
+    }),
     createTarsSourceFileHandler: () => (req, res) => res.sendStatus(204),
     createTarsSourceAccessHandler: () => (req, res) => res.json({ allowed: [] }),
   };
@@ -44,6 +56,9 @@ jest.mock('~/models', () => ({
 }));
 
 jest.mock('~/server/services/Config', () => ({ invalidateConfigCaches: jest.fn() }));
+
+jest.mock('~/server/controllers/ModelController', () => ({ getModelsConfig: jest.fn() }));
+jest.mock('~/server/services/Endpoints/agents/skillDeps', () => ({}));
 
 /** These reach `getLogStores`, whose `new Keyv` at module load rejects the stubbed `logFile`. */
 jest.mock('~/server/services/MCP', () => ({ resolveAllMcpConfigs: jest.fn() }));

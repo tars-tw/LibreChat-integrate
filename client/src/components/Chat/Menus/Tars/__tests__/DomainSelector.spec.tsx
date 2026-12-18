@@ -43,6 +43,7 @@ jest.mock('../AgentItems', () => ({
 }));
 
 jest.mock('@librechat/client', () => ({
+  useMenuEscape: () => undefined,
   // Ariakit hands MenuButton's props to this element; forward them to the real button
   // so the trigger stays clickable.
   TooltipAnchor: ({

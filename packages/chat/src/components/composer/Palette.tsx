@@ -1301,7 +1301,11 @@ function Palette({
               )}
             >
               <span
-                className={cn('relative flex shrink-0', unavailableReason != null && 'opacity-50')}
+                className={cn(
+                  'relative flex shrink-0',
+                  checked && 'text-accent-primary',
+                  unavailableReason != null && 'opacity-50',
+                )}
                 aria-hidden="true"
               >
                 {icon}

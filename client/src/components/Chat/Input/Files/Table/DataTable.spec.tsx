@@ -496,12 +496,12 @@ describe('File library DataTable', () => {
       expect(control).not.toHaveClass('border-border-light');
     }
 
-    expect(filtersButton).toBeDisabled();
-    expect(filtersButton).toHaveClass('disabled:opacity-100', 'disabled:text-text-primary/50');
+    /** The type groups are fixed, so the filter is offered even with no files listed. */
+    expect(filtersButton).toBeEnabled();
     expect(filtersButton).toHaveAttribute('aria-pressed', 'false');
     expect(sortButton).not.toHaveAttribute('aria-pressed');
 
-    rerenderWith({ data: makeFiles(2), total: 2, source: FileSources.local });
+    rerenderWith({ data: makeFiles(2), total: 2, type: 'document' });
     const activeFilters = screen.getByRole('button', {
       name: 'com_ui_filters_active:{"count":1}',
     });

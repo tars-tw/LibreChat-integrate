@@ -1,11 +1,11 @@
 import { logger } from '@librechat/data-schemas';
 import type { Response } from 'express';
+import type { WorkflowAccessDirectory, WorkflowStanding } from './access';
 import type { WorkflowActAs, WorkflowTicketUser } from './ticket';
 import type { TarsActionLogEntry } from '~/tars/syslogs';
 import type { ServerRequest } from '~/types/http';
 import type { TarsAccessUser } from '~/auth/tars';
 import type { WorkflowAccount } from './service';
-import type { WorkflowStanding } from './access';
 import {
   isWorkflowAdmin,
   workflowStanding,
@@ -35,6 +35,10 @@ export interface WorkflowHandlerDeps {
 }
 
 const accessCache = createWorkflowAccessCache();
+
+/** pwc_tars's users, groups and roles as Workflow access reads them (cached 30 seconds). */
+export const readWorkflowAccessDirectory = (): Promise<WorkflowAccessDirectory> =>
+  accessCache.get();
 
 async function readLiveAccess(tarsId: string): Promise<WorkflowLiveAccess | null> {
   try {

@@ -1755,7 +1755,7 @@ export function createShareMethods(mongoose: typeof import('mongoose')): {
       return [];
     }
     const SharedLink = mongoose.models.SharedLink as Model<t.ISharedLink>;
-    const query: FilterQuery<t.ISharedLink> = {
+    const query: QueryFilter<t.ISharedLink> = {
       _id: { $in: objectIds },
       ...activeExpirationFilter<t.ISharedLink>(),
     };

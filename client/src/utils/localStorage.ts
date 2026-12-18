@@ -1,4 +1,4 @@
-import { LocalStorageKeys, isEphemeralAgentId } from 'librechat-data-provider';
+import { LocalStorageKeys, isRetiredEndpoint, isEphemeralAgentId } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import {
   STORAGE_OWNER_KEY,
@@ -64,7 +64,11 @@ export function getLocalStorageItems({
   return {
     lastSelectedModel,
     lastSelectedTools,
-    lastConversationSetup: withoutSavedAgent(lastConversationSetup, forgetSavedAgent),
+    lastConversationSetup:
+      isRetiredEndpoint(lastConversationSetup?.endpoint) ||
+      isRetiredEndpoint(lastConversationSetup?.endpointType)
+        ? null
+        : withoutSavedAgent(lastConversationSetup, forgetSavedAgent),
   };
 }
 

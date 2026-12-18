@@ -16,8 +16,48 @@ import SpecIcon from '~/components/Chat/Menus/Endpoints/components/SpecIcon';
 import { createEndpointIcon } from '~/hooks/Endpoint/useEndpoints';
 import { getModelLabel, getSpecAgentAvatarURL } from '~/utils';
 import { Endpoint, SelectedValues } from '~/common';
-import { getSpecAgentAvatarURL } from '~/utils';
 import { matchesModelName } from './labels';
+
+type NamedEndpoint = Pick<Endpoint, 'value' | 'agentNames' | 'modelLabels'>;
+
+/**
+ * The name to show for a model, or `undefined` when it has none and should
+ * render its own id, so each caller keeps its own fallback.
+ *
+ * Agents carry names from their records. Every other endpoint may
+ * declare `modelLabels`, a display-only map from model id to label; the id stays
+ * what is selected, stored and sent upstream.
+ */
+export function getModelName(
+  endpoint: NamedEndpoint | null,
+  modelId: string | null,
+): string | undefined {
+  if (!endpoint || !modelId) {
+    return undefined;
+  }
+
+  let names = endpoint.modelLabels;
+  if (isAgentsEndpoint(endpoint.value)) {
+    names = endpoint.agentNames;
+  }
+
+  return getModelLabel(names, modelId);
+}
+
+/**
+ * The strings a model can be found by. A declared label is additive (labelling
+ * a model never makes its id unsearchable), while an agent name
+ * replaces the id on screen and so is searched in its place.
+ */
+export function modelSearchNames(endpoint: NamedEndpoint, modelId: string): string[] {
+  if (!isAgentsEndpoint(endpoint.value)) {
+    const label = getModelLabel(endpoint.modelLabels, modelId);
+    if (label) {
+      return [label, modelId];
+    }
+  }
+  return [getModelName(endpoint, modelId) ?? modelId];
+}
 
 export function filterItems<
   T extends {
@@ -26,6 +66,7 @@ export function filterItems<
     value?: string;
     hasModels?: boolean;
     models?: Array<{ name: string; isGlobal?: boolean }>;
+    modelLabels?: Record<string, string>;
     modelNames?: Record<string, string>;
     searchAliases?: string[];
     showMarketplace?: boolean;
@@ -87,15 +128,6 @@ export function filterItems<
         if (isAgentsEndpoint(item.value) && agentsMap && modelId.name in agentsMap) {
           const agentName = agentsMap[modelId.name]?.name;
           return typeof agentName === 'string' && agentName.toLowerCase().includes(searchTermLower);
-        }
-
-        if (isAssistantsEndpoint(item.value) && assistantsMap) {
-          const endpoint = item.value ?? '';
-          const assistant = assistantsMap[endpoint][modelId.name];
-          if (assistant && typeof assistant.name === 'string') {
-            return assistant.name.toLowerCase().includes(searchTermLower);
-          }
-          return false;
         }
 
         return matchesModelName(item, modelId.name, searchTermLower);

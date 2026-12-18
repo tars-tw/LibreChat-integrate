@@ -81,7 +81,12 @@ jest.mock('~/db/models', () => ({
 
 describe('PUT /:conversationId/:messageId/feedback', () => {
   let app;
-  const { sendFeedbackScore, requireFeedbackEnabled } = require('@librechat/api');
+  const {
+    exportBrowserFeedback,
+    requireFeedbackEnabled,
+    applyForcedRetention,
+  } = require('@librechat/api');
+  const { getAppConfig } = require('~/server/services/Config');
   const {
     mirrorFeedbackToTars,
     getTarsFeedbackBaseline,
@@ -212,7 +217,7 @@ describe('PUT /:conversationId/:messageId/feedback', () => {
     });
   });
 
-  it('scores the trace of the run a failed turn stands for', async () => {
+  it('passes the stored run identity of a failed turn', async () => {
     updateMessage.mockImplementationOnce((userId, { messageId, feedback }) =>
       Promise.resolve({
         messageId,
@@ -252,7 +257,7 @@ describe('PUT /:conversationId/:messageId/feedback', () => {
     expect(response.status).toBe(400);
     expect(response.body).toEqual({ error: 'Invalid feedback' });
     expect(updateMessage).not.toHaveBeenCalled();
-    expect(sendFeedbackScore).not.toHaveBeenCalled();
+    expect(exportBrowserFeedback).not.toHaveBeenCalled();
     expect(mirrorFeedbackToTars).not.toHaveBeenCalled();
   });
 

@@ -4,6 +4,7 @@ import type {
   AnthropicConfigOptions,
   ProviderInitializeParams,
 } from '~/types';
+import type { AnthropicCredentials, AnthropicVertexCredentials } from '~/types/anthropic';
 import {
   getTarsProviderApiKey,
   resolveTarsProviderKey,

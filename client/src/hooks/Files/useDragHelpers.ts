@@ -2,7 +2,7 @@ import { useRef, useCallback } from 'react';
 import { useDrop } from 'react-dnd';
 import { useToastContext } from '@librechat/client';
 import { NativeTypes } from 'react-dnd-html5-backend';
-import { isAssistantsEndpoint } from 'librechat-data-provider';
+import { isRetiredEndpoint } from 'librechat-data-provider';
 import type { DropTargetMonitor } from 'react-dnd';
 import { useChatContext } from '~/Providers/ChatContext';
 import useFileUploadRouter from './useFileUploadRouter';
@@ -28,7 +28,6 @@ export default function useDragHelpers() {
   const uploadsDisabledRef = useRef(uploadsDisabled);
   const routeFilesRef = useRef(routeFiles);
   const openModalRef = useRef(openModal);
-  const isAssistantsRef = useRef(isAssistants);
 
   getOptionsRef.current = getOptions;
   isConfigResolvedRef.current = isConfigResolved;
@@ -36,7 +35,6 @@ export default function useDragHelpers() {
   uploadsDisabledRef.current = uploadsDisabled;
   routeFilesRef.current = routeFiles;
   openModalRef.current = openModal;
-  isAssistantsRef.current = isAssistants;
 
   const handleDrop = useCallback(
     (item: { files: File[] }) => {

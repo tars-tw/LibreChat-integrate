@@ -55,7 +55,7 @@ const TabsTrigger: React.ForwardRefExoticComponent<
     <TabsPrimitive.Trigger
       data-variant={variant}
       className={cn(
-        'text-text-secondary inline-flex items-center text-sm font-medium transition-all disabled:pointer-events-none disabled:opacity-50',
+        'text-text-secondary duration-theme-fast inline-flex items-center text-sm font-medium transition-[color,background-color,border-color,box-shadow,opacity] disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none',
         TRIGGER_VARIANTS[variant],
         disabledInkClasses,
         focusOutlineRole,

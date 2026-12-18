@@ -31,9 +31,6 @@ jest.mock('~/lib/assets/lazy', () => ({ lazyWithRecovery: () => () => null }));
 function links(schedules: TInterfaceConfig['schedules'] = true) {
   const { result } = renderHook(() =>
     useSideNavLinks({
-      keyProvided: true,
-      endpoint: undefined,
-      endpointType: undefined,
       interfaceConfig: { schedules } as TInterfaceConfig,
       endpointsConfig: {} as TEndpointsConfig,
       includeHidePanel: false,

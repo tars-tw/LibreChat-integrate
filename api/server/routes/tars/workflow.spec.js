@@ -112,3 +112,47 @@ describe('GET /api/tars/workflow/accounts', () => {
     expect(res.status).toBe(403);
   });
 });
+
+describe('/api/tars/workflow/projects/:projectId/shares', () => {
+  const path = '/api/tars/workflow/projects/36caa181-5172-4d37-9eb9-3aced42e82c1/shares';
+  const saved = {
+    secret: process.env.TARS_LANGFLOW_SSO_SECRET,
+    url: process.env.VITE_LANGFLOW_URL,
+  };
+
+  beforeEach(() => {
+    process.env.TARS_LANGFLOW_SSO_SECRET = SECRET;
+    process.env.VITE_LANGFLOW_URL = 'http://langflow:7860';
+  });
+
+  afterAll(() => {
+    for (const [key, value] of [
+      ['TARS_LANGFLOW_SSO_SECRET', saved.secret],
+      ['VITE_LANGFLOW_URL', saved.url],
+    ]) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  });
+
+  it('refuses a reader with no pwc_tars account before asking anyone', async () => {
+    const res = await request(app)
+      .get(path)
+      .set('x-test-user', JSON.stringify({ id: 'mongo-1' }));
+
+    expect(res.status).toBe(403);
+  });
+
+  it('refuses a malformed share list', async () => {
+    const res = await request(app)
+      .put(path)
+      .set('x-test-user', JSON.stringify({ tarsId: 'u-2' }))
+      .send({ shares: 'everyone' });
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe('shares must be an array');
+  });
+});

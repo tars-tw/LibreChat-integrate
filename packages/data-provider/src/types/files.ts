@@ -36,6 +36,7 @@ export enum FileContext {
   mcp_tool = 'mcp_tool',
   /** An auditor's own copy of a file an audited message had, made to replay that message. */
   tars_replay = 'tars_replay',
+  /** Stored file context; no new output uses it. */
   assistants_output = 'assistants_output',
   message_attachment = 'message_attachment',
   run_artifact = 'run_artifact',

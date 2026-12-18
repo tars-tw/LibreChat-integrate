@@ -143,6 +143,13 @@ export function MyFilesModal({
     [resetUndo],
   );
 
+  const handleClearAllFilters = useCallback(() => {
+    setSearchInput('');
+    setDebouncedSearch('');
+    setOrigin('all');
+    setType(undefined);
+  }, []);
+
   const handleSortChange = useCallback(
     (nextSortBy: FileListSortBy, nextSortOrder: FileListSortOrder) => {
       setSortBy(nextSortBy);
@@ -282,12 +289,7 @@ export function MyFilesModal({
                 showIntermediate={showIntermediate}
                 onShowIntermediateChange={setShowIntermediate}
                 hiddenIntermediate={hiddenIntermediate}
-                onClearAllFilters={() => {
-                  setSearchInput('');
-                  setDebouncedSearch('');
-                  setOrigin('all');
-                  setType(undefined);
-                }}
+                onClearAllFilters={handleClearAllFilters}
                 sortBy={sortBy}
                 sortOrder={sortOrder}
                 onSortChange={handleSortChange}
