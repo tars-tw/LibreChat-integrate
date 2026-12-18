@@ -1,6 +1,6 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import LangflowView from '../LangflowView';
 
 type MockOption = { value?: string; label?: string; divider?: boolean };
@@ -34,6 +34,15 @@ jest.mock('~/data-provider', () => ({
   useTarsWorkflowAccountsQuery: () => ({
     data: [{ tarsId: 'u-42', username: 'alice', lastLoginAt: null }],
   }),
+}));
+
+/** The share dialog has its own spec; here it only shows which project it was opened for. */
+jest.mock('../Share/Dialog', () => ({
+  __esModule: true,
+  default: ({ request }: { request: { projectId: string; projectName: string } | null }) =>
+    request ? (
+      <div data-testid="share-dialog">{`${request.projectId} ${request.projectName}`}</div>
+    ) : null,
 }));
 
 jest.mock('~/hooks', () => ({
@@ -148,5 +157,24 @@ describe('LangflowView', () => {
 
     expect(screen.getByTitle('com_ui_langflow')).toHaveAttribute('src', signInUrl('ticket-2'));
     expect(mockMutate).toHaveBeenCalledTimes(2);
+  });
+
+  it('opens the share dialog when the Workflow iframe asks, and only then', () => {
+    mockOutcomes = [{ ticket: 'ticket-1' }];
+    render(<LangflowView />);
+    const frame = screen.getByTitle('com_ui_langflow') as HTMLIFrameElement;
+    const projectId = '36caa181-5172-4d37-9eb9-3aced42e82c1';
+    const data = { source: 'tars-workflow', type: 'share-project', projectId, projectName: 'P' };
+    const post = (source: MessageEventSource | null, origin = 'http://localhost:7860') =>
+      act(() => {
+        window.dispatchEvent(new MessageEvent('message', { data, origin, source }));
+      });
+
+    post(window);
+    post(frame.contentWindow, 'http://evil.test');
+    expect(screen.queryByTestId('share-dialog')).not.toBeInTheDocument();
+
+    post(frame.contentWindow);
+    expect(screen.getByTestId('share-dialog')).toHaveTextContent(`${projectId} P`);
   });
 });

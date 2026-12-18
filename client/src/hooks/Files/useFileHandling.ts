@@ -15,14 +15,7 @@ import {
   mergeFileConfig,
   isEphemeralAgentId,
   getEndpointFileConfig,
-  defaultAssistantsVersion,
   TARS_DECRYPT_UNKNOWN_POLICY,
-} from 'librechat-data-provider';
-import type {
-  TError,
-  EModelEndpoint,
-  TEndpointsConfig,
-  EndpointFileConfig,
 } from 'librechat-data-provider';
 import type { TError, EModelEndpoint, EndpointFileConfig } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
@@ -708,29 +701,10 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
       }
     }
 
-    if (!isAssistantsEndpoint(endpointType ?? endpoint)) {
-      if (!agent_id) {
-        formData.append('message_file', 'true');
-      }
-      if (!agent_id && conversation?.model) {
-        formData.append('model', conversation.model);
-      }
-      const tool_resource = extendedFile.tool_resource;
-      if (tool_resource != null) {
-        formData.append('tool_resource', tool_resource);
-      }
-      if (conversation?.agent_id != null && formData.get('agent_id') == null) {
-        formData.append('agent_id', conversation.agent_id);
-      }
-
-      uploadWithRecovery(formData, extendedFile, uploadLifecycle);
-      return;
+    if (!agent_id && conversation?.model) {
+      formData.append('model', conversation.model);
     }
-
-    const convoModel = conversation?.model ?? '';
-    const convoAssistantId = conversation?.assistant_id ?? '';
-
-    if (!assistant_id) {
+    if (!agent_id) {
       formData.append('message_file', 'true');
     }
     if (extendedFile.tool_resource != null) {

@@ -24,8 +24,8 @@ const carryOverModelFields = (conversation: TConversation | null): Partial<TConv
   if (!conversation) {
     return {};
   }
-  const { endpoint, endpointType, model, spec, iconURL, agent_id, assistant_id } = conversation;
-  return { endpoint, endpointType, model, spec, iconURL, agent_id, assistant_id };
+  const { endpoint, endpointType, model, spec, iconURL, agent_id } = conversation;
+  return { endpoint, endpointType, model, spec, iconURL, agent_id };
 };
 
 /**

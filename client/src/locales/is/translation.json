@@ -70,7 +70,7 @@
   "com_agents_mcp_icon_size": "Lágmarksstærð 128 x 128 px",
   "com_agents_mcp_name_placeholder": "Sérsniðið verkfæri",
   "com_agents_mcp_trust_subtext": "Sérsniðin tengi eru ekki staðfest af TARS.ai",
-  "com_agents_memory_info": "Ef virkjað getur fulltrúinn vistað, uppfært og eytt minningum um notandann meðan á samtalinu stendur með verkfærunum set_memory og delete_memory.",
+  "com_agents_memory_info": "Gerir þessum fulltrúa kleift að muna gagnleg atriði um þig í samtali og uppfæra þau eða gleyma þeim þegar þau breytast.",
   "com_agents_memory_scope": "Halda minningum aðskildum fyrir þennan fulltrúa",
   "com_agents_memory_scope_info": "Þessi fulltrúi geymir sínar eigin minningar, aðskildar frá sameiginlegum minningum þínum og minningum annarra fulltrúa. Hann sér ekki minningar sem þú hefur þegar vistað.",
   "com_agents_missing_name": "Sláðu inn heiti áður en þú vistar fulltrúa.",

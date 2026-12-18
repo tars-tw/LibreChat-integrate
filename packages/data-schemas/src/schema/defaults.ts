@@ -144,10 +144,6 @@ export const conversationPreset: {
   domain_id: {
     type: StringConstructor;
   };
-  /* assistants */
-  assistant_id: {
-    type: StringConstructor;
-  };
   instructions: {
     type: StringConstructor;
   };
@@ -350,10 +346,6 @@ export const conversationPreset: {
   },
   /* pwc_tars specialized brain */
   domain_id: {
-    type: String,
-  },
-  /* assistants */
-  assistant_id: {
     type: String,
   },
   instructions: {

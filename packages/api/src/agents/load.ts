@@ -39,6 +39,7 @@ import {
 } from '~/mcp/utils';
 import { resolveMCPClientCapabilityProfile } from '~/mcp/capabilities';
 import { getLookupConcurrency } from '~/utils/concurrency';
+import { takeAuthorizedPrimaryAgent } from './authorized';
 import { tarsToolsForToggles } from '~/tars/tools/names';
 import { getCustomEndpointConfig } from '~/app/config';
 import { mapWithConcurrency } from '~/utils/promise';

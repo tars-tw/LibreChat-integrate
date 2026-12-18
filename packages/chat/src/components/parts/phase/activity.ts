@@ -202,7 +202,7 @@ function toolCallLine(
   const progress = described?.progress;
   if (progress != null && label) {
     return {
-      text: `${localize('com_assistants_running_var', { 0: label })} · ${progress}`,
+      text: `${localize('com_ui_running_var', { 0: label })} · ${progress}`,
       generic: false,
     };
   }

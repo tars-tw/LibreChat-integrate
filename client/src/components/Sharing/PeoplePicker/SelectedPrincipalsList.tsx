@@ -1,7 +1,7 @@
 import React from 'react';
-import { User, Users, X, ExternalLink, Info } from 'lucide-react';
+import { User, Users, X, ExternalLink } from 'lucide-react';
 import { PrincipalType, ResourceType } from 'librechat-data-provider';
-import { Button, Checkbox, TooltipAnchor, useMediaQuery } from '@librechat/client';
+import { Button, Checkbox, InfoHoverCard, TooltipAnchor } from '@librechat/client';
 import type { TPrincipal, AccessRoleIds } from 'librechat-data-provider';
 import AccessRolesPicker from '~/components/Sharing/AccessRolesPicker';
 import PrincipalAvatar from '~/components/Sharing/PrincipalAvatar';
@@ -23,6 +23,8 @@ interface SelectedPrincipalsListProps {
   /** Whether the user can still grant this principal type; saved grants of a type they cannot keep their role locked. */
   canGrant?: (type: PrincipalType) => boolean;
   resourceType?: ResourceType;
+  /** Draws each row's role control instead of the access-role picker, for roles kept elsewhere. */
+  renderRole?: (principal: TPrincipal, principalKey: string) => React.ReactNode;
   className?: string;
 }
 
@@ -49,6 +51,7 @@ export default function SelectedPrincipalsList({
   showInsightsAccess = false,
   canGrant,
   resourceType = ResourceType.AGENT,
+  renderRole,
 }: SelectedPrincipalsListProps) {
   const localize = useLocalize();
 
@@ -60,14 +63,16 @@ export default function SelectedPrincipalsList({
     if (principal.source === 'tars') {
       return localize(principal.type === PrincipalType.GROUP ? 'com_ui_group' : 'com_ui_user');
     }
+    if (principal.type === PrincipalType.GROUP && principal.memberCount != null) {
+      return localize('com_ui_group_member_count', { 0: principal.memberCount });
+    }
     return `${principal.type} (${principal.source || 'local'})`;
   };
 
   const getPrincipalDisplayInfo = (principal: TPrincipal) => {
-    const displayName = principal.name || localize('com_ui_unknown');
-    const subtitle = isMobile
-      ? describePrincipal(principal)
-      : principal.email || describePrincipal(principal);
+    const displayName = principal.name?.trim() || localize('com_ui_unknown');
+    const email = principal.email?.trim() || undefined;
+    const subtitle = email || describePrincipal(principal);
 
     return { displayName, subtitle, hasEmail: email !== undefined };
   };
@@ -93,10 +98,11 @@ export default function SelectedPrincipalsList({
   const groups = principles.filter((share) => share.type !== PrincipalType.USER).sort(byOwnerFirst);
 
   const renderPrincipal = (share: TPrincipal) => {
-    const { displayName, subtitle } = getPrincipalDisplayInfo(share);
+    const { displayName, subtitle, hasEmail } = getPrincipalDisplayInfo(share);
     const isOwner = share.accessRoleId === ownerRoleId;
     const lockOwner = isSharedLink && isOwner;
     const shareKey = principalKey(share);
+    const locked = canGrant?.(share.type) === false;
     const hasAutomaticInsightsAccess = share.isAdmin === true;
     const insightsDescription = localize(
       hasAutomaticInsightsAccess
@@ -112,14 +118,38 @@ export default function SelectedPrincipalsList({
           <PrincipalAvatar principal={share} size="md" />
 
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{displayName}</div>
-            <div className="text-text-secondary flex min-w-0 items-center gap-1 text-xs">
-              <span className="truncate">{subtitle}</span>
+            <TooltipAnchor
+              description={displayName}
+              side="top"
+              focusable={false}
+              render={
+                <div
+                  dir="auto"
+                  className="cursor-default truncate text-sm font-medium ltr:text-left rtl:text-right"
+                >
+                  {displayName}
+                </div>
+              }
+            />
+            <div className="text-text-secondary flex min-w-0 items-center gap-1.5 text-xs">
+              <TooltipAnchor
+                description={subtitle}
+                side="top"
+                focusable={false}
+                render={
+                  <span
+                    dir={hasEmail ? 'ltr' : 'auto'}
+                    className="min-w-0 cursor-default truncate ltr:text-left rtl:text-right"
+                  >
+                    {subtitle}
+                  </span>
+                }
+              />
               {share.source === 'entra' && (
-                <>
+                <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap">
                   <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>{localize('com_ui_azure_ad')}</span>
-                </>
+                </span>
               )}
             </div>
           </div>
@@ -137,43 +167,40 @@ export default function SelectedPrincipalsList({
               <span className="text-text-secondary text-sm whitespace-nowrap">
                 {localize('com_ui_view_agent_insights')}
               </span>
-              <TooltipAnchor
-                description={insightsDescription}
-                render={
-                  <button
-                    type="button"
-                    aria-label={insightsDescription}
-                    className="text-text-secondary hover:text-text-primary"
-                  >
-                    <Info className="size-4" aria-hidden="true" />
-                  </button>
-                }
-              />
+              <InfoHoverCard text={insightsDescription} />
             </div>
           )}
-          {lockOwner ? (
+          {renderRole?.(share, shareKey)}
+          {!renderRole && lockOwner && (
             <span className="text-text-secondary px-3 py-2 text-sm font-medium">
               {localize('com_ui_role_owner')}
             </span>
-          ) : (
-            !!share.accessRoleId &&
-            !!onRoleChange && (
-              <AccessRolesPicker
-                resourceType={resourceType}
-                selectedRoleId={share.accessRoleId}
-                onRoleChange={(newRole) => {
-                  onRoleChange?.(shareKey, newRole);
-                }}
-                className="min-w-0"
-              />
-            )
+          )}
+          {!renderRole && !lockOwner && !!share.accessRoleId && !!onRoleChange && (
+            <RolePicker
+              locked={locked}
+              picker={
+                <AccessRolesPicker
+                  resourceType={resourceType}
+                  selectedRoleId={share.accessRoleId}
+                  disabled={locked}
+                  onRoleChange={(newRole) => {
+                    onRoleChange?.(shareKey, newRole);
+                  }}
+                  className="min-w-0"
+                />
+              }
+            />
           )}
           {!lockOwner && (
             <Button
               variant="outline"
+              size="icon-button-sm"
               onClick={() => onRemoveHandler(shareKey)}
-              className="hover:border-status-error-border hover:bg-status-error-subtle hover:text-text-destructive h-9 w-9 p-0"
-              aria-label={localize('com_ui_remove_user', { 0: displayName })}
+              className="shrink-0"
+              aria-label={localize('com_ui_remove_user', {
+                0: hasEmail ? `${displayName} (${subtitle})` : displayName,
+              })}
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </Button>

@@ -19,6 +19,8 @@ const mockRenderOfficePreview = jest.fn();
 jest.mock('@librechat/api', () => ({
   getActivePreview: jest.requireActual('@librechat/api').getActivePreview,
   createTrashHandlers: jest.requireActual('@librechat/api').createTrashHandlers,
+  createArchiveDownloadHandler: jest.requireActual('@librechat/api').createArchiveDownloadHandler,
+  rejectArchiveDownloadUrl: jest.requireActual('@librechat/api').rejectArchiveDownloadUrl,
   checkTrashedCodeOutput: jest.requireActual('@librechat/api').checkTrashedCodeOutput,
   renderOfficePreview: (...args) => mockRenderOfficePreview(...args),
   resolveDownloadPath: (file) => file.filepath,
@@ -45,6 +47,8 @@ jest.mock('~/server/services/Files/process', () => ({
   processDeleteRequest: jest.fn().mockResolvedValue({ deletedFileIds: [], failedFileIds: [] }),
   processAgentFileUpload: jest.fn(),
 }));
+
+jest.mock('~/server/services/Files/OpenAI', () => ({ getOpenAIFileStream: jest.fn() }));
 
 const mockGetDownloadStream = jest.fn();
 jest.mock('~/server/services/Files/strategies', () => ({

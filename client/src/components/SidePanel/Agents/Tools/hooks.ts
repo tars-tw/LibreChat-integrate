@@ -202,6 +202,10 @@ export function useAgentItems({
     permissionType: PermissionTypes.FILE_SEARCH,
     permission: Permissions.USE,
   });
+  const hasAgentCreateAccess = useHasAccess({
+    permissionType: PermissionTypes.AGENTS,
+    permission: Permissions.CREATE,
+  });
   const hasRagAgentAccess = useHasAccess({
     permissionType: PermissionTypes.RAG_AGENT,
     permission: Permissions.USE,
@@ -259,6 +263,7 @@ export function useAgentItems({
           webSearch: hasWebSearchAccess,
           runCode: hasRunCodeAccess,
           fileSearch: hasFileSearchAccess,
+          agentBuilder: hasAgentCreateAccess,
           ragAgent: hasRagAgentAccess,
           sqlAgent: hasSqlAgentAccess,
           chartAgent: hasChartAgentAccess,
@@ -280,6 +285,7 @@ export function useAgentItems({
       hasWebSearchAccess,
       hasRunCodeAccess,
       hasFileSearchAccess,
+      hasAgentCreateAccess,
       hasRagAgentAccess,
       hasSqlAgentAccess,
       hasChartAgentAccess,

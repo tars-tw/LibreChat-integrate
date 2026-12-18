@@ -35,6 +35,8 @@ const {
   clearSessionHintCookie,
   compareSecret,
   sanitizeUserForResponse,
+  sanitizeAzureAvatar,
+  getAzureResponseEndpoint,
   resolveTarsAdminMenuKeys,
 } = require('@librechat/api');
 const { Tools, Constants, FileSources } = require('librechat-data-provider');

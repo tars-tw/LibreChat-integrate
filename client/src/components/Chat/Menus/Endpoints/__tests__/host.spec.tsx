@@ -6,7 +6,6 @@ import { ModelSelectorProvider, useModelSelectorContext } from '../ModelSelector
 const mockSelectEndpoint = jest.fn();
 const mockSelectSpec = jest.fn();
 const mockNewConversation = jest.fn();
-const mockUseGetFavoritesQuery = jest.fn((_config?: unknown) => ({ data: [] }));
 const endpoints: Endpoint[] = [
   { value: 'openAI', label: 'OpenAI', hasModels: true, icon: null, models: [{ name: 'gpt-4o' }] },
   { value: 'anthropic', label: 'Anthropic', hasModels: true, icon: null },
@@ -47,7 +46,6 @@ jest.mock('~/Providers', () => ({
 }));
 jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: { agents: {} } }),
-  useGetFavoritesQuery: (config?: unknown) => mockUseGetFavoritesQuery(config),
   useListAgentsQuery: () => ({ data: [] }),
   useTarsAllowedModelsQuery: () => ({ data: undefined }),
   useTarsModelLabelsQuery: () => ({ data: undefined }),

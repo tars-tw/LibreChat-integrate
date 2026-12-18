@@ -1,6 +1,15 @@
-import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { FileContext, Tools } from 'librechat-data-provider';
-import { Button, useLocalize, useRemScale } from '@librechat/client';
+import { Button, useLocalize, useMediaQuery, useRemScale } from '@librechat/client';
 import { Loader2, AlertCircle, Download, ChevronDown, Files as FilesIcon } from 'lucide-react';
 import type { TAttachment, TFile, TAttachmentMetadata } from 'librechat-data-provider';
 import type { ReactNode, MemoExoticComponent, TransitionEvent } from 'react';
@@ -28,6 +37,80 @@ const PLACEHOLDER_ROW_CLASS = `${TOOL_ROW_CLASSES} ${ARTIFACT_ROW_NAV_SPACING} t
 
 const COLLAPSED_MAX_HEIGHT = 320;
 const OVERFLOW_TOLERANCE = 1;
+/** Bounded fallback when CSS `transitionend` cannot fire (collapsed group, background tab, jsdom). */
+const SETTLE_FALLBACK_MS = 280;
+
+type SettlePhase = 'entering' | 'settling' | 'settled';
+
+function useAttachmentSettle(enabled = true, settleNow = false) {
+  const reducedMotion = useMediaQuery('(prefers-reduced-motion: reduce)');
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const [phase, setPhase] = useState<SettlePhase>(() =>
+    reducedMotion || !enabled || settleNow ? 'settled' : 'entering',
+  );
+
+  if (phase !== 'settled' && (reducedMotion || !enabled || settleNow)) {
+    setPhase('settled');
+  }
+
+  useEffect(() => {
+    if (reducedMotion || !enabled || settleNow || phase === 'settled') {
+      return;
+    }
+    const element = wrapperRef.current;
+    const handleCancel = (event: Event) => {
+      const prop = (event as { propertyName?: string }).propertyName;
+      if (
+        event.target === element &&
+        (prop == null || prop === 'opacity' || prop === 'transform')
+      ) {
+        setPhase('settled');
+      }
+    };
+    element?.addEventListener('transitioncancel', handleCancel);
+    const timer = setTimeout(() => setPhase('settled'), SETTLE_FALLBACK_MS);
+
+    if (phase === 'entering') {
+      let innerFrame = 0;
+      const outerFrame = requestAnimationFrame(() => {
+        innerFrame = requestAnimationFrame(() => setPhase('settling'));
+      });
+      return () => {
+        clearTimeout(timer);
+        element?.removeEventListener('transitioncancel', handleCancel);
+        cancelAnimationFrame(outerFrame);
+        if (innerFrame !== 0) {
+          cancelAnimationFrame(innerFrame);
+        }
+      };
+    }
+
+    return () => {
+      clearTimeout(timer);
+      element?.removeEventListener('transitioncancel', handleCancel);
+    };
+  }, [enabled, phase, reducedMotion, settleNow]);
+
+  const handleTransitionEnd = useCallback((event: TransitionEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    if (event.propertyName !== 'opacity' && event.propertyName !== 'transform') {
+      return;
+    }
+    setPhase('settled');
+  }, []);
+
+  if (phase === 'settled') {
+    return undefined;
+  }
+
+  return {
+    ref: wrapperRef,
+    'data-settle': phase,
+    onTransitionEnd: handleTransitionEnd,
+  };
+}
 /** TARS: most files an MCP tool returned that show as cards without a click; more stay folded. */
 const MAX_OPEN_MCP_FILES = 5;
 

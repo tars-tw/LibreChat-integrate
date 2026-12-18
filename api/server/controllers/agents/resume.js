@@ -1874,13 +1874,15 @@ const ResumeAgentController = async (req, res, next, initializeClient, addTitle)
 
       restorePromptTimes(req, job);
 
-      await applyResumeRetention(
-        req,
-        conversationId,
-        streamId,
-        job,
-        { stampForcedRetention },
-        GenerationJobManager,
+      await execution.save(() =>
+        applyResumeRetention(
+          req,
+          conversationId,
+          streamId,
+          job,
+          { stampForcedRetention },
+          GenerationJobManager,
+        ),
       );
       if (userSubmittedPaths.length > 0) {
         job.metadata.userSubmittedPaths = userSubmittedPaths;

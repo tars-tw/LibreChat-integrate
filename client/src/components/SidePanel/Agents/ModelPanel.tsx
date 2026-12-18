@@ -5,6 +5,7 @@ import {
   Permissions,
   alternateName,
   PermissionTypes,
+  getEndpointField,
   LocalStorageKeys,
   isTarsLocalEndpointName,
 } from 'librechat-data-provider';
@@ -18,7 +19,7 @@ import ParametersModal from '~/components/SidePanel/Parameters/Modal';
 import { useLocalize, useHasAccess } from '~/hooks';
 import { useLiveAnnouncer } from '~/Providers';
 import { ToggleSetting } from './Advanced/ui';
-import { cn } from '~/utils';
+import { cn, getModelLabel } from '~/utils';
 
 export default function ModelPanel({
   open,
@@ -91,10 +92,10 @@ export default function ModelPanel({
   const { data: startupConfig } = useGetStartupConfig();
   const { modelReasoning } = useModelReasoning(endpointsConfig, tempProvider, tempModel);
 
-  /** Display-only labels for the workspace header; the form still stores the model id. */
+  /** Display-only labels; the form still stores the model id. */
   const modelLabels = useMemo(
-    () => getEndpointField(endpointsConfig, provider, 'modelLabels'),
-    [endpointsConfig, provider],
+    () => getEndpointField(endpointsConfig, tempProvider, 'modelLabels'),
+    [endpointsConfig, tempProvider],
   );
 
   const bedrockRegions = useMemo(() => {
@@ -250,11 +251,12 @@ export default function ModelPanel({
 
           <ControlCombobox
             selectedValue={tempModel}
+            displayValue={getModelLabel(modelLabels, tempModel) ?? tempModel}
             selectPlaceholder={localize('com_ui_select_model')}
             searchPlaceholder={localize('com_ui_select_model')}
             setValue={setTempModel}
             items={models.map((modelItem) => ({
-              label: modelItem,
+              label: getModelLabel(modelLabels, modelItem) ?? modelItem,
               value: modelItem,
             }))}
             ariaLabel={localize('com_ui_model')}

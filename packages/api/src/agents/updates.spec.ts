@@ -605,6 +605,46 @@ describe('updateAgent service', () => {
     expect([...(checkSubagentReferences.mock.calls[0][1] as Set<string>)]).toEqual([]);
   });
 
+  it('returns the TARS share refusal and saves nothing', async () => {
+    const saved = await saveAgent();
+    const refusal = {
+      status: 409,
+      body: { code: 'TARS_MCP_SHARE_BLOCKED', error: 'Missing MCP assignments', blocked: [] },
+    };
+    const refuseTarsBindings = jest.fn().mockResolvedValue(refusal);
+    const deps = makeDeps({ refuseTarsBindings });
+    const picks = { rag_agent: ['kb-1'] };
+
+    const { error, response } = expectRefusal(
+      await updateAgent(
+        await authorize(saved.id),
+        { tars_knowledge_bases: picks },
+        makeContext(deps),
+      ),
+    );
+
+    expect(error.code).toBe('tars_bindings_refused');
+    expect(response).toEqual(refusal);
+    expect(refuseTarsBindings).toHaveBeenCalledWith(
+      expect.objectContaining({ id: saved.id }),
+      expect.objectContaining({ tars_knowledge_bases: picks }),
+    );
+    expect(deps.updateAgent).not.toHaveBeenCalled();
+  });
+
+  it('saves the TARS knowledge-base picks and clears them on an explicit null', async () => {
+    const saved = await saveAgent();
+    const picks = { rag_agent: ['kb-1'] };
+    const update = async (tars_knowledge_bases: typeof picks | null) =>
+      updateAgent(await authorize(saved.id), { tars_knowledge_bases }, makeContext(makeDeps()));
+
+    expect((await update(picks)).ok).toBe(true);
+    expect((await methods.getAgent({ id: saved.id }))?.tars_knowledge_bases).toEqual(picks);
+
+    expect((await update(null)).ok).toBe(true);
+    expect((await methods.getAgent({ id: saved.id }))?.tars_knowledge_bases).toBeUndefined();
+  });
+
   it('returns instructions_prompt_rejected with the linked-prompt response', async () => {
     const saved = await saveAgent();
     const deps = makeDeps({

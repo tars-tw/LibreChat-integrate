@@ -598,8 +598,7 @@ export async function getOpenAIModels(opts: GetOpenAIModelsOptions = {}): Promis
     isUserProvided(resolveOpenAIApiKey(opts)) &&
     !(await getTarsProviderApiKey(EModelEndpoint.openAI));
   if (!opts.strictDiscovery && userProvidesKey) return models;
-  const userProvidesURL =
-    !opts.assistants && !opts.azure && isUserProvided(process.env.OPENAI_REVERSE_PROXY);
+  const userProvidesURL = !opts.azure && isUserProvided(process.env.OPENAI_REVERSE_PROXY);
   if (opts.strictDiscovery && (userProvidesKey || userProvidesURL)) {
     const connection = await opts.getUserConnection?.();
     const openAIApiKey = connection?.apiKey;

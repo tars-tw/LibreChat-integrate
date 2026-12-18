@@ -96,7 +96,7 @@ export const TURN_TOOL_LABEL_KEYS: Record<TurnToolKind, TranslationKeys> = {
   file_agent: 'com_ui_tars_file_agent',
   spreadsheet: 'com_ui_tool_name_data_query',
   execute_code: 'com_ui_run_code',
-  file_search: 'com_assistants_file_search',
+  file_search: 'com_ui_tool_name_file_search',
   skills: 'com_ui_skills',
   artifacts: 'com_ui_artifacts',
   plugin: 'com_ui_tars_audit_trace_plugin',

@@ -68,7 +68,7 @@ import MemoryToggle from './MemoryToggle';
 import DisplayName from './DisplayName';
 import store from '~/store';
 
-const { GENERAL, CHAT, SPEECH, DATA, ACCOUNT } = SettingsTabValues;
+const { GENERAL, CHAT, SPEECH, INTEGRATIONS, DATA, MEMORIES, ACCOUNT } = SettingsTabValues;
 
 export const registry: SettingEntry[] = [
   // General · Appearance
@@ -671,7 +671,7 @@ export const registry: SettingEntry[] = [
     Component: CacheTTSSwitch,
   },
 
-  // Chat · Memory (the data controls tab is hidden in TARS)
+  // Chat · Memory (the memories tab is hidden in TARS)
   {
     id: 'referenceSavedMemories',
     tab: CHAT,
@@ -694,6 +694,16 @@ export const registry: SettingEntry[] = [
       switchId: 'showTarsMemoryRecall',
       hoverCardText: 'com_ui_tars_memory_show_recall_hint',
     }),
+  },
+  // Memories
+  {
+    id: 'savedMemories',
+    tab: MEMORIES,
+    section: 'saved',
+    labelKey: 'com_ui_memories',
+    keywords: ['memory', 'remember', 'saved', 'usage', 'personalization'],
+    show: (ctx) => ctx.hasMemoryAccess,
+    Component: SavedMemories,
   },
   // Data controls · Code execution
   {

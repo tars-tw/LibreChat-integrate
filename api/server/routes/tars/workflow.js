@@ -1,5 +1,10 @@
 const express = require('express');
-const { createWorkflowTicketHandler, createWorkflowAccountsHandler } = require('@librechat/api');
+const {
+  createWorkflowTicketHandler,
+  createWorkflowAccountsHandler,
+  createWorkflowSharesReadHandler,
+  createWorkflowSharesSaveHandler,
+} = require('@librechat/api');
 const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
 
 const router = express.Router();
@@ -21,5 +26,21 @@ router.post('/workflow/ticket', createWorkflowTicketHandler());
  * @access Admin (pwc_tars)
  */
 router.get('/workflow/accounts', requireTarsAdmin, createWorkflowAccountsHandler());
+
+/**
+ * @route GET /api/tars/workflow/projects/:projectId/shares
+ * @desc Who a Langflow project is shared with (pwc_tars `sys_workflow_permission`).
+ * @access The project's creator, someone a share made an owner, or a pwc_tars admin — each with
+ *         Workflow (`admin.langflow`) now
+ */
+router.get('/workflow/projects/:projectId/shares', createWorkflowSharesReadHandler());
+
+/**
+ * @route PUT /api/tars/workflow/projects/:projectId/shares
+ * @desc Replaces the project's share list `{ shares }`; refuses individuals without Workflow
+ *       (409 `TARS_WORKFLOW_SHARE_NO_ACCESS`), audits the change and drops Langflow's cached roles.
+ * @access As GET
+ */
+router.put('/workflow/projects/:projectId/shares', createWorkflowSharesSaveHandler());
 
 module.exports = router;

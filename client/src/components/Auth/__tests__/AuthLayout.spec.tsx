@@ -331,12 +331,12 @@ describe('AuthLayout stability', () => {
 
     const custom = screen.getByRole('img', { name: /Northwind Auth Logo/i });
     expect(custom).toHaveAttribute('src', 'https://cdn.example.com/northwind.svg');
-    expect(custom.parentElement).toHaveClass('h-10');
+    expect(custom.parentElement).toHaveClass('h-20');
 
     fireEvent.error(custom);
 
     const bundled = screen.getByRole('img', { name: /Northwind Auth Logo/i });
-    expect(bundled).toHaveAttribute('src', 'assets/logo.svg');
+    expect(bundled).toHaveAttribute('src', 'assets/tars/tars_ai_logo.png');
 
     fireEvent.error(bundled);
 
@@ -344,25 +344,25 @@ describe('AuthLayout stability', () => {
     const fallback = screen.getByRole('img', { name: /Northwind Auth Logo/i });
     expect(fallback.tagName).toBe('SPAN');
     expect(fallback).toHaveTextContent('Northwind Auth');
-    expect(fallback.parentElement).toHaveClass('h-10');
+    expect(fallback.parentElement).toHaveClass('h-20');
   });
 
-  test('defaults blank appTitle to LibreChat and never mounts an unsafe configured logo', () => {
+  test('defaults blank appTitle to TARS.ai and never mounts an unsafe configured logo', () => {
     const { container } = setup({
       pathname: '/login',
       appTitle: '   ',
       interfaceConfig: { logo: { url: 'javascript:alert(1)' } },
     });
 
-    const logo = screen.getByRole('img', { name: /LibreChat Logo/i });
+    const logo = screen.getByRole('img', { name: /TARS.ai Logo/i });
     expect(container.querySelectorAll('img')).toHaveLength(1);
-    expect(logo).toHaveAttribute('src', 'assets/logo.svg');
+    expect(logo).toHaveAttribute('src', 'assets/tars/tars_ai_logo.png');
   });
 
   test('retries the bundled logo as a new image when the configured one is the same file and fails', () => {
     const { container } = setup({
       pathname: '/login',
-      interfaceConfig: { logo: { url: 'assets/logo.svg' } },
+      interfaceConfig: { logo: { url: 'assets/tars/tars_ai_logo.png' } },
     });
     const configured = container.querySelector('img') as HTMLImageElement;
 

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Input, Label } from '@librechat/client';
+import { getEndpointField } from 'librechat-data-provider';
 import { Controller, useWatch, useFormContext } from 'react-hook-form';
 import { Button, Input, Label, TextareaAutosize } from '@librechat/client';
 import type { ReactNode } from 'react';
@@ -16,8 +17,7 @@ import { useAgentPanelContext } from '~/Providers';
 import { useProviderIcon } from '~/hooks/Endpoint';
 import VersionPanel from './Version/VersionPanel';
 import ToolsSection from './Tools/ToolsSection';
-import { getModelLabel, cn } from '~/utils';
-import { showsLocalTools } from './remote';
+import { cn, getModelLabel } from '~/utils';
 import Instructions from './Instructions';
 import RemoteSelect from './RemoteSelect';
 import FileContext from './FileContext';
@@ -25,7 +25,6 @@ import AgentAvatar from './AgentAvatar';
 import ModelPanel from './ModelPanel';
 import AgentPrompts from './Prompts';
 import Starters from './Starters';
-import { cn } from '~/utils';
 
 const fieldClass = 'h-9';
 
@@ -38,8 +37,11 @@ interface AgentConfigProps {
   onRetryInstructionsPrompt?: () => void;
   /** The Channels section, placed with the other parts that shape how people reach the agent. */
   channels?: ReactNode;
-  /** Sits at the end of the Capabilities heading, the top of the column beside the history
+  /** Sits at the end of the Profile heading, the top right of the form beside the history
    *  pane, such as the control that puts that pane away. */
+  profileAction?: ReactNode;
+  /** Sits at the end of the Capabilities heading, where the two-column form puts that
+   *  column beside the history pane. */
   capabilitiesAction?: ReactNode;
   /** The viewer's event subscriptions on the agent: what outside events start a run of it. */
   events?: ReactNode;
@@ -51,6 +53,7 @@ export default function AgentConfig({
   instructionsPromptStatus,
   onRetryInstructionsPrompt,
   channels,
+  profileAction,
   capabilitiesAction,
   events,
 }: AgentConfigProps) {
@@ -101,7 +104,7 @@ export default function AgentConfig({
       id="provider"
       type="button"
       onClick={() => setShowModelModal(true)}
-      title={model || undefined}
+      title={modelDisplayName}
       className={cn(
         'border-border-control bg-surface-secondary text-text-primary hover:bg-surface-tertiary focus-visible:ring-ring-primary relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2',
         model != null && model ? 'px-1' : 'px-3',
@@ -118,9 +121,7 @@ export default function AgentConfig({
             />
           </div>
         )}
-        <span className="truncate">
-          {model != null && model ? model : localize('com_ui_select_model')}
-        </span>
+        <span className="truncate">{modelDisplayName || localize('com_ui_select_model')}</span>
       </div>
     </button>
   );
@@ -254,7 +255,7 @@ export default function AgentConfig({
     return (
       <div data-page-columns="">
         <div data-page-main="">
-          <Section title={localize('com_agents_section_profile')}>
+          <Section title={localize('com_agents_section_profile')} action={profileAction}>
             {/* The avatar spans both rows, so the description sits under the name instead of
               starting a third row of its own. */}
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">

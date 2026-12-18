@@ -1899,6 +1899,21 @@ export const getTarsWorkflowAccounts = (): Promise<t.TTarsWorkflowAccountsRespon
   return request.get(endpoints.tarsWorkflowAccounts());
 };
 
+/** Who a Workflow project is shared with; for its creator, a shared owner or an admin. */
+export const getTarsWorkflowShares = (
+  projectId: string,
+): Promise<t.TTarsWorkflowSharesResponse> => {
+  return request.get(endpoints.tarsWorkflowProjectShares(projectId));
+};
+
+/** Replaces a Workflow project's whole share list. */
+export const saveTarsWorkflowShares = (
+  projectId: string,
+  body: t.TTarsWorkflowSharesSaveRequest,
+): Promise<t.TTarsWorkflowSharesResponse> => {
+  return request.put(endpoints.tarsWorkflowProjectShares(projectId), body);
+};
+
 export const getTarsRoles = (): Promise<t.TTarsRolePrepareData> => {
   return request.get(endpoints.tarsRoles());
 };

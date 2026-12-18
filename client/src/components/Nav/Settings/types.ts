@@ -1,7 +1,7 @@
 import { createElement } from 'react';
-import { MessageSquare } from 'lucide-react';
+import { MessageSquare, Brain, Plug } from 'lucide-react';
 import { SettingsTabValues } from 'librechat-data-provider';
-import { MessageSquare, Database, Brain, Info, Mic, Plug } from 'lucide-react';
+import { GearIcon, DataIcon, UserIcon, SpeechIcon } from '@librechat/client';
 import type { ComponentType, ReactNode } from 'react';
 import type { TranslationKeys } from '~/hooks';
 
@@ -11,6 +11,7 @@ export type SettingsTab =
   | SettingsTabValues.SPEECH
   | SettingsTabValues.INTEGRATIONS
   | SettingsTabValues.DATA
+  | SettingsTabValues.MEMORIES
   | SettingsTabValues.ACCOUNT;
 
 export type SectionId =
@@ -43,6 +44,8 @@ export interface SettingsContextValue {
   balanceEnabled: boolean;
   hasAnyPersonalizationFeature: boolean;
   hasMemoryOptOut: boolean;
+  /** Memories can be used and read, the permissions the sidebar entry was gated on. */
+  hasMemoryAccess: boolean;
   /** Whether pwc_tars's personal memory serves this deployment. */
   tarsMemoryEnabled?: boolean;
   hasStatefulCodeSessions: boolean;
@@ -158,6 +161,9 @@ export const TABS: TabMeta[] = [
     labelKey: 'com_ui_integrations',
     icon: createElement(Plug, { className: 'icon-sm', 'aria-hidden': true }),
     sections: [{ id: 'integrations', labelKey: 'com_ui_integrations', bare: true }],
+    /** Offered only where there is a provider to connect; a TARS install usually has none. */
+    show: (ctx) =>
+      ctx.hasEventConnections || ctx.hasPullRequestConnect || ctx.discordManagement === true,
   },
   {
     id: SettingsTabValues.LANGFUSE,
@@ -191,7 +197,8 @@ export const TABS: TabMeta[] = [
       { id: 'memory', labelKey: 'com_ui_settings_section_memory' },
       { id: 'saved', labelKey: 'com_ui_memories_all' },
     ],
-    show: (ctx) => ctx.hasMemoryAccess || ctx.hasMemoryOptOut,
+    /** pwc_tars keeps the memories: the sidebar's own panel lists them and Chat holds the mode. */
+    show: hiddenInTars,
   },
   {
     id: SettingsTabValues.ACCOUNT,

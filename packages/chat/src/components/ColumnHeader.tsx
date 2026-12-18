@@ -144,14 +144,14 @@ export default function ColumnHeader({
           : undefined;
       const modelDisplayName = getModelLabel(modelLabels, ephemeral.model) ?? ephemeral.model;
       return {
-        name: label?.name ?? (ephemeral.sender || ephemeral.model || localize('com_endpoint_ai')),
+        name: label?.name ?? (ephemeral.sender || modelDisplayName || localize('com_endpoint_ai')),
         note: label?.note,
         endpoint: ephemeral.endpoint,
         model: ephemeral.model,
       };
     }
     return { name: id, endpoint: EModelEndpoint.agents };
-  }, [agentId, agentsMap, localize, label?.name, label?.note]);
+  }, [agentId, agentsMap, endpointsConfig, localize, label?.name, label?.note]);
 
   return (
     <div

@@ -522,20 +522,30 @@ describe('PermissionService', () => {
       expect(untouched.provider).toBe('local');
     });
 
-    test('drops a share whose email already belongs to another pwc_tars account', async () => {
+    test('frees an email a stale pwc_tars account still holds, without linking the two', async () => {
       mockTarsAccounts = [
         account('tars-account-second', { email: 'tars-principal-shared@example.com' }),
       ];
-      await User.create({
+      const stale = await User.create({
         name: 'First Holder',
         email: 'tars-principal-shared@example.com',
         provider: 'tars',
         tarsId: 'tars-account-first',
       });
 
-      await expect(ensurePrincipalExists(tarsUser('tars-account-second'))).rejects.toThrow(
-        'User principal not found',
-      );
+      const principalId = await ensurePrincipalExists(tarsUser('tars-account-second'));
+
+      expect(principalId).not.toBe(stale._id.toString());
+      const created = await User.findById(principalId).lean();
+      expect(created).toMatchObject({
+        email: 'tars-principal-shared@example.com',
+        tarsId: 'tars-account-second',
+      });
+      const released = await User.findById(stale._id).lean();
+      expect(released).toMatchObject({
+        email: 'tars-account-first@released.tars.local',
+        tarsId: 'tars-account-first',
+      });
     });
 
     test('rejects an account pwc_tars does not list as active, after one refresh', async () => {

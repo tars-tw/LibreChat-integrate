@@ -16,6 +16,7 @@ import { AuthContextProvider } from '~/hooks/AuthContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
 import RouteErrorBoundary from './RouteErrorBoundary';
 import { stage } from '~/components/Events/pending';
+import SettingsRedirect from './SettingsRedirect';
 import ChannelLinkRoute from './ChannelLinkRoute';
 import StartupLayout from './Layouts/Startup';
 import { codeSetupRoute } from './CodeSetup';
@@ -286,6 +287,14 @@ export const router = createBrowserRouter(
       errorElement: <RouteErrorBoundary />,
     },
     {
+      path: 'channels/link/result',
+      lazy: () =>
+        importWithRecovery(() => import('./ChannelLinkResult')).then((m) => ({
+          Component: m.default,
+        })),
+      errorElement: <RouteErrorBoundary />,
+    },
+    {
       // Must match TARS_MCP_OAUTH_CALLBACK_PATH in packages/api (the redirect URI pwc_tars allows)
       path: 'tars/mcp/oauth/callback',
       lazy: loadTarsMcpOAuthCallback,
@@ -385,6 +394,30 @@ export const router = createBrowserRouter(
                 {
                   path: 'search',
                   lazy: loadSearch,
+                },
+                {
+                  path: 'workspace/projects',
+                  lazy: loadProjectsView,
+                },
+                {
+                  path: 'workspace/projects/:projectId',
+                  lazy: loadProjectWorkspace,
+                },
+                {
+                  path: 'workspace/automations/activity',
+                  lazy: loadAutomations,
+                },
+                {
+                  path: 'workspace/marketplace',
+                  lazy: loadMarketplace,
+                },
+                {
+                  path: 'workspace/marketplace/:category',
+                  lazy: loadMarketplace,
+                },
+                {
+                  path: 'settings/connections',
+                  element: <SettingsRedirect connections />,
                 },
                 {
                   path: 'workspace/:section',

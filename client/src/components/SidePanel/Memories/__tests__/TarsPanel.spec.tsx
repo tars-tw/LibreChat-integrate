@@ -53,7 +53,6 @@ jest.mock('react-router-dom', () => ({
 }));
 
 jest.mock('~/hooks', () => ({
-  useScrollFade: () => ({ attach: jest.fn(), hasMore: false }),
   useLocalize: () => (key: string, values?: Record<string, unknown>) =>
     values ? `${key}:${JSON.stringify(values)}` : key,
   useAuthContext: () => ({ user: { role: mockRole } }),

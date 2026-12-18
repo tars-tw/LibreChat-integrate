@@ -392,7 +392,6 @@ export interface IConversation extends Document {
   tarsConversationId?: string;
   /** The audited message this conversation replays, so its turns are told apart from real use */
   tarsReplayOf?: string;
-  assistant_id?: string;
   instructions?: string;
   stop?: string[];
   isArchived?: boolean;

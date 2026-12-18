@@ -16,7 +16,6 @@
     ],
     "api/server/routes/files/decryption.spec.js": [
       "api/server/controllers/agents/v1.js",
-      "api/server/controllers/assistants/v1.js",
       "api/server/routes/convos.js",
       "api/server/routes/files/",
       "api/server/routes/skills.js",
@@ -110,9 +109,19 @@
     ],
     "packages/api/src/files/preview.spec.ts": ["packages/api/src/files/documents/sample.xlsx"],
     "packages/api/src/mcp/__tests__/sandbox.test.ts": ["client/public/mcp-sandbox.html"],
+    "packages/api/src/search/live.spec.ts": [
+      "packages/data-schemas/src/postgres/search.sql",
+      "packages/data-schemas/src/postgres/searchOwners.sql"
+    ],
     "packages/api/src/shared-links/access.model.test.ts": ["formal/authz/vectors/"],
     "packages/api/src/mcp/files/tool.spec.ts": ["packages/api/src/files/documents/sample.docx"],
     "packages/api/src/tars/failure.spec.ts": ["package-lock.json"],
+    "packages/client/src/components/AnimatedTabs.spec.tsx": [
+      "packages/client/src/components/AnimatedTabs.css"
+    ],
+    "packages/client/src/components/ChoiceCards.spec.tsx": [
+      "packages/client/src/components/ChoiceCards.css"
+    ],
     "packages/client/src/components/Progress.spec.tsx": ["packages/client/src/theme/tokens.css"],
     "packages/client/src/components/SegmentedMeter.spec.tsx": [
       "packages/client/src/theme/tokens.css"

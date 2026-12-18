@@ -587,20 +587,6 @@ router.delete('/', configMiddleware, async (req, res) => {
     return res.status(200).send('No conversationId provided');
   }
 
-  if (
-    typeof endpoint !== 'undefined' &&
-    Object.prototype.propertyIsEnumerable.call(assistantClients, endpoint)
-  ) {
-    /** @type {{ openai: OpenAI }} */
-    const { openai } = await assistantClients[endpoint].initializeClient({ req, res });
-    try {
-      const response = await openai.beta.threads.delete(thread_id);
-      logger.debug('Deleted OpenAI thread:', response);
-    } catch (error) {
-      logger.error('Error deleting OpenAI thread:', error);
-    }
-  }
-
   // Capture the linked pwc_tars conversation ids BEFORE deletion so we can mirror the delete.
   let tarsConversationIds = [];
   if (req.user?.tarsId) {

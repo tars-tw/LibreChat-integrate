@@ -9,6 +9,7 @@ import {
   isShareScopeType,
 } from 'librechat-data-provider';
 import { useAuthContext, useHasAccess } from '~/hooks';
+import { useGetStartupConfig } from '~/data-provider';
 
 type Grantable = PrincipalType.USER | PrincipalType.GROUP | PrincipalType.ROLE;
 
@@ -28,9 +29,14 @@ const permissionTypes: Partial<Record<ResourceType, PermissionTypes>> = {
  * grantable when its sharing scope is on and the directory lookup that finds it is allowed.
  * Resources outside the scope model (shared links, event connections) keep the lookup-only
  * gating they had, and share with everyone through `SHARE_PUBLIC` or the caller's say.
+ *
+ * With pwc_tars the share dialog lists its directory to every user, so the people-picker
+ * lookups count as allowed and only the sharing scopes themselves decide.
  */
 export default function useShareScopes(resourceType: ResourceType) {
   const { user, roles } = useAuthContext();
+  const { data: startupConfig } = useGetStartupConfig();
+  const hasDirectory = startupConfig?.tarsAuth === true;
   const permissionType = permissionTypes[resourceType];
   const scoped = permissionType != null && isShareScopeType(permissionType);
   const canViewUsers = useHasAccess({
@@ -58,13 +64,13 @@ export default function useShareScopes(resourceType: ResourceType) {
           [ShareScope.EVERYONE]: flags?.[Permissions.SHARE_PUBLIC] === true,
         };
     const types: Grantable[] = [];
-    if (scopes[ShareScope.PEOPLE] && canViewUsers) {
+    if (scopes[ShareScope.PEOPLE] && (hasDirectory || canViewUsers)) {
       types.push(PrincipalType.USER);
     }
-    if (scopes[ShareScope.GROUPS] && canViewGroups) {
+    if (scopes[ShareScope.GROUPS] && (hasDirectory || canViewGroups)) {
       types.push(PrincipalType.GROUP);
     }
-    if (scopes[ShareScope.GROUPS] && canViewRoles) {
+    if (scopes[ShareScope.GROUPS] && (hasDirectory || canViewRoles)) {
       types.push(PrincipalType.ROLE);
     }
     return {
@@ -78,5 +84,5 @@ export default function useShareScopes(resourceType: ResourceType) {
       /** The role can share this resource some way, so the share action is worth offering. */
       canShare: types.length > 0 || scopes[ShareScope.EVERYONE],
     };
-  }, [scoped, flags, canViewUsers, canViewGroups, canViewRoles]);
+  }, [scoped, flags, hasDirectory, canViewUsers, canViewGroups, canViewRoles]);
 }

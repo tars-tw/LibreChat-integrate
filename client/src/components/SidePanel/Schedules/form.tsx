@@ -541,6 +541,13 @@ export default function useScheduleForm({
     prefersMeridiem,
     weekIndexes: weekdayIndexes,
     agents: { items: agentPicker.items, listProps: agentPicker.listProps, names: agentNames },
+    target: {
+      fixed,
+      selectable:
+        canChooseTarget && selectedAgentId !== '' && (!requireProject || !!displayedProjectId),
+      projectId: displayedProjectId,
+      reset: changeTargetScope,
+    },
     fillsFields,
     /** Whether it runs, as last stored, switch included. */
     enabled,

@@ -42,7 +42,7 @@ jest.mock('~/server/middleware', () => ({
   messageIpLimiter: mockPass,
   messageUserLimiter: mockPass,
   validateConvoAccess: mockPass,
-  validateChatConvoAccess: mockPass,
+  injectTarsDomain: mockPass,
   canAccessAgentFromBody: () => mockPass,
   buildEndpointOption: jest.fn((...args) => mockPass(...args)),
 }));
@@ -82,6 +82,7 @@ jest.mock('~/server/services/Responses', () => ({
   cancelOwnerBackgroundResponse: mockPass,
 }));
 jest.mock('../openai', () => require('express').Router());
+jest.mock('../passthrough', () => require('express').Router());
 jest.mock('../responses', () => require('express').Router());
 jest.mock('../a2a', () => require('express').Router());
 jest.mock('../management', () => require('express').Router());

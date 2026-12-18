@@ -624,7 +624,7 @@ describe('initializeGoogle – sentinel key chain', () => {
     });
 
     const [credentials] = getGoogleConfigCall();
-    expect(credentials).toBe('user-google-key');
+    expect(credentials).toEqual({ GOOGLE_API_KEY: 'user-google-key' });
     expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
   });
 
@@ -964,7 +964,7 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
     expect(mockGetTarsVertexServiceKey).not.toHaveBeenCalled();
     expect(mockGetGoogleConfig.mock.results[0].value.llmConfig).not.toHaveProperty('metadata');
     const [credentials, options] = getGoogleConfigCall();
-    expect(credentials).toBe('user-google-key');
+    expect(credentials).toEqual({ GOOGLE_API_KEY: 'user-google-key' });
     expect(options).toMatchObject({
       forceVertex: false,
       modelOptions: { model: 'gemini-3.5-flash' },

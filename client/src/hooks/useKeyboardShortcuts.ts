@@ -5,12 +5,7 @@ import { useToastContext } from '@librechat/client';
 import { useMatch, useNavigate } from 'react-router-dom';
 import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
 import { reachRow, useIsSubmitting, finishProgressiveRowMounts } from '@librechat/chat/react';
-import {
-  PermissionTypes,
-  Permissions,
-  SettingsTabValues,
-  isForcedTemporaryRetention,
-} from 'librechat-data-provider';
+import { PermissionTypes, Permissions, isForcedTemporaryRetention } from 'librechat-data-provider';
 import {
   bindingDisplayString,
   bindingFromEvent,
@@ -27,7 +22,6 @@ import { useArchiveConvoMutation, useGetStartupConfig } from '~/data-provider';
 import { runPlaygroundAction } from '~/components/Chat/Playground/state';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
 import { mainTextareaId, NotificationSeverity } from '~/common';
-import { openSettingsAtom } from '~/components/Nav/Settings';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import { showFilesDialogAtom } from '~/store/filesDialog';
 import useNewChat from '~/hooks/Conversations/useNewChat';
@@ -521,15 +515,6 @@ export function useShortcutActions(): ShortcutAction[] {
   const { setSidebarOpen, toggleSidebar } = useSidebarToggle();
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
   const setShowFilesDialog = useSetAtom(showFilesDialogAtom);
-  const openSettingsTab = useSetAtom(openSettingsAtom);
-  const canUseMemories = useHasAccess({
-    permissionType: PermissionTypes.MEMORIES,
-    permission: Permissions.USE,
-  });
-  const canReadMemories = useHasAccess({
-    permissionType: PermissionTypes.MEMORIES,
-    permission: Permissions.READ,
-  });
   const setIsTemporary = useSetRecoilState(store.isTemporary);
   const setDeleteTarget = useSetRecoilState(store.keyboardDeleteTarget);
   const hasAccessToTemporaryChat = useHasAccess({

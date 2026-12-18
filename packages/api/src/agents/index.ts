@@ -202,3 +202,12 @@ export * from './turn';
 export { createSdkFileHost, createChatSdkFileSession } from './remoteSdk/attachments';
 export type { SdkFileHost, SdkFileSession } from './remoteSdk/attachments';
 export * from './passthrough';
+
+export * from './sessions/tools';
+export * from './sessions/contract';
+export * from './sessions/send';
+
+export * from './sessions/start';
+
+export * from './sessions/budget';
+export * from './sessions/spend';

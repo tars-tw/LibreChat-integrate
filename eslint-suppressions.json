@@ -405,11 +405,6 @@
       "count": 1
     }
   },
-  "client/src/components/Agents/AgentCard.tsx": {
-    "shadcn/no-inline-styles": {
-      "count": 1
-    }
-  },
   "client/src/components/Agents/AgentDetailContent.tsx": {
     "shadcn/no-restyle": {
       "count": 4
@@ -596,14 +591,6 @@
     },
     "shadcn/no-restyle": {
       "count": 16
-    }
-  },
-  "client/src/components/Chat/Messages/Content/UIResourceCarousel.tsx": {
-    "shadcn/no-inline-styles": {
-      "count": 1
-    },
-    "shadcn/no-restyle": {
-      "count": 8
     }
   },
   "client/src/components/Chat/ProjectLandingChip.tsx": {
@@ -871,11 +858,6 @@
       "count": 1
     }
   },
-  "client/src/components/Projects/ProjectsView.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
   "client/src/components/Prompts/Tars/Form.tsx": {
     "shadcn/no-raw-colors": {
       "count": 3
@@ -971,11 +953,6 @@
   "client/src/components/SidePanel/Agents/Advanced/AgentList.tsx": {
     "shadcn/no-restyle": {
       "count": 7
-    }
-  },
-  "client/src/components/SidePanel/Agents/Advanced/ui.tsx": {
-    "shadcn/no-restyle": {
-      "count": 4
     }
   },
   "client/src/components/SidePanel/Agents/AgentSelect.tsx": {

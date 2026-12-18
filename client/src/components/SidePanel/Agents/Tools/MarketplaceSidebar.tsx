@@ -1,19 +1,8 @@
 import { useState, useMemo } from 'react';
 import * as Ariakit from '@ariakit/react/menu';
 import { Button, DropdownPopup, VerifiedIcon } from '@librechat/client';
-import { LayoutGrid, Wrench, Server, Workflow, Star, User, Plus } from 'lucide-react';
 import { Permissions, PermissionTypes, AgentCapabilities } from 'librechat-data-provider';
-import {
-  LayoutGrid,
-  ListFilter,
-  GitFork,
-  Workflow,
-  Wrench,
-  Server,
-  Star,
-  User,
-  Plus,
-} from 'lucide-react';
+import { LayoutGrid, GitFork, Workflow, Wrench, Server, Star, User, Plus } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { MarketplaceSection, ItemFilter } from './items/types';
 import { useGetStartupConfig } from '~/data-provider';

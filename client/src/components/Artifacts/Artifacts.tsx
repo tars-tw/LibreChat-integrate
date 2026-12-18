@@ -624,13 +624,7 @@ export default function Artifacts() {
               </div>
             )}
 
-            <div
-              className={cn(
-                'flex items-center gap-2 transition-all duration-500 motion-reduce:transition-none',
-                isMobile ? 'min-w-max' : '',
-                isVisible && !isClosing ? 'translate-x-0 opacity-100' : 'translate-x-2 opacity-0',
-              )}
-            >
+            <div className={cn('flex items-center gap-2', isMobile ? 'min-w-max' : '')}>
               {/* Refresh drives the Sandpack preview client or reloads the
                   static preview frame; the Mermaid renderer has neither and
                   offers its own retry, so the action would spin over an
@@ -734,8 +728,13 @@ export default function Artifacts() {
             </div>
           </div>
 
-          <div className="bg-surface-primary relative flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="absolute inset-0 flex flex-col">
+          <div
+            className={cn(
+              'bg-surface-primary relative flex min-h-0 flex-1 flex-col overflow-hidden',
+              isMobile && isClosing && 'pointer-events-none',
+            )}
+          >
+            <div ref={contentInnerRef} className="absolute inset-0 flex flex-col">
               <StaticRefreshContext.Provider value={refreshCount}>
                 <ArtifactTabs
                   artifact={currentArtifact}

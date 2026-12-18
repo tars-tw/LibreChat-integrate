@@ -1,6 +1,5 @@
 import { useMemo, createContext, useContext } from 'react';
 import {
-  EModelEndpoint,
   normalizeServerName,
   isTarsPluginToolName,
   isWorkflowMcpServerName,
@@ -53,10 +52,10 @@ export function TarsPluginLabelsProvider({
   enabled: boolean;
   children: ReactNode;
 }) {
-  const { data: pluginLabels } = useAvailableToolsQuery<ReadonlyMap<string, string>>(
-    EModelEndpoint.agents,
-    { enabled, select: toPluginLabels },
-  );
+  const { data: pluginLabels } = useAvailableToolsQuery<ReadonlyMap<string, string>>({
+    enabled,
+    select: toPluginLabels,
+  });
   const mcpServersReady = useCatalogReady('mcpServers');
   const { data: serverLabels } = useMCPServersQuery<ReadonlyMap<string, string>>({
     enabled: mcpServersReady,

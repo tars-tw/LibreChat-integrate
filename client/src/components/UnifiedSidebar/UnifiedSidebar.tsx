@@ -36,7 +36,6 @@ import { useLocalize } from '~/hooks';
 import Sidebar from './Sidebar';
 import { cn } from '~/utils';
 import './navigation.css';
-import { INSIGHTS_PATH, MARKETPLACE_PATH, isPagePath } from '~/components/Workspace/paths';
 
 function getInitialWidth(): number {
   const saved = localStorage.getItem('side:width');
@@ -115,10 +114,12 @@ function UnifiedSidebar({
   const links = useUnifiedSidebarLinks();
   const viewId = routeViewId(location.pathname);
   const isForcedClosedView = viewId != null && PANEL_FORCE_CLOSE_VIEW_IDS.has(viewId);
+  const isWorkspacePath = isWorkspaceRoute(location.pathname);
   const workspaceActiveId =
     presentation === 'workspace' ? workspacePanel(location.pathname) : undefined;
   const routeActiveId = viewId ?? workspaceActiveId;
-  const panelExpanded = expanded && !isForcedClosedView && presentation !== 'workspace';
+  const panelExpanded =
+    expanded && !isForcedClosedView && !isWorkspacePath && presentation !== 'workspace';
   const railWidth = showLabels ? LABELED_WIDTH : COLLAPSED_WIDTH;
   /** Stored widths describe the compact layout, so switching labels preserves panel space. */
   const labelWidth = railWidth - COLLAPSED_WIDTH;

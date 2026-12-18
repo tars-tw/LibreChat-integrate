@@ -36,6 +36,7 @@ import type {
 import type { InstructionsPromptLinkErrorResponse } from './instructions/errors';
 import type { AgentManagementProjectionSource } from './management';
 import type { AgentCodeEnvironmentError } from './workspace';
+import type { TarsMcpShareRefusal } from '~/tars/mcp/share';
 import type { AgentToolFilterDeps } from './attachable';
 import {
   validateStatefulCodeEnvironment,
@@ -168,6 +169,7 @@ export function getAgentReferenceErrorResponse(
 export type CreateAgentError =
   | { code: 'invalid_request'; details: z.ZodIssue[] }
   | { code: 'instructions_prompt_rejected'; details: InstructionsPromptLinkErrorResponse }
+  | { code: 'tars_bindings_refused'; details: TarsMcpShareRefusal }
   | AgentCodeEnvironmentError
   | AgentContentFilterError
   | AgentReferenceError;
@@ -489,6 +491,7 @@ export function createAgentErrorResponse(error: CreateAgentError): {
     case 'invalid_request':
       return { status: 400, body: { error: 'Invalid request data', details: error.details } };
     case 'instructions_prompt_rejected':
+    case 'tars_bindings_refused':
       return { status: error.details.status, body: error.details.body };
     case 'edge_agents_missing':
     case 'edge_agents_forbidden':

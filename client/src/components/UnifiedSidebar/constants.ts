@@ -1,3 +1,5 @@
+import { INSIGHTS_PATH } from '~/components/Workspace/paths';
+
 export const COLLAPSED_WIDTH = 52;
 export const LABELED_WIDTH = 224;
 export const EXPANDED_MIN = 362;
@@ -85,7 +87,7 @@ export const MOBILE_SCRIM_ID = 'mobile-drawer-scrim';
  * same string (`mcp-builder`'s page lives at `/mcp-settings`).
  */
 export const ROUTE_VIEWS = [
-  { id: 'insights', path: '/insights' },
+  { id: 'insights', path: INSIGHTS_PATH },
   { id: 'workflow', path: '/workflow' },
   { id: 'mcp-builder', path: '/mcp-settings' },
 ] as const;

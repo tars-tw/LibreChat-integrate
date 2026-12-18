@@ -13,11 +13,14 @@ let mockPicked: TPrincipal[] = [];
 const mockRefetchPermissions = jest.fn();
 const mockUseResourcePermissionState = jest.fn();
 const mockUseAuthContext = jest.fn(() => ({ user: { role: 'ADMIN' } }));
-const mockUsePeoplePickerPermissions = jest.fn(() => ({
-  hasPeoplePickerAccess: true,
-  peoplePickerTypeFilter: '' as string | null,
-}));
-const mockUseCanSharePublic = jest.fn(() => true);
+const allScopes = () => ({
+  scoped: true,
+  types: ['user', 'group', 'role'],
+  everyone: true,
+  filter: null,
+  canGrant: () => true,
+});
+const mockUseShareScopes = jest.fn(allScopes);
 const mockUseGetStartupConfig = jest.fn(() => ({ data: {} as { tarsAuth?: boolean } }));
 
 const config = {
@@ -124,11 +127,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     mockUseResourcePermissionState.mockReset();
     mockRefetchPermissions.mockReset();
     mockUseAuthContext.mockReturnValue({ user: { role: 'ADMIN' } });
-    mockUsePeoplePickerPermissions.mockReturnValue({
-      hasPeoplePickerAccess: true,
-      peoplePickerTypeFilter: '',
-    });
-    mockUseCanSharePublic.mockReturnValue(true);
+    mockUseShareScopes.mockImplementation(allScopes);
     mockUseGetStartupConfig.mockReturnValue({ data: {} });
   });
 
@@ -283,12 +282,27 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
   });
 
+  it('explains that people sharing is off and offers only the everyone toggle', () => {
+    mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
+    mockUseResourcePermissionState.mockReturnValue(baseState());
+    mockUseShareScopes.mockReturnValue({ ...allScopes(), types: [], filter: [] as never });
+
+    renderDialog();
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.getByRole('status')).toHaveTextContent('com_ui_share_people_disabled');
+    expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
+    expect(screen.queryByTestId('unified-people-search')).not.toBeInTheDocument();
+  });
+
   it('lists the pwc_tars directory to any user, without people picker permissions', () => {
     mockUseResourcePermissionState.mockReturnValue(baseState());
     mockUseAuthContext.mockReturnValue({ user: { role: 'USER' } });
-    mockUsePeoplePickerPermissions.mockReturnValue({
-      hasPeoplePickerAccess: false,
-      peoplePickerTypeFilter: null,
+    mockUseShareScopes.mockReturnValue({
+      ...allScopes(),
+      types: [],
+      everyone: false,
+      canGrant: () => false,
     });
     mockUseGetStartupConfig.mockReturnValue({ data: { tarsAuth: true } });
 
@@ -297,10 +311,10 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
 
     expect(screen.getByTestId('directory-people-picker')).toBeInTheDocument();
     expect(screen.queryByTestId('unified-people-search')).not.toBeInTheDocument();
-    expect(screen.queryByTestId('admin-settings')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('keeps typed search and the people picker settings without pwc_tars', () => {
+  it('keeps typed search without pwc_tars', () => {
     mockUseResourcePermissionState.mockReturnValue(baseState());
 
     renderDialog();
@@ -308,7 +322,6 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
 
     expect(screen.getByTestId('unified-people-search')).toBeInTheDocument();
     expect(screen.queryByTestId('directory-people-picker')).not.toBeInTheDocument();
-    expect(screen.getByTestId('admin-settings')).toBeInTheDocument();
   });
 
   describe('picks left in the pwc_tars directory picker', () => {

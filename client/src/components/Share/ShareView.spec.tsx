@@ -88,7 +88,11 @@ describe('ShareHeader', () => {
 
 describe('ShareHeader inside the app shell', () => {
   it('leaves theme and language to the app settings but keeps Continue chat', () => {
-    render(<ShareHeader {...defaultProps} embedded />);
+    render(
+      <RecoilRoot>
+        <ShareHeader {...defaultProps} embedded />
+      </RecoilRoot>,
+    );
 
     expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Continue chat' })).toBeInTheDocument();

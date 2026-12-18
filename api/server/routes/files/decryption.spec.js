@@ -15,7 +15,6 @@ describe('file decryption hooks', () => {
     ['routes/files/avatar.js', 'librechat_avatar', 'fs.readFile('],
     ['routes/convos.js', 'librechat_convo_import', 'await importConversations('],
     ['controllers/agents/v1.js', 'librechat_avatar', 'fs.readFile('],
-    ['controllers/assistants/v1.js', 'librechat_avatar', 'fs.readFile('],
     ['services/Files/Audio/STTService.js', 'librechat_stt', 'fs.readFile('],
   ])('%s decrypts as %s before `%s`', (file, channel, consumer) => {
     const source = read(file);

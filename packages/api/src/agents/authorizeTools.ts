@@ -10,6 +10,7 @@ import {
 } from 'librechat-data-provider';
 import type { AgentMCPGrant } from '@librechat/data-schemas';
 import type { ParsedServerConfig } from '~/mcp/types';
+import { isPersistableTarsTool } from '~/tars/tools/names';
 import { findShadowedServerNames } from '~/mcp/utils';
 import { recordAgentMCPGrant } from './grants';
 
@@ -97,14 +98,9 @@ export async function authorizeAgentTools(
     const action = typeof tool === 'string' && isActionTool(tool);
     const mcp = tool?.includes(Constants.mcp_delimiter) && !action;
     if (!mcp) {
-      if (
-        Object.prototype.hasOwnProperty.call(availableTools, tool) ||
-        systemTools.has(tool) ||
-        /** Attaching a file records its resource name in `tools`; the name alone loads no tool. */
-        isAgentToolResourceKey(tool) ||
-        action
-      )
+      if (availableTools[tool] || systemTools.has(tool) || action || isPersistableTarsTool(tool)) {
         filtered.push(tool);
+      }
       continue;
     }
     if (!canUse) {

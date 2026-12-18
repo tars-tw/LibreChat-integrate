@@ -668,7 +668,7 @@ const defaultContextCharLimit = 1_000_000;
 /** Default share of an agent's context window one message's attachment text may take. */
 export const DEFAULT_LONG_FILES_CONTEXT_RATIO = 0.5;
 
-const assistantsFileConfig = {
+const agentsFileConfig = {
   fileLimit: 10,
   fileSizeLimit: defaultSizeLimit,
   totalSizeLimit: defaultSizeLimit,
@@ -809,6 +809,14 @@ export const pptxMetafileConfigSchema = z.object({
 });
 
 export type TPptxMetafileConfig = z.infer<typeof pptxMetafileConfigSchema>;
+
+export const pdfPageCountSchema = z.object({
+  timeoutMs: z.number().int().min(250).max(10_000).default(3_000),
+  maxMemoryMiB: z.number().int().min(128).max(384).default(256),
+});
+
+export type PdfPageCountConfig = z.input<typeof pdfPageCountSchema>;
+export type PdfPageCountLimits = z.output<typeof pdfPageCountSchema>;
 
 /**
  * Long attachments are cut to fit the model instead of refusing the turn: the attachment text
