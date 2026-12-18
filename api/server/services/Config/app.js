@@ -123,10 +123,7 @@ const loadBaseConfig = async (mode) => {
       withLangflowAllowedAddress(
         await AppService({
           config: await withTarsLiteLLMProviderEndpoints(
-            applyLogoEnvironment(
-              applySlackWorkspaceEnvironment(config, process.env),
-              process.env,
-            ),
+            applyLogoEnvironment(applySlackWorkspaceEnvironment(config, process.env), process.env),
             { onChange: () => invalidateConfigCaches() },
           ),
           paths,
