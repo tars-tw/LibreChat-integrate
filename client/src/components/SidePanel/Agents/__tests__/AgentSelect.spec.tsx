@@ -16,7 +16,6 @@ const mockListAgents = jest.fn<{ data: ListedAgent[] }, unknown[]>(() => ({
 
 jest.mock('~/data-provider', () => ({
   useListAgentsQuery: (...args: unknown[]) => mockListAgents(...args),
-  useGetStartupConfig: () => ({ data: undefined }),
 }));
 
 jest.mock('~/hooks', () => ({

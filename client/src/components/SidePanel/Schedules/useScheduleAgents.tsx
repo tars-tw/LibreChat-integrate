@@ -69,6 +69,7 @@ export default function useScheduleAgents(
     const items: OptionWithIcon[] = sortByOwnership(
       listed,
       (agent) => kindById.get(agent.id) ?? 'mine',
+      (agent) => agent.name || agent.id,
     ).map((agent) => ({ label: agent.name || agent.id, value: agent.id }));
     return { items, kindById, ownerLines, hasOthers };
   }, [agents, selectedId, savedId, filter, user?.id, localize]);

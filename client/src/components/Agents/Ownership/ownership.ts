@@ -56,15 +56,37 @@ export const matchesOwnershipFilter = (
   filter: TAgentOwnershipFilter,
 ): boolean => filter === 'all' || ownership === filter;
 
-/** Lists the kinds in `AGENT_OWNERSHIP_ORDER`, keeping each kind's own order. */
-export function sortByOwnership<T>(items: T[], kindOf: (item: T) => TTarsAgentOwnership): T[] {
+/** Fixed to Taiwan's stroke order: the browser's own language would order the pickers apart. */
+const nameCollator = new Intl.Collator('zh-Hant-TW');
+const HAN_START = /^\s*\p{Script=Han}/u;
+
+/**
+ * The agent pickers' name order: names opening with a Han character after the rest (digits,
+ * then Latin, as file lists in Taiwan do), Han names by stroke count.
+ */
+export function compareAgentNames(a: string, b: string): number {
+  const hanA = HAN_START.test(a);
+  if (hanA !== HAN_START.test(b)) {
+    return hanA ? 1 : -1;
+  }
+  return nameCollator.compare(a, b);
+}
+
+/** Lists the kinds in `AGENT_OWNERSHIP_ORDER`, each kind by name (`compareAgentNames`). */
+export function sortByOwnership<T>(
+  items: T[],
+  kindOf: (item: T) => TTarsAgentOwnership,
+  nameOf: (item: T) => string,
+): T[] {
   const buckets = new Map<TTarsAgentOwnership, T[]>(
     AGENT_OWNERSHIP_ORDER.map((kind) => [kind, []]),
   );
   for (const item of items) {
     buckets.get(kindOf(item))?.push(item);
   }
-  return AGENT_OWNERSHIP_ORDER.flatMap((kind) => buckets.get(kind) ?? []);
+  return AGENT_OWNERSHIP_ORDER.flatMap((kind) =>
+    (buckets.get(kind) ?? []).sort((a, b) => compareAgentNames(nameOf(a), nameOf(b))),
+  );
 }
 
 /** The line naming who an agent belongs to, or `null` for the caller's own. */
