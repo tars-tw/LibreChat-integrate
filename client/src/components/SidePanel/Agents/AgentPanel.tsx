@@ -60,6 +60,7 @@ import {
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
 import {
+  compareModelNames,
   createProviderOption,
   isTarsProviderKeyMissing,
   getDefaultAgentFormValues,
@@ -790,7 +791,8 @@ function AgentPanelBody({
 
           return model.name;
         })
-        .filter((model) => model && tarsAllowedSet.has(model.toLowerCase()));
+        .filter((model) => model && tarsAllowedSet.has(model.toLowerCase()))
+        .sort(compareModelNames);
     }
 
     return result;
