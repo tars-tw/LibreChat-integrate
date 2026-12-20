@@ -1,6 +1,7 @@
 import React from 'react';
 
 export * from './map';
+export * from './models';
 export * from './ttscache';
 export * from './policies';
 export * from './json';

@@ -24,11 +24,11 @@ import {
 } from '~/data-provider';
 import { useSelectorEffects, useKeyDialog, useEndpoints, useLocalize } from '~/hooks';
 import { useModelSelectorChatContext } from './ModelSelectorChatContext';
+import { compareModelNames, isTarsProviderKeyMissing } from '~/utils';
 import { useAgentsMapContext, useLiveAnnouncer } from '~/Providers';
 import useSelectMention from '~/hooks/Input/useSelectMention';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
 import { filterItems, getModelName } from './utils';
-import { isTarsProviderKeyMissing } from '~/utils';
 import useModelSpecs from '~/hooks/Agents/specs';
 import { pickModelNames } from './labels';
 
@@ -136,24 +136,36 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   );
 
   /** Models outside the model_profile whitelist are removed from the selector entirely;
-   *  an endpoint left with no allowed model drops out with them. */
-  const allowedEndpoints = useMemo(() => {
-    if (!tarsAllowedSet) {
-      return rawEndpoints;
-    }
-    return rawEndpoints.flatMap((endpoint) => {
-      if (isAgentsEndpoint(endpoint.value)) {
-        return endpoint;
-      }
-      if (!endpoint.hasModels || !endpoint.models?.length) {
-        return endpoint;
-      }
-      const models = endpoint.models.filter((item) => tarsAllowedSet.has(item.name.toLowerCase()));
-      return models.length
-        ? { ...endpoint, models, modelNames: pickModelNames(models, tarsModelLabels) }
-        : [];
-    });
-  }, [rawEndpoints, tarsAllowedSet, tarsModelLabels]);
+   *  an endpoint left with no allowed model drops out with them. Each endpoint's models are
+   *  listed newest first by the name they show (`compareModelNames`). */
+  const allowedEndpoints = useMemo(
+    () =>
+      rawEndpoints.flatMap((endpoint) => {
+        if (isAgentsEndpoint(endpoint.value)) {
+          return endpoint;
+        }
+        if (!endpoint.hasModels || !endpoint.models?.length) {
+          return endpoint;
+        }
+        if (!tarsAllowedSet) {
+          return {
+            ...endpoint,
+            models: [...endpoint.models].sort((a, b) => compareModelNames(a.name, b.name)),
+          };
+        }
+        const models = endpoint.models.filter((item) =>
+          tarsAllowedSet.has(item.name.toLowerCase()),
+        );
+        if (!models.length) {
+          return [];
+        }
+        const modelNames = pickModelNames(models, tarsModelLabels);
+        const shownName = (model: string) => modelNames?.[model] ?? model;
+        models.sort((a, b) => compareModelNames(shownName(a.name), shownName(b.name)));
+        return { ...endpoint, models, modelNames };
+      }),
+    [rawEndpoints, tarsAllowedSet, tarsModelLabels],
+  );
 
   /** The agents endpoint is rendered by the brain picker, not the model picker. */
   const agentsEndpoint = useMemo(
