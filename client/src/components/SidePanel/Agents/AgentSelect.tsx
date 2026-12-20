@@ -5,7 +5,6 @@ import { useFormContext, Controller } from 'react-hook-form';
 import {
   AgentCapabilities,
   isTarsLangflowAgentId,
-  normalizeAgentSelectorLimit,
   defaultAgentFormValues,
 } from 'librechat-data-provider';
 import type { Agent, AgentCreateParams, StatefulCodeEnvironment } from 'librechat-data-provider';
@@ -25,14 +24,14 @@ import {
 } from '~/components/Agents/Ownership';
 import { cn, createProviderOption, processAgentOption, getDefaultAgentFormValues } from '~/utils';
 import { useLocalize, useAuthContext, useAgentDefaultPermissionLevel } from '~/hooks';
-import { useListAgentsQuery, useGetStartupConfig } from '~/data-provider';
 import { mergeDirtyToolsWithServerActions } from './agentTools';
+import { useListAgentsQuery } from '~/data-provider';
 
 const keys = new Set(Object.keys(defaultAgentFormValues));
 
-/** Dropdown cap: 480px tall; the unsearched list cap comes from
- * `interface.agentSelectorLimit` (default 10), and the search field covers
- * agents past the cut. */
+/** Dropdown cap: 480px tall, scrolling past it. Every agent is listed, as in the chat's agent
+ * menu: `interface.agentSelectorLimit` cut the list before its sections, so a filter could
+ * show other agents than the chat's. */
 const SELECTOR_MAX_HEIGHT = 480;
 /** Agent rows lead with the kind's icon; rows naming the owner under the name take two lines. */
 const AGENT_ROW_HEIGHT = 40;
@@ -85,8 +84,6 @@ function AgentSelect({
   const dirtyFieldsRef = useRef(dirtyFields);
   dirtyFieldsRef.current = dirtyFields;
   const permissionLevel = useAgentDefaultPermissionLevel();
-  const { data: startupConfig } = useGetStartupConfig();
-  const selectorLimit = normalizeAgentSelectorLimit(startupConfig?.interface?.agentSelectorLimit);
 
   const { data: listedAgents = null } = useListAgentsQuery(
     { requiredPermission: permissionLevel },
@@ -123,7 +120,8 @@ function AgentSelect({
     ];
   }, [listedAgents, agentQuery.data, selectedAgentId]);
 
-  /** The filtered kinds in 我的 → 分享給我的 → 其他人的 order; the open agent stays listed. */
+  /** The filtered kinds in 我的 → 分享給我的 → 其他人的 order, each by name; the open agent
+   *  stays listed. */
   const ownership = useMemo(() => {
     const kindById = new Map(
       (agents ?? []).map((agent) => [agent.id, ownershipOf(agent, user?.id)] as const),
@@ -135,6 +133,7 @@ function AgentSelect({
           agent.id === selectedAgentId || matchesOwnershipFilter(kindOf(agent), ownershipFilter),
       ),
       kindOf,
+      (agent) => agent.name ?? '',
     );
     const ownerLines = new Map<string, string>();
     for (const agent of shown) {
@@ -394,7 +393,6 @@ function AgentSelect({
           optionHeight={AGENT_ROW_HEIGHT}
           optionHeightOf={optionHeightOf}
           popoverMaxHeight={SELECTOR_MAX_HEIGHT}
-          unsearchedLimit={selectorLimit}
           SelectIcon={field?.value?.icon}
           setValue={onSelect}
           items={
