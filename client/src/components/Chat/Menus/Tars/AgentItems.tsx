@@ -10,6 +10,7 @@ import {
   OwnershipIcon,
   OwnershipFilter,
   OwnershipHeading,
+  compareAgentNames,
   useOwnershipFilter,
   AGENT_OWNERSHIP_ORDER,
   matchesOwnershipFilter,
@@ -33,8 +34,9 @@ const KIND_ICONS = Object.fromEntries(
  * The agents submenu of the brain picker. Lists the Agent Builder agents the marketplace
  * would list (the endpoint is loaded with view permissions), filtered by the shared
  * 我的 / 分享給我 / 其他人 / 全部 choice the builder's agent select also uses, grouped by kind
- * and name-sorted within each. Workflow agents mirrored from Langflow flows are left out: a
- * flow is used as a tool inside an agent, not chatted with.
+ * and name-sorted within each (`compareAgentNames`, the builder's order too). Workflow agents
+ * mirrored from Langflow flows are left out: a flow is used as a tool inside an agent, not
+ * chatted with.
  */
 function AgentItems({ endpoint }: { endpoint: Endpoint }) {
   const localize = useLocalize();
@@ -81,7 +83,7 @@ function AgentItems({ endpoint }: { endpoint: Endpoint }) {
     const byKind = AGENT_OWNERSHIP_ORDER.flatMap((kind) => {
       const rows = buckets.get(kind) ?? [];
       return rows.length > 0
-        ? [{ kind, rows: rows.sort((a, b) => a.name.localeCompare(b.name)) }]
+        ? [{ kind, rows: rows.sort((a, b) => compareAgentNames(a.name, b.name)) }]
         : [];
     });
     const count = byKind.reduce((total, group) => total + group.rows.length, 0);
