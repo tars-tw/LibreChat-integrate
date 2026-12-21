@@ -64,6 +64,29 @@ describe('ToolRow', () => {
     ).not.toBeInTheDocument();
   });
 
+  test('a Workflow project shared with the user carries the shared-with-me badge', () => {
+    const sharedWithMe: McpItem = {
+      ...item,
+      id: 'workflow_abcdef01',
+      name: 'Starter Project',
+      server: {
+        ...item.server,
+        serverName: 'workflow_abcdef01',
+        tarsWorkflowSharedWithMe: { ownerName: 'Alice', role: 'editor' },
+      },
+    };
+    const { rerender } = render(
+      <ToolRow item={sharedWithMe} onInfo={jest.fn()} onRemove={jest.fn()} />,
+    );
+    expect(screen.getByText('com_ui_tools_shared_with_me')).toBeInTheDocument();
+    expect(
+      screen.getByText('com_ui_tools_shared_with_me_detail[Alice,com_ui_role_editor]'),
+    ).toBeInTheDocument();
+
+    rerender(<ToolRow item={item} onInfo={jest.fn()} onRemove={jest.fn()} />);
+    expect(screen.queryByText('com_ui_tools_shared_with_me')).not.toBeInTheDocument();
+  });
+
   test('a tool missing its 模型金鑰管理 key shows the notice under its name', () => {
     const imageTool: ToolItem = {
       kind: 'tool',

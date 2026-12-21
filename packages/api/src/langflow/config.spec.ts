@@ -1,6 +1,7 @@
 import type { AppConfig } from '@librechat/data-schemas';
 import type { WorkflowProject } from './config';
 import {
+  workflowProjectId,
   withWorkflowMcpConfig,
   claimWorkflowConfigRefresh,
   workflowMcpInjectionFailed,
@@ -185,6 +186,32 @@ describe('filterVisibleWorkflowMcpConfigs', () => {
       'workflow_1a2b3c4d',
       'tars_erp',
     ]);
+  });
+
+  it('also shows the projects shared with the user, matched by their whole id', () => {
+    expect(
+      Object.keys(
+        filterVisibleWorkflowMcpConfigs(configs, 'tars-bob', new Map([[MINE, 'viewer']])),
+      ),
+    ).toEqual(['workflow_1a2b3c4d', 'workflow_abcdef01', 'tars_erp']);
+    expect(
+      Object.keys(
+        filterVisibleWorkflowMcpConfigs(
+          configs,
+          'tars-bob',
+          new Map([['abcdef01-9999-4000-8000-000000000009', 'owner']]),
+        ),
+      ),
+    ).toEqual(['workflow_1a2b3c4d', 'tars_erp']);
+  });
+
+  it("names each registered server's project in lower case", async () => {
+    await load([project(MINE.toUpperCase(), 'Mine', 'tars-alice')]);
+
+    expect(workflowProjectId('workflow_abcdef01')).toBe(MINE);
+    expect(workflowProjectId('tars_erp')).toBeUndefined();
+
+    await load([project(STARTER, 'Starter Project'), project(MINE, 'Mine', 'tars-alice')]);
   });
 });
 

@@ -164,6 +164,7 @@ export function AgentPanelProvider({
           metadata,
           consumeOnly: serverConfig?.consumeOnly,
           tarsWorkflowShared: serverConfig?.tarsWorkflowShared,
+          tarsWorkflowSharedWithMe: serverConfig?.tarsWorkflowSharedWithMe,
         });
       }
     }
@@ -203,6 +204,7 @@ export function AgentPanelProvider({
         requestScoped: serverConfig?.requestScoped,
         consumeOnly: serverConfig?.consumeOnly,
         tarsWorkflowShared: serverConfig?.tarsWorkflowShared,
+        tarsWorkflowSharedWithMe: serverConfig?.tarsWorkflowSharedWithMe,
       });
     }
 

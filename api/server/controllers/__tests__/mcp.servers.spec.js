@@ -63,6 +63,7 @@ const {
   updateMCPServerController,
   deleteMCPServerController,
 } = require('~/server/controllers/mcp');
+const { withWorkflowMcpConfig, configureWorkflowShareAccess } = require('@librechat/api');
 const { grantPermission } = require('~/server/services/PermissionService');
 const { seedDefaultRoles } = require('~/models');
 
@@ -320,6 +321,60 @@ describe('getMCPServersList', () => {
     const payload = res.json.mock.calls[0][0];
     expect(payload.dbServer.title).toBe('DB Server');
     expect(payload.dbServer.url).toBeUndefined();
+  });
+
+  it("marks a Workflow project shared with the user with its owner's name and their role", async () => {
+    const projectId = 'abcdef01-0000-4000-8000-000000000003';
+    await withWorkflowMcpConfig(
+      {
+        mcpConfig: {
+          workflow: {
+            type: 'streamable-http',
+            url: 'http://langflow:7860/api/v1/tars/mcp/streamable',
+          },
+        },
+      },
+      {
+        fetchProjects: async () => [
+          {
+            projectId,
+            name: 'Starter Project',
+            description: '',
+            owner: 'personal',
+            tarsId: 'tars-alice',
+          },
+        ],
+      },
+    );
+    configureWorkflowShareAccess({
+      findAgentsBindingServer: async () => [],
+      findUserIdByTarsId: async () => null,
+      findViewableAgentIds: async () => [],
+      findSharedProjects: async (tarsId) =>
+        new Map(tarsId === 'tars-bob' ? [[projectId, 'editor']] : []),
+      findUserName: async (tarsId) => (tarsId === 'tars-alice' ? 'Alice' : tarsId),
+    });
+    const reqUser = { ...(await createUser()), tarsId: 'tars-bob' };
+    mockResolveAllMcpConfigs.mockResolvedValue({
+      workflow_abcdef01: { ...yamlConfig, title: 'Starter Project' },
+      yamlServer: { ...yamlConfig },
+    });
+
+    const res = createRes();
+    try {
+      await getMCPServersList({ user: reqUser }, res);
+    } finally {
+      configureWorkflowShareAccess(undefined);
+      await withWorkflowMcpConfig({ mcpConfig: {} }, { fetchProjects: async () => [] });
+    }
+
+    const payload = res.json.mock.calls[0][0];
+    expect(payload.workflow_abcdef01.title).toBe('Starter Project');
+    expect(payload.workflow_abcdef01.tarsWorkflowSharedWithMe).toEqual({
+      ownerName: 'Alice',
+      role: 'editor',
+    });
+    expect(payload.yamlServer).not.toHaveProperty('tarsWorkflowSharedWithMe');
   });
 });
 

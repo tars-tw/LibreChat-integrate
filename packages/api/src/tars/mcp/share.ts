@@ -14,10 +14,12 @@ import type {
   TPrincipal,
   TTarsMcpShareGap,
   TTarsMcpShareBlock,
+  TTarsWorkflowShareGap,
   TTarsAgentKnowledgeBases,
   TTarsKnowledgeBaseShareGap,
 } from 'librechat-data-provider';
 import type { NextFunction, Request, Response } from 'express';
+import type { WorkflowShareGapCheck, WorkflowShareProject } from '~/tars/workflow/gaps';
 import type { TarsDirectoryCache } from '~/tars/directory';
 import type { TarsSharePrincipal } from '~/tars/domains';
 import type { TarsAvailableToolRow } from './client';
@@ -25,17 +27,20 @@ import type { TarsBoundServer } from './enable';
 import { buildScopedToolName, PROXIED_SERVER_TYPES, tarsMcpFetch } from './client';
 import { fetchTarsKnowledgeBaseShareCheck } from '~/tars/access';
 import { gatewayNameFor, tarsMcpDirectEntries } from './names';
+import { boundWorkflowProjects } from '~/langflow/access';
 import { enableTarsBoundServers } from './enable';
 import { isTarsConfigured } from '~/tars/client';
 import { isTarsMcpEnabled } from './config';
 
 /**
- * Sharing an agent never gave anyone its pwc_tars MCP tools or the knowledge bases its
- * TARS tools picked: the gateway lists and runs the tools per user, and a turn reaches a
- * picked knowledge base only where the acting user is on its chat list (`km_permission`).
- * So a share target lacking either gets an agent that does not work. These checks stop
- * that at the point of sharing, or of adding a tool or a pick to an agent that is already
- * shared. pwc_tars and the per-turn scope remain the runtime enforcement.
+ * Sharing an agent never gave anyone its pwc_tars MCP tools, the knowledge bases its TARS
+ * tools picked or someone else's Workflow project: the gateway lists and runs the tools per
+ * user, a turn reaches a picked knowledge base only where the acting user is on its chat list
+ * (`km_permission`), and a project's flows run only for its owner and the people the Workflow
+ * page shares it with (`~/langflow/access`). So a share target lacking any of them gets an
+ * agent that does not work. These checks stop that at the point of sharing, or of adding a
+ * tool or a pick to an agent that is already shared. pwc_tars, the per-turn scope and the
+ * Workflow access check remain the runtime enforcement.
  */
 
 type SharePrincipal = Pick<TPrincipal, 'type' | 'id' | 'idOnTheSource' | 'name'>;
@@ -57,10 +62,12 @@ interface ShareTarget extends TarsSharePrincipal {
   name: string;
 }
 
-/** What a share target must have: the gateway tools and the knowledge bases the agent uses. */
+/** What a share target must have: the gateway tools, the knowledge bases and the Workflow
+ *  projects of others the agent uses. */
 interface ShareRequirements {
   tools: string[];
   knowledgeBaseIds: string[];
+  workflowProjects: WorkflowShareProject[];
 }
 
 export interface TarsMcpShareRefusal {
@@ -77,7 +84,8 @@ const PUBLIC_REFUSED: TarsMcpShareRefusal = {
   status: 409,
   body: {
     code: TARS_MCP_PUBLIC_SHARE_BLOCKED,
-    error: 'An agent with MCP tools or knowledge bases cannot be shared with everyone',
+    error:
+      "An agent with MCP tools, knowledge bases or someone else's Workflow project cannot be shared with everyone",
   },
 };
 
@@ -195,13 +203,25 @@ async function missingKnowledgeBases(
   return new Map(missing.map((miss) => [principalKey(miss), miss.knowledge_bases]));
 }
 
+/** The Workflow projects each target may not use, keyed by `principalKey`. */
+async function missingWorkflowProjects(
+  projects: WorkflowShareProject[],
+  principals: TarsSharePrincipal[],
+  findGaps: WorkflowShareGapCheck,
+): Promise<Map<string, TTarsWorkflowShareGap[]>> {
+  const missing = await findGaps(projects, principals);
+  return new Map(missing.map((miss) => [principalKey(miss), miss.projects]));
+}
+
 async function refusalFor(
-  { tools, knowledgeBaseIds }: ShareRequirements,
+  { tools, knowledgeBaseIds, workflowProjects }: ShareRequirements,
   principals: SharePrincipal[],
+  findWorkflowGaps: WorkflowShareGapCheck,
 ): Promise<TarsMcpShareRefusal | null> {
   const bindsTools = isTarsMcpEnabled() && tools.some(isTarsMcpToolKey);
   const usesKnowledge = knowledgeBaseIds.length > 0;
-  if ((!bindsTools && !usesKnowledge) || principals.length === 0) {
+  const usesWorkflow = workflowProjects.length > 0;
+  if ((!bindsTools && !usesKnowledge && !usesWorkflow) || principals.length === 0) {
     return null;
   }
   if (!principals.every(isCheckable)) {
@@ -212,17 +232,21 @@ async function refusalFor(
     principal_type,
     principal_id,
   }));
-  const [serverGaps, knowledgeGaps] = await Promise.all([
+  const [serverGaps, knowledgeGaps, workflowGaps] = await Promise.all([
     bindsTools ? missingServers(tools, asked) : new Map<string, TTarsMcpShareGap[]>(),
     usesKnowledge
       ? missingKnowledgeBases(knowledgeBaseIds, asked)
       : new Map<string, TTarsKnowledgeBaseShareGap[]>(),
+    usesWorkflow
+      ? missingWorkflowProjects(workflowProjects, asked, findWorkflowGaps)
+      : new Map<string, TTarsWorkflowShareGap[]>(),
   ]);
   const blocked = targets.flatMap((target): TTarsMcpShareBlock[] => {
     const key = principalKey(target);
     const servers = serverGaps.get(key) ?? [];
     const knowledgeBases = knowledgeGaps.get(key) ?? [];
-    if (servers.length === 0 && knowledgeBases.length === 0) {
+    const projects = workflowGaps.get(key) ?? [];
+    if (servers.length === 0 && knowledgeBases.length === 0 && projects.length === 0) {
       return [];
     }
     return [
@@ -232,6 +256,7 @@ async function refusalFor(
         name: target.name,
         servers,
         ...(knowledgeBases.length > 0 ? { knowledge_bases: knowledgeBases } : {}),
+        ...(projects.length > 0 ? { workflow_projects: projects } : {}),
       },
     ];
   });
@@ -242,7 +267,8 @@ async function refusalFor(
     status: 409,
     body: {
       code: TARS_MCP_SHARE_BLOCKED,
-      error: 'Some share targets lack the MCP tools or knowledge bases this agent uses',
+      error:
+        'Some share targets lack the MCP tools, knowledge bases or Workflow projects this agent uses',
       blocked,
     },
   };
@@ -250,10 +276,11 @@ async function refusalFor(
 
 async function refusalOrUnavailable(
   load: () => Promise<{ requirements: ShareRequirements; principals: SharePrincipal[] }>,
+  findWorkflowGaps: WorkflowShareGapCheck,
 ): Promise<TarsMcpShareRefusal | null> {
   try {
     const { requirements, principals } = await load();
-    return await refusalFor(requirements, principals);
+    return await refusalFor(requirements, principals, findWorkflowGaps);
   } catch (error) {
     logger.error('[tars-mcp] Failed to check the permissions of an agent share', error);
     return CHECK_UNAVAILABLE;
@@ -292,6 +319,10 @@ export interface TarsAgentShareDeps {
   findGroupsByIds: (ids: string[]) => Promise<Array<ShareGroup | null>>;
   /** The share dialog's pwc_tars directory; its groups list their active members. */
   directory: Pick<TarsDirectoryCache, 'get'>;
+  /** The pwc_tars id of a LibreChat user, if their account is linked. */
+  findTarsIdByUserId: (userId: string) => Promise<string | null | undefined>;
+  /** Who may not use which Workflow projects (`~/tars/workflow/gaps`). */
+  findWorkflowShareGaps: WorkflowShareGapCheck;
 }
 
 /** What a save or version restore would leave the agent bound to; omitted = unchanged. */
@@ -346,6 +377,28 @@ function logEnableFailure(error: unknown): void {
 }
 
 export function createTarsAgentShare(deps: TarsAgentShareDeps): TarsAgentShare {
+  /**
+   * The personal Workflow projects whose flows `tools` bind, but the author's own: whoever may
+   * view an agent a project's owner built on it reaches the flows it binds (`~/langflow/access`),
+   * so sharing that agent asks nothing of anyone.
+   */
+  const workflowProjectsOf = async (
+    tools: string[],
+    agent: SharedAgent | null | undefined,
+  ): Promise<WorkflowShareProject[]> => {
+    const projects = boundWorkflowProjects(tools);
+    const author = agent?.author?.toString();
+    if (projects.length === 0 || !author) {
+      return projects;
+    }
+    const authorTarsId = await deps.findTarsIdByUserId(author);
+    return projects.filter((project) => project.owner !== authorTarsId);
+  };
+
+  const refusal = (
+    load: () => Promise<{ requirements: ShareRequirements; principals: SharePrincipal[] }>,
+  ) => refusalOrUnavailable(load, deps.findWorkflowShareGaps);
+
   /** Everyone the agent is shared with, on either resource; the author needs no share. */
   const listSharedPrincipals = async (agent: SharedAgent): Promise<SharePrincipal[]> => {
     const agentId = agent._id.toString();
@@ -410,19 +463,20 @@ export function createTarsAgentShare(deps: TarsAgentShareDeps): TarsAgentShare {
       next();
       return;
     }
-    const refusal = await refusalOrUnavailable(async () => {
+    const refused = await refusal(async () => {
       const agent = await deps.getAgent({ _id: resourceId });
       const tools = agent?.tools ?? [];
       return {
         requirements: {
           tools,
           knowledgeBaseIds: tarsRequiredKnowledgeBaseIds(tools, agent?.tars_knowledge_bases),
+          workflowProjects: await workflowProjectsOf(tools, agent),
         },
         principals,
       };
     });
-    if (refusal) {
-      res.status(refusal.status).json(refusal.body);
+    if (refused) {
+      res.status(refused.status).json(refused.body);
       return;
     }
     next();
@@ -439,11 +493,16 @@ export function createTarsAgentShare(deps: TarsAgentShareDeps): TarsAgentShare {
         : next.tars_knowledge_bases,
     ).filter((id) => !reached.has(id));
     const addsTools = isTarsMcpEnabled() && tools.some(isTarsMcpToolKey);
-    if (!isTarsConfigured() || (!addsTools && knowledgeBaseIds.length === 0)) {
+    const addsWorkflow = boundWorkflowProjects(tools).length > 0;
+    if (!isTarsConfigured() || (!addsTools && !addsWorkflow && knowledgeBaseIds.length === 0)) {
       return null;
     }
-    return refusalOrUnavailable(async () => ({
-      requirements: { tools, knowledgeBaseIds },
+    return refusal(async () => ({
+      requirements: {
+        tools,
+        knowledgeBaseIds,
+        workflowProjects: await workflowProjectsOf(tools, agent),
+      },
       principals: await listSharedPrincipals(agent),
     }));
   };

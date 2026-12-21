@@ -26,6 +26,7 @@ const {
   prepareMCPServerOAuthDeletion,
   cleanupDeletedMCPServerOAuthUsers,
   filterVisibleTarsMcpConfigs,
+  markWorkflowSharedWithMe,
   resolveTarsDirectToolFilter,
 } = require('@librechat/api');
 const {
@@ -381,7 +382,12 @@ const getMCPServersList = async (req, res) => {
     const canEditByServer = await computeCanEditByServer(req, serverConfigs, {
       skipCapabilityWithoutDbIds: true,
     });
-    return res.json(redactAllServerSecrets(serverConfigs, { canEditByServer }));
+    return res.json(
+      await markWorkflowSharedWithMe(
+        redactAllServerSecrets(serverConfigs, { canEditByServer }),
+        req.user.tarsId,
+      ),
+    );
   } catch (error) {
     logger.error('[getMCPServersList]', error);
     res.status(500).json({ error: error.message });

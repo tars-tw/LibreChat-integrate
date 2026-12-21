@@ -3,7 +3,8 @@ import type { TTarsMcpShareBlock } from 'librechat-data-provider';
 import { shareGapLabel } from './gaps';
 import { useLocalize } from '~/hooks';
 
-/** Who a share was refused for, and which 專用腦, MCP servers or tools each of them lacks. */
+/** Who a share was refused for, and which knowledge bases, Workflow projects, MCP servers or
+ *  tools each of them lacks. */
 export default function McpShareBlocks({ blocks }: { blocks: TTarsMcpShareBlock[] }) {
   const localize = useLocalize();
 

@@ -80,6 +80,31 @@ describe('ToolCard', () => {
     expect(screen.getByRole('img', { name: 'com_ui_tools_shared_workflow' })).toBeInTheDocument();
   });
 
+  test("marks a Workflow project shared with the user, naming its creator and the user's role", () => {
+    const sharedWithMe: AgentItem = {
+      kind: 'mcp',
+      id: 'workflow_abcdef01',
+      name: 'Starter Project',
+      description: '',
+      iconKey: 'mcp',
+      server: {
+        serverName: 'workflow_abcdef01',
+        isConfigured: true,
+        tools: [],
+        tarsWorkflowSharedWithMe: { ownerName: 'Alice', role: 'viewer' },
+      } as never,
+      toolCount: 1,
+    };
+    render(<ToolCard item={sharedWithMe} selected={false} onToggle={jest.fn()} />);
+    expect(screen.getByText('com_ui_tools_shared_with_me')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Starter Project/ })).toHaveAccessibleName(
+      /com_ui_tools_shared_with_me_detail\[name=Alice,role=com_ui_role_viewer\]/,
+    );
+    expect(
+      screen.queryByRole('img', { name: 'com_ui_tools_shared_workflow' }),
+    ).not.toBeInTheDocument();
+  });
+
   test("leaves the user's own Workflow project unmarked", () => {
     const own: AgentItem = {
       kind: 'mcp',
@@ -94,6 +119,7 @@ describe('ToolCard', () => {
     expect(
       screen.queryByRole('img', { name: 'com_ui_tools_shared_workflow' }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByText('com_ui_tools_shared_with_me')).not.toBeInTheDocument();
   });
 
   test('does not render the tool-count pill for MCP cards', () => {

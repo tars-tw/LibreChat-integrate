@@ -128,6 +128,8 @@ export interface MCPServerInfo {
   consumeOnly?: boolean;
   /** A Workflow project the system account shares with everyone (marked with an icon). */
   tarsWorkflowShared?: boolean;
+  /** A Workflow project someone else shared with the user: whose it is and the user's role. */
+  tarsWorkflowSharedWithMe?: t.TTarsWorkflowSharedWithMe;
   metadata: t.TPlugin;
 }
 
