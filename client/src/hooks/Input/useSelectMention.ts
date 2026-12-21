@@ -14,6 +14,7 @@ import {
   switchesInPlace,
   logger,
 } from '~/utils';
+import { keepsSavedAgent } from '~/utils/switching';
 import { useDefaultConvo } from '~/hooks';
 import store from '~/store';
 
@@ -193,9 +194,10 @@ export default function useSelectMention({
         template.agent_id = agent_id;
       }
       clearModelForNonEphemeralAgent(template);
+      const keepsAgent = keepsSavedAgent(conversation, newEndpoint, agent_id);
 
       Object.assign(template, specDisplayFieldReset);
-      if (switchesInPlace(logic)) {
+      if (keepsAgent && switchesInPlace(logic)) {
         template.endpointType = newEndpointType;
 
         const currentConvo = getDefaultConversation({
@@ -229,7 +231,7 @@ export default function useSelectMention({
           chatProjectId: routeChatProjectId ?? conversation?.chatProjectId ?? null,
         },
         preset: { ...kwargs, ...specDisplayFieldReset, endpoint: newEndpoint },
-        keepAddedConvos: isNewModular,
+        keepAddedConvos: isNewModular && keepsAgent,
         retarget: true,
       });
     },
