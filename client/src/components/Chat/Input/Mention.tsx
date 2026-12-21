@@ -6,6 +6,7 @@ import type { ConvoGenerator } from '~/common';
 import useSelectMention, { mentionEndpoint } from '~/hooks/Input/useSelectMention';
 import { useComposerPreferences } from '~/Providers/ComposerPreferencesContext';
 import { useGetConversation, useLocalize, TranslationKeys } from '~/hooks';
+import { keepsSavedAgent, mentionAgentId } from '~/utils/switching';
 import { getConvoSwitchLogic, switchesInPlace } from '~/utils';
 import useMentions from '~/hooks/Input/useMentions';
 
@@ -59,6 +60,7 @@ function MentionContent({
       return (
         newEndpoint != null &&
         newEndpoint !== '' &&
+        keepsSavedAgent(conversation, newEndpoint, mentionAgentId(option)) &&
         switchesInPlace(
           getConvoSwitchLogic({ newEndpoint, modularChat, conversation, endpointsConfig }),
         )

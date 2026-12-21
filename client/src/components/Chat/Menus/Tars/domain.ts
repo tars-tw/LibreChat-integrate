@@ -1,11 +1,8 @@
 import { useCallback, useEffect, useMemo } from 'react';
-import {
-  isAgentsEndpoint,
-  isEphemeralAgentId,
-  TARS_GENERAL_DOMAIN_ID,
-} from 'librechat-data-provider';
+import { TARS_GENERAL_DOMAIN_ID } from 'librechat-data-provider';
 import type { TConversation, TTarsDomain } from 'librechat-data-provider';
 import { useTarsDomainsQuery } from '~/data-provider';
+import { savedAgentOf } from '~/utils/switching';
 /** Imported from the module, not the `~/Providers` barrel: the barrel re-exports
  *  `BadgeRowContext`, which reaches back here through `useTarsMcpTools`. */
 import { useChatContext } from '~/Providers/ChatContext';
@@ -57,11 +54,7 @@ export function useSelectedTarsDomain() {
    * the header and the landing, and it pins its own model. Ephemeral agents back plain
    * model conversations, so they don't count as a selection.
    */
-  const agentId = conversation?.agent_id ?? null;
-  const selectedAgentId =
-    isAgentsEndpoint(conversation?.endpoint) && agentId && !isEphemeralAgentId(agentId)
-      ? agentId
-      : null;
+  const selectedAgentId = savedAgentOf(conversation?.endpoint, conversation?.agent_id);
 
   return {
     domains,
@@ -131,7 +124,11 @@ export function useTarsDomain() {
         return;
       }
       newConversation({
-        template: { ...modelFields, domain_id: value },
+        template: {
+          ...modelFields,
+          domain_id: value,
+          chatProjectId: conversation?.chatProjectId ?? null,
+        },
       });
     },
     [conversation, defaultDomainId, getMessages, newConversation, setConversation],
