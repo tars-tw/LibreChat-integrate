@@ -20,6 +20,9 @@ const USER_FACING_UPLOAD_ERRORS = [
   ['total decompressed size exceeds the', 'Document exceeds the total decompressed size limit'],
   ['MB decompressed limit', 'Document exceeds the decompressed size limit'],
   ['MB storage limit', 'Extracted text exceeds the storage size limit'],
+  ['No speech found in the recording', 'No speech found in the recording'],
+  ['returned an empty transcript', 'The recording could not be transcribed; try again'],
+  ['The transcript exceeded the', 'The recording is too long to transcribe'],
 ] as const;
 
 /**

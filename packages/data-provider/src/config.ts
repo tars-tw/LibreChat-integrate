@@ -4307,6 +4307,11 @@ const sttGeminiSchema = z.object({
   apiKey: z.string(),
   apiKeyPreview: apiKeyPreviewSchema,
   model: z.string(),
+  /**
+   * Send an MP4/M4A as segments of its soundtrack this many seconds long, transcribed in
+   * parallel. Unset sends every recording whole, in one request.
+   */
+  segmentSeconds: z.number().int().min(60).max(3600).optional(),
 });
 
 const sttProviderNameSchema = z.enum(['openai', 'azureOpenAI', 'gemini']);

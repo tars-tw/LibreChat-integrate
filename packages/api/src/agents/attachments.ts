@@ -244,6 +244,17 @@ export function isAgentAttachmentLimitError(
   );
 }
 
+/**
+ * Bytes a file can put in the turn. A recording delivered as text sends its transcript
+ * alone: the original, often hundreds of megabytes, is never read back.
+ */
+function turnBytes(file: AttachmentTelemetryFile): number {
+  if (file.llmDeliveryPath === 'text' && /^(audio|video)\//.test(file.type ?? '')) {
+    return Buffer.byteLength(file.text ?? '', 'utf8');
+  }
+  return Number.isFinite(file.bytes) && Number(file.bytes) >= 0 ? Number(file.bytes) : 0;
+}
+
 export function collectAgentAttachmentStats(
   attachments?: Iterable<AttachmentTelemetryFile | null | undefined> | null,
   options: {
@@ -271,8 +282,7 @@ export function collectAgentAttachmentStats(
         stats.extractedTextChars += extractedTextChars;
       }
       if (options.countRepeatedBytes === true) {
-        stats.totalKnownBytes +=
-          Number.isFinite(file.bytes) && Number(file.bytes) >= 0 ? Number(file.bytes) : 0;
+        stats.totalKnownBytes += turnBytes(file);
       }
       continue;
     }
@@ -280,7 +290,7 @@ export function collectAgentAttachmentStats(
       seenFileIds.add(file.file_id);
     }
 
-    const bytes = Number.isFinite(file.bytes) && Number(file.bytes) >= 0 ? Number(file.bytes) : 0;
+    const bytes = turnBytes(file);
     const pageCount =
       Number.isFinite(file.metadata?.pageCount) && Number(file.metadata?.pageCount) >= 0
         ? Number(file.metadata?.pageCount)
