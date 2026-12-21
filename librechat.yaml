@@ -193,8 +193,8 @@ fileConfig:
       # Audio is always transcribed (speech.stt below) and the text goes to the model,
       # whichever model the chat is on — as pwc_tars's own chat did.
       audio/*: text
-      # Video is transcribed the same way: only its soundtrack reaches the model (Gemini
-      # inline took 195MB and a full 20-minute recording when tested; uploads cap at 512MB).
+      # Video is transcribed the same way: only its soundtrack reaches the model (a 203MB,
+      # two-hour mp4 went through when tested; uploads cap at 512MB).
       # Listed per type so other video types keep their default path (native on Gemini).
       video/mp4: text
       video/webm: text
@@ -242,6 +242,10 @@ speech:
     gemini:
       apiKey: '${tars:KEY_GEMINI_API}'
       model: 'gemini-3.6-flash'
+      # MP4 / M4A recordings go as 10-minute segments of their soundtrack, in parallel, with
+      # long silence left out. Sent whole, a two-hour video took about four minutes and
+      # sometimes came back empty ("Error processing file"). Other formats still go whole.
+      segmentSeconds: 600
 
 mcpServers:
   # Langflow integration — Langflow flows exposed as callable tools (the "Workflow ·" agents).
