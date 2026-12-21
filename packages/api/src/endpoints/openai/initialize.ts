@@ -27,7 +27,11 @@ import {
   getAzureCredentials,
   sanitizeModelName,
 } from '~/utils';
-import { requireTarsLiteLLMRoute, routeOpenAIConfigThroughTarsLiteLLM } from '~/tars/litellm';
+import {
+  refuseTarsDirectProvider,
+  requireTarsLiteLLMRoute,
+  routeOpenAIConfigThroughTarsLiteLLM,
+} from '~/tars/litellm';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
@@ -118,6 +122,9 @@ export async function initializeOpenAI(
   params: ProviderInitializeParams,
 ): Promise<InitializeResultBase> {
   const { endpoint, model_parameters, db } = params;
+  if (endpoint === EModelEndpoint.azureOpenAI) {
+    refuseTarsDirectProvider(endpoint);
+  }
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
   const openAIConfig = appConfig?.endpoints?.[EModelEndpoint.openAI];
   const allConfig = appConfig?.endpoints?.all;

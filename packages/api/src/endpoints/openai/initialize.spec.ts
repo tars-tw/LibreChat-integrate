@@ -739,4 +739,20 @@ describe('initializeOpenAI – pwc_tars models through LiteLLM', () => {
     expect(db?.getUserKeyValues).not.toHaveBeenCalled();
     expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
   });
+
+  it('refuses the Azure OpenAI endpoint, whose own key would go past the gateway', async () => {
+    let db: BaseInitializeParams['db'] | undefined;
+
+    await expect(
+      initialize(
+        { TARS_AUTH_URL: 'http://tars:5000', AZURE_API_KEY: 'user_provided' },
+        (params) => {
+          params.endpoint = EModelEndpoint.azureOpenAI;
+          db = params.db;
+        },
+      ),
+    ).rejects.toThrow('served through TARS-LLM');
+    expect(db?.getUserKeyValues).not.toHaveBeenCalled();
+    expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
+  });
 });

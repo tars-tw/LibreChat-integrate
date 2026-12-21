@@ -96,6 +96,17 @@ describe('initializeBedrock', () => {
     process.env = originalEnv;
   });
 
+  describe('on a pwc_tars deployment', () => {
+    it('refuses before reading the env, personal or ambient AWS credentials', async () => {
+      process.env.TARS_AUTH_URL = 'http://tars:5000';
+      process.env.BEDROCK_AWS_ACCESS_KEY_ID = 'user_provided';
+      const params = createMockParams();
+      await expect(initializeBedrock(params)).rejects.toThrow('served through TARS-LLM');
+      expect(params.db.getUserKey).not.toHaveBeenCalled();
+      expect(mockedFromNodeProviderChain).not.toHaveBeenCalled();
+    });
+  });
+
   describe('Basic Configuration', () => {
     it('should create a basic configuration with credentials from environment', async () => {
       const params = createMockParams();

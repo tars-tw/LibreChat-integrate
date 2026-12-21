@@ -57,6 +57,8 @@ interface GatewayModel {
   contextWindow?: number;
   /** Output tokens one reply may run to, when LiteLLM knows. */
   maxOutputTokens?: number;
+  /** Whether LiteLLM marks the model as unable to read images. */
+  textOnly: boolean;
   /** What the model costs, USD per 1M tokens, when LiteLLM prices both input and output. */
   rates?: TokenConfig;
 }
@@ -75,6 +77,9 @@ const TARS_GATEWAY_ENDPOINTS = [
   'google',
 ] as const satisfies readonly TarsLiteLLMEndpoint[];
 
+/** Built-in endpoints that call their provider themselves; LiteLLM serves those models instead. */
+const TARS_DIRECT_ENDPOINTS = ['azureOpenAI', 'bedrock'] as const;
+
 /** A default endpoint's entry as the endpoint config service builds it; `false` is off. */
 export type DefaultEndpointEntry = {
   userProvide: boolean;
@@ -84,7 +89,8 @@ export type DefaultEndpointEntry = {
 /**
  * The default endpoints with OpenAI, Anthropic and Google on, asking no user for a key or URL,
  * whenever pwc_tars is configured: their models come from the gateway pwc_tars's sys_config
- * names, so no `.env` key is needed to enable them and none set there is used.
+ * names, so no `.env` key is needed to enable them and none set there is used. Azure OpenAI and
+ * Bedrock are off there whatever `.env` holds: {@link refuseTarsDirectProvider}.
  */
 export function withTarsGatewayEndpoints<T extends object = DefaultEndpointEntry>(
   endpoints: Readonly<Record<string, T | false | null | undefined>>,
@@ -97,6 +103,9 @@ export function withTarsGatewayEndpoints<T extends object = DefaultEndpointEntry
   };
   for (const endpoint of TARS_GATEWAY_ENDPOINTS) {
     result[endpoint] = { userProvide: false };
+  }
+  for (const endpoint of TARS_DIRECT_ENDPOINTS) {
+    result[endpoint] = false;
   }
   return result;
 }
@@ -190,6 +199,7 @@ interface GatewayModelRow {
         mode?: unknown;
         max_input_tokens?: unknown;
         max_output_tokens?: unknown;
+        supports_vision?: unknown;
         tars?: { context_windows?: unknown } | null;
       } & GatewayPrices)
     | null;
@@ -282,6 +292,7 @@ function toGatewayModels(rows: GatewayModelRow[]): GatewayModels {
       chat: mode == null || (typeof mode === 'string' && CHAT_MODES.has(mode)),
       contextWindow: contextWindowOf(row.model_info),
       maxOutputTokens: positiveInt(row.model_info?.max_output_tokens),
+      textOnly: row.model_info?.supports_vision === false,
       rates: ratesOf(row),
     });
   }
@@ -373,6 +384,19 @@ export async function requireTarsLiteLLMRoute(
   );
 }
 
+/**
+ * Refuses a built-in endpoint that would call its provider itself on a pwc_tars deployment, before
+ * any env, personal or ambient cloud credential is read. Its models belong in LiteLLM.
+ */
+export function refuseTarsDirectProvider(endpoint: (typeof TARS_DIRECT_ENDPOINTS)[number]): void {
+  if (!isTarsConfigured()) {
+    return;
+  }
+  throw new Error(
+    `The ${endpoint} endpoint is not available: models are served through TARS-LLM (add them in TARS-LLM's Admin UI)`,
+  );
+}
+
 /** The gateway's models on a pwc_tars deployment; null without one, or while it cannot be read. */
 async function readGatewayModels(): Promise<GatewayModels | null> {
   if (!isTarsConfigured()) {
@@ -395,6 +419,18 @@ export async function getTarsLiteLLMContextWindow(
     return undefined;
   }
   return (await readGatewayModels())?.get(model)?.contextWindow;
+}
+
+/**
+ * Whether LiteLLM marks ``model`` as unable to read images (`model_info.supports_vision: false`).
+ * Only an explicit `false` counts: a model the gateway does not list, or lists without the flag,
+ * keeps receiving images.
+ */
+export async function isTarsLiteLLMTextOnly(model: string | null | undefined): Promise<boolean> {
+  if (!model) {
+    return false;
+  }
+  return (await readGatewayModels())?.get(model)?.textOnly === true;
 }
 
 /** Keys a reply's output limit travels under, on the client options and in its `modelKwargs`. */
@@ -795,6 +831,31 @@ interface OpenAITransportFields {
   apiKey?: string;
 }
 
+interface OpenAIOutputLimitFields {
+  model?: string;
+  maxTokens?: number;
+  useResponsesApi?: boolean;
+  modelKwargs?: { max_completion_tokens?: number };
+}
+
+/** The models LangChain's `isReasoningModel` knows by the `gpt-5` prefix. */
+const LANGCHAIN_GPT5_PATTERN = /^gpt-5(?!-chat)/;
+
+/**
+ * Repeats a GPT-5 model's `max_completion_tokens` as `maxTokens` on Chat Completions. The
+ * config builder moves the limit into `modelKwargs`, but LangChain's client then writes
+ * `max_completion_tokens` from `maxTokens` over it, so with that unset the limit is never sent.
+ */
+function keepCompletionLimit(llmConfig: OpenAIOutputLimitFields): void {
+  const limit = llmConfig.modelKwargs?.max_completion_tokens;
+  if (limit == null || llmConfig.maxTokens != null || llmConfig.useResponsesApi === true) {
+    return;
+  }
+  if (LANGCHAIN_GPT5_PATTERN.test(llmConfig.model ?? '')) {
+    llmConfig.maxTokens = limit;
+  }
+}
+
 /**
  * Point a built OpenAI-compatible config at the gateway.
  *
@@ -808,6 +869,7 @@ export function routeOpenAIConfigThroughTarsLiteLLM(
   tarsId?: string | null,
 ): InitializeResultBase {
   (result.llmConfig as OpenAITransportFields).apiKey = route.apiKey;
+  keepCompletionLimit(result.llmConfig as OpenAIOutputLimitFields);
   const headers = tarsLiteLLMHeaders({ tarsId, level: openAIReasoningLevel(result.llmConfig) });
   result.configOptions = {
     ...result.configOptions,
@@ -881,6 +943,13 @@ const GATEWAY_SPEECH_URLS: Record<string, (route: TarsLiteLLMRoute) => string> =
 };
 
 /**
+ * The reasoning level asked for with speech. Below `medium` (which a model's policy may default
+ * to) Gemini writes its thinking about the audio into the reply as ordinary text, without the
+ * `thought` mark the transcriber drops it by.
+ */
+const GATEWAY_SPEECH_LEVELS: Record<string, TarsReasoningLevel | undefined> = { gemini: 'medium' };
+
+/**
  * Point an STT provider schema at the gateway when it serves the schema's model. The gateway's
  * address joins the request's SSRF exemptions, since it is the operator's own (usually private)
  * host. Null keeps the provider's own URL and key only where no gateway is configured; with one,
@@ -908,7 +977,10 @@ export async function routeSpeechThroughTarsLiteLLM<T extends TarsSpeechSchema>(
       ...schema,
       url: gatewayURL(route),
       apiKey: route.apiKey,
-      headers: { ...schema.headers, ...tarsLiteLLMHeaders({ tarsId }) },
+      headers: {
+        ...schema.headers,
+        ...tarsLiteLLMHeaders({ tarsId, level: GATEWAY_SPEECH_LEVELS[provider] }),
+      },
     },
     allowedAddresses: [...(allowedAddresses ?? []), gatewayAddress(route)],
   };

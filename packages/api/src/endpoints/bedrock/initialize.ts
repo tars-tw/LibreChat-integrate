@@ -17,6 +17,7 @@ import type {
   InferenceProfileConfig,
   ProviderInitializeParams,
 } from '~/types';
+import { refuseTarsDirectProvider } from '~/tars/litellm';
 import { getHttpsProxyAgent } from '~/utils/proxy';
 import { resolveEndpointRuntime } from '~/types';
 import { checkUserKeyExpiry } from '~/utils';
@@ -123,6 +124,7 @@ export function getAgentRegion(
 export async function initializeBedrock(
   params: ProviderInitializeParams,
 ): Promise<InitializeResultBase> {
+  refuseTarsDirectProvider(EModelEndpoint.bedrock);
   const { endpoint, model_parameters, db } = params;
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
   void endpoint;
