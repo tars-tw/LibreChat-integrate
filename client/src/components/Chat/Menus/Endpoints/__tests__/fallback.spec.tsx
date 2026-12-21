@@ -15,10 +15,12 @@ let mockAllowed: { data?: string[] | null; isLoading: boolean };
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
   useRecoilValue: (key: string) => mockConversation[key],
+  useSetRecoilState: () => jest.fn(),
 }));
 jest.mock('~/store', () => ({
   __esModule: true,
   default: {
+    conversationByIndex: () => 'conversation',
     conversationSpecByIndex: () => 'spec',
     conversationModelByIndex: () => 'model',
     conversationAgentIdByIndex: () => 'agent_id',

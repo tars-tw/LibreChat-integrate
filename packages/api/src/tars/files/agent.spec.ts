@@ -138,6 +138,20 @@ describe('the context window LiteLLM lists reaching the agent', () => {
   });
 });
 
+describe('the image support LiteLLM lists reaching the agent', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  it('declares the model text-only when LiteLLM lists it so, and nothing otherwise', async () => {
+    const lookup = jest.spyOn(litellm, 'isTarsLiteLLMTextOnly').mockResolvedValue(true);
+    expect((await initialize({})).vision).toBe(false);
+    expect(lookup).toHaveBeenCalledWith('gpt-5.4-mini');
+    lookup.mockResolvedValue(false);
+    expect(await initialize({})).not.toHaveProperty('vision');
+  });
+});
+
 describe('the prices and output limit LiteLLM lists reaching the agent', () => {
   afterEach(() => {
     jest.restoreAllMocks();

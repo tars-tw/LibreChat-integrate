@@ -137,6 +137,11 @@ import {
   retainAgentInferenceInput,
 } from './inference';
 import {
+  isTarsLiteLLMTextOnly,
+  holdToTarsLiteLLMModel,
+  getTarsLiteLLMContextWindow,
+} from '~/tars/litellm';
+import {
   formatChatProjectInstructions,
   hydrateChatProjectContextResources,
 } from '../projects/context';
@@ -151,7 +156,6 @@ import { selectCodeFileGenerations, planCodeSnapshotMounts } from '~/files/code/
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
-import { holdToTarsLiteLLMModel, getTarsLiteLLMContextWindow } from '~/tars/litellm';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
 import { registerAgentBuilderTools, resolveAgentBuilderWrites } from './builder';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
@@ -861,7 +865,8 @@ export type InitializedAgent = Agent & {
    * model parameters. Absent when the agent does not configure one. */
   imageDetail?: ImageDetail;
   /** Whether the agent's model reads images, as the agent, its spec or librechat.yaml declares
-   *  it; `false` gives it a text note in place of each image. Absent when nothing is declared. */
+   *  it, else as LiteLLM lists it; `false` gives it a text note in place of each image. Absent
+   *  when nothing is declared. */
   vision?: boolean;
   /** How this agent receives its attachments this turn, settled once every routing input is final. */
   deliveryRouting: TurnDeliveryRouting;
@@ -1744,6 +1749,8 @@ export async function initializeAgent(
     modelSpec: params.modelSpec,
     textOnly: agent.text_only,
   });
+  /** A model nothing here declares is text-only when LiteLLM lists it so. */
+  const gatewayTextOnly = vision == null && (await isTarsLiteLLMTextOnly(agent.model));
 
   const inference = resolveAgentInferenceParameters({
     parameters: {
@@ -3370,6 +3377,7 @@ export async function initializeAgent(
     ...(excludedFileIds.length > 0 ? { excludedFiles: excludedFileIds } : {}),
     imageDetail,
     ...(vision != null ? { vision } : {}),
+    ...(gatewayTextOnly ? { vision: false } : {}),
     deliveryRouting,
     toolRegistry,
     mcpAvailableTools,

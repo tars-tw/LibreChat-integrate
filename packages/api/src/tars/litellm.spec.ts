@@ -21,6 +21,7 @@ import {
   tarsLiteLLMEndpointProviders,
   getTarsLiteLLMProviderModels,
   getTarsLiteLLMContextWindow,
+  isTarsLiteLLMTextOnly,
   holdToTarsLiteLLMModel,
   withTarsLiteLLMTokenomics,
   requireTarsLiteLLMRoute,
@@ -269,6 +270,35 @@ function builtOptions(
     ...(endpointTokenConfig && { endpointTokenConfig }),
   };
 }
+
+describe('image support from LiteLLM', () => {
+  const rows: GatewayRow[] = [
+    { name: 'text-model', model: 'hosted_vllm/text-model', info: { supports_vision: false } },
+    { name: 'vision-model', model: 'openai/vision-model', info: { supports_vision: true } },
+    { name: 'unset-model', model: 'openai/unset-model', info: { supports_vision: null } },
+    'bare-model',
+  ];
+
+  it('marks only a model LiteLLM explicitly lists without vision', async () => {
+    gatewayModels(rows);
+    await expect(isTarsLiteLLMTextOnly('text-model')).resolves.toBe(true);
+    for (const model of ['vision-model', 'unset-model', 'bare-model', 'unlisted', undefined]) {
+      await expect(isTarsLiteLLMTextOnly(model)).resolves.toBe(false);
+    }
+  });
+
+  it('marks nothing while the gateway cannot answer', async () => {
+    gatewayModels(new Error('gateway down'));
+    await expect(isTarsLiteLLMTextOnly('text-model')).resolves.toBe(false);
+  });
+
+  it('asks nothing without pwc_tars', async () => {
+    delete process.env.TARS_AUTH_URL;
+    const fetchSpy = gatewayModels(rows);
+    await expect(isTarsLiteLLMTextOnly('text-model')).resolves.toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
 
 describe('prices and output limits from LiteLLM', () => {
   const rows: GatewayRow[] = [
@@ -629,6 +659,10 @@ describe('routeSpeechThroughTarsLiteLLM', () => {
       undefined,
     );
     expect(routed?.schema.url).toBe('http://litellm:4000/v1beta');
+    expect(routed?.schema.headers).toEqual({
+      'x-litellm-tags': 'app=librechat',
+      'x-tars-reasoning-effort': 'medium',
+    });
     expect(routed?.allowedAddresses).toEqual(['litellm:4000']);
   });
 
