@@ -10,6 +10,7 @@ jest.mock('@librechat/data-schemas', () => ({
 interface Captured {
   path?: string;
   key?: string;
+  headers?: http.IncomingHttpHeaders;
   body?: {
     contents: Array<{
       parts: Array<{ text?: string; inline_data?: { mime_type: string; data: string } }>;
@@ -36,6 +37,7 @@ describe('transcribeWithGemini', () => {
       req.on('end', () => {
         captured.path = req.url;
         captured.key = req.headers['x-goog-api-key'] as string;
+        captured.headers = req.headers;
         const body: NonNullable<Captured['body']> = JSON.parse(raw);
         captured.body = body;
         requests++;
@@ -154,6 +156,28 @@ describe('transcribeWithGemini', () => {
       const mp4 = buildMp4([0, 1, 2].map((part) => [...SPEECH(57, part), ...PAUSE(1, part)]));
       await expect(transcribe(mp4)).resolves.toBe('第0段\n第2段');
       expect(new Set(seen)).toEqual(new Set(['audio/aac']));
+    });
+
+    it('sends the gateway headers with every segment', async () => {
+      const customers: unknown[] = [];
+      respond = () => {
+        customers.push(captured.headers?.['x-litellm-customer-id']);
+        return answerWith('段落');
+      };
+      await transcribeWithGemini({
+        config: {
+          url: base,
+          apiKey: 'shared-key',
+          model: 'gemini-3.6-flash',
+          segmentSeconds: 60,
+          headers: { 'x-litellm-customer-id': 'tars-7', 'x-goog-api-key': 'overridden' },
+        },
+        audio: buildMp4([0, 1].map((part) => [...SPEECH(57, part), ...PAUSE(1, part)])),
+        mimeType: 'video/mp4',
+        allowedAddresses: allowed,
+      });
+      expect(customers).toEqual(['tars-7', 'tars-7']);
+      expect(captured.key).toBe('shared-key');
     });
 
     it('reports a recording with no speech without asking Gemini about silence', async () => {

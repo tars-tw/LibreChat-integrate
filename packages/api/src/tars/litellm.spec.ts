@@ -5,6 +5,7 @@ jest.mock('./sysconfig', () => ({
 }));
 
 import { EModelEndpoint } from 'librechat-data-provider';
+import { Providers, initializeModel } from '@librechat/agents';
 import type { InitializeResultBase } from '~/types';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { getOpenAIConfig } from '~/endpoints/openai/config';
@@ -21,8 +22,10 @@ import {
   tarsLiteLLMEndpointProviders,
   getTarsLiteLLMProviderModels,
   getTarsLiteLLMContextWindow,
+  isTarsLiteLLMTextOnly,
   holdToTarsLiteLLMModel,
   withTarsLiteLLMTokenomics,
+  refuseTarsDirectProvider,
   requireTarsLiteLLMRoute,
   resolveTarsLiteLLMRoute,
   invalidateTarsLiteLLMModels,
@@ -155,6 +158,19 @@ describe('requireTarsLiteLLMRoute', () => {
   });
 });
 
+describe('refuseTarsDirectProvider', () => {
+  it('refuses an endpoint that calls its provider itself, whether or not the gateway answers', () => {
+    expect(() => refuseTarsDirectProvider('bedrock')).toThrow('served through TARS-LLM');
+    mockSysConfig.mockImplementation(async () => undefined);
+    expect(() => refuseTarsDirectProvider('azureOpenAI')).toThrow('served through TARS-LLM');
+  });
+
+  it('refuses nothing on a deployment without pwc_tars', () => {
+    delete process.env.TARS_AUTH_URL;
+    expect(() => refuseTarsDirectProvider('bedrock')).not.toThrow();
+  });
+});
+
 describe('withTarsGatewayEndpoints', () => {
   const defaults = {
     openAI: { userProvide: true, userProvideURL: true },
@@ -164,12 +180,13 @@ describe('withTarsGatewayEndpoints', () => {
     agents: { userProvide: false },
   };
 
-  it('turns on the gateway endpoints asking for nothing, whatever .env set, and leaves the rest', () => {
+  it('turns on the gateway endpoints and off the direct ones, whatever .env set', () => {
     expect(withTarsGatewayEndpoints(defaults)).toEqual({
       openAI: { userProvide: false },
       anthropic: { userProvide: false },
       google: { userProvide: false },
-      azureOpenAI: { userProvide: true },
+      azureOpenAI: false,
+      bedrock: false,
       agents: { userProvide: false },
     });
   });
@@ -269,6 +286,35 @@ function builtOptions(
     ...(endpointTokenConfig && { endpointTokenConfig }),
   };
 }
+
+describe('image support from LiteLLM', () => {
+  const rows: GatewayRow[] = [
+    { name: 'text-model', model: 'hosted_vllm/text-model', info: { supports_vision: false } },
+    { name: 'vision-model', model: 'openai/vision-model', info: { supports_vision: true } },
+    { name: 'unset-model', model: 'openai/unset-model', info: { supports_vision: null } },
+    'bare-model',
+  ];
+
+  it('marks only a model LiteLLM explicitly lists without vision', async () => {
+    gatewayModels(rows);
+    await expect(isTarsLiteLLMTextOnly('text-model')).resolves.toBe(true);
+    for (const model of ['vision-model', 'unset-model', 'bare-model', 'unlisted', undefined]) {
+      await expect(isTarsLiteLLMTextOnly(model)).resolves.toBe(false);
+    }
+  });
+
+  it('marks nothing while the gateway cannot answer', async () => {
+    gatewayModels(new Error('gateway down'));
+    await expect(isTarsLiteLLMTextOnly('text-model')).resolves.toBe(false);
+  });
+
+  it('asks nothing without pwc_tars', async () => {
+    delete process.env.TARS_AUTH_URL;
+    const fetchSpy = gatewayModels(rows);
+    await expect(isTarsLiteLLMTextOnly('text-model')).resolves.toBe(false);
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
 
 describe('prices and output limits from LiteLLM', () => {
   const rows: GatewayRow[] = [
@@ -580,6 +626,33 @@ describe('routing a built config through the gateway', () => {
     });
   });
 
+  it.each([
+    ['gpt-5.4-mini', false, { max_completion_tokens: 5000 }],
+    ['gpt-6-luna', false, { max_completion_tokens: 5000 }],
+    ['gpt-4.1-mini', false, { max_tokens: 5000 }],
+    ['gpt-5.4-mini', true, { max_output_tokens: 5000 }],
+  ])('sends the output limit of %s (Responses: %s)', (model, useResponsesApi, expected) => {
+    const { llmConfig, configOptions } = routeOpenAIConfigThroughTarsLiteLLM(
+      getOpenAIConfig(
+        'provider-key',
+        { modelOptions: { model, max_tokens: 5000, useResponsesApi } } as never,
+        EModelEndpoint.openAI,
+      ),
+      ROUTE,
+    );
+    const client = initializeModel({
+      provider: Providers.OPENAI,
+      clientOptions: { ...llmConfig, configuration: configOptions } as never,
+    }) as unknown as { invocationParams: (options: object) => Record<string, unknown> };
+    const sent = client.invocationParams({});
+    const limits = Object.fromEntries(
+      ['max_tokens', 'max_completion_tokens', 'max_output_tokens']
+        .filter((key) => sent[key] != null)
+        .map((key) => [key, sent[key]]),
+    );
+    expect(limits).toEqual(expected);
+  });
+
   it('points Anthropic at the gateway root and keeps the Claude headers', () => {
     const result = getAnthropicLLMConfig('provider-key', {
       modelOptions: { model: 'claude-sonnet-4-6', thinking: false },
@@ -629,6 +702,10 @@ describe('routeSpeechThroughTarsLiteLLM', () => {
       undefined,
     );
     expect(routed?.schema.url).toBe('http://litellm:4000/v1beta');
+    expect(routed?.schema.headers).toEqual({
+      'x-litellm-tags': 'app=librechat',
+      'x-tars-reasoning-effort': 'medium',
+    });
     expect(routed?.allowedAddresses).toEqual(['litellm:4000']);
   });
 
