@@ -1,6 +1,11 @@
 import http from 'http';
 import type { AddressInfo } from 'net';
+import { PAUSE, SPEECH, SILENCE, buildMp4 } from './aac.fixture';
 import { transcribeWithGemini } from './transcribe';
+
+jest.mock('@librechat/data-schemas', () => ({
+  logger: { warn: jest.fn(), debug: jest.fn() },
+}));
 
 interface Captured {
   path?: string;
@@ -18,6 +23,9 @@ describe('transcribeWithGemini', () => {
   let reply: unknown;
   let status = 200;
   const captured: Captured = {};
+  /** When set, answers each request from its body instead of `reply`. */
+  let respond: ((body: NonNullable<Captured['body']>) => unknown) | undefined;
+  let requests = 0;
   let base: string;
   let allowed: string[];
 
@@ -28,9 +36,12 @@ describe('transcribeWithGemini', () => {
       req.on('end', () => {
         captured.path = req.url;
         captured.key = req.headers['x-goog-api-key'] as string;
-        captured.body = JSON.parse(raw);
+        const body: NonNullable<Captured['body']> = JSON.parse(raw);
+        captured.body = body;
+        requests++;
+        const answer = respond ? respond(body) : reply;
         res.writeHead(status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(reply));
+        res.end(JSON.stringify(answer));
       });
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -43,6 +54,8 @@ describe('transcribeWithGemini', () => {
 
   beforeEach(() => {
     status = 200;
+    respond = undefined;
+    requests = 0;
   });
 
   const run = (mimeType = 'audio/mpeg') =>
@@ -93,5 +106,69 @@ describe('transcribeWithGemini', () => {
     status = 400;
     reply = { error: { message: 'Unsupported MIME type' } };
     await expect(run('audio/webm')).rejects.toThrow('400');
+  });
+
+  it('asks again when a reply comes back empty, and says why when it stays empty', async () => {
+    const empty = { candidates: [{ finishReason: 'MALFORMED_RESPONSE' }] };
+    respond = () =>
+      requests === 1
+        ? empty
+        : { candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '第二次' }] } }] };
+    await expect(run()).resolves.toBe('第二次');
+    expect(requests).toBe(2);
+
+    requests = 0;
+    respond = () => empty;
+    await expect(run()).rejects.toThrow('empty transcript (MALFORMED_RESPONSE)');
+    expect(requests).toBe(2);
+  });
+
+  it('does not repeat a request the API refused', async () => {
+    status = 400;
+    reply = { error: { message: 'bad request' } };
+    await expect(run()).rejects.toThrow('400');
+    expect(requests).toBe(1);
+  });
+
+  describe('with segmentSeconds', () => {
+    const transcribe = (audio: Buffer, mimeType = 'video/mp4') =>
+      transcribeWithGemini({
+        config: { url: base, apiKey: 'k', model: 'gemini-3.6-flash', segmentSeconds: 60 },
+        audio,
+        mimeType,
+        allowedAddresses: allowed,
+      });
+    const answerWith = (text: string) => ({
+      candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }],
+    });
+
+    it('sends the soundtrack in segments and joins the replies in order', async () => {
+      const seen: string[] = [];
+      respond = (body) => {
+        const inline = body.contents[0].parts[1].inline_data;
+        seen.push(inline?.mime_type ?? '');
+        /** Every frame is filled with the number of its part, and a segment ends in that part's pause. */
+        const [minute] = Buffer.from(inline?.data ?? '', 'base64').subarray(-1);
+        return answerWith(minute === 1 ? '[NO_SPEECH]' : `第${minute}段`);
+      };
+      const mp4 = buildMp4([0, 1, 2].map((part) => [...SPEECH(57, part), ...PAUSE(1, part)]));
+      await expect(transcribe(mp4)).resolves.toBe('第0段\n第2段');
+      expect(new Set(seen)).toEqual(new Set(['audio/aac']));
+    });
+
+    it('reports a recording with no speech without asking Gemini about silence', async () => {
+      await expect(transcribe(buildMp4([SILENCE(120)]))).rejects.toThrow('No speech found');
+      expect(requests).toBe(0);
+    });
+
+    it('sends a file it cannot split whole', async () => {
+      reply = answerWith('整份');
+      const audio = Buffer.from('not an mp4 at all');
+      await expect(transcribe(audio, 'audio/webm')).resolves.toBe('整份');
+      expect(captured.body?.contents[0].parts[1].inline_data).toEqual({
+        mime_type: 'audio/webm',
+        data: audio.toString('base64'),
+      });
+    });
   });
 });

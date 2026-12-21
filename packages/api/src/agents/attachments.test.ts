@@ -160,6 +160,26 @@ describe('agent attachment helpers', () => {
     ).toThrow(expect.objectContaining({ limitType: 'bytes' }));
   });
 
+  it('counts a transcribed recording by its transcript, not by the original', () => {
+    const recording = {
+      file_id: 'recording',
+      type: 'video/mp4',
+      bytes: 203 * 1024 * 1024,
+      text: '會議',
+      llmDeliveryPath: 'text',
+    };
+    expect(assertAgentAttachmentLimits({ attachments: [recording] }).totalKnownBytes).toBe(6);
+    /** Sent natively, or not a recording: the original counts. */
+    for (const file of [
+      { ...recording, llmDeliveryPath: 'provider' },
+      { ...recording, type: 'application/pdf' },
+    ]) {
+      expect(() => assertAgentAttachmentLimits({ attachments: [file] })).toThrow(
+        expect.objectContaining({ limitType: 'bytes' }),
+      );
+    }
+  });
+
   it('counts resubmitted historical files and unidentified files as current', () => {
     const first = { file_id: 'first' };
     const second = { file_id: 'second' };
