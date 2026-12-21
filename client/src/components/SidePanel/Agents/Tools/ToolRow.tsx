@@ -4,11 +4,11 @@ import { resolveAppUrl } from 'librechat-data-provider';
 import { Button, TooltipAnchor } from '@librechat/client';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentItem } from './items/types';
-import { isTextTruncated } from '~/components/MCP/mcpServerUtils';
+import { isSharedWorkflow, workflowSharedWithMe } from './items/sections';
 import { hasConfigurableSettings } from './items/configurable';
 import SharedWorkflowIcon from './SharedWorkflowIcon';
+import WorkflowShareBadge from './WorkflowShareBadge';
 import { getMissingKeyProvider } from './items/auth';
-import { isSharedWorkflow } from './items/sections';
 import { getIconForItem } from './items/icons';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
@@ -72,6 +72,7 @@ function ToolRowImpl({ item, onInfo, onRemove }: Props) {
   const configurable = hasConfigurableSettings(item);
   const DetailIcon = configurable ? Settings : Info;
   const missingKeyProvider = getMissingKeyProvider(item);
+  const sharedWithMe = workflowSharedWithMe(item);
 
   useLayoutEffect(() => {
     const element = descriptionRef.current;
@@ -115,6 +116,7 @@ function ToolRowImpl({ item, onInfo, onRemove }: Props) {
           <span className="text-text-primary flex min-w-0 items-center gap-1 truncate text-sm">
             <span className="truncate font-medium">{displayName}</span>
             {isSharedWorkflow(item) && <SharedWorkflowIcon />}
+            {sharedWithMe && <WorkflowShareBadge share={sharedWithMe} />}
             {suffix && <span className="text-text-secondary">{suffix}</span>}
           </span>
           {missingKeyProvider != null && (

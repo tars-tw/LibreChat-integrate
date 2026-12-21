@@ -4,9 +4,15 @@ import { TooltipAnchor, VerifiedIcon } from '@librechat/client';
 import { Check, Globe, Info, Settings, Star, User } from 'lucide-react';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentItem, ItemStatus } from './items/types';
-import { SECTION_LABEL_KEYS, itemSection, isSharedWorkflow } from './items/sections';
+import {
+  itemSection,
+  isSharedWorkflow,
+  SECTION_LABEL_KEYS,
+  workflowSharedWithMe,
+} from './items/sections';
 import { hasConfigurableSettings } from './items/configurable';
 import SharedWorkflowIcon from './SharedWorkflowIcon';
+import WorkflowShareBadge from './WorkflowShareBadge';
 import { useLocalize, useAuthContext } from '~/hooks';
 import { getMissingKeyProvider } from './items/auth';
 import { getIconForItem } from './items/icons';
@@ -114,6 +120,7 @@ function ToolCardImpl({
   const mcpServerContactEnabled = useMCPServerContactEnabled();
   const isNative = item.kind === 'builtin';
   const kindLabel = localize(SECTION_LABEL_KEYS[itemSection(item)]);
+  const sharedWithMe = workflowSharedWithMe(item);
   const canFavorite = onToggleFavorite !== undefined && item.kind !== 'action';
   const canConfigure = hasConfigurableSettings(item) && onConfigure !== undefined;
   const skill = item.kind === 'skill' ? item.skill : undefined;
@@ -164,6 +171,7 @@ function ToolCardImpl({
               <p className="text-text-primary flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold">
                 <span className="truncate">{name}</span>
                 {isSharedWorkflow(item) && <SharedWorkflowIcon />}
+                {sharedWithMe && <WorkflowShareBadge share={sharedWithMe} />}
                 {isNative && (
                   <span className="text-status-verified shrink-0">
                     <VerifiedIcon

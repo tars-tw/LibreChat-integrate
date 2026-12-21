@@ -1,4 +1,5 @@
 import { isWorkflowMcpServerName } from 'librechat-data-provider';
+import type { TTarsWorkflowSharedWithMe } from 'librechat-data-provider';
 import type { AgentItem, MarketplaceSection } from './types';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 
@@ -17,6 +18,11 @@ export function itemSection(item: AgentItem): MarketplaceSection {
 /** Whether an item is a Workflow project the system account shares with everyone. */
 export function isSharedWorkflow(item: AgentItem): boolean {
   return item.kind === 'mcp' && item.server.tarsWorkflowShared === true;
+}
+
+/** Whose a Workflow project someone else shared with the user is, and the user's role in it. */
+export function workflowSharedWithMe(item: AgentItem): TTarsWorkflowSharedWithMe | undefined {
+  return item.kind === 'mcp' ? item.server.tarsWorkflowSharedWithMe : undefined;
 }
 
 export const SECTION_LABEL_KEYS: Record<MarketplaceSection, TranslationKeys> = {

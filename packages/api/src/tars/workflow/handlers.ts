@@ -9,6 +9,7 @@ import type { WorkflowAccount } from './service';
 import {
   isWorkflowAdmin,
   workflowStanding,
+  workflowUserName,
   WORKFLOW_MENU_KEY,
   createWorkflowAccessCache,
 } from './access';
@@ -39,6 +40,10 @@ const accessCache = createWorkflowAccessCache();
 /** pwc_tars's users, groups and roles as Workflow access reads them (cached 30 seconds). */
 export const readWorkflowAccessDirectory = (): Promise<WorkflowAccessDirectory> =>
   accessCache.get();
+
+/** How the Workflow pages name a pwc_tars user, read from the same cached directory. */
+export const readWorkflowUserName = async (tarsId: string): Promise<string> =>
+  workflowUserName(tarsId, await accessCache.get());
 
 async function readLiveAccess(tarsId: string): Promise<WorkflowLiveAccess | null> {
   try {
