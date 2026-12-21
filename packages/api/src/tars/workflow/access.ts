@@ -109,6 +109,12 @@ export function isWorkflowAdmin(
   );
 }
 
+/** How the Workflow pages name a pwc_tars user: display name, else username, else the id. */
+export function workflowUserName(tarsId: string, directory: WorkflowAccessDirectory): string {
+  const user = directory.users.get(String(tarsId));
+  return user?.display_name?.trim() || user?.username || tarsId;
+}
+
 /** Reads pwc_tars's complete user list (every status), all groups and all roles. */
 export async function loadWorkflowAccessDirectory(
   baseUrl?: string,

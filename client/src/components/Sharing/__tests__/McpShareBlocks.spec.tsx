@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom/extend-expect';
-import type { TTarsKnowledgeBaseShareGap } from 'librechat-data-provider';
+import type { TTarsWorkflowShareGap, TTarsKnowledgeBaseShareGap } from 'librechat-data-provider';
 import McpShareBlocks from '../McpShareBlocks';
 
 jest.mock('~/hooks', () => ({
@@ -19,6 +19,7 @@ const gap = (no_access: boolean, tool_names: string[]) => ({
 const renderBlocks = (
   servers: ReturnType<typeof gap>[],
   knowledgeBases?: TTarsKnowledgeBaseShareGap[],
+  workflowProjects?: TTarsWorkflowShareGap[],
 ) =>
   render(
     <McpShareBlocks
@@ -29,12 +30,18 @@ const renderBlocks = (
           name: 'UAT',
           servers,
           knowledge_bases: knowledgeBases,
+          workflow_projects: workflowProjects,
         },
       ]}
     />,
   );
 
 const kb = (id: string, name: string): TTarsKnowledgeBaseShareGap => ({ id, name });
+
+const project = (
+  name: string,
+  reason: TTarsWorkflowShareGap['reason'] = 'not_shared',
+): TTarsWorkflowShareGap => ({ project_id: `id-${name}`, name, reason });
 
 describe('McpShareBlocks', () => {
   it('names a server that was never assigned, without listing its tools', () => {
@@ -86,6 +93,18 @@ describe('McpShareBlocks', () => {
 
     expect(screen.getByRole('listitem')).toHaveTextContent(
       'UAT: com_ui_tars_mcp_share_gap_knowledge_bases(HR), com_ui_tars_mcp_share_gap_server(Maps)',
+    );
+  });
+
+  it('names the Workflow projects not shared with the target, then those it lacks Workflow for', () => {
+    renderBlocks(
+      [gap(true, [])],
+      [kb('kb1', 'HR')],
+      [project('Reports'), project('Payroll', 'no_workflow'), project('Sales')],
+    );
+
+    expect(screen.getByRole('listitem')).toHaveTextContent(
+      'UAT: com_ui_tars_mcp_share_gap_knowledge_bases(HR), com_ui_tars_mcp_share_gap_workflow(Reports、Sales), com_ui_tars_mcp_share_gap_workflow_permission(Payroll), com_ui_tars_mcp_share_gap_server(Maps)',
     );
   });
 });

@@ -1,6 +1,12 @@
 import { workflowMcpServerName } from 'librechat-data-provider';
 import type { AgentItem } from '../types';
-import { SECTION_LABEL_KEYS, countBySection, itemSection, isSharedWorkflow } from '../sections';
+import {
+  itemSection,
+  countBySection,
+  isSharedWorkflow,
+  SECTION_LABEL_KEYS,
+  workflowSharedWithMe,
+} from '../sections';
 import { makeMcpServer, makePlugin } from 'test/itemFactories';
 import { applyFilter } from '../filtering';
 import { getIconForItem } from '../icons';
@@ -88,5 +94,24 @@ describe('isSharedWorkflow', () => {
     expect(isSharedWorkflow(shared)).toBe(true);
     expect(isSharedWorkflow(mcpItem(workflowId, 'Starter Project'))).toBe(false);
     expect(isSharedWorkflow(items[3])).toBe(false);
+  });
+});
+
+describe('workflowSharedWithMe', () => {
+  it('is whose a project shared with the user is and their role, and nothing for anything else', () => {
+    const share = { ownerName: 'Alice', role: 'owner' } as const;
+    const sharedWithMe: AgentItem = {
+      kind: 'mcp',
+      id: workflowId,
+      name: 'Starter Project',
+      description: '',
+      iconKey: 'mcp',
+      server: makeMcpServer({ serverName: workflowId, tarsWorkflowSharedWithMe: share }),
+      toolCount: 1,
+    };
+    expect(workflowSharedWithMe(sharedWithMe)).toEqual(share);
+    expect(isSharedWorkflow(sharedWithMe)).toBe(false);
+    expect(workflowSharedWithMe(mcpItem(workflowId, 'Starter Project'))).toBeUndefined();
+    expect(workflowSharedWithMe(items[3])).toBeUndefined();
   });
 });

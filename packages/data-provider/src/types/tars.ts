@@ -1544,13 +1544,27 @@ export type TTarsKnowledgeBaseShareGap = {
   name: string;
 };
 
-/** A share target refused because it lacks MCP tools or knowledge bases the agent uses. */
+/** Someone else's Workflow project whose flows the agent binds, which a share target may not use. */
+export type TTarsWorkflowShareGap = {
+  /** The Langflow project id (lower case). */
+  project_id: string;
+  name: string;
+  /**
+   * `not_shared`: the project is not shared with them (a group: with the group itself);
+   * `no_workflow`: it is, but they have no Workflow permission.
+   */
+  reason: 'not_shared' | 'no_workflow';
+};
+
+/** A share target refused because it lacks MCP tools, knowledge bases or Workflow projects the
+ *  agent uses. */
 export type TTarsMcpShareBlock = {
   principal_type: 'user' | 'group';
   idOnTheSource: string;
   name: string;
   servers: TTarsMcpShareGap[];
   knowledge_bases?: TTarsKnowledgeBaseShareGap[];
+  workflow_projects?: TTarsWorkflowShareGap[];
 };
 
 /**
@@ -3018,6 +3032,18 @@ export type TTarsWorkflowAccountsResponse = {
 
 /** What someone a Workflow project is shared with may do in it; the creator is always `owner`. */
 export type TTarsWorkflowShareRole = 'viewer' | 'editor' | 'owner';
+
+/**
+ * A Workflow project its creator shared with the user, as `GET /api/mcp/servers` marks its server
+ * for that user: the agent builder's tool library shows whose it is, since Langflow names every
+ * default project the same.
+ */
+export type TTarsWorkflowSharedWithMe = {
+  /** The creator's display name. */
+  ownerName: string;
+  /** The user's role: the highest of their own share and their enabled groups'. */
+  role: TTarsWorkflowShareRole;
+};
 
 /** A user or group a Workflow project is shared with, as pwc_tars lists them. */
 export type TTarsWorkflowShare = {

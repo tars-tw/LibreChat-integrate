@@ -79,6 +79,7 @@ const depsWith = (overrides: Partial<WorkflowShareDeps> = {}): WorkflowShareDeps
   readOrigin: () => 'http://langflow:7860',
   fetchProject: jest.fn().mockResolvedValue(PROJECT),
   invalidate: jest.fn().mockResolvedValue(undefined),
+  forgetRoles: jest.fn(),
   readDirectory: async () => directory,
   readShares: jest.fn().mockResolvedValue([share('editor', 'editor')]),
   readRole: jest.fn().mockResolvedValue(null),
@@ -200,7 +201,7 @@ describe('who may read and change a Workflow project’s shares', () => {
 });
 
 describe('saving a Workflow project’s shares', () => {
-  it('saves, audits who changed and drops Langflow’s cached roles', async () => {
+  it('saves, audits who changed and drops LibreChat’s and Langflow’s cached roles', async () => {
     const saved = [
       share('alice', 'viewer', { name: 'Alice' }),
       share('g-1', 'editor', {
@@ -233,6 +234,7 @@ describe('saving a Workflow project’s shares', () => {
         '設定 Workflow 專案「Milk Project」的分享：新增 Alice（檢視者）、群組 研發部（編輯者）；co-owner 改為擁有者；移除 editor',
     });
     expect(deps.invalidate).toHaveBeenCalledWith('http://langflow:7860', 'secret');
+    expect(deps.forgetRoles).toHaveBeenCalledTimes(1);
     expect(res.json.mock.calls[0][0].shares).toEqual(saved);
   });
 
@@ -261,6 +263,7 @@ describe('saving a Workflow project’s shares', () => {
     });
     expect(deps.saveShares).not.toHaveBeenCalled();
     expect(deps.recordAudit).not.toHaveBeenCalled();
+    expect(deps.forgetRoles).not.toHaveBeenCalled();
   });
 
   it('keeps someone who lost Workflow when their share is left as it was', async () => {
@@ -291,6 +294,7 @@ describe('saving a Workflow project’s shares', () => {
     expect(deps.saveShares).not.toHaveBeenCalled();
     expect(deps.recordAudit).not.toHaveBeenCalled();
     expect(deps.invalidate).not.toHaveBeenCalled();
+    expect(deps.forgetRoles).not.toHaveBeenCalled();
   });
 
   it('relays pwc_tars’s reason for refusing a save', async () => {
@@ -310,6 +314,7 @@ describe('saving a Workflow project’s shares', () => {
     expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({ error: '專案建立者本來就是擁有者，不需要分享給自己' });
     expect(deps.recordAudit).not.toHaveBeenCalled();
+    expect(deps.forgetRoles).not.toHaveBeenCalled();
   });
 
   it('still answers the save when the audit, the cache drop or the read-back fail', async () => {
@@ -331,6 +336,7 @@ describe('saving a Workflow project’s shares', () => {
     );
 
     expect(res.status).toHaveBeenCalledWith(200);
+    expect(deps.forgetRoles).toHaveBeenCalledTimes(1);
     expect(res.json.mock.calls[0][0].shares).toEqual([
       share('editor', 'owner', { name: 'Editor' }),
       {

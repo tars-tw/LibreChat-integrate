@@ -1,11 +1,16 @@
 const { Types } = require('mongoose');
-const { configureWorkflowShareAccess } = require('@librechat/api');
+const {
+  readWorkflowUserName,
+  readWorkflowProjectRoles,
+  configureWorkflowShareAccess,
+} = require('@librechat/api');
 const { ResourceType, PermissionBits } = require('librechat-data-provider');
 const db = require('~/models');
 
 /**
- * Who may reach someone else's personal Workflow project: whoever an agent its owner built on it
- * is shared with. The decision lives in `@librechat/api` (`langflow/access`); these are its reads.
+ * Who may reach someone else's personal Workflow project: whoever the project is shared with, and
+ * whoever an agent its owner built on it is shared with. The decision lives in `@librechat/api`
+ * (`langflow/access`); these are its reads.
  */
 configureWorkflowShareAccess({
   findAgentsBindingServer: async (serverName) => {
@@ -37,4 +42,6 @@ configureWorkflowShareAccess({
     );
     return viewable.map(String);
   },
+  findSharedProjects: readWorkflowProjectRoles,
+  findUserName: readWorkflowUserName,
 });

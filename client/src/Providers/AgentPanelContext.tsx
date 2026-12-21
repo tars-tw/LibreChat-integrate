@@ -191,6 +191,7 @@ export function AgentPanelProvider({
           dbId: serverConfig?.dbId,
           consumeOnly: serverConfig?.consumeOnly,
           tarsWorkflowShared: serverConfig?.tarsWorkflowShared,
+          tarsWorkflowSharedWithMe: serverConfig?.tarsWorkflowSharedWithMe,
         });
       }
     }
@@ -229,6 +230,7 @@ export function AgentPanelProvider({
         dbId: serverConfig?.dbId,
         consumeOnly: serverConfig?.consumeOnly,
         tarsWorkflowShared: serverConfig?.tarsWorkflowShared,
+        tarsWorkflowSharedWithMe: serverConfig?.tarsWorkflowSharedWithMe,
       });
     }
 

@@ -5,6 +5,7 @@ import {
   TARS_WORKFLOW_MCP_SERVER_NAME,
   TARS_WORKFLOW_OUTPUT_FILE_REF_HEADER,
 } from 'librechat-data-provider';
+import type { TTarsWorkflowShareRole } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 
 /** The header that tells Langflow LibreChat has checked who may reach a personal project. */
@@ -38,8 +39,26 @@ export interface WorkflowMcpConfigDeps {
   outputFileLinks?: boolean;
 }
 
-/** Each registered project server's owner: a pwc_tars user id, or null for a shared project. */
-let owners = new Map<string, string | null>();
+/** A registered project server's project (lower case) and name, and its owner: a pwc_tars user
+ *  id, or null for a shared project. */
+interface ProjectServer {
+  projectId: string;
+  name: string;
+  owner: string | null;
+}
+
+/** Someone's personal project server, as an agent share check names it. */
+export interface WorkflowPersonalProject {
+  serverName: string;
+  /** Lower case. */
+  projectId: string;
+  name: string;
+  /** The owner's pwc_tars id. */
+  owner: string;
+}
+
+/** Each registered project server, by server name. */
+let projectServers = new Map<string, ProjectServer>();
 /** Project servers left out because their key was already taken; known, so not a reason to reload. */
 let skipped = new Set<string>();
 /** Whether project servers replaced the aggregate on the last load, even if there were none. */
@@ -80,8 +99,9 @@ function withOutputFileRefHeader(
 
 /**
  * A personal project's entry tells Langflow that LibreChat has checked who may reach it: the
- * owner, or someone the owner shared an agent built on it with (`./access`, run before every
- * connection and call). Langflow serves someone else's personal project only on that word.
+ * owner, someone the project is shared with, or someone the owner shared an agent built on it
+ * with (`./access`, run before every connection and call). Langflow serves someone else's
+ * personal project only on that word.
  */
 function projectHeaders(
   template: McpEntry & { url: string },
@@ -116,16 +136,17 @@ function projectEntry(template: McpEntry & { url: string }, project: WorkflowPro
  * (`workflow_<project>`, titled after the project), so an agent picks up a project's flows as a
  * unit. The entry is the template: every project server keeps its headers and timeout and points
  * at `/api/v1/tars/mcp/project/<id>/streamable` instead of the aggregate. Personal projects are
- * registered for everyone and hidden from all but their owner by
- * {@link filterVisibleWorkflowMcpConfigs}; Langflow refuses them to anyone else regardless.
+ * registered for everyone and hidden from all but their owner and the people they are shared with
+ * by {@link filterVisibleWorkflowMcpConfigs}; Langflow serves them to anyone else only on
+ * LibreChat's word (`./access`).
  *
  * Leaves the config untouched when the entry is not the Langflow aggregate or Langflow is not
  * configured. A Langflow that predates per-project servers (404) keeps the aggregate. An unreachable
  * one registers the projects it last listed, so a reload during a hiccup does not take the project
  * agents' tools away, or the aggregate when it has never answered; either way
- * {@link workflowMcpInjectionFailed} has the caller reload. The owners the visibility filter reads
- * are replaced only once the new list is in, so the config still being served stays filtered while
- * Langflow is asked.
+ * {@link workflowMcpInjectionFailed} has the caller reload. The projects the visibility filter
+ * reads are replaced only once the new list is in, so the config still being served stays filtered
+ * while Langflow is asked.
  */
 export async function withWorkflowMcpConfig(
   appConfig: AppConfig,
@@ -149,7 +170,7 @@ export async function withWorkflowMcpConfig(
   }
 
   const { [TARS_WORKFLOW_MCP_SERVER_NAME]: _aggregate, ...mcpConfig } = appConfig.mcpConfig ?? {};
-  const nextOwners = new Map<string, string | null>();
+  const nextServers = new Map<string, ProjectServer>();
   const nextSkipped = new Set<string>();
   for (const project of projects) {
     const name = workflowMcpServerName(project.projectId);
@@ -161,15 +182,23 @@ export async function withWorkflowMcpConfig(
       continue;
     }
     mcpConfig[name] = projectEntry(preparedTemplate, project);
-    nextOwners.set(name, project.tarsId);
+    nextServers.set(name, {
+      projectId: project.projectId.toLowerCase(),
+      name: project.name,
+      owner: project.tarsId,
+    });
   }
   appConfig.mcpConfig = mcpConfig;
-  publish(nextOwners, nextSkipped, true);
+  publish(nextServers, nextSkipped, true);
   return appConfig;
 }
 
-function publish(nextOwners: Map<string, string | null>, nextSkipped: Set<string>, split: boolean) {
-  owners = nextOwners;
+function publish(
+  nextServers: Map<string, ProjectServer>,
+  nextSkipped: Set<string>,
+  split: boolean,
+) {
+  projectServers = nextServers;
   skipped = nextSkipped;
   perProject = split;
 }
@@ -200,25 +229,49 @@ async function listProjects(deps: WorkflowMcpConfigDeps): Promise<WorkflowProjec
  * when `serverName` is not a registered project server.
  */
 export function workflowProjectOwner(serverName: string): string | null | undefined {
-  return owners.get(serverName);
+  return projectServers.get(serverName)?.owner;
+}
+
+/** The Langflow project (lower case) a registered project server serves, if `serverName` is one. */
+export function workflowProjectId(serverName: string): string | undefined {
+  return projectServers.get(serverName)?.projectId;
+}
+
+/** The personal project `serverName` serves, if it is a registered personal project server. */
+export function workflowPersonalProject(serverName: string): WorkflowPersonalProject | undefined {
+  const server = projectServers.get(serverName);
+  if (!server?.owner) {
+    return undefined;
+  }
+  return { serverName, projectId: server.projectId, name: server.name, owner: server.owner };
 }
 
 const isVisible = (owner: string | null | undefined, tarsId?: string | null) =>
   owner === undefined || owner === null || owner === tarsId;
 
 /**
- * Drops every other user's personal project servers from a resolved MCP config map. The config is
- * shared by everyone, so a listing that skips this shows each user's project names to all.
+ * Drops every other user's personal project servers from a resolved MCP config map, but those of
+ * the projects `sharedProjects` holds (shared with the user; `filterUsableWorkflowMcpConfigs` in
+ * `./access` reads them). The config is shared by everyone, so a listing that skips this shows
+ * each user's project names to all.
  */
 export function filterVisibleWorkflowMcpConfigs<T>(
   configs: Record<string, T>,
   tarsId?: string | null,
+  sharedProjects?: ReadonlyMap<string, TTarsWorkflowShareRole>,
 ): Record<string, T> {
-  if (owners.size === 0) {
+  if (projectServers.size === 0) {
     return configs;
   }
   return Object.fromEntries(
-    Object.entries(configs).filter(([name]) => isVisible(owners.get(name), tarsId)),
+    Object.entries(configs).filter(([name]) => {
+      const server = projectServers.get(name);
+      return (
+        server == null ||
+        isVisible(server.owner, tarsId) ||
+        sharedProjects?.has(server.projectId) === true
+      );
+    }),
   );
 }
 
@@ -226,7 +279,9 @@ export function filterVisibleWorkflowMcpConfigs<T>(
  * Whether the registered project servers no longer match what Langflow publishes to this user (a
  * project gained its first published flow, lost its last, or changed hands), at most once per
  * {@link REFRESH_INTERVAL_MS}: the caller reloads the config, which registers them anew. Never
- * true while the aggregate server is still registered in their place.
+ * true while the aggregate server is still registered in their place. Langflow's list for a user
+ * holds the shared account's projects and their own, never one shared with them, so only those
+ * are compared.
  */
 export function claimWorkflowConfigRefresh(
   serverNames: Iterable<string>,
@@ -238,7 +293,9 @@ export function claimWorkflowConfigRefresh(
   }
   const expected = new Set(serverNames);
   const registered = new Set(
-    [...owners].flatMap(([name, owner]) => (isVisible(owner, tarsId) ? [name] : [])),
+    [...projectServers].flatMap(([name, server]) =>
+      isVisible(server.owner, tarsId) ? [name] : [],
+    ),
   );
   const stale =
     [...expected].some((name) => !registered.has(name) && !skipped.has(name)) ||

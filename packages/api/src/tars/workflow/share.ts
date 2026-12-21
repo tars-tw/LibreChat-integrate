@@ -13,19 +13,24 @@ import type { TarsActionLogEntry } from '~/tars/syslogs';
 import type { WorkflowAccessDirectory } from './access';
 import type { WorkflowProjectOwner } from './service';
 import {
+  WORKFLOW_PERMISSIONS_PATH,
+  fetchWorkflowProjectRoles,
+  fetchWorkflowProjectShares,
+  forgetWorkflowProjectRoles,
+  WORKFLOW_PERMISSIONS_TIMEOUT_MS,
+} from './roles';
+import {
   resolveLangflowOrigin,
   invalidateWorkflowShares,
   fetchWorkflowProjectOwner,
 } from './service';
+import { isWorkflowAdmin, workflowStanding, workflowUserName } from './access';
 import { langflowServiceFetch } from '~/tars/langflow/client';
-import { isWorkflowAdmin, workflowStanding } from './access';
 import { readWorkflowAccessDirectory } from './handlers';
 import { resolveWorkflowTicketSecret } from './ticket';
 import { recordTarsActionLog } from '~/tars/syslogs';
 import { tarsErrorReply } from '~/tars/client';
 
-const PERMISSIONS_PATH = '/api/langflow-service/workflow-permissions';
-const PWC_TARS_TIMEOUT_MS = 10_000;
 /** More than a project is ever shared with, small enough to bound one save. */
 const MAX_SHARES = 500;
 const AUDIT_DESCRIPTION_LIMIT = 1000;
@@ -44,16 +49,6 @@ const ROLE_LABELS: Record<TTarsWorkflowShareRole, string> = {
   owner: '擁有者',
 };
 
-interface PwcTarsProjectShares {
-  project_id: string;
-  project_owner_id: string | null;
-  principals: TTarsWorkflowShare[];
-}
-
-interface PwcTarsUserRoles {
-  projects: { project_id: string; role: TTarsWorkflowShareRole }[];
-}
-
 export interface WorkflowShareDeps {
   readSecret: () => string | null;
   readOrigin: () => string | null;
@@ -65,6 +60,8 @@ export interface WorkflowShareDeps {
   ) => Promise<WorkflowProjectOwner | null>;
   /** Langflow: drop its cached share roles. */
   invalidate: (origin: string, secret: string) => Promise<void>;
+  /** LibreChat: drop its own, which decide whose agent tools a project is (`./roles`). */
+  forgetRoles: () => void;
   readDirectory: () => Promise<WorkflowAccessDirectory>;
   /** pwc_tars: who the project is shared with now. */
   readShares: (projectId: string) => Promise<TTarsWorkflowShare[]>;
@@ -83,8 +80,8 @@ const permissionsCall = <T>(
   path: string,
   options: Omit<LangflowServiceFetchOptions, 'timeoutMs'>,
 ) =>
-  langflowServiceFetch<T>(`${PERMISSIONS_PATH}${path}`, {
-    timeoutMs: PWC_TARS_TIMEOUT_MS,
+  langflowServiceFetch<T>(`${WORKFLOW_PERMISSIONS_PATH}${path}`, {
+    timeoutMs: WORKFLOW_PERMISSIONS_TIMEOUT_MS,
     ...options,
   });
 
@@ -93,21 +90,11 @@ const defaultDeps: WorkflowShareDeps = {
   readOrigin: () => resolveLangflowOrigin(),
   fetchProject: fetchWorkflowProjectOwner,
   invalidate: invalidateWorkflowShares,
+  forgetRoles: forgetWorkflowProjectRoles,
   readDirectory: readWorkflowAccessDirectory,
-  readShares: async (projectId) =>
-    (
-      await permissionsCall<PwcTarsProjectShares>('/project', {
-        method: 'GET',
-        query: { project_id: projectId },
-      })
-    )?.principals ?? [],
-  readRole: async (tarsId, projectId) => {
-    const data = await permissionsCall<PwcTarsUserRoles>('/user', {
-      method: 'GET',
-      query: { user_id: tarsId, project_id: projectId },
-    });
-    return data?.projects.find((project) => project.project_id === projectId)?.role ?? null;
-  },
+  readShares: fetchWorkflowProjectShares,
+  readRole: async (tarsId, projectId) =>
+    (await fetchWorkflowProjectRoles(tarsId, projectId)).get(projectId.toLowerCase()) ?? null,
   saveShares: async (project, shares, actorTarsId) => {
     await permissionsCall('/project/save', {
       method: 'POST',
@@ -141,11 +128,6 @@ const fail = (res: Response, status: number, error: string): null => {
 const shareKey = (share: Pick<TTarsWorkflowShare, 'principal_type' | 'principal_id'>) =>
   `${share.principal_type}:${share.principal_id}`;
 
-const displayNameOf = (tarsId: string, directory: WorkflowAccessDirectory): string => {
-  const user = directory.users.get(tarsId);
-  return user?.display_name?.trim() || user?.username || tarsId;
-};
-
 const projectOf = (
   project: WorkflowProjectOwner,
   directory: WorkflowAccessDirectory,
@@ -156,7 +138,7 @@ const projectOf = (
   ownerName:
     project.ownerIsSystem || !project.ownerTarsId
       ? null
-      : displayNameOf(project.ownerTarsId, directory),
+      : workflowUserName(project.ownerTarsId, directory),
   ownerIsSystem: project.ownerIsSystem,
 });
 
@@ -301,7 +283,7 @@ export function blockedWorkflowShares(
     return [
       {
         principal_id: share.principal_id,
-        name: displayNameOf(share.principal_id, directory),
+        name: workflowUserName(share.principal_id, directory),
         standing,
       },
     ];
@@ -359,8 +341,8 @@ export function createWorkflowSharesReadHandler(
 /**
  * `PUT /api/tars/workflow/projects/:projectId/shares` `{ shares }`: replaces the project's share
  * list. Someone added or re-roled without Workflow is refused with 409 and the list of them; a
- * saved change goes to pwc_tars's 系統操作稽核 (pwc_tars's own route records none) and Langflow
- * drops its cached roles. Neither follow-up can undo the save, so their failures are logged.
+ * saved change goes to pwc_tars's 系統操作稽核 (pwc_tars's own route records none), and LibreChat
+ * and Langflow drop their cached roles. No follow-up can undo the save, so failures are logged.
  */
 export function createWorkflowSharesSaveHandler(
   overrides: Partial<WorkflowShareDeps> = {},
@@ -407,6 +389,7 @@ export function createWorkflowSharesSaveHandler(
       relayPwcTarsError(res, error, 'Could not save the project’s shares');
       return;
     }
+    deps.forgetRoles();
 
     let saved: TTarsWorkflowShare[] | null = null;
     try {
@@ -422,7 +405,7 @@ export function createWorkflowSharesSaveHandler(
     const nameOf = (share: Pick<TTarsWorkflowShare, 'principal_type' | 'principal_id'>) =>
       names.get(shareKey(share)) ||
       (share.principal_type === 'user'
-        ? displayNameOf(share.principal_id, directory)
+        ? workflowUserName(share.principal_id, directory)
         : share.principal_id);
 
     try {

@@ -15,8 +15,8 @@ import { isTarsMcpEnabled } from './config';
  * every user, so nothing upstream of these checks limits who reaches the server.
  *
  * The same points guard personal Workflow projects (`workflow_<project>`): Langflow serves one to
- * someone other than its owner on LibreChat's word, so whether an agent share reaches it, and
- * which of its flows, is decided here (`~/langflow/access`).
+ * someone other than its owner on LibreChat's word, so whether a project share or an agent share
+ * reaches it, and which of its flows, is decided here (`~/langflow/access`).
  */
 
 type TarsIdResolver = (userId: string) => Promise<string | null | undefined>;
@@ -86,7 +86,8 @@ export async function canUseTarsDirectMcpServer(
   return isToolUsable != null && (toolName == null || isToolUsable(toolName));
 }
 
-/** A personal Workflow project: its owner, or someone an agent of the owner's reaches it through. */
+/** A personal Workflow project: its owner, someone it is shared with, or someone an agent of the
+ *  owner's reaches it through. */
 async function canUseWorkflowProject(
   serverName: string,
   user: (Partial<WorkflowShareUser> & { tarsId?: string | null }) | undefined,
