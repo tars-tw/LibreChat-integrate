@@ -17,7 +17,7 @@ import {
   tarsMcpOAuthRedirectUri,
 } from './oidc';
 import { listDirectCatalogTools, readDirectCatalogs } from './catalog';
-import { filterVisibleWorkflowMcpConfigs } from '~/langflow/config';
+import { filterUsableWorkflowMcpConfigs } from '~/langflow/access';
 import { isTarsMcpEnabled } from './config';
 import { gatewayNameFor } from './names';
 
@@ -367,14 +367,15 @@ export function cachedVisibleTarsEntries(tarsUserId?: string | null): Promise<Ta
  * and not waiting on personal credentials. The config itself is shared by every user, so a listing that skips this
  * hands the whole pwc_tars catalog to anyone. Fails closed: an unlinked account
  * or an unreachable pwc_tars lists no gateway entry. Other users' personal
- * Workflow project servers (`workflow_*`) are dropped too. Other servers pass
- * through, and a config without gateway entries costs no pwc_tars call.
+ * Workflow project servers (`workflow_*`) are dropped too, unless the project is
+ * shared with the user. Other servers pass through, and a config without gateway
+ * entries costs no pwc_tars call.
  */
 export async function filterVisibleTarsMcpConfigs<T>(
   allConfigs: Record<string, T>,
   tarsUserId?: string | null,
 ): Promise<Record<string, T>> {
-  const configs = filterVisibleWorkflowMcpConfigs(allConfigs, tarsUserId);
+  const configs = await filterUsableWorkflowMcpConfigs(allConfigs, tarsUserId);
   if (!isTarsMcpEnabled() || !Object.keys(configs).some(isGatewayEntry)) {
     return configs;
   }

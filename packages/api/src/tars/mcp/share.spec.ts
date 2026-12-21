@@ -11,9 +11,11 @@ import {
   TARS_MCP_SHARE_CHECK_UNAVAILABLE,
 } from 'librechat-data-provider';
 import type { Request, NextFunction, Response as ExpressResponse } from 'express';
+import type { AppConfig } from '@librechat/data-schemas';
 import type { TarsAvailableToolRow } from './client';
 import type { TarsAgentShareDeps } from './share';
 import { clearTarsMcpEntryNames, recordTarsMcpDirectEntry } from './names';
+import { withWorkflowMcpConfig } from '~/langflow/config';
 import { createTarsAgentShare } from './share';
 
 const BASE_URL = 'http://tars.test';
@@ -101,6 +103,8 @@ const createDeps = (overrides: Partial<TarsAgentShareDeps> = {}): TarsAgentShare
   findUsersByIds: jest.fn().mockResolvedValue([]),
   findGroupsByIds: jest.fn().mockResolvedValue([]),
   directory: { get: jest.fn().mockResolvedValue({ users: [], groups: [] }) },
+  findTarsIdByUserId: jest.fn().mockResolvedValue(null),
+  findWorkflowShareGaps: jest.fn().mockResolvedValue([]),
   ...overrides,
 });
 
@@ -845,6 +849,220 @@ describe('createTarsAgentShare', () => {
         await expect(
           createTarsAgentShare(deps()).enableNewBindings(saved, [GET_FILE]),
         ).resolves.toBeUndefined();
+      });
+    });
+  });
+
+  describe('Workflow projects', () => {
+    const SYSTEM_PROJECT = '1a2b3c4d-0000-4000-8000-000000000001';
+    const ALICE_PROJECT = 'abcdef01-0000-4000-8000-000000000003';
+    const REPORT = 'report_mcp_workflow_abcdef01';
+    const PAYROLL = 'payroll_mcp_workflow_abcdef01';
+    const REPORTS_GAP = { project_id: ALICE_PROJECT, name: 'Reports', reason: 'not_shared' };
+
+    const register = (projects: Array<{ id: string; name: string; tarsId: string | null }>) =>
+      withWorkflowMcpConfig(
+        {
+          mcpConfig: {
+            workflow: {
+              type: 'streamable-http',
+              url: 'http://langflow:7860/api/v1/tars/mcp/streamable',
+            },
+          },
+        } as unknown as AppConfig,
+        {
+          fetchProjects: async () =>
+            projects.map(({ id, name, tarsId }) => ({
+              projectId: id,
+              name,
+              description: '',
+              owner: tarsId ? 'personal' : 'system',
+              tarsId,
+            })),
+        },
+      );
+
+    /** Bob's agent on Alice's project; the author is Alice herself when `aliceBuiltIt`. */
+    const workflowDeps = (
+      tools: string[],
+      { aliceBuiltIt = false, overrides = {} as Partial<TarsAgentShareDeps> } = {},
+    ) =>
+      createDeps({
+        getAgent: jest.fn().mockResolvedValue({ _id: 'a1', author: 'mongo-author', tools }),
+        findTarsIdByUserId: jest.fn().mockResolvedValue(aliceBuiltIt ? 'tars-alice' : 'tars-bob'),
+        ...overrides,
+      });
+
+    beforeEach(async () => {
+      await register([
+        { id: SYSTEM_PROJECT, name: 'Shared', tarsId: null },
+        { id: ALICE_PROJECT, name: 'Reports', tarsId: 'tars-alice' },
+      ]);
+    });
+
+    afterAll(async () => {
+      await withWorkflowMcpConfig({ mcpConfig: {} } as unknown as AppConfig, {
+        fetchProjects: async () => [],
+      });
+    });
+
+    it("refuses whoever may not use someone else's project the agent's flows come from", async () => {
+      const shareDeps = workflowDeps([REPORT], {
+        overrides: {
+          findWorkflowShareGaps: jest
+            .fn()
+            .mockResolvedValue([
+              { principal_type: 'user', principal_id: 'amy', projects: [REPORTS_GAP] },
+            ]),
+        },
+      });
+
+      const { res, next } = await runGuard(shareDeps, { updated: [AMY, GROUP] });
+
+      expect(shareDeps.findTarsIdByUserId).toHaveBeenCalledWith('mongo-author');
+      expect(shareDeps.findWorkflowShareGaps).toHaveBeenCalledWith(
+        [
+          expect.objectContaining({
+            projectId: ALICE_PROJECT,
+            name: 'Reports',
+            owner: 'tars-alice',
+          }),
+        ],
+        [
+          { principal_type: 'user', principal_id: 'amy' },
+          { principal_type: 'group', principal_id: 'g1' },
+        ],
+      );
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(409);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({
+          code: TARS_MCP_SHARE_BLOCKED,
+          blocked: [
+            {
+              principal_type: 'user',
+              idOnTheSource: 'amy',
+              name: 'Amy',
+              servers: [],
+              workflow_projects: [REPORTS_GAP],
+            },
+          ],
+        }),
+      );
+    });
+
+    it('lets through everyone the project is open to', async () => {
+      const shareDeps = workflowDeps([REPORT, PAYROLL]);
+
+      const { next } = await runGuard(shareDeps, { updated: [AMY] });
+
+      expect(next).toHaveBeenCalled();
+      expect(shareDeps.findWorkflowShareGaps).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks nothing when the project's owner built the agent, even of everyone", async () => {
+      const shareDeps = workflowDeps([REPORT], { aliceBuiltIt: true });
+
+      const { next } = await runGuard(shareDeps, { updated: [AMY], public: true });
+
+      expect(next).toHaveBeenCalled();
+      expect(shareDeps.findWorkflowShareGaps).not.toHaveBeenCalled();
+    });
+
+    it("asks nothing of the shared account's projects, or of a project only the marker holds", async () => {
+      const shareDeps = workflowDeps([
+        'report_mcp_workflow_1a2b3c4d',
+        'sys__server__sys_mcp_workflow_abcdef01',
+      ]);
+
+      const { next } = await runGuard(shareDeps, { updated: [AMY], public: true });
+
+      expect(next).toHaveBeenCalled();
+      expect(shareDeps.findTarsIdByUserId).not.toHaveBeenCalled();
+      expect(shareDeps.findWorkflowShareGaps).not.toHaveBeenCalled();
+    });
+
+    it("refuses sharing an agent on someone else's project with everyone", async () => {
+      const shareDeps = workflowDeps(['sys__all__sys_mcp_workflow_abcdef01']);
+
+      const { res, next } = await runGuard(shareDeps, { public: true });
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: TARS_MCP_PUBLIC_SHARE_BLOCKED }),
+      );
+      expect(shareDeps.findWorkflowShareGaps).not.toHaveBeenCalled();
+    });
+
+    it('stays closed when the Workflow shares cannot be read', async () => {
+      const shareDeps = workflowDeps([REPORT], {
+        overrides: { findWorkflowShareGaps: jest.fn().mockRejectedValue(new Error('down')) },
+      });
+
+      const { res, next } = await runGuard(shareDeps, { updated: [AMY] });
+
+      expect(next).not.toHaveBeenCalled();
+      expect(res.status).toHaveBeenCalledWith(503);
+      expect(res.json).toHaveBeenCalledWith(
+        expect.objectContaining({ code: TARS_MCP_SHARE_CHECK_UNAVAILABLE }),
+      );
+    });
+
+    describe('refuseNewBindings', () => {
+      const agent = { _id: 'a1', author: 'mongo-author', tools: ['web_search'] };
+      const sharedDeps = (overrides: Partial<TarsAgentShareDeps> = {}) =>
+        workflowDeps([], {
+          overrides: {
+            findEntriesByResource: jest
+              .fn()
+              .mockImplementation(async (resourceType: string) =>
+                resourceType === ResourceType.AGENT
+                  ? [{ principalType: PrincipalType.USER, principalId: 'u1' }]
+                  : [],
+              ),
+            findUsersByIds: jest
+              .fn()
+              .mockResolvedValue([{ _id: 'u1', username: 'amy', idOnTheSource: 'amy' }]),
+            ...overrides,
+          },
+        });
+
+      it("checks a flow of someone else's project added to an agent already shared", async () => {
+        const shareDeps = sharedDeps({
+          findWorkflowShareGaps: jest
+            .fn()
+            .mockResolvedValue([
+              { principal_type: 'user', principal_id: 'amy', projects: [REPORTS_GAP] },
+            ]),
+        });
+
+        const refusal = await createTarsAgentShare(shareDeps).refuseNewBindings(agent, {
+          tools: ['web_search', REPORT],
+        });
+
+        expect(shareDeps.findWorkflowShareGaps).toHaveBeenCalledWith(
+          [expect.objectContaining({ projectId: ALICE_PROJECT })],
+          [{ principal_type: 'user', principal_id: 'amy' }],
+        );
+        expect(refusal?.body).toEqual(
+          expect.objectContaining({
+            code: TARS_MCP_SHARE_BLOCKED,
+            blocked: [expect.objectContaining({ workflow_projects: [REPORTS_GAP] })],
+          }),
+        );
+      });
+
+      it('ignores an edit that adds no flow of anyone else, reading nothing', async () => {
+        const shareDeps = sharedDeps();
+
+        await expect(
+          createTarsAgentShare(shareDeps).refuseNewBindings(
+            { ...agent, tools: ['web_search', REPORT] },
+            { tools: ['web_search', REPORT, 'report_mcp_workflow_1a2b3c4d'] },
+          ),
+        ).resolves.toBeNull();
+        expect(shareDeps.findEntriesByResource).not.toHaveBeenCalled();
+        expect(shareDeps.findWorkflowShareGaps).not.toHaveBeenCalled();
       });
     });
   });

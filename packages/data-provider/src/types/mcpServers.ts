@@ -1,4 +1,5 @@
 import type { MCPOptions, MCPServerUserInput } from '../mcp';
+import type { TTarsWorkflowSharedWithMe } from './tars';
 
 /**
  * Base MCP Server interface
@@ -48,6 +49,8 @@ export type MCPServerDBObjectResponse = {
   consumeOnly?: boolean;
   /** True when chat request fields are required before the server can connect. */
   requestScoped?: boolean;
+  /** TARS: a Workflow project someone else shared with this user (per user, never stored). */
+  tarsWorkflowSharedWithMe?: TTarsWorkflowSharedWithMe;
 } & MCPOptions;
 
 export type MCPServersListResponse = Record<string, MCPServerDBObjectResponse>;
