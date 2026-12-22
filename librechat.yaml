@@ -22,6 +22,10 @@ interface:
   # Hide 設定 → 通用 → 在歡迎畫面顯示 Lia (and its settings search hit). The mascot code
   # stays; while this is off she never shows, even for someone who turned her on before.
   mascot: false
+  # Hide the sidebar's 分析 (Insights) entry, administrators included (upstream default: shown
+  # to administrators). With false, Insights follows ENABLE_INSIGHTS in .env, which is off unless
+  # set; turning that on opens it to everyone with agent access. Remove this line to restore it.
+  insights: false
   # Hide the agent builder's 遠端存取 (globe) button for every role.
   remoteAgents:
     share: false
