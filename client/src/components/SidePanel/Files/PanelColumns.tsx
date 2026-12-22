@@ -8,9 +8,13 @@ import PanelFileCell from './PanelFileCell';
 import { formatListDate } from '~/utils';
 import { useLocalize } from '~/hooks';
 
-function PanelDate({ value }: { value?: string | Date }) {
+export function PanelDate({ value }: { value?: string | Date }) {
   const { i18n } = useTranslation();
-  return <span className="flex justify-end text-xs">{formatListDate(value, i18n.language)}</span>;
+  return (
+    <span className="flex justify-end text-xs whitespace-nowrap">
+      {formatListDate(value, i18n.language)}
+    </span>
+  );
 }
 
 /** `showOrigin` names each file's origin under it, for the list that mixes both. */

@@ -5,18 +5,26 @@ import { Constants } from 'librechat-data-provider';
 import store from '~/store';
 
 /**
- * Reads which conversation the main pane shows at the moment it is called, for work that settles
- * after the click that started it and must compare against whichever chat is open by then.
+ * Which conversation the main pane shows, followed as it changes.
  *
  * The route names that conversation, except at `/c/new`: a new chat's first turn renames the
  * address without the router, so the route keeps reading `new` while the chat already carries its
  * own id. An unsent chat still carries `new`, which no saved conversation matches. The sidebar
  * marks its open row by the same rule.
  */
-export default function useOpenConversationId(): () => string | undefined {
+export function useOpenConversation(): string | undefined {
   const { conversationId: route } = useParams();
   const chatId = useRecoilValue(store.conversationIdByIndex(0));
-  const openRef = useRef<string | undefined>(undefined);
-  openRef.current = route === Constants.NEW_CONVO ? (chatId ?? undefined) : route;
+  return route === Constants.NEW_CONVO ? (chatId ?? undefined) : route;
+}
+
+/**
+ * Reads which conversation the main pane shows at the moment it is called, for work that settles
+ * after the click that started it and must compare against whichever chat is open by then.
+ */
+export default function useOpenConversationId(): () => string | undefined {
+  const open = useOpenConversation();
+  const openRef = useRef(open);
+  openRef.current = open;
   return useCallback(() => openRef.current, []);
 }

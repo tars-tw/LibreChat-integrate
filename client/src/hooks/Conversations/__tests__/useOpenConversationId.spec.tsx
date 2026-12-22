@@ -4,7 +4,7 @@ import { act, renderHook } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import type { TConversation } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
-import useOpenConversationId from '../useOpenConversationId';
+import useOpenConversationId, { useOpenConversation } from '../useOpenConversationId';
 import store from '~/store';
 
 const chat = (conversationId: string) => ({ conversationId }) as TConversation;
@@ -24,6 +24,7 @@ function setup(path: string, conversationId: string) {
   );
   return renderHook(
     () => ({
+      open: useOpenConversation(),
       read: useOpenConversationId(),
       navigate: useNavigate(),
       setChat: useSetRecoilState(store.conversationByIndex(0)),
@@ -68,5 +69,24 @@ describe('useOpenConversationId', () => {
 
     expect(result.current.read).toBe(read);
     expect(read()).toBe(Constants.NEW_CONVO);
+  });
+});
+
+describe('useOpenConversation', () => {
+  it('follows the chat on screen, by its route or by the id its first turn gave it', () => {
+    const { result } = setup('/c/convo-1', 'convo-1');
+    expect(result.current.open).toBe('convo-1');
+
+    act(() => {
+      result.current.navigate(`/c/${Constants.NEW_CONVO}`);
+      result.current.setChat(chat(Constants.NEW_CONVO));
+    });
+    expect(result.current.open).toBe(Constants.NEW_CONVO);
+
+    act(() => result.current.setChat(chat('convo-2')));
+    expect(result.current.open).toBe('convo-2');
+
+    act(() => result.current.navigate('/search'));
+    expect(result.current.open).toBeUndefined();
   });
 });

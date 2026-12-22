@@ -84,7 +84,7 @@ const known = new WeakMap<TMessage, readonly FileRow[]>();
  * object: while a response streams only the last message is a new object each frame, so a
  * thread is not read again for every token.
  */
-function messageFiles(message: TMessage): readonly FileRow[] {
+export function messageFiles(message: TMessage): readonly FileRow[] {
   const cached = known.get(message);
   if (cached != null) {
     return cached;

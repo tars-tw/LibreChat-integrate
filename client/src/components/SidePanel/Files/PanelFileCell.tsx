@@ -1,10 +1,10 @@
 import { fileOriginOf } from 'librechat-data-provider';
-import { FilePreview, ImagePreview, getFileType } from '@librechat/chat/components';
 import type { TFile } from 'librechat-data-provider';
 import type { Row } from '@tanstack/react-table';
 import { AgentChip, originLabelKeys } from '~/components/Chat/Input/Files/Library';
 import { formatFileSize } from '~/utils';
 import { useLocalize } from '~/hooks';
+import FileThumb from './Thumb';
 
 export default function PanelFileCell({
   row,
@@ -17,16 +17,7 @@ export default function PanelFileCell({
   const file = row.original;
   return (
     <div className="flex w-full items-center gap-2">
-      {file?.type?.startsWith('image') === true ? (
-        <ImagePreview
-          url={file.filepath}
-          className="h-8 w-8 flex-shrink-0"
-          source={file.source}
-          alt={file.filename}
-        />
-      ) : (
-        <FilePreview fileType={getFileType(file?.type)} file={file} />
-      )}
+      <FileThumb file={file} />
       <div className="min-w-0 flex-1 overflow-hidden">
         <span className="block w-full truncate overflow-hidden text-xs text-ellipsis whitespace-nowrap">
           {file?.filename}
