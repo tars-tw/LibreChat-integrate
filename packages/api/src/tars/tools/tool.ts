@@ -5,6 +5,7 @@ import {
   tarsToolSwitchOf,
   tarsBuiltinToolOf,
   isTarsBuiltinToolName,
+  tarsPluginNameFromToolName,
 } from 'librechat-data-provider';
 import type {
   AgentCapabilities,
@@ -31,12 +32,16 @@ import {
   LANGFLOW_TOOL_RESPONSE_FORMAT,
 } from '~/tars/langflow/client';
 import {
+  getTarsPluginManifest,
+  getTarsBuiltinManifest,
+  primeTarsBuiltinManifests,
+} from '~/tars/plugins/client';
+import {
   resolveTarsSourceLinks,
   TARS_SOURCE_SCOPE_CHAT,
   TARS_SOURCE_SCOPE_GENERAL,
 } from '~/tars/sources';
 import { listTarsRagKnowledgeBases, resolveTarsKnowledgeBaseIds } from '~/tars/rag/client';
-import { getTarsBuiltinManifest, primeTarsBuiltinManifests } from '~/tars/plugins/client';
 import { TARS_DATABASE_SWITCH_TOOL, tarsBuiltinToolCapability } from './names';
 import { TARS_NOT_LINKED, tarsBuiltinToolFailureText } from '~/tars/failure';
 import { normalizeJsonSchema, resolveJsonSchemaRefs } from '~/mcp/zod';
@@ -153,6 +158,29 @@ export async function resolveTarsBuiltinTools(
     logger.warn('[tars-tools] Could not list pwc_tars built-in tools; not equipping them', error);
     return new Set();
   }
+}
+
+/**
+ * `builtins` without the ones a plugin on the same turn does the job of, as its manifest's
+ * `replaces` says (`edit_excel` shows a workbook's layout itself). Left side by side, the
+ * model reaches for the built-in first and pays for both. Reads the manifests the turn's
+ * resolvers primed, so it runs after them.
+ */
+export function withoutReplacedTarsBuiltins(
+  builtins: ReadonlySet<string>,
+  plugins: ReadonlySet<string>,
+): Set<string> {
+  const replaced = new Set<string>();
+  for (const toolName of plugins) {
+    const manifest = getTarsPluginManifest(tarsPluginNameFromToolName(toolName) ?? '');
+    for (const name of manifest?.replaces ?? []) {
+      replaced.add(name);
+    }
+  }
+  if (replaced.size === 0) {
+    return new Set(builtins);
+  }
+  return new Set([...builtins].filter((name) => !replaced.has(tarsBuiltinToolOf(name) ?? '')));
 }
 
 export interface TarsBuiltinToolOptions {
