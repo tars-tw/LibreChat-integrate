@@ -14,6 +14,7 @@ import useScheduleNotification from './Notification/useNotification';
 import { useRefuseIncomplete } from '../Notifications/Rules/fields';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { errorMessage } from '../Notifications/helpers';
+import DeliveryConfirm from './Notification/Confirm';
 import NotificationPanel from './Notification/Panel';
 import { toLocalInput } from './helpers';
 import { useLocalize } from '~/hooks';
@@ -53,6 +54,7 @@ export default function ScheduleEditDialog({
   const [value, setValue] = useState<ScheduleSettingsValue>(initial);
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
 
   const limitQuery = useTarsScheduleLimitQuery({
     knowledgeBaseId: schedule.knowledge_base_id,
@@ -68,7 +70,11 @@ export default function ScheduleEditDialog({
   /** Not saveable until the limit is known, so a too-short interval cannot slip through. */
   const invalid = minMinutes == null || settingsInvalid(value, minMinutes);
 
-  const save = async () => {
+  /**
+   * Notifications that cannot go out are asked about once, and only when they were changed
+   * here, so a cadence edit on a schedule notifying as before saves without asking.
+   */
+  const save = async (confirmed = false) => {
     setSubmitted(true);
     if (invalid || refuseIncomplete(notification.problems, document)) {
       return;
@@ -78,6 +84,11 @@ export default function ScheduleEditDialog({
       onClose();
       return;
     }
+    if (!confirmed && notification.changed && notification.blockers.length > 0) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setSaving(true);
     try {
       if (cadenceChanged) {
@@ -145,6 +156,15 @@ export default function ScheduleEditDialog({
           </Button>
         }
       />
+      {confirming && (
+        <DeliveryConfirm
+          blockers={notification.blockers}
+          teamsUnaffected={notification.teamsUnaffected}
+          confirmLabel={localize('com_ui_tars_sched_notif_confirm_save')}
+          onConfirm={() => void save(true)}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </OGDialog>
   );
 }

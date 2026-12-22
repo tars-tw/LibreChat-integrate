@@ -3,39 +3,75 @@ import { Alert, Label, Switch } from '@librechat/client';
 import type { TPrincipal, TTarsScopedNotification } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { RuleForm, RuleProblem } from '../../Notifications/Rules/form';
-import type { NotificationValue } from './form';
+import type { DeliveryBlocker, NotificationValue } from './form';
 import type { TranslationKeys } from '~/hooks';
 import {
   Problem,
-  EmailNote,
   RequiredMark,
   TimingFields,
   TeamsChecklist,
 } from '../../Notifications/Rules/fields';
+import { BLOCKER_KEYS, emailBlocker, deliveryBlockers } from './form';
 import RecipientsEditor from '../../Notifications/Rules/Recipients';
 import { channelSummaryState } from '../../Notifications/helpers';
-import { useLocalize } from '~/hooks';
+import { useLocalize, useTarsAdminAccess } from '~/hooks';
 
-/** What keeps every rule from sending, whatever this one says. */
-export function Blockers({ data }: { data: TTarsScopedNotification }) {
+/** The admin page where notifications are set up, as the menu names it. */
+const NOTIFICATIONS_MENU_KEY = 'admin.notifications';
+
+/**
+ * Where a blocker gets lifted: the page itself for whoever may open it, otherwise a
+ * system admin, since the schedule's own dialogs cannot change these settings.
+ */
+export function useFixHint(): string {
   const localize = useLocalize();
-  const keys: TranslationKeys[] = [];
-  if (!data.notifications_enabled) {
-    keys.push('com_ui_tars_sched_notif_master_off');
+  const { hasKey } = useTarsAdminAccess();
+  if (!hasKey(NOTIFICATIONS_MENU_KEY)) {
+    return localize('com_ui_tars_sched_notif_fix_member');
   }
-  if (!data.event.is_enabled) {
-    keys.push('com_ui_tars_sched_notif_event_off');
-  }
-  if (keys.length === 0) {
+  return localize('com_ui_tars_sched_notif_fix_admin', {
+    0: `${localize('com_ui_tars_nav_system_mgmt')} > ${localize('com_ui_tars_nav_notifications')}`,
+  });
+}
+
+/** What keeps the rule from sending, each on its own line, then where to get it fixed. */
+export function Blockers({ blockers }: { blockers: DeliveryBlocker[] }) {
+  const localize = useLocalize();
+  const fix = useFixHint();
+  if (blockers.length === 0) {
     return null;
   }
   return (
     <Alert variant="warning" role="note">
-      {keys.map((key) => (
-        <span key={key} className="block">
-          {localize(key)}
+      {blockers.map((blocker) => (
+        <span key={blocker} className="block">
+          {localize(BLOCKER_KEYS[blocker])}
         </span>
       ))}
+      <span className="block">{fix}</span>
+    </Alert>
+  );
+}
+
+/**
+ * The sender's state where the schedule's mail is set. Unlike the rule dialog on the admin
+ * page, it names the page to fix it on, or a system admin for those who cannot open it.
+ */
+function SenderNote({ email }: { email: TTarsScopedNotification['email'] }) {
+  const localize = useLocalize();
+  const fix = useFixHint();
+  const blocker = emailBlocker(email);
+  if (blocker == null && email.verified) {
+    return null;
+  }
+  return (
+    <Alert variant={blocker != null ? 'warning' : 'info'} role="note">
+      <span className="block">
+        {localize(
+          blocker != null ? BLOCKER_KEYS[blocker] : 'com_ui_tars_sched_notif_email_unverified',
+        )}
+      </span>
+      <span className="block">{fix}</span>
     </Alert>
   );
 }
@@ -127,7 +163,7 @@ export default function ScheduleNotificationFields({
         />
       </div>
 
-      {value.enabled && <Blockers data={data} />}
+      {value.enabled && <Blockers blockers={deliveryBlockers(data, false)} />}
       <OtherRules data={data} />
 
       {value.enabled && (
@@ -158,7 +194,7 @@ export default function ScheduleNotificationFields({
             </div>
             {form.sendEmail && (
               <>
-                <EmailNote email={data.email} />
+                <SenderNote email={data.email} />
                 {dropped > 0 && (
                   <Alert variant="info" role="note">
                     {localize('com_ui_tars_notif_rule_dropped', { 0: String(dropped) })}
@@ -168,6 +204,7 @@ export default function ScheduleNotificationFields({
                   dynamicOptions={data.event.dynamic_recipients}
                   dynamic={form.dynamic}
                   onDynamicChange={(dynamic) => update({ dynamic })}
+                  dynamicMembers={data.dynamic_members}
                   people={form.people}
                   onPeopleChange={(people) => update({ people })}
                   onPendingChange={onPendingChange}
