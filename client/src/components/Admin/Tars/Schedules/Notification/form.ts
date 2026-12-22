@@ -124,3 +124,56 @@ export function notificationChanged(
     JSON.stringify(toNotificationInput(initial)) !== JSON.stringify(toNotificationInput(current))
   );
 }
+
+/** What keeps a rule that is on from sending, or from sending mail. */
+export type DeliveryBlocker = 'master_off' | 'event_off' | 'email_missing' | 'email_disabled';
+
+export const BLOCKER_KEYS: Record<DeliveryBlocker, TranslationKeys> = {
+  master_off: 'com_ui_tars_sched_notif_master_off',
+  event_off: 'com_ui_tars_sched_notif_event_off',
+  email_missing: 'com_ui_tars_sched_notif_email_missing',
+  email_disabled: 'com_ui_tars_notif_rule_email_disabled',
+};
+
+/** A sender that is missing or turned off; one not yet tested still sends, so it is not one. */
+export function emailBlocker(email: TTarsScopedNotification['email']): DeliveryBlocker | null {
+  if (!email.configured) {
+    return 'email_missing';
+  }
+  return email.is_enabled ? null : 'email_disabled';
+}
+
+/**
+ * Why a rule that is on would send nothing whatever it says: the system's switch and the
+ * event's, then for a rule that mails, its sender.
+ */
+export function deliveryBlockers(
+  data: Pick<TTarsScopedNotification, 'notifications_enabled' | 'event' | 'email'>,
+  sendEmail: boolean,
+): DeliveryBlocker[] {
+  const blockers: DeliveryBlocker[] = [];
+  if (!data.notifications_enabled) {
+    blockers.push('master_off');
+  }
+  if (!data.event.is_enabled) {
+    blockers.push('event_off');
+  }
+  const email = sendEmail ? emailBlocker(data.email) : null;
+  if (email != null) {
+    blockers.push(email);
+  }
+  return blockers;
+}
+
+/** Whether only mail is held back while a Teams destination the rule picked still delivers. */
+export function teamsStillSends(
+  data: Pick<TTarsScopedNotification, 'teams_channels'>,
+  blockers: DeliveryBlocker[],
+  teams: string[],
+): boolean {
+  if (blockers.some((blocker) => blocker === 'master_off' || blocker === 'event_off')) {
+    return false;
+  }
+  const picked = new Set(teams);
+  return data.teams_channels.some((channel) => picked.has(channel.id) && channel.is_enabled);
+}

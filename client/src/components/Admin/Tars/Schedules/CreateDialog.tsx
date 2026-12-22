@@ -26,6 +26,7 @@ import { useRefuseIncomplete } from '../Notifications/Rules/fields';
 import { knowledgeBasePickerOptions } from '../Sources/helpers';
 import ScheduleSettings, { settingsInvalid } from './Settings';
 import { errorMessage } from '../Notifications/helpers';
+import DeliveryConfirm from './Notification/Confirm';
 import NotificationPanel from './Notification/Panel';
 import { scheduleSources } from './sources';
 import SourcePicker from './SourcePicker';
@@ -95,6 +96,7 @@ export default function ScheduleCreateDialog({
   const [picked, setPicked] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [value, setValue] = useState<ScheduleSettingsValue>(() => ({
     frequency: '1',
     frequencyUnit: 'day',
@@ -167,11 +169,17 @@ export default function ScheduleCreateDialog({
     };
   };
 
-  const create = async () => {
+  /** Notifications that cannot go out yet are asked about once; creating stays allowed. */
+  const create = async (confirmed = false) => {
     setSubmitted(true);
     if (chosen == null || refuseIncomplete(notification.problems, document)) {
       return;
     }
+    if (!confirmed && notification.blockers.length > 0) {
+      setConfirming(true);
+      return;
+    }
+    setConfirming(false);
     setSaving(true);
     let schedule: TTarsSchedule | null;
     try {
@@ -361,6 +369,15 @@ export default function ScheduleCreateDialog({
           </Button>
         }
       />
+      {confirming && (
+        <DeliveryConfirm
+          blockers={notification.blockers}
+          teamsUnaffected={notification.teamsUnaffected}
+          confirmLabel={localize('com_ui_tars_sched_notif_confirm_create')}
+          onConfirm={() => void create(true)}
+          onCancel={() => setConfirming(false)}
+        />
+      )}
     </OGDialog>
   );
 }

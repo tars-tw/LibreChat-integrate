@@ -5,7 +5,9 @@ import type {
   TPrincipal,
   TTarsPrincipalInfo,
   TTarsNotificationOption,
+  TTarsNotificationDynamicMember,
 } from 'librechat-data-provider';
+import DynamicMembers, { DYNAMIC_DEFINITION_KEYS } from './Members';
 import { AssigneeEditor } from '~/components/Tars/AssignDialog';
 import { RequiredMark } from './fields';
 import { useLocalize } from '~/hooks';
@@ -134,11 +136,15 @@ function KeptEmails({ emails }: { emails: string[] }) {
  * Who receives the mail: people the event names for each run (a knowledge base's
  * managers, the schedule's creator), users and groups from the directory, and outside
  * addresses. pwc_tars expands groups and mails each address once.
+ *
+ * Under each of the event's options goes who it stands for right now when the caller
+ * knows (`dynamicMembers`, a schedule's dialogs), else what it means.
  */
 export default function RecipientsEditor({
   dynamicOptions,
   dynamic,
   onDynamicChange,
+  dynamicMembers,
   people,
   onPeopleChange,
   onPendingChange,
@@ -149,6 +155,7 @@ export default function RecipientsEditor({
   dynamicOptions: TTarsNotificationOption[];
   dynamic: string[];
   onDynamicChange: (ids: string[]) => void;
+  dynamicMembers?: Record<string, TTarsNotificationDynamicMember[]>;
   people: TTarsPrincipalInfo[];
   onPeopleChange: (people: TTarsPrincipalInfo[]) => void;
   onPendingChange: (people: TPrincipal[]) => void;
@@ -186,20 +193,37 @@ export default function RecipientsEditor({
           <p id={`${dynamicId}-hint`} className="text-text-secondary text-xs">
             {localize('com_ui_tars_notif_rule_dynamic_hint')}
           </p>
-          <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <div className="space-y-2">
             {dynamicOptions.map((option) => {
               const id = `${dynamicId}-${option.value}`;
+              const members = dynamicMembers?.[option.value];
+              const definition = DYNAMIC_DEFINITION_KEYS[option.value];
+              const detail =
+                members != null ? (
+                  <DynamicMembers members={members} />
+                ) : (
+                  definition && localize(definition)
+                );
+              const described = detail != null;
               return (
-                <div key={option.value} className="flex items-center gap-2">
-                  <Checkbox
-                    id={id}
-                    aria-labelledby={`${id}-label`}
-                    checked={dynamic.includes(option.value)}
-                    onCheckedChange={(checked) => toggleDynamic(option.value, checked === true)}
-                  />
-                  <Label id={`${id}-label`} htmlFor={id}>
-                    {option.label}
-                  </Label>
+                <div key={option.value} className="space-y-0.5">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id={id}
+                      aria-labelledby={`${id}-label`}
+                      aria-describedby={described ? `${id}-detail` : undefined}
+                      checked={dynamic.includes(option.value)}
+                      onCheckedChange={(checked) => toggleDynamic(option.value, checked === true)}
+                    />
+                    <Label id={`${id}-label`} htmlFor={id}>
+                      {option.label}
+                    </Label>
+                  </div>
+                  {described && (
+                    <p id={`${id}-detail`} className="text-text-secondary pl-6 text-xs">
+                      {detail}
+                    </p>
+                  )}
                 </div>
               );
             })}

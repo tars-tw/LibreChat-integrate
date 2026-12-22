@@ -230,6 +230,27 @@ export const scheduleMessage = (localize: Localize, message: string | null): str
 };
 
 /** A run's length from pwc_tars's seconds, to the second under an hour and the minute above. */
+/**
+ * Who created the schedule. pwc_tars sends `null` for an account deleted since; an older
+ * pwc_tars sends no name at all, which shows as nothing rather than as deleted.
+ */
+export const creatorText = (
+  localize: Localize,
+  schedule: Pick<TTarsSchedule, 'created_by' | 'created_by_name'>,
+): string | null => {
+  if (schedule.created_by_name != null && schedule.created_by_name !== '') {
+    return schedule.created_by_name;
+  }
+  if (
+    schedule.created_by_name === null &&
+    schedule.created_by != null &&
+    schedule.created_by !== ''
+  ) {
+    return localize('com_ui_tars_sched_creator_deleted');
+  }
+  return null;
+};
+
 export const durationText = (localize: Localize, seconds: number | null): string | null => {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) {
     return null;
