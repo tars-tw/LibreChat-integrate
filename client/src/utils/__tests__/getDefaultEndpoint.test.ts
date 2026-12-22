@@ -43,4 +43,40 @@ describe('getDefaultEndpoint', () => {
       'vLLM',
     );
   });
+
+  describe('when providers have no key', () => {
+    const azureOnly = {
+      agents: { order: 1 },
+      openAI: { order: 2, userProvide: true },
+      google: { order: 5, userProvide: true },
+      Azure: { order: 9999, type: 'custom' },
+    } as unknown as TEndpointsConfig;
+
+    it('starts a TARS new chat on the first provider that has one', () => {
+      expect(
+        getDefaultEndpoint({ convoSetup: {}, endpointsConfig: azureOnly, forgetSavedAgent: true }),
+      ).toBe('Azure');
+    });
+
+    it('does not return to a last used provider whose key is gone', () => {
+      storeSetup({ endpoint: 'openAI', model: 'gpt-5.4-mini' });
+
+      expect(
+        getDefaultEndpoint({ convoSetup: {}, endpointsConfig: azureOnly, forgetSavedAgent: true }),
+      ).toBe('Azure');
+      expect(getDefaultEndpoint({ convoSetup: {}, endpointsConfig: azureOnly })).toBe('openAI');
+    });
+
+    it('keeps the first model endpoint when none has a key', () => {
+      const { Azure: _azure, ...keyless } = azureOnly as Record<string, object>;
+
+      expect(
+        getDefaultEndpoint({
+          convoSetup: {},
+          endpointsConfig: keyless as unknown as TEndpointsConfig,
+          forgetSavedAgent: true,
+        }),
+      ).toBe('openAI');
+    });
+  });
 });

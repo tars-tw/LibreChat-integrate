@@ -5,8 +5,8 @@ import type {
   EModelEndpoint,
   TEndpointsConfig,
 } from 'librechat-data-provider';
+import { isTarsProviderKeyMissing, mapEndpoints } from './endpoints';
 import { getLocalStorageItems } from './localStorage';
-import { mapEndpoints } from './endpoints';
 
 type TConvoSetup = Partial<TPreset> | Partial<TConversation>;
 
@@ -17,6 +17,7 @@ type TDefaultEndpoint = {
    * A TARS new chat starts on the general brain (see `withoutSavedAgent`), which chats with a
    * model: it neither returns to the last saved agent nor falls back to the agents
    * endpoint, where `useTarget` would fill the empty slot with the first listed agent.
+   * Providers without a key are passed over too, since the model picker leaves them out.
    */
   forgetSavedAgent?: boolean;
 };
@@ -48,6 +49,9 @@ const getEndpointFromLocalStorage = (
     if (isRetiredEndpoint(endpoint) || isRetiredEndpoint(lastConversationSetup?.endpointType)) {
       return null;
     }
+    if (endpoint && isTarsProviderKeyMissing(endpointsConfig, endpoint, forgetSavedAgent)) {
+      return null;
+    }
     const isDefaultConfig = Object.values(endpointsConfig ?? {}).every((value) => !value);
 
     return endpoint && (isDefaultConfig || endpointsConfig?.[endpoint] != null)
@@ -63,7 +67,15 @@ const getDefinedEndpoint = (endpointsConfig: TEndpointsConfig, modelOnly: boolea
   const endpoints = mapEndpoints(endpointsConfig).filter(
     (e) => !isRetiredEndpoint(e) && Object.hasOwn(endpointsConfig ?? {}, e),
   );
-  return (modelOnly && endpoints.find((e) => !isAgentsEndpoint(e))) || endpoints[0];
+  if (!modelOnly) {
+    return endpoints[0];
+  }
+  const modelEndpoints = endpoints.filter((e) => !isAgentsEndpoint(e));
+  return (
+    modelEndpoints.find((e) => !isTarsProviderKeyMissing(endpointsConfig, e, true)) ??
+    modelEndpoints[0] ??
+    endpoints[0]
+  );
 };
 
 const getDefaultEndpoint = ({

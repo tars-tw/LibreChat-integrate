@@ -30,6 +30,7 @@ import useSelectMention from '~/hooks/Input/useSelectMention';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
 import { filterItems, getModelName } from './utils';
 import useModelSpecs from '~/hooks/Agents/specs';
+import useEndpointFallback from './fallback';
 import { pickModelNames } from './labels';
 
 type ModelSelectorContextType = {
@@ -116,7 +117,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     only,
   });
 
-  const { data: tarsAllowedModels } = useTarsAllowedModelsQuery();
+  const { data: tarsAllowedModels, isLoading: tarsModelsLoading } = useTarsAllowedModelsQuery();
   const { data: tarsModelLabels } = useTarsModelLabelsQuery();
   const tarsAllowedSet = useMemo(() => {
     if (!tarsAllowedModels) {
@@ -387,6 +388,14 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     handleSelectModel,
     getConversation,
   ]);
+
+  useEndpointFallback({
+    enabled: startupConfig?.tarsAuth === true && !onSelectModel && !spec && !tarsModelsLoading,
+    endpoint,
+    endpoints: mappedEndpoints,
+    onSelect: handleSelectModel,
+    getConversation,
+  });
 
   const value = useMemo(
     () => ({
