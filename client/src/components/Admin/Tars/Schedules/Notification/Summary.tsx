@@ -1,10 +1,16 @@
 import { Bell } from 'lucide-react';
 import { Spinner } from '@librechat/client';
-import type { TTarsScheduleNotification, TTarsNotificationRule } from 'librechat-data-provider';
+import type {
+  TTarsNotificationRule,
+  TTarsScheduleNotification,
+  TTarsNotificationRecipientView,
+} from 'librechat-data-provider';
 import { useTarsScheduleNotificationQuery } from '~/data-provider';
 import { MODE_LABEL_KEYS } from '../../Notifications/Rules/form';
+import DynamicMembers from '../../Notifications/Rules/Members';
 import { Block, Field, Fields } from '../../Operations/Detail';
 import { Blockers, OtherRules } from './Fields';
+import { deliveryBlockers } from './form';
 import { useLocalize } from '~/hooks';
 
 type Localize = ReturnType<typeof useLocalize>;
@@ -15,17 +21,48 @@ const outcomesText = (data: TTarsScheduleNotification, rule: TTarsNotificationRu
     .map((outcome) => outcome.label)
     .join('、');
 
-function emailText(rule: TTarsNotificationRule, localize: Localize): string {
+const recipientName = (item: TTarsNotificationRecipientView, localize: Localize): string =>
+  item.status === 'missing'
+    ? localize('com_ui_tars_notif_recipient_deleted')
+    : (item.name ?? item.value ?? item.id ?? '');
+
+/**
+ * Who the rule mails: each dynamic recipient on its own line with the people it stands for
+ * right now, then everyone named directly.
+ */
+function EmailRecipients({
+  rule,
+  members,
+}: {
+  rule: TTarsNotificationRule;
+  members: TTarsScheduleNotification['dynamic_members'];
+}) {
+  const localize = useLocalize();
   if (!rule.send_email) {
-    return localize('com_ui_tars_sched_notif_none');
+    return <>{localize('com_ui_tars_sched_notif_none')}</>;
   }
-  return rule.recipients_display
-    .map((item) =>
-      item.status === 'missing'
-        ? localize('com_ui_tars_notif_recipient_deleted')
-        : (item.name ?? item.value ?? item.id ?? ''),
-    )
-    .join('、');
+  const dynamic = rule.recipients_display.filter((item) => item.type === 'dynamic');
+  const named = rule.recipients_display.filter((item) => item.type !== 'dynamic');
+  return (
+    <div className="min-w-0 space-y-1">
+      {dynamic.map((item) => {
+        const people = item.id != null ? members?.[item.id] : undefined;
+        return (
+          <p key={item.id ?? item.name}>
+            {people == null ? (
+              recipientName(item, localize)
+            ) : (
+              <>
+                <span className="text-text-secondary mr-2">{recipientName(item, localize)}</span>
+                <DynamicMembers members={people} />
+              </>
+            )}
+          </p>
+        );
+      })}
+      {named.length > 0 && <p>{named.map((item) => recipientName(item, localize)).join('、')}</p>}
+    </div>
+  );
 }
 
 function teamsText(rule: TTarsNotificationRule, localize: Localize): string {
@@ -56,7 +93,7 @@ function Body({ data }: { data: TTarsScheduleNotification }) {
   }
   return (
     <>
-      <Blockers data={data} />
+      <Blockers blockers={deliveryBlockers(data, rule.send_email)} />
       <Fields>
         <Field
           label={localize('com_ui_tars_notif_rule_outcomes')}
@@ -68,7 +105,7 @@ function Body({ data }: { data: TTarsScheduleNotification }) {
         />
         <Field
           label={localize('com_ui_tars_notif_rule_email')}
-          value={emailText(rule, localize)}
+          value={<EmailRecipients rule={rule} members={data.dynamic_members} />}
           wide
         />
         <Field

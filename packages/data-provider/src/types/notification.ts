@@ -336,6 +336,19 @@ export type TTarsNotificationRuleDefaults = Required<
  * people who manage that object: what they may choose from, never the SMTP account or a
  * Teams URL. Each kind of object adds itself beside it, as a schedule does.
  */
+/**
+ * Someone a dynamic recipient (知識庫管理者 …) stands for right now, worked out the way pwc_tars
+ * does when it sends; the address never leaves pwc_tars.
+ */
+export type TTarsNotificationDynamicMember = {
+  id: string;
+  /** `null` once the account was deleted (`status: 'missing'`). */
+  name: string | null;
+  /** `inactive` accounts are skipped when sending. */
+  status: 'active' | 'inactive' | 'missing';
+  has_email: boolean;
+};
+
 export type TTarsScopedNotification = {
   /** The one rule scoped to this object, or `null` before it is first saved. */
   rule: TTarsNotificationRule | null;
@@ -343,6 +356,11 @@ export type TTarsScopedNotification = {
     TTarsNotificationEvent,
     'code' | 'name' | 'is_enabled' | 'outcomes' | 'dynamic_recipients'
   >;
+  /**
+   * Who each dynamic recipient stands for, keyed by its value; one pwc_tars cannot work out
+   * ahead is left out, and so is the whole map by a pwc_tars older than it.
+   */
+  dynamic_members?: Record<string, TTarsNotificationDynamicMember[]>;
   /** Absent from a pwc_tars older than the 新增排程 notification step. */
   defaults?: TTarsNotificationRuleDefaults;
   notifications_enabled: boolean;
