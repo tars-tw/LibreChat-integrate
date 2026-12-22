@@ -22,6 +22,7 @@ import {
   createTarsBuiltinTool,
   resolveTarsBuiltinTools,
   getTarsBuiltinDefinition,
+  withoutReplacedTarsBuiltins,
 } from './tool';
 
 const BASE_URL = 'http://tars.test';
@@ -264,6 +265,52 @@ describe('resolveTarsBuiltinTools', () => {
     fetchMock.mockClear();
     await expect(resolveTarsBuiltinTools(['tars_knowledge_search'])).resolves.toEqual(new Set());
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('withoutReplacedTarsBuiltins', () => {
+  const withLayout = {
+    ...listing,
+    data: {
+      tools: [
+        ...listing.data.tools,
+        manifest('workbook_layout', { file: { type: 'string' } }, []),
+        {
+          name: 'edit_excel',
+          kind: 'plugin',
+          description: 'edits a workbook',
+          input_schema: {},
+          replaces: ['workbook_layout'],
+        },
+      ],
+    },
+  };
+
+  it('leaves out the built-in a mounted plugin does the job of', async () => {
+    mockBackend(undefined, { status: 200, body: withLayout });
+    const builtins = await resolveTarsBuiltinTools([
+      'tars_knowledge_search',
+      'tars_workbook_layout',
+    ]);
+    expect([...builtins]).toEqual(['tars_knowledge_search', 'tars_workbook_layout']);
+
+    const kept = withoutReplacedTarsBuiltins(builtins, new Set(['tars_plugin_edit_excel']));
+    expect([...kept]).toEqual(['tars_knowledge_search']);
+    expect(builtins.has('tars_workbook_layout')).toBe(true);
+  });
+
+  it('keeps every built-in when no mounted plugin replaces one', async () => {
+    mockBackend(undefined, { status: 200, body: withLayout });
+    const builtins = await resolveTarsBuiltinTools(['tars_workbook_layout']);
+
+    expect([...withoutReplacedTarsBuiltins(builtins, new Set())]).toEqual(['tars_workbook_layout']);
+    expect([
+      ...withoutReplacedTarsBuiltins(builtins, new Set(['tars_plugin_summarize_text'])),
+    ]).toEqual(['tars_workbook_layout']);
+    /** A plugin pwc_tars does not list has no manifest to read. */
+    expect([...withoutReplacedTarsBuiltins(builtins, new Set(['tars_plugin_gone']))]).toEqual([
+      'tars_workbook_layout',
+    ]);
   });
 });
 

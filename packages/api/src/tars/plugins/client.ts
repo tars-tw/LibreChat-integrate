@@ -99,6 +99,8 @@ export interface TarsPluginManifest {
   requires: string[];
   read_only: boolean;
   ends_turn: boolean;
+  /** pwc_tars built-in tools this plugin does the job of; a turn that mounts it leaves them out. */
+  replaces: string[];
 }
 
 /** One `context_fields` entry: what a built-in tool needs bound before it can run. */
@@ -145,6 +147,7 @@ const toManifest = (entry: ServiceToolEntry): TarsPluginManifest | undefined => 
     requires: entry.requires ?? [],
     read_only: entry.read_only !== false,
     ends_turn: entry.ends_turn === true,
+    replaces: entry.replaces ?? [],
   };
 };
 
