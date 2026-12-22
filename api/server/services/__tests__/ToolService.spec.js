@@ -192,7 +192,11 @@ const {
 } = require('../ToolService');
 const { createOnSearchResults } = require('~/server/services/Tools/search');
 const { reinitMCPServer } = require('~/server/services/Tools/mcp');
-const { noteMCPLoadFailure, MCPOAuthDeferredError, PENDING_STALE_MS } = require('@librechat/api');
+const {
+  PENDING_STALE_MS,
+  invalidateTarsSysConfigCache,
+  invalidateTarsPluginManifestsCache,
+} = require('@librechat/api');
 
 /** Role document shape `checkAccess` reads; all three role-gated tools granted. */
 function buildRole(overrides = {}) {
@@ -704,6 +708,104 @@ describe('ToolService - Action Capability Gating', () => {
           definitionsOnly: true,
         }),
       ).rejects.toBe(resourceRecoveryError);
+    });
+
+    describe('pwc_tars built-ins a mounted plugin replaces', () => {
+      const tarsUrl = 'http://tars.test';
+      const savedEnv = {
+        TARS_AUTH_URL: process.env.TARS_AUTH_URL,
+        JWT_SECRET: process.env.JWT_SECRET,
+      };
+      let fetchSpy;
+      const listing = {
+        success: true,
+        data: {
+          tools: [
+            { name: 'workbook_layout', kind: 'builtin', description: 'layout', input_schema: {} },
+            { name: 'data_schema', kind: 'builtin', description: 'schema', input_schema: {} },
+            {
+              name: 'edit_excel',
+              kind: 'plugin',
+              description: 'edit',
+              input_schema: {},
+              replaces: ['workbook_layout'],
+            },
+            { name: 'text_stats', kind: 'plugin', description: 'stats', input_schema: {} },
+          ],
+        },
+      };
+      const respond = (body) => ({ status: 200, ok: true, json: async () => body });
+
+      beforeEach(() => {
+        process.env.TARS_AUTH_URL = tarsUrl;
+        process.env.JWT_SECRET = 'test-secret';
+        invalidateTarsSysConfigCache();
+        invalidateTarsPluginManifestsCache();
+        fetchSpy = jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+          const url = String(input);
+          if (url.includes('/api/settings/list_sys_configs')) {
+            return respond([
+              { key: 'KEY_LANGFLOW_API_KEY', value: 'service-key', status: 'active' },
+            ]);
+          }
+          if (url.endsWith('/api/langflow-service/tools')) {
+            return respond(listing);
+          }
+          throw new Error(`Unexpected fetch: ${url}`);
+        });
+      });
+
+      afterEach(() => {
+        for (const [key, value] of Object.entries(savedEnv)) {
+          if (value === undefined) {
+            delete process.env[key];
+          } else {
+            process.env[key] = value;
+          }
+        }
+        invalidateTarsSysConfigCache();
+        invalidateTarsPluginManifestsCache();
+        fetchSpy.mockRestore();
+      });
+
+      const requestedTools = async (plugin, definitionsOnly) => {
+        const capabilities = [AgentCapabilities.tools];
+        const req = createMockReq(capabilities);
+        req.user.tarsId = 'tars-user-1';
+        mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig(capabilities));
+        await loadAgentTools({
+          req,
+          res: {},
+          agent: {
+            id: 'agent_123',
+            tools: ['tars_workbook_layout', 'tars_data_schema', `tars_plugin_${plugin}`],
+          },
+          definitionsOnly,
+        });
+        const mock = definitionsOnly ? mockLoadToolDefinitions : mockLoadToolsUtil;
+        return mock.mock.calls[0][0].tools;
+      };
+
+      it.each([true, false])(
+        'leaves the built-in out while its replacement is mounted (definitionsOnly=%s)',
+        async (definitionsOnly) => {
+          await expect(requestedTools('edit_excel', definitionsOnly)).resolves.toEqual([
+            'tars_data_schema',
+            'tars_plugin_edit_excel',
+          ]);
+        },
+      );
+
+      it.each([true, false])(
+        'keeps the built-in beside a plugin that replaces nothing (definitionsOnly=%s)',
+        async (definitionsOnly) => {
+          await expect(requestedTools('text_stats', definitionsOnly)).resolves.toEqual([
+            'tars_workbook_layout',
+            'tars_data_schema',
+            'tars_plugin_text_stats',
+          ]);
+        },
+      );
     });
 
     it('should exclude action tools from definitions when actions capability is disabled', async () => {
