@@ -253,6 +253,16 @@ const toAuditMessage = (
 };
 
 /**
+ * Whether a row's question, answer or conversation name holds the keyword, case-sensitively as
+ * pwc_tars matches. Applied here because pwc_tars searches conversation names only when asked
+ * for the mirrored chats alone.
+ */
+const matchesKeyword = (row: RawAuditMessage, keyword: string): boolean =>
+  [row.user_query, row.model_response, row.conversation_name].some(
+    (text) => text?.includes(keyword) === true,
+  );
+
+/**
  * Keeps the rows whose agent and knowledge bases were picked; `TARS_AUDIT_NO_AGENT`
  * stands for none. pwc_tars cannot apply either: it holds agent ids but not agents,
  * and it would match knowledge bases through the conversation's 專用腦.
@@ -319,8 +329,9 @@ export function summarizeTarsAudit(
  * then rebuilt from the filtered rows, so pwc_tars's own `chart_data` (grouped
  * by specialized brain) is not read.
  *
- * Only the conversations LibreChat mirrored are audited here; pwc_tars's own
- * chats belong to pwc_tars's report, so `source` asks for the mirror's rows.
+ * Every chat pwc_tars holds is audited, both the ones LibreChat mirrored and those held in
+ * pwc_tars's own interface, so no `source` is sent. The latter ran no agent and recorded no
+ * 知識庫檢索 switch: they read as 通用腦, without knowledge bases.
  *
  * `user_id` records who ran the query; it never narrows the result. pwc_tars
  * gates the route behind `@admin_required`, so it is called as that admin.
@@ -342,14 +353,16 @@ export async function fetchTarsAuditReport(
         filter_user_ids: query.filter_user_ids ?? [],
         start_date: query.start_date,
         end_date: query.end_date,
-        query_filter: query.query_filter ?? '',
-        source: TARS_MIRROR_SOURCE,
+        query_filter: '',
       },
     }),
     fetchAuditPickerData(tarsId, baseUrl),
   ]);
 
-  const rawRows = response?.data?.data ?? [];
+  const keyword = query.query_filter ?? '';
+  const rawRows = (response?.data?.data ?? []).filter(
+    (row) => keyword === '' || matchesKeyword(row, keyword),
+  );
   const agentIds = [
     ...new Set(
       rawRows.map((row) => savedAgentId(row.agent_id)).filter((id): id is string => id != null),

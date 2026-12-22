@@ -236,7 +236,7 @@ describe('fetchTarsAuditReport', () => {
   const reportBodyOf = (fetchMock: jest.SpyInstance): Record<string, unknown> =>
     JSON.parse(reportCallOf(fetchMock).body as string);
 
-  /** pwc_tars's own chats belong to its own report, so only the mirrored ones are asked for. */
+  /** No `source`: chats held in pwc_tars's own interface are listed with the mirrored ones. */
   it('sends every filter pwc_tars knows, defaulting the optional ones', async () => {
     const fetchMock = respondWith([]);
     await fetchTarsAuditReport('7', query, NO_AGENTS, BASE_URL);
@@ -248,7 +248,6 @@ describe('fetchTarsAuditReport', () => {
       start_date: '2026-08-01',
       end_date: '2026-08-08',
       query_filter: '',
-      source: 'librechat',
     });
   });
 
@@ -256,7 +255,7 @@ describe('fetchTarsAuditReport', () => {
    * pwc_tars holds agent ids, not agents, and would match knowledge bases through the
    * conversation's 專用腦, so neither filter goes upstream.
    */
-  it('forwards users and keyword but keeps the agent and knowledge-base filters', async () => {
+  it('forwards the users but applies every other filter itself', async () => {
     const fetchMock = respondWith([]);
     await fetchTarsAuditReport(
       '7',
@@ -271,9 +270,32 @@ describe('fetchTarsAuditReport', () => {
       BASE_URL,
     );
     const body = reportBodyOf(fetchMock);
-    expect(body).toMatchObject({ filter_user_ids: ['3', '4'], query_filter: 'invoice' });
+    expect(body).toMatchObject({ filter_user_ids: ['3', '4'], query_filter: '' });
     expect(body).not.toHaveProperty('agent_ids');
     expect(body).not.toHaveProperty('knowledge_base_ids');
+  });
+
+  it('matches the keyword against question, answer and conversation name', async () => {
+    respondWith(
+      [
+        row({ message_id: 'm-query', user_query: 'an invoice?', conversation_name: null }),
+        row({ message_id: 'm-answer', model_response: 'the invoice', conversation_name: null }),
+        row({ message_id: 'm-name', conversation_name: 'invoice 50%' }),
+        row({ message_id: 'm-none', model_response: null, conversation_name: null }),
+      ],
+      [
+        { message_id: 'm-name', like_count: 1 },
+        { message_id: 'm-none', like_count: 1 },
+      ],
+    );
+    const search = (keyword: string) =>
+      fetchTarsAuditReport('7', { ...query, query_filter: keyword }, NO_AGENTS, BASE_URL);
+
+    const report = await search('invoice');
+    expect(report.data.map((r) => r.message_id)).toEqual(['m-query', 'm-answer', 'm-name']);
+    expect(report.summary?.total_messages).toBe(3);
+    expect(report.feedback_data.map((entry) => entry.message_id)).toEqual(['m-name']);
+    expect((await search('0%')).data.map((r) => r.message_id)).toEqual(['m-name']);
   });
 
   /**
