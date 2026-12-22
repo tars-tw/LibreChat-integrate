@@ -1,6 +1,4 @@
-import { useState, useMemo, useRef } from 'react';
-import { useSetAtom } from 'jotai';
-import { ArrowUpLeft } from 'lucide-react';
+import { useState, useMemo } from 'react';
 import {
   Table,
   Button,
@@ -8,7 +6,6 @@ import {
   TableHead,
   TableBody,
   TableCell,
-  FilterInput,
   TableHeader,
 } from '@librechat/client';
 import {
@@ -21,19 +18,18 @@ import {
   type ColumnDef,
   type SortingState,
   type VisibilityState,
-  type ColumnFiltersState,
 } from '@tanstack/react-table';
 import type { TFile } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
-import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog';
-import useAttachExisting from '~/hooks/Files/useAttachExisting';
-import useAttachTarget from '~/hooks/Input/useAttachTarget';
-import { useChatContext } from '~/Providers';
+import useAttachFile from './useAttachFile';
 import { useLocalize } from '~/hooks';
+import ManageFiles from './Manage';
 
 interface DataTableProps<TData, TValue> {
   columns: ColumnDef<TData, TValue>[];
   data: TData[];
+  /** Keeps the files whose name holds it; the panel's own field sets it. */
+  query?: string;
   /** Rendered right under the table, such as a switch for what the list leaves out. */
   footer?: ReactNode;
 }
@@ -41,14 +37,17 @@ interface DataTableProps<TData, TValue> {
 export default function DataTable<TData, TValue>({
   columns,
   data,
+  query = '',
   footer,
 }: DataTableProps<TData, TValue>) {
   const localize = useLocalize();
   const [sorting, setSorting] = useState<SortingState>([]);
-  const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [{ pageIndex, pageSize }, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
-  const manageFilesRef = useRef<HTMLButtonElement>(null);
+  const columnFilters = useMemo(
+    () => (query === '' ? [] : [{ id: 'filename', value: query }]),
+    [query],
+  );
 
   const pagination = useMemo(
     () => ({
@@ -71,7 +70,6 @@ export default function DataTable<TData, TValue>({
     onPaginationChange: setPagination,
     getCoreRowModel: getCoreRowModel(),
     getSortedRowModel: getSortedRowModel(),
-    onColumnFiltersChange: setColumnFilters,
     getFilteredRowModel: getFilteredRowModel(),
     onColumnVisibilityChange: setColumnVisibility,
     getPaginationRowModel: getPaginationRowModel(),
@@ -83,30 +81,10 @@ export default function DataTable<TData, TValue>({
     },
   });
 
-  const { files, setFiles, conversation } = useChatContext();
-  const { endpointType, endpointFileConfig } = useAttachTarget(conversation, false);
-  const handleFileClick = useAttachExisting({
-    files,
-    setFiles,
-    conversation,
-    endpoint: conversation?.endpoint,
-    endpointType,
-    endpointFileConfig,
-  });
-  const setShowFiles = useSetAtom(showFilesDialogAtom);
-  const setFilesDialogTrigger = useSetAtom(filesDialogTriggerAtom);
-
-  const filenameFilter = table.getColumn('filename')?.getFilterValue() as string;
+  const handleFileClick = useAttachFile();
 
   return (
     <div role="region" aria-label={localize('com_files_table')} className="space-y-2">
-      <FilterInput
-        inputId="filename-filter"
-        label={localize('com_files_filter')}
-        value={filenameFilter ?? ''}
-        onChange={(event) => table.getColumn('filename')?.setFilterValue(event.target.value)}
-      />
-
       <div className="border-border-light rounded-lg border bg-transparent shadow-sm transition-colors">
         <div className="overflow-hidden">
           <Table className="table-fixed">
@@ -193,20 +171,7 @@ export default function DataTable<TData, TValue>({
       {footer}
 
       <div className="space-y-2">
-        <Button
-          ref={manageFilesRef}
-          variant="outline"
-          size="sm"
-          className="w-full"
-          onClick={() => {
-            setFilesDialogTrigger(manageFilesRef);
-            setShowFiles(true);
-          }}
-          aria-label={localize('com_sidepanel_manage_files')}
-        >
-          <ArrowUpLeft className="h-4 w-4" aria-hidden="true" />
-          <span className="ml-2">{localize('com_sidepanel_manage_files')}</span>
-        </Button>
+        <ManageFiles />
 
         <div
           className="flex items-center justify-between"
