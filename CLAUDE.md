@@ -405,6 +405,15 @@ each in `EndpointModelItem.tsx` (row label), `SearchResults.tsx` (search) and
 field on `Endpoint` in `common/selector.ts`. Keep those branches when resolving; the selection
 itself must keep sending the model name. `Endpoints/__tests__/labels.test.tsx` fails if any
 read is lost.
+A new chat leaves a provider with no model to offer for the first one that has a model, which is
+what lets an install with only an Azure key (a custom endpoint, listed after OpenAI) send its first message.
+`getDefaultEndpoint` passes over providers without a key (`isTarsProviderKeyMissing`, in
+`getEndpointFromLocalStorage` and `getDefinedEndpoint`; `utils/__tests__/getDefaultEndpoint.test.ts`),
+and `useEndpointFallback` (`Endpoints/fallback.ts`), one standalone call in
+`ModelSelectorContext.tsx`, moves a new chat off an endpoint whose models are all disallowed or
+missing, and off a provider without a key that the chat was started on by name: `ChatRoute` passes the
+last used setup as a preset, which `getDefaultEndpoint` honors as given
+(`Endpoints/__tests__/fallback.spec.tsx` fails if the call is lost).
 
 ---
 
