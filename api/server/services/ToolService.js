@@ -27,6 +27,7 @@ const {
   buildTarsToolsContext,
   tarsAgentKnowledgeBasesOf,
   resolveTarsBuiltinTools,
+  withoutReplacedTarsBuiltins,
   createTarsProgressReporter,
   isTarsConfigured,
   resolveTarsPluginToolNames,
@@ -552,10 +553,14 @@ async function loadToolDefinitionsWrapper({
   const hasMCPTools = agent.tools?.some((tool) => tool?.includes(Constants.mcp_delimiter));
   const mcpPermissionContext = createMCPPermissionContext(req);
   const canUseMCP = hasMCPTools ? await mcpPermissionContext.canUseServers(req.user) : true;
-  const [allowedTarsPluginTools, allowedTarsBuiltinTools] = await Promise.all([
+  const [allowedTarsPluginTools, listedTarsBuiltinTools] = await Promise.all([
     resolveAllowedTarsPluginTools(req, agent),
     resolveTarsBuiltinTools(agent.tools, checkCapability),
   ]);
+  const allowedTarsBuiltinTools = withoutReplacedTarsBuiltins(
+    listedTarsBuiltinTools,
+    allowedTarsPluginTools,
+  );
 
   const isDefinitionToolAllowed = (tool) => {
     if (tool === Tools.file_search) {
@@ -1453,10 +1458,14 @@ async function loadAgentTools({
   const mcpPermissionContext = createMCPPermissionContext(req);
   const canUseMCP = hasMCPTools ? await mcpPermissionContext.canUseServers(req.user) : true;
   const canUseTool = await resolveAgentToolPermissions(req, agent.tools, enabledCapabilities);
-  const [allowedTarsPluginTools, allowedTarsBuiltinTools] = await Promise.all([
+  const [allowedTarsPluginTools, listedTarsBuiltinTools] = await Promise.all([
     resolveAllowedTarsPluginTools(req, agent),
     resolveTarsBuiltinTools(agent.tools, checkCapability),
   ]);
+  const allowedTarsBuiltinTools = withoutReplacedTarsBuiltins(
+    listedTarsBuiltinTools,
+    allowedTarsPluginTools,
+  );
 
   let includesWebSearch = false;
   const isAgentToolAllowed = (tool) => {
