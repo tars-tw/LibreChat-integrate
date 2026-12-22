@@ -5,6 +5,9 @@ import type {
   TTarsScheduleNotificationOptions,
 } from 'librechat-data-provider';
 import {
+  emailBlocker,
+  teamsStillSends,
+  deliveryBlockers,
   toNotificationValue,
   toNotificationInput,
   notificationChanged,
@@ -198,5 +201,47 @@ describe('schedule notification form', () => {
         form: { ...saved.form, notifyMode: 'on_change' },
       }),
     ).toBe(true);
+  });
+});
+
+describe('delivery blockers', () => {
+  const ready = settings();
+
+  it('finds none when everything can send', () => {
+    expect(deliveryBlockers(ready, true)).toEqual([]);
+  });
+
+  it('lists the system and event switches whether or not the rule mails', () => {
+    const off = {
+      ...ready,
+      notifications_enabled: false,
+      event: { ...ready.event, is_enabled: false },
+    };
+    expect(deliveryBlockers(off, false)).toEqual(['master_off', 'event_off']);
+    expect(deliveryBlockers(off, true)).toEqual(['master_off', 'event_off']);
+  });
+
+  it('counts a missing or disabled sender only for a rule that mails', () => {
+    const missing = { ...ready, email: { configured: false, is_enabled: false, verified: false } };
+    const disabled = { ...ready, email: { configured: true, is_enabled: false, verified: true } };
+    expect(deliveryBlockers(missing, true)).toEqual(['email_missing']);
+    expect(deliveryBlockers(disabled, true)).toEqual(['email_disabled']);
+    expect(deliveryBlockers(missing, false)).toEqual([]);
+  });
+
+  it('does not count a sender that was never tested', () => {
+    expect(emailBlocker({ configured: true, is_enabled: true, verified: false })).toBeNull();
+  });
+
+  it('says Teams still sends only when mail alone is held back and a picked channel is on', () => {
+    const missing = { ...ready, email: { configured: false, is_enabled: false, verified: false } };
+    expect(teamsStillSends(missing, ['email_missing'], ['t-1'])).toBe(true);
+    expect(teamsStillSends(missing, ['email_missing'], [])).toBe(false);
+    expect(teamsStillSends(missing, ['master_off', 'email_missing'], ['t-1'])).toBe(false);
+    const channelOff = {
+      ...missing,
+      teams_channels: [{ id: 't-1', name: 'IT 維運', is_enabled: false, verified: true }],
+    };
+    expect(teamsStillSends(channelOff, ['email_missing'], ['t-1'])).toBe(false);
   });
 });

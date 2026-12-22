@@ -6,7 +6,7 @@ import type {
   TTarsScheduleNotificationOptions,
 } from 'librechat-data-provider';
 import type { RuleProblem } from '../../Notifications/Rules/form';
-import type { NotificationValue } from './form';
+import type { DeliveryBlocker, NotificationValue } from './form';
 import type { TranslationKeys } from '~/hooks';
 import {
   useTarsScheduleNotificationQuery,
@@ -14,6 +14,8 @@ import {
   useTarsScheduleNotificationOptionsQuery,
 } from '~/data-provider';
 import {
+  teamsStillSends,
+  deliveryBlockers,
   toNotificationValue,
   toNotificationInput,
   notificationChanged,
@@ -31,6 +33,10 @@ export type NotificationDraft<T extends TTarsScopedNotification = TTarsScopedNot
   setPending: (people: TPrincipal[]) => void;
   problems: Partial<Record<RuleProblem, TranslationKeys>>;
   invalid: boolean;
+  /** What would keep it from sending; none while it is off. */
+  blockers: DeliveryBlocker[];
+  /** Whether Teams still delivers while only mail is held back. */
+  teamsUnaffected: boolean;
 };
 
 /**
@@ -52,6 +58,10 @@ function useDraft(data: TTarsScopedNotification | null) {
     [value, pending],
   );
   const problems = effective != null ? notificationProblems(effective) : {};
+  const blockers =
+    data != null && effective?.enabled === true
+      ? deliveryBlockers(data, effective.form.sendEmail)
+      : [];
   return {
     start,
     value,
@@ -60,6 +70,12 @@ function useDraft(data: TTarsScopedNotification | null) {
     setPending,
     problems,
     invalid: Object.keys(problems).length > 0,
+    blockers,
+    teamsUnaffected:
+      data != null &&
+      effective != null &&
+      blockers.length > 0 &&
+      teamsStillSends(data, blockers, effective.form.teams),
   };
 }
 

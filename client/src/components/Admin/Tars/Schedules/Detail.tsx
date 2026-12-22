@@ -9,6 +9,7 @@ import {
   resultMeta,
   hasSyncAll,
   cadenceText,
+  creatorText,
   durationText,
   scheduleState,
   datasetTypeKey,
@@ -272,12 +273,17 @@ export default function ScheduleSheet({
               }
             />
             <Field
+              label={localize('com_ui_tars_sched_creator')}
+              value={creatorText(localize, schedule)}
+            />
+            <Field
               label={localize('com_ui_tars_sched_created_at')}
               value={time(schedule.created_at)}
             />
             <Field
               label={localize('com_ui_tars_sched_updated_at')}
               value={time(schedule.updated_at)}
+              wide
             />
           </Fields>
         </Block>

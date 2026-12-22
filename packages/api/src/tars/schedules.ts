@@ -44,6 +44,8 @@ export interface TarsSchedule {
   association_id?: string | null;
   directory_path?: string | null;
   created_by: string | null;
+  /** `null` once the creator's account was deleted; absent from an older pwc_tars. */
+  created_by_name?: string | null;
   created_at: string | null;
   updated_at: string | null;
 }

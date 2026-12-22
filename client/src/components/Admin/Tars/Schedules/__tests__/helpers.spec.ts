@@ -5,6 +5,7 @@ import {
   lastResult,
   sourceName,
   cadenceText,
+  creatorText,
   durationText,
   sortSchedules,
   scheduleState,
@@ -156,6 +157,17 @@ describe('scheduleMessage', () => {
     );
     expect(scheduleMessage(localize, '  ')).toBeNull();
     expect(scheduleMessage(localize, null)).toBeNull();
+  });
+});
+
+describe('creatorText', () => {
+  it('names the creator, a deleted account, or nothing from an older pwc_tars', () => {
+    expect(creatorText(localize, { created_by: 'u1', created_by_name: '卓芝吟' })).toBe('卓芝吟');
+    expect(creatorText(localize, { created_by: 'u1', created_by_name: null })).toBe(
+      'com_ui_tars_sched_creator_deleted',
+    );
+    expect(creatorText(localize, { created_by: 'u1' })).toBeNull();
+    expect(creatorText(localize, { created_by: null, created_by_name: null })).toBeNull();
   });
 });
 
