@@ -11,6 +11,8 @@ type RefreshOptions = {
 };
 
 const mockIdleMutation = { mutate: jest.fn(), isLoading: false };
+const mockCancel = { mutate: jest.fn(), isLoading: false };
+const mockCancelOptions: { current?: RefreshOptions } = {};
 const mockRefresh = { mutate: jest.fn(), isLoading: false };
 const mockRefreshOptions: { current?: RefreshOptions } = {};
 const mockShowToast = jest.fn();
@@ -18,6 +20,10 @@ const mockShowToast = jest.fn();
 jest.mock('~/data-provider', () => ({
   useTarsFileSystemSourcesQuery: () => ({ data: [] }),
   useImportTarsFileSystemMutation: () => mockIdleMutation,
+  useCancelTarsFileSystemImportMutation: (_kb: string, options: RefreshOptions) => {
+    mockCancelOptions.current = options;
+    return mockCancel;
+  },
   useRebuildTarsFileSystemMutation: () => mockIdleMutation,
   useRefreshTarsFileSystemMutation: (_kb: string, options: RefreshOptions) => {
     mockRefreshOptions.current = options;
@@ -59,11 +65,14 @@ const link = (id: string, name: string): TTarsDatasetFileSystemLink => ({
 
 const LIMITS = { max_upload_counts: 5, max_chunk_size: 30000, max_overlap: 300 };
 
-const renderTab = (onBatchUnlink = jest.fn()) => {
+const renderTab = (
+  onBatchUnlink = jest.fn(),
+  links = [link('fs-1', 'FTP_Demo'), link('fs-2', 'SMB_Demo'), link('fs-3', 'SFTP_Demo')],
+) => {
   render(
     <FileSystemsTab
       knowledgeBaseId="kb-1"
-      links={[link('fs-1', 'FTP_Demo'), link('fs-2', 'SMB_Demo'), link('fs-3', 'SFTP_Demo')]}
+      links={links}
       documents={[]}
       levels={[]}
       downloads={downloadSettingsOf([])}
@@ -140,6 +149,49 @@ describe('FileSystemsTab row actions', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'com_ui_tars_kb_ds_unlink' }));
 
     expect(screen.getByText('com_ui_tars_kb_ds_unlink_confirm FTP_Demo')).toBeInTheDocument();
+  });
+});
+
+describe('FileSystemsTab cancel import', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  const openMenu = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    const row = tick(name).closest('tr') as HTMLElement;
+    await user.click(within(row).getByRole('button', { name: 'com_ui_more_options' }));
+    return row;
+  };
+
+  it('asks first, then stops the group that is importing', async () => {
+    const user = userEvent.setup();
+    renderTab(jest.fn(), [{ ...link('fs-1', 'FTP_Demo'), is_importing: true }]);
+    expect(screen.getByText('com_ui_tars_kb_ds_importing')).toBeInTheDocument();
+
+    await openMenu(user, 'FTP_Demo');
+    await user.click(
+      await screen.findByRole('menuitem', { name: 'com_ui_tars_kb_ds_cancel_import' }),
+    );
+    expect(screen.getByText('com_ui_tars_kb_ds_cancel_note')).toBeInTheDocument();
+    expect(mockCancel.mutate).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_cancel_action' }));
+    expect(mockCancel.mutate).toHaveBeenCalledWith({
+      fileSystemId: 'fs-1',
+      associationId: 'link-fs-1',
+    });
+
+    act(() => mockCancelOptions.current?.onSuccess?.({ success: true }, {}));
+    expect(screen.queryByText('com_ui_tars_kb_ds_cancel_note')).not.toBeInTheDocument();
+  });
+
+  it('offers nothing else on a group whose import is being cleared', async () => {
+    const user = userEvent.setup();
+    renderTab(jest.fn(), [{ ...link('fs-1', 'FTP_Demo'), status: 2 }]);
+    expect(screen.getByText('com_ui_tars_kb_ds_canceling')).toBeInTheDocument();
+
+    const row = await openMenu(user, 'FTP_Demo');
+    expect(within(row).getByRole('button', { name: 'com_ui_tars_kb_ds_sync' })).toBeDisabled();
+    const items = await screen.findAllByRole('menuitem');
+    items.forEach((item) => expect(item).toHaveAttribute('aria-disabled', 'true'));
   });
 });
 

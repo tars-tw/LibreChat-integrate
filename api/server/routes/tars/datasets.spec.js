@@ -205,6 +205,36 @@ describe('knowledge base data security routes', () => {
     expect(sentTo(fetchMock).body).not.toHaveProperty('sync_all');
   });
 
+  it('cancels the import of one association', async () => {
+    answer = reply(202, { message: '已取消匯入', association_id: 'a1' });
+
+    const res = await as(MANAGER, (agent) =>
+      agent.post(`${KB}/file-systems/fs1/cancel`).send({ associationId: 'a1' }),
+    );
+
+    expect(res.status).toBe(202);
+    expect(sentTo(fetchMock)).toEqual({
+      path: '/api/dataset_file_system/cancel_import',
+      query: {},
+      body: {
+        user_id: 'u-1',
+        knowledge_base_id: 'kb1',
+        dataset_file_system_id: 'fs1',
+        association_id: 'a1',
+      },
+    });
+  });
+
+  it.each([
+    ['without naming the association', MANAGER, {}, 400],
+    ['of another knowledge base', NEIGHBOUR, { associationId: 'a1' }, 403],
+  ])('refuses to cancel an import %s', async (_case, user, body, status) => {
+    const res = await as(user, (agent) => agent.post(`${KB}/file-systems/fs1/cancel`).send(body));
+
+    expect(res.status).toBe(status);
+    expect(relayed(fetchMock)).toHaveLength(0);
+  });
+
   it("relays the file server's reason when a sync fails", async () => {
     answer = reply(500, { error: '重新處理檔案失敗: 530 Login incorrect.' });
 

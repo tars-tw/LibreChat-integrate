@@ -89,6 +89,8 @@ export interface TarsDatasetFileSystemLink {
   schedule_id: string | null;
   is_sync_all: boolean | null;
   is_upload_only: boolean | null;
+  /** An import is still bringing files in from the source. Older pwc_tars versions leave it out. */
+  is_importing?: boolean;
   /**
    * The directory this knowledge base bound when it imported the group, which
    * scheduled syncs stay inside. `null` binds the file server's whole path.
@@ -677,7 +679,11 @@ export async function importTarsFileSystemDataset(
   input: TarsFileSystemImportInput,
   baseUrl?: string,
 ): Promise<{ background: boolean }> {
-  /** Taking everything, pwc_tars answers 202 once the binding exists and imports in the background. */
+  /**
+   * pwc_tars answers 202 once the binding exists and imports in the background, so the group is
+   * listed, and can be canceled, from the first file on. A version without `background` still does
+   * that only when taking everything.
+   */
   const data = await tarsFetch<{ background?: boolean }>(
     '/api/knowledge_detail/upload_file_server_files',
     {
@@ -691,6 +697,7 @@ export async function importTarsFileSystemDataset(
         name: input.name,
         is_sync_all: input.syncAll === true,
         is_upload_only: input.uploadOnly === true,
+        background: true,
         file_settings: Object.fromEntries(
           (input.files ?? []).map(({ path, chunkSize, overlap }) => [path, { chunkSize, overlap }]),
         ),
@@ -814,6 +821,34 @@ export async function reprocessTarsFileSystemDataset(
       knowledge_base_id: knowledgeBaseId,
       dataset_file_system_id: fileSystemId,
       ...(options.associationId ? { association_id: options.associationId } : {}),
+    },
+  });
+}
+
+/**
+ * Cancels a document group's import (`POST /api/dataset_file_system/cancel_import`).
+ *
+ * pwc_tars stops every upload and processing step of the association, then
+ * removes everything it brought in (documents, chunks, vectors, files) and the
+ * association itself. It answers 202 before that removal is done, so the
+ * association stays listed as canceling until it is.
+ */
+export async function cancelTarsFileSystemImport(
+  tarsId: string,
+  knowledgeBaseId: string,
+  fileSystemId: string,
+  associationId: string,
+  baseUrl?: string,
+): Promise<void> {
+  await tarsFetch('/api/dataset_file_system/cancel_import', {
+    method: 'POST',
+    timeoutMs: INGEST_TIMEOUT_MS,
+    baseUrl,
+    body: {
+      user_id: tarsId,
+      knowledge_base_id: knowledgeBaseId,
+      dataset_file_system_id: fileSystemId,
+      association_id: associationId,
     },
   });
 }

@@ -15,6 +15,7 @@ const {
   fetchTarsFileSystemSources,
   fetchTarsFileSystemFiles,
   fetchTarsFileSystemFolder,
+  cancelTarsFileSystemImport,
   importTarsFileSystemDataset,
   refreshTarsFileSystemDataset,
   rebuildTarsFileSystemDataset,
@@ -414,6 +415,31 @@ router.post('/knowledge-bases/:id/file-systems/:fsId/reprocess', async (req, res
   } catch (error) {
     logger.error('[POST /api/tars/knowledge-bases/:id/file-systems/:fsId/reprocess] Failed', error);
     return relayTarsError(res, error, 'Failed to reprocess pwc_tars document group');
+  }
+});
+
+/**
+ * @route POST /api/tars/knowledge-bases/:id/file-systems/:fsId/cancel
+ * @desc Stop an association's import and remove everything it brought in.
+ *       Answers before the removal is done, so the caller refetches.
+ * @access 知識庫清單 (kb.list) or pwc_tars admin
+ */
+router.post('/knowledge-bases/:id/file-systems/:fsId/cancel', async (req, res) => {
+  const { associationId } = req.body ?? {};
+  if (typeof associationId !== 'string' || associationId === '') {
+    return res.status(400).json({ error: 'associationId is required' });
+  }
+  try {
+    await cancelTarsFileSystemImport(
+      req.user.tarsId,
+      req.params.id,
+      req.params.fsId,
+      associationId,
+    );
+    return res.status(202).json({ success: true });
+  } catch (error) {
+    logger.error('[POST /api/tars/knowledge-bases/:id/file-systems/:fsId/cancel] Failed', error);
+    return relayTarsError(res, error, 'Failed to cancel pwc_tars document group import');
   }
 });
 

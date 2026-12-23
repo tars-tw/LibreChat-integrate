@@ -577,6 +577,8 @@ export type TTarsDatasetFileSystemLink = {
   schedule_id: string | null;
   is_sync_all: boolean | null;
   is_upload_only: boolean | null;
+  /** An import is still bringing files in from the source. Older pwc_tars versions leave it out. */
+  is_importing?: boolean;
   /**
    * The directory this knowledge base bound when it imported the group, which
    * scheduled syncs stay inside. `null` binds the file server's whole path.

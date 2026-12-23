@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Search, Pencil, Unlink, RotateCw, Download, RotateCcw, RefreshCcw } from 'lucide-react';
 import {
   Input,
   Button,
@@ -8,6 +7,16 @@ import {
   OGDialogTemplate,
   useToastContext,
 } from '@librechat/client';
+import {
+  Search,
+  Pencil,
+  Unlink,
+  RotateCw,
+  Download,
+  RotateCcw,
+  RefreshCcw,
+  CircleStop,
+} from 'lucide-react';
 import type {
   TTarsDocument,
   TTarsDataSecurityLevel,
@@ -20,6 +29,7 @@ import {
   DOC_STATUS,
   formatCount,
   matchesName,
+  isCanceling,
   docStatusMeta,
   fileSystemLabel,
   boundFolderLabel,
@@ -56,7 +66,7 @@ const STATUS_PRIORITY: Record<number, number> = Object.fromEntries(
 /**
  * Every document one document group brought in, with the group-level actions
  * pwc_tars keeps on this same screen rather than the outer table: sync from
- * source, reprocess what has not finished, and unlink. The three still share
+ * source, reprocess what has not finished, cancel the import and unlink. They share
  * pwc_tars' own confirmation flow with the outer table's icons — this dialog
  * only asks for it, the caller owns the mutation and the confirm dialog.
  */
@@ -73,6 +83,7 @@ export default function GroupDocumentsDialog({
   onReprocessGroup,
   onRebuild,
   onEdit,
+  onCancelImport,
   onUnlink,
   onViewChunks,
   onClose,
@@ -90,6 +101,7 @@ export default function GroupDocumentsDialog({
   onReprocessGroup: () => void;
   onRebuild: () => void;
   onEdit: () => void;
+  onCancelImport: () => void;
   onUnlink: () => void;
   onViewChunks: (document: TTarsDocument) => void;
   onClose: () => void;
@@ -109,6 +121,8 @@ export default function GroupDocumentsDialog({
   const [downloading, setDownloading] = useState<TTarsDocument | null>(null);
   const [downloadingSelected, setDownloadingSelected] = useState(false);
 
+  const canceling = isCanceling(link);
+
   const groupDocuments = useMemo(
     () => documents.filter((doc) => doc.dataset_file_system_to_knowledge_base_id === link.id),
     [documents, link.id],
@@ -119,6 +133,13 @@ export default function GroupDocumentsDialog({
     groupDocuments.forEach((doc) => byStatus.set(doc.status, (byStatus.get(doc.status) ?? 0) + 1));
     return byStatus;
   }, [groupDocuments]);
+
+  /** Once everything is in, unlinking says better what removing the group does. */
+  const isUnfinished =
+    canceling ||
+    link.is_importing === true ||
+    counts.has(DOC_STATUS.uploaded) ||
+    counts.has(DOC_STATUS.processing);
 
   const visible = useMemo(() => {
     const sorted = [...groupDocuments].sort(
@@ -300,7 +321,7 @@ export default function GroupDocumentsDialog({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isGroupBusy}
+                    disabled={isGroupBusy || canceling}
                     onClick={onEdit}
                     className="gap-1.5"
                   >
@@ -310,7 +331,7 @@ export default function GroupDocumentsDialog({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isGroupBusy}
+                    disabled={isGroupBusy || canceling}
                     onClick={onSync}
                     className="gap-1.5"
                   >
@@ -320,7 +341,7 @@ export default function GroupDocumentsDialog({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isGroupBusy}
+                    disabled={isGroupBusy || canceling}
                     onClick={onReprocessGroup}
                     className="gap-1.5"
                   >
@@ -330,7 +351,7 @@ export default function GroupDocumentsDialog({
                   <Button
                     variant="outline"
                     size="sm"
-                    disabled={isGroupBusy}
+                    disabled={isGroupBusy || canceling}
                     onClick={onRebuild}
                     className="text-pwc-danger hover:text-pwc-danger gap-1.5"
                   >
@@ -462,14 +483,23 @@ export default function GroupDocumentsDialog({
           }
           buttons={
             <div className="flex w-full items-center justify-between">
-              <Button
-                variant="outline"
-                onClick={onUnlink}
-                className="text-pwc-danger hover:text-pwc-danger gap-1.5"
-              >
-                <Unlink className="size-4" aria-hidden />
-                {localize('com_ui_tars_kb_ds_unlink')}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                {isUnfinished && (
+                  <Button variant="destructive-soft" disabled={canceling} onClick={onCancelImport}>
+                    <CircleStop className="size-4" aria-hidden />
+                    {localize('com_ui_tars_kb_ds_cancel_import')}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  disabled={canceling}
+                  onClick={onUnlink}
+                  className="text-pwc-danger hover:text-pwc-danger gap-1.5"
+                >
+                  <Unlink className="size-4" aria-hidden />
+                  {localize('com_ui_tars_kb_ds_unlink')}
+                </Button>
+              </div>
 
               <Button variant="secondary" onClick={onClose}>
                 {localize('com_ui_close')}

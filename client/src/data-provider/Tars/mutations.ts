@@ -677,6 +677,21 @@ export const useReprocessTarsFileSystemMutation = (
     options,
   );
 
+export const useCancelTarsFileSystemImportMutation = (
+  knowledgeBaseId: string,
+  options?: UseMutationOptions<
+    { success: boolean },
+    unknown,
+    { fileSystemId: string; associationId: string }
+  >,
+) =>
+  useDatasetMutation(
+    knowledgeBaseId,
+    ({ fileSystemId, associationId }: { fileSystemId: string; associationId: string }) =>
+      dataService.cancelTarsFileSystemImport(knowledgeBaseId, fileSystemId, { associationId }),
+    options,
+  );
+
 export const useUnlinkTarsFileSystemMutation = (
   knowledgeBaseId: string,
   options?: UseMutationOptions<
