@@ -165,6 +165,7 @@ import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attac
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
 import { registerAgentBuilderTools, resolveAgentBuilderWrites } from './builder';
+import { withReadAttachmentTextTool, notePagedReadWindow } from '~/files/paged';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
@@ -1729,6 +1730,13 @@ export async function initializeAgent(
     agent.tools = withTarsSpreadsheetTools(
       agent.tools ?? [],
       tarsFiles.dataFiles.map((file) => file.filename),
+    );
+  }
+  if (tarsFiles != null) {
+    agent.tools = withReadAttachmentTextTool(
+      agent.tools ?? [],
+      appConfig?.fileConfig,
+      tarsFiles.readableFileIds.size,
     );
   }
 
@@ -3625,6 +3633,13 @@ export async function initializeAgent(
   addTarsGeneratedFilesContext(initializedAgent, tarsFiles?.generatedFilesContext);
   /** TARS: the user's personal memory, on the same out-of-summarization path. */
   addTarsMemoryContext(initializedAgent, await tarsMemoryPromise);
+  /** Long files: `read_attachment_text` sizes its pages to this agent's window. */
+  notePagedReadWindow(
+    params.req,
+    initializedAgent.id,
+    initializedAgent.maxContextTokens,
+    initializedAgent.maxToolResultChars,
+  );
   /** TARS: every tool source has registered by here, and the provider is settled. */
   reduceVertexToolSchemas(initializedAgent);
   prepareQueuedCodeFileContext(initializedAgent, [initializedAgent], user?.id);

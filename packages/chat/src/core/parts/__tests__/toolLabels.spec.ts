@@ -64,6 +64,12 @@ describe('getToolDisplayLabel', () => {
     );
   });
 
+  it('names the attachment reader rather than showing its tool id', () => {
+    expect(getToolDisplayLabel('read_attachment_text', identityLocalize)).toBe(
+      'com_ui_tool_name_read_attachment_text',
+    );
+  });
+
   it('returns the friendly translation key for a known native tool', () => {
     /** The identity-localize stub returns the translation key itself,
      *  which is what the real `useLocalize` would resolve at render time. */

@@ -49,6 +49,8 @@ const {
   resolveLangflowOrigin,
   resolveWorkflowOutputFileFetcher,
   ASK_USER_QUESTION_TOOL_NAME,
+  READ_ATTACHMENT_TEXT_TOOL_NAME,
+  createRequestReadAttachmentTextTool,
   resolveWebSearchSSRFAgents,
   codeExecutionAuthHeaders,
   getCodeFileLocation,
@@ -629,6 +631,10 @@ const loadTools = async ({
       continue;
     } else if (tool === ASK_USER_QUESTION_TOOL_NAME) {
       requestedTools[tool] = async () => createAskUserQuestionTool();
+      continue;
+    } else if (tool === READ_ATTACHMENT_TEXT_TOOL_NAME) {
+      requestedTools[tool] = async () =>
+        createRequestReadAttachmentTextTool(options.req, agent?.id);
       continue;
     } else if (tool === SET_MEMORY_TOOL_NAME || tool === DELETE_MEMORY_TOOL_NAME) {
       requestedTools[tool] = () =>

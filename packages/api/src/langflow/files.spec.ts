@@ -16,6 +16,8 @@ const turnFiles = (attachments: TarsTurnFiles['attachments']): TarsTurnFiles => 
   otherFiles: [],
   attachments,
   loadFileInput: async () => '',
+  readAttachmentText: async () => null,
+  readableFileIds: new Set(),
   generatedFilesContext: null,
 });
 

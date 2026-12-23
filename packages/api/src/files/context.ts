@@ -3,8 +3,9 @@ import { FileSources, mergeFileConfig, hasModelReadableText } from 'librechat-da
 import type { TFile } from 'librechat-data-provider';
 import type { TokenCountFn } from '~/utils/text';
 import type { ServerRequest } from '~/types';
-import { buildBudgetedFileContext, resolveFileTextBudget } from './budget';
+import { isPagedReadEnabled, buildBudgetedFileContext, resolveFileTextBudget } from './budget';
 import { processTextWithTokenLimit } from '~/utils/text';
+import { pageableFileIdsOf } from './paged';
 
 /** The body may lower the configured limit on file text tokens, never raise it. */
 export type TextCaller = TurnCaller & { body?: Pick<RequestBody, 'fileTokenLimit'> };
@@ -94,7 +95,11 @@ export async function extractFileContext({
   if (budget) {
     return buildBudgetedFileContext({
       attachments,
-      budget,
+      budget: {
+        ...budget,
+        pagedRead: isPagedReadEnabled(fileConfig),
+        pageableFileIds: pageableFileIdsOf(req, fileConfig),
+      },
       tokenCountFn,
       filters: req?.config?.filters,
     });

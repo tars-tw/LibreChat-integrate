@@ -109,7 +109,13 @@ jest.mock('~/config', () => ({
 
 const { Calculator } = require('@librechat/agents');
 const { Tools, Constants } = require('librechat-data-provider');
-const { ASK_USER_QUESTION_TOOL_NAME, STANDARD_MCP_CAPABILITY_PROFILE } = require('@librechat/api');
+const {
+  primeTarsTurnFiles,
+  notePagedReadWindow,
+  ASK_USER_QUESTION_TOOL_NAME,
+  READ_ATTACHMENT_TEXT_TOOL_NAME,
+  STANDARD_MCP_CAPABILITY_PROFILE,
+} = require('@librechat/api');
 
 const { User, Agent } = require('~/db/models');
 const PluginService = require('~/server/services/PluginService');
@@ -359,6 +365,42 @@ describe('Tool Handlers', () => {
       });
       expect(loadedTools).toHaveLength(1);
       expect(loadedTools[0].name).toBe(ASK_USER_QUESTION_TOOL_NAME);
+    });
+
+    it('builds read_attachment_text from the request, sized to the agent window', async () => {
+      const req = { config: { fileConfig: { longFiles: { enabled: true, pagedRead: true } } } };
+      const tarsAuthUrl = process.env.TARS_AUTH_URL;
+      process.env.TARS_AUTH_URL = 'http://tars.invalid';
+      try {
+        await primeTarsTurnFiles(req, {
+          requestFileIds: ['notes'],
+          findOwnedFiles: async () => [
+            { file_id: 'notes', filename: 'notes.txt', type: 'text/plain', text: 'x'.repeat(3000) },
+          ],
+        });
+      } finally {
+        if (tarsAuthUrl === undefined) {
+          delete process.env.TARS_AUTH_URL;
+        } else {
+          process.env.TARS_AUTH_URL = tarsAuthUrl;
+        }
+      }
+      notePagedReadWindow(req, 'agent-1', 4000);
+      const { loadedTools } = await loadTools({
+        user: fakeUser._id,
+        tools: [READ_ATTACHMENT_TEXT_TOOL_NAME],
+        agent: { id: 'agent-1' },
+        options: { req },
+        useSpecs: true,
+      });
+      expect(loadedTools).toHaveLength(1);
+      expect(loadedTools[0].name).toBe(READ_ATTACHMENT_TEXT_TOOL_NAME);
+      await expect(loadedTools[0].invoke({ file_id: 'missing', offset: 0 })).resolves.toContain(
+        'No readable text for file_id "missing"',
+      );
+      await expect(loadedTools[0].invoke({ file_id: 'notes' })).resolves.toContain(
+        '[chars 0-1000 of 3000; next offset = 1000]',
+      );
     });
 
     it('routes code file priming to the selected bridge worker', async () => {

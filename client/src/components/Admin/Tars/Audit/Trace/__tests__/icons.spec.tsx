@@ -45,6 +45,7 @@ describe('trace tool names', () => {
 
   it('names pwc_tars agent tools, plugins, MCP tools and native tools', () => {
     expect(toolLabel(t, 'delegate')).toBe(en.com_ui_tars_trace_tool_delegate);
+    expect(toolLabel(t, 'read_attachment_text')).toBe(en.com_ui_tool_name_read_attachment_text);
     expect(toolLabel(t, 'tars_plugin_summarize_text')).toBe('summarize_text');
     /** The server is left out of the label; the stored name keeps it. */
     expect(toolLabel(t, 'get_models_mcp_tars_vLLM')).toBe('get_models');

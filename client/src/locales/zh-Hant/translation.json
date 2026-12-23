@@ -7281,6 +7281,7 @@
   "com_ui_tool_name_create_file": "建立檔案",
   "com_ui_tool_name_delete_memory": "刪除記憶",
   "com_ui_tool_name_edit_file": "編輯檔案",
+  "com_ui_tool_name_read_attachment_text": "讀取附件內容",
   "com_ui_tool_name_read_file": "讀取檔案",
   "com_ui_tool_name_set_memory": "儲存記憶",
   "com_ui_tools_mcp_runtime_tools_available": "此伺服器的工具會在聊天期間於執行時解析。",

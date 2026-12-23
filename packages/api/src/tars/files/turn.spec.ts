@@ -126,6 +126,25 @@ describe('resolveTarsTurnFiles', () => {
     await expect(files.loadFileInput()).resolves.toBe('會議紀錄');
   });
 
+  it('reads the whole text of an attachment in reach, and nothing outside it', async () => {
+    await addFile('sibling-notes', 'sibling.txt', { llmDeliveryPath: 'text', text: 'hidden' });
+    const files = await resolveTarsTurnFiles(source({ requestFileIds: ['sheet-now'] }));
+
+    await expect(files.readAttachmentText('notes')).resolves.toEqual({
+      fileId: 'notes',
+      filename: 'notes.pdf',
+      text: ' 會議紀錄 ',
+    });
+    await expect(files.readAttachmentText('sheet-now')).resolves.toBeNull();
+    await expect(files.readAttachmentText('photo')).resolves.toBeNull();
+    await expect(files.readAttachmentText('sibling-notes')).resolves.toBeNull();
+    await expect(files.readAttachmentText('foreign-sheet')).resolves.toBeNull();
+    expect(files.readableFileIds.has('notes')).toBe(true);
+    for (const id of ['sheet-now', 'photo', 'sibling-notes', 'foreign-sheet']) {
+      expect(files.readableFileIds.has(id)).toBe(false);
+    }
+  });
+
   it('sorts every attachment into exactly one kind, images and kept-out files included', async () => {
     const files = await resolveTarsTurnFiles(source({ requestFileIds: ['deck', 'archive'] }));
 

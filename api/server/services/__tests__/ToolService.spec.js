@@ -189,6 +189,7 @@ const {
   loadAgentTools,
   loadToolsForExecution,
   resolveAgentCapabilities,
+  isBuiltInTool,
 } = require('../ToolService');
 const { createOnSearchResults } = require('~/server/services/Tools/search');
 const { reinitMCPServer } = require('~/server/services/Tools/mcp');
@@ -1191,6 +1192,36 @@ describe('ToolService - Action Capability Gating', () => {
       expect(callArgs.tools).toContain(regularTool);
       expect(callArgs.tools.includes(AgentCapabilities.agent_builder)).toBe(kept);
     });
+
+    /** Guards the `nativeTools` entry: without it the definitions load skips the tool silently. */
+    it('knows read_attachment_text as a built-in tool', () => {
+      expect(isBuiltInTool('read_attachment_text')).toBe(true);
+    });
+
+    it.each([
+      ['paging on', { enabled: true, pagedRead: true }, true],
+      ['pagedRead off', { enabled: true, pagedRead: false }, false],
+      ['longFiles off', { enabled: false, pagedRead: true }, false],
+    ])(
+      'gates read_attachment_text on fileConfig.longFiles (%s) in both load paths',
+      async (_label, longFiles, kept) => {
+        const capabilities = [AgentCapabilities.tools];
+        const req = createMockReq(capabilities);
+        req.config.fileConfig = { longFiles };
+        mockGetEndpointsConfig.mockResolvedValue(createEndpointsConfig(capabilities));
+        const agent = { id: 'agent_123', tools: [regularTool, 'read_attachment_text'] };
+
+        await loadAgentTools({ req, res: {}, agent, definitionsOnly: true });
+        await loadAgentTools({ req, res: {}, agent, definitionsOnly: false });
+
+        const [definitionArgs] = mockLoadToolDefinitions.mock.calls[0];
+        const [executionArgs] = mockLoadToolsUtil.mock.calls.at(-1);
+        for (const tools of [definitionArgs.tools, executionArgs.tools]) {
+          expect(tools).toContain(regularTool);
+          expect(tools.includes('read_attachment_text')).toBe(kept);
+        }
+      },
+    );
 
     it('should not filter MCP tools whose name contains _action (cross-delimiter collision)', async () => {
       const mcpToolWithAction = `get_action${Constants.mcp_delimiter}myserver`;
