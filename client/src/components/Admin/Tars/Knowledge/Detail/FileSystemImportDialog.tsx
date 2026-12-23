@@ -50,8 +50,7 @@ type ChunkOverride = { chunkSize?: number; overlap?: number };
  * The folder picked here is recorded on the binding: the import and every
  * scheduled sync after it stay inside that folder. It is chosen one level at a
  * time, so a share of any size opens at once. Within it, either every file is
- * taken — pwc_tars then imports in the background and later syncs keep adding
- * new ones — or only the files ticked, which needs the folder listed; a folder
+ * taken — later syncs then keep adding new ones — or only the files ticked, which needs the folder listed; a folder
  * holding more than can be ticked reports how many files it found instead.
  * The group's chunking is recorded too, so files a sync finds later get the
  * same; a listed file can override it for itself. 只儲存不處理 chunks nothing,
@@ -367,13 +366,9 @@ export default function FileSystemImportDialog({
           {scope()}
         </section>
 
-        {syncAll ? (
-          <Alert variant="info" role="note">
-            {localize('com_ui_tars_kb_ds_import_background_hint')}
-          </Alert>
-        ) : (
-          <p className="text-text-secondary text-xs">{localize('com_ui_tars_kb_ds_import_slow')}</p>
-        )}
+        <Alert variant="info" role="note">
+          {localize('com_ui_tars_kb_ds_import_background_hint')}
+        </Alert>
       </>
     );
   };

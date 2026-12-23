@@ -761,6 +761,8 @@ export const tarsKnowledgeBaseFileSystemRebuild = (id: string, fsId: string) =>
   `${tarsKnowledgeBaseFileSystem(id, fsId)}/rebuild`;
 export const tarsKnowledgeBaseFileSystemReprocess = (id: string, fsId: string) =>
   `${tarsKnowledgeBaseFileSystem(id, fsId)}/reprocess`;
+export const tarsKnowledgeBaseFileSystemCancel = (id: string, fsId: string) =>
+  `${tarsKnowledgeBaseFileSystem(id, fsId)}/cancel`;
 export const tarsKnowledgeBaseDocuments = (id: string) =>
   `${BASE_URL}/api/tars/knowledge-bases/${encodeURIComponent(id)}/documents`;
 export const tarsKnowledgeBaseDocument = (id: string, docId: string) =>

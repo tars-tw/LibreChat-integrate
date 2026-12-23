@@ -2251,6 +2251,14 @@ export const reprocessTarsFileSystemDataset = (
   return request.post(endpoints.tarsKnowledgeBaseFileSystemReprocess(id, fsId), data);
 };
 
+export const cancelTarsFileSystemImport = (
+  id: string,
+  fsId: string,
+  data: { associationId: string },
+): Promise<{ success: boolean }> => {
+  return request.post(endpoints.tarsKnowledgeBaseFileSystemCancel(id, fsId), data);
+};
+
 export const unlinkTarsFileSystemDataset = (
   id: string,
   fsId: string,

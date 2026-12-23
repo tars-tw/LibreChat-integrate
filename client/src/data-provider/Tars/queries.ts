@@ -1,5 +1,5 @@
 import { useQuery, useQueries } from '@tanstack/react-query';
-import { QueryKeys, dataService } from 'librechat-data-provider';
+import { QueryKeys, dataService, TARS_FILE_SYSTEM_LINK_CANCELING } from 'librechat-data-provider';
 import type {
   TTarsMemory,
   TTarsDomain,
@@ -122,6 +122,13 @@ import { useGetStartupConfig } from '../Endpoints';
 /** pwc_tars document status: 0 uploaded, 1 processing, 2 completed, 4 failed. */
 const PROCESSING_STATUSES = new Set([0, 1]);
 
+/** Whether pwc_tars is still changing these datasets in the background. */
+const hasUnsettledDatasets = (data?: TTarsKnowledgeBaseDatasets): boolean =>
+  (data?.documents ?? []).some((doc) => PROCESSING_STATUSES.has(doc.status)) ||
+  (data?.file_systems ?? []).some(
+    (link) => link.is_importing === true || link.status === TARS_FILE_SYSTEM_LINK_CANCELING,
+  );
+
 const adminQueryOptions = {
   refetchOnWindowFocus: false,
   refetchOnReconnect: false,
@@ -223,8 +230,7 @@ export const useTarsKnowledgeBaseDatasetsQuery = (
     {
       enabled: knowledgeBaseId != null && knowledgeBaseId !== '',
       refetchOnWindowFocus: false,
-      refetchInterval: (data) =>
-        (data?.documents ?? []).some((doc) => PROCESSING_STATUSES.has(doc.status)) ? 5000 : false,
+      refetchInterval: (data) => (hasUnsettledDatasets(data) ? 5000 : false),
       ...config,
     },
   );

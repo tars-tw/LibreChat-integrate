@@ -13,6 +13,7 @@ import {
   fetchTarsFileSystemSources,
   fetchTarsFileSystemFiles,
   fetchTarsFileSystemFolder,
+  cancelTarsFileSystemImport,
   importTarsFileSystemDataset,
   refreshTarsFileSystemDataset,
   importTarsWebsiteDataset,
@@ -337,6 +338,26 @@ describe('fetchTarsFileSystemFiles', () => {
   });
 });
 
+describe('cancelTarsFileSystemImport', () => {
+  afterEach(() => jest.restoreAllMocks());
+
+  it('names the one association to stop and clear', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(202, { association_id: 'a-1' }));
+
+    await cancelTarsFileSystemImport('user-1', 'kb-1', 'fs-1', 'a-1', BASE_URL);
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/api/dataset_file_system/cancel_import`);
+    expect(bodyOf(fetchMock)).toEqual({
+      user_id: 'user-1',
+      knowledge_base_id: 'kb-1',
+      dataset_file_system_id: 'fs-1',
+      association_id: 'a-1',
+    });
+  });
+});
+
 describe('importTarsFileSystemDataset', () => {
   afterEach(() => jest.restoreAllMocks());
 
@@ -383,6 +404,26 @@ describe('importTarsFileSystemDataset', () => {
     await expect(importTarsFileSystemDataset('user-1', input, BASE_URL)).resolves.toEqual({
       background: false,
     });
+  });
+
+  it('asks for a background import of picked files too', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(202, { background: true }));
+
+    await expect(
+      importTarsFileSystemDataset(
+        'user-1',
+        {
+          knowledgeBaseId: 'kb-1',
+          fileSystemId: 'fs-1',
+          name: 'Reports',
+          files: [{ path: 'a.txt', chunkSize: 1000, overlap: 100 }],
+        },
+        BASE_URL,
+      ),
+    ).resolves.toEqual({ background: true });
+    expect(bodyOf(fetchMock)).toMatchObject({ is_sync_all: false, background: true });
   });
 
   it('sends the new group level only when one is chosen', async () => {
