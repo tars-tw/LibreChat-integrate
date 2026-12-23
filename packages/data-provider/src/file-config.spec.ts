@@ -2392,11 +2392,33 @@ describe('agent attachment context limits', () => {
   });
 
   it('keeps longFiles off by default and merges a partial override onto the defaults', () => {
-    expect(baseFileConfig.longFiles).toEqual({ enabled: false, contextRatio: 0.5 });
+    expect(baseFileConfig.longFiles).toEqual({
+      enabled: false,
+      contextRatio: 0.5,
+      pagedRead: false,
+      pageChars: 20_000,
+      searchTimeoutMs: 5000,
+    });
     expect(mergeFileConfig({ longFiles: { enabled: true } }).longFiles).toEqual({
       enabled: true,
       contextRatio: 0.5,
+      pagedRead: false,
+      pageChars: 20_000,
+      searchTimeoutMs: 5000,
     });
+  });
+
+  it('accepts a longFiles pageChars between 1000 and 200000 only', () => {
+    expect(fileConfigSchema.safeParse({ longFiles: { pageChars: 1000 } }).success).toBe(true);
+    expect(fileConfigSchema.safeParse({ longFiles: { pageChars: 999 } }).success).toBe(false);
+    expect(fileConfigSchema.safeParse({ longFiles: { pageChars: 200_001 } }).success).toBe(false);
+  });
+
+  it('accepts a longFiles searchTimeoutMs between 100 and 30000 only', () => {
+    const accepts = (searchTimeoutMs: number) =>
+      fileConfigSchema.safeParse({ longFiles: { searchTimeoutMs } }).success;
+    expect([100, 30_000].map(accepts)).toEqual([true, true]);
+    expect([0, 99, 30_001, 150.5].map(accepts)).toEqual([false, false, false, false]);
   });
 
   it('accepts a longFiles contextRatio in (0, 1] only', () => {

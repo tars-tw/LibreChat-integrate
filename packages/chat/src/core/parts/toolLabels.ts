@@ -37,6 +37,7 @@ export type ToolFriendlyNameKey =
   | 'com_ui_tars_trace_tool_create_chart'
   | 'com_ui_tars_trace_tool_generate_file'
   | 'com_ui_tars_trace_tool_run_table_task'
+  | 'com_ui_tool_name_read_attachment_text'
   | 'com_ui_tool_name_read_file';
 
 let toolFriendlyNameKeys: Readonly<Record<string, ToolFriendlyNameKey>> | undefined;
@@ -78,6 +79,7 @@ export function getToolFriendlyNameKeys(): Readonly<Record<string, ToolFriendlyN
     delete_memory: 'com_ui_tool_name_delete_memory',
     skill: 'com_ui_skill',
     read_file: 'com_ui_tool_name_read_file',
+    read_attachment_text: 'com_ui_tool_name_read_attachment_text',
   };
   return toolFriendlyNameKeys;
 }

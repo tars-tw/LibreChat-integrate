@@ -3,8 +3,9 @@ import { FileSources, mergeFileConfig } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { TokenCountFn } from '~/utils/text';
 import type { ServerRequest } from '~/types';
-import { buildBudgetedFileContext, resolveFileTextBudget } from './budget';
+import { isPagedReadEnabled, buildBudgetedFileContext, resolveFileTextBudget } from './budget';
 import { processTextWithTokenLimit } from '~/utils/text';
+import { pageableFileIdsOf } from './paged';
 
 /**
  * Stand-in text for a user turn that carries attachments but no typed message.
@@ -72,7 +73,11 @@ export async function extractFileContext({
   if (budget) {
     return buildBudgetedFileContext({
       attachments,
-      budget,
+      budget: {
+        ...budget,
+        pagedRead: isPagedReadEnabled(fileConfig),
+        pageableFileIds: pageableFileIdsOf(req, fileConfig),
+      },
       tokenCountFn,
       filters: req?.config?.filters,
     });
