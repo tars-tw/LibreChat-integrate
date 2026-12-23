@@ -17,6 +17,9 @@ export const TARS_MCP_PUBLIC_SHARE_BLOCKED = 'TARS_MCP_PUBLIC_SHARE_BLOCKED';
 /** pwc_tars could not answer, so the share stays refused. */
 export const TARS_MCP_SHARE_CHECK_UNAVAILABLE = 'TARS_MCP_SHARE_CHECK_UNAVAILABLE';
 
+/** `status` of a document group whose import was canceled, while pwc_tars removes what it brought in. */
+export const TARS_FILE_SYSTEM_LINK_CANCELING = 2;
+
 /** A wrong password on a local pwc_tars account, with the tries left before it locks. */
 export const TARS_LOGIN_INVALID_PASSWORD = 'TARS_LOGIN_INVALID_PASSWORD';
 /** pwc_tars locked the account after too many wrong passwords in a row. */

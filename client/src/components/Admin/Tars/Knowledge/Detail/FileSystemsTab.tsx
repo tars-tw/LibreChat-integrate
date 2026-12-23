@@ -10,6 +10,7 @@ import type {
 import type { EditValue } from './FileSystemEditDialog';
 import type { DownloadSettings } from './Download';
 import {
+  useCancelTarsFileSystemImportMutation,
   useImportTarsFileSystemMutation,
   useRebuildTarsFileSystemMutation,
   useRefreshTarsFileSystemMutation,
@@ -20,11 +21,12 @@ import {
 import {
   DOC_STATUS,
   formatDate,
+  isCanceling,
   matchesName,
   recordedChunk,
   fileSystemLabel,
   boundFolderLabel,
-  enabledStatusMeta,
+  fileSystemStatusMeta,
   syncResultToast,
   recordedChunkLabel,
 } from './helpers';
@@ -98,12 +100,13 @@ export default function FileSystemsTab({
   const [confirmingBatch, setConfirmingBatch] = useState(false);
   const [showImport, setShowImport] = useState(false);
   const [unlinking, setUnlinking] = useState<TTarsDatasetFileSystemLink | null>(null);
+  const [canceling, setCanceling] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [syncing, setSyncing] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [reprocessingGroup, setReprocessingGroup] = useState<TTarsDatasetFileSystemLink | null>(
     null,
   );
   const [rebuilding, setRebuilding] = useState<TTarsDatasetFileSystemLink | null>(null);
-  const [viewing, setViewing] = useState<TTarsDatasetFileSystemLink | null>(null);
+  const [viewingLink, setViewing] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [editing, setEditing] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [leveling, setLeveling] = useState<TTarsDatasetFileSystemLink | null>(null);
   const [levelingSelected, setLevelingSelected] = useState(false);
@@ -128,6 +131,9 @@ export default function FileSystemsTab({
     () => new Map((sourcesQuery.data ?? []).map((source) => [source.id, source])),
     [sourcesQuery.data],
   );
+
+  /** The listed copy carries the group's current state; the opened one only says which group. */
+  const viewing = links.find((link) => link.id === viewingLink?.id) ?? viewingLink;
 
   /** A group pwc_tars saved without a name goes by its file server, then its folder. */
   const titleOf = (link: TTarsDatasetFileSystemLink): string => {
@@ -217,6 +223,20 @@ export default function FileSystemsTab({
   const unlinkMutation = useUnlinkTarsFileSystemMutation(knowledgeBaseId, {
     onSuccess: () =>
       showToast({ message: localize('com_ui_tars_kb_ds_unlinked'), status: 'success' }),
+    onError: (error) =>
+      showToast({
+        message: relayedError(error) ?? localize('com_ui_tars_admin_error'),
+        status: 'error',
+      }),
+  });
+
+  /** pwc_tars answers once everything has stopped; the row shows the removal until it is gone. */
+  const cancelMutation = useCancelTarsFileSystemImportMutation(knowledgeBaseId, {
+    onSuccess: () => {
+      showToast({ message: localize('com_ui_tars_kb_ds_cancel_started'), status: 'success' });
+      setCanceling(null);
+      setViewing(null);
+    },
     onError: (error) =>
       showToast({
         message: relayedError(error) ?? localize('com_ui_tars_admin_error'),
@@ -382,7 +402,7 @@ export default function FileSystemsTab({
                       )}
                     </td>
                     <td className={cn(ROW_BG, 'px-3 py-1.5')}>
-                      <StatusBadge meta={enabledStatusMeta(link.status)} />
+                      <StatusBadge meta={fileSystemStatusMeta(link)} />
                     </td>
                     <td className={cn(ROW_BG, 'px-3 py-1.5')}>
                       <LevelChip levels={levels} levelId={link.data_security_level_id} />
@@ -427,6 +447,7 @@ export default function FileSystemsTab({
                       <GroupActions
                         menuId={`tars-group-actions-${link.id}`}
                         isBusy={isBusy}
+                        isCanceling={isCanceling(link)}
                         downloadsReady={downloads.loaded}
                         onView={() => setViewing(link)}
                         onSync={() => setSyncing(link)}
@@ -434,6 +455,7 @@ export default function FileSystemsTab({
                         onSetDownload={() => setDownloading(link)}
                         onReprocess={() => setReprocessingGroup(link)}
                         onRebuild={() => setRebuilding(link)}
+                        onCancelImport={() => setCanceling(link)}
                         onUnlink={() => setUnlinking(link)}
                       />
                     </td>
@@ -520,6 +542,28 @@ export default function FileSystemsTab({
             setConfirmingBatch(false);
           }}
           onClose={() => setConfirmingBatch(false)}
+        />
+      )}
+
+      {canceling != null && (
+        <ConfirmDialog
+          title={localize('com_ui_tars_kb_ds_cancel_import')}
+          message={localize('com_ui_tars_kb_ds_cancel_confirm', {
+            0: titleOf(canceling),
+            1: String(progress.get(canceling.id)?.done ?? 0),
+            2: String(progress.get(canceling.id)?.total ?? 0),
+          })}
+          note={localize('com_ui_tars_kb_ds_cancel_note')}
+          confirmLabel={localize('com_ui_tars_kb_ds_cancel_action')}
+          destructive
+          isBusy={cancelMutation.isLoading}
+          onConfirm={() =>
+            cancelMutation.mutate({
+              fileSystemId: canceling.dataset_file_system_id,
+              associationId: canceling.id,
+            })
+          }
+          onClose={() => setCanceling(null)}
         />
       )}
 
@@ -627,6 +671,7 @@ export default function FileSystemsTab({
           onEdit={() => setEditing(viewing)}
           onReprocessGroup={() => setReprocessingGroup(viewing)}
           onRebuild={() => setRebuilding(viewing)}
+          onCancelImport={() => setCanceling(viewing)}
           onUnlink={() => setUnlinking(viewing)}
           onViewChunks={onViewChunks}
           onClose={() => setViewing(null)}

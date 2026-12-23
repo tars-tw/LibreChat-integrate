@@ -1,4 +1,4 @@
-import { TARS_FILE_SERVER_TIMEOUT } from 'librechat-data-provider';
+import { TARS_FILE_SERVER_TIMEOUT, TARS_FILE_SYSTEM_LINK_CANCELING } from 'librechat-data-provider';
 import type {
   TTarsDocumentFailureReason,
   TTarsFileSystemFileListing,
@@ -113,6 +113,26 @@ export const enabledStatusMeta = (status: number | null | undefined): StatusMeta
         labelKey: 'com_ui_tars_kb_ds_disabled',
         className: 'bg-surface-tertiary text-text-secondary',
       };
+
+export const isCanceling = (link: Pick<TTarsDatasetFileSystemLink, 'status'>): boolean =>
+  link.status === TARS_FILE_SYSTEM_LINK_CANCELING;
+
+/** A document group also shows work pwc_tars is doing on it: importing, or clearing a canceled import. */
+export const fileSystemStatusMeta = (
+  link: Pick<TTarsDatasetFileSystemLink, 'status' | 'is_importing'>,
+): StatusMeta => {
+  if (isCanceling(link)) {
+    return {
+      labelKey: 'com_ui_tars_kb_ds_canceling',
+      className: 'bg-pwc-danger/10 text-pwc-danger',
+      spinning: true,
+    };
+  }
+  if (link.is_importing === true) {
+    return { ...STATUS_META[DOC_STATUS.processing], labelKey: 'com_ui_tars_kb_ds_importing' };
+  }
+  return enabledStatusMeta(link.status);
+};
 
 /** Matches the name filter on every tab: case-insensitive, name only. */
 export const matchesName = (name: string | null | undefined, search: string): boolean => {
