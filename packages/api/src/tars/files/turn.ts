@@ -47,10 +47,24 @@ export interface TarsTurnFiles {
    */
   loadFileInput: () => Promise<string>;
   /**
+   * One attachment's whole extracted text, for paging through what the prompt cut; null for
+   * a file outside this turn's reach, an image, a spreadsheet, or one without extracted text.
+   */
+  readAttachmentText: (fileId: string) => Promise<TarsAttachmentText | null>;
+  /** The `file_id`s `readAttachmentText` may read, so a cut names the tool only for these. */
+  readableFileIds: ReadonlySet<string>;
+  /**
    * The runtime-context block listing the charts and files TARS tools
    * generated earlier in the thread; null when there are none.
    */
   generatedFilesContext: string | null;
+}
+
+/** An attachment's extracted text as `readAttachmentText` returns it. */
+export interface TarsAttachmentText {
+  fileId: string;
+  filename: string;
+  text: string;
 }
 
 export interface TarsTurnFilesSource {
@@ -78,6 +92,8 @@ const EMPTY: TarsTurnFiles = {
   otherFiles: [],
   attachments: [],
   loadFileInput: async () => '',
+  readAttachmentText: async () => null,
+  readableFileIds: new Set(),
   generatedFilesContext: null,
 };
 
@@ -160,6 +176,17 @@ export async function resolveTarsTurnFiles(source: TarsTurnFilesSource): Promise
       .filter(Boolean)
       .join('\n\n');
   };
+  const readable = new Map(
+    [...textFiles, ...providerFiles, ...otherFiles].map((file) => [file.id, file.filename]),
+  );
+  const readAttachmentText = async (fileId: string): Promise<TarsAttachmentText | null> => {
+    const filename = readable.get(fileId);
+    if (filename == null) {
+      return null;
+    }
+    const [file] = await source.findOwnedFiles([fileId], true);
+    return file?.text ? { fileId, filename, text: file.text } : null;
+  };
   return {
     dataFiles,
     textFiles,
@@ -168,6 +195,8 @@ export async function resolveTarsTurnFiles(source: TarsTurnFilesSource): Promise
     otherFiles,
     attachments,
     loadFileInput,
+    readAttachmentText,
+    readableFileIds: new Set(readable.keys()),
     generatedFilesContext,
   };
 }

@@ -16,6 +16,10 @@ const PRESLICE_CHARS_PER_TOKEN = 8;
 export interface FileTextBudget {
   totalTokens: number;
   perFileTokens: number;
+  /** Files whose cut notice points at `read_attachment_text` (`longFiles.pagedRead`). */
+  pageableFileIds?: ReadonlySet<string>;
+  /** Whether paging is on, so a cut's log also reports a file that cannot be paged. */
+  pagedRead?: boolean;
 }
 
 export interface BudgetedFileText {
@@ -41,6 +45,11 @@ export interface FileTextCandidate {
 /** Whether long attachments are fitted to the model instead of refusing the turn. */
 export function isLongFilesEnabled(fileConfig?: Pick<FileConfig, 'longFiles'> | null): boolean {
   return fileConfig?.longFiles?.enabled === true;
+}
+
+/** Whether a cut file may be paged through with `read_attachment_text`. */
+export function isPagedReadEnabled(fileConfig?: Pick<FileConfig, 'longFiles'> | null): boolean {
+  return isLongFilesEnabled(fileConfig) && fileConfig?.longFiles?.pagedRead === true;
 }
 
 /** A context window a budget can be taken from: finite and positive. */
@@ -123,13 +132,18 @@ export function allocateTokenBudget(
   return limits;
 }
 
-/** Tells the model, in the text itself, that only the start of a file was included. */
+/** Tells the model, in the text itself, that only the start of a file was included, and with
+ *  `pagedFileId` where `read_attachment_text` picks up the rest. */
 export function formatTruncationNotice(
   filename: string,
   keptChars: number,
   totalChars: number,
+  pagedFileId?: string | null,
 ): string {
-  return `\n\n[Truncated: "${filename}" is too long for the model's context window; only the first ${keptChars} of ${totalChars} characters are included.]`;
+  const paging = pagedFileId
+    ? ` To read the rest, call read_attachment_text with file_id="${pagedFileId}" and offset=${keptChars}. To find something in it, pass query with keywords instead.`
+    : '';
+  return `\n\n[Truncated: "${filename}" is too long for the model's context window; only the first ${keptChars} of ${totalChars} characters are included.${paging}]`;
 }
 
 /**
@@ -139,6 +153,42 @@ export function formatTruncationNotice(
 export function formatTruncationRange(keptChars: number, totalChars: number): string {
   const percent = totalChars > 0 ? ((keptChars / totalChars) * 100).toFixed(1) : '0.0';
   return `kept chars [0, ${keptChars}) of ${totalChars}, dropped [${keptChars}, ${totalChars}) (${totalChars - keptChars} chars; ${percent}% kept)`;
+}
+
+/**
+ * Logs where paging resumes after a cut, or that the rest cannot be paged to. A line of its own:
+ * the debug log clips long messages, and a cut's own line already fills one.
+ */
+export function logPagedRead({
+  fileId,
+  keptChars,
+  totalChars,
+  readable,
+}: {
+  fileId?: string | null;
+  keptChars: number;
+  totalChars: number;
+  readable: boolean;
+}): void {
+  const id = `file_id=${fileId || 'unknown'}`;
+  logger.info(
+    readable
+      ? `[paged read] needed: ${id} from offset ${keptChars} of ${totalChars}`
+      : `[paged read] unavailable: ${id} cut at ${keptChars} of ${totalChars}`,
+  );
+}
+
+/** Whether a cut at `index` would split a surrogate pair (a rare Han character, an emoji): half of
+ *  one is not valid text, and a provider may refuse the whole request over it. */
+export function splitsCharacter(text: string, index: number): boolean {
+  const before = text.charCodeAt(index - 1);
+  const after = text.charCodeAt(index);
+  return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
+}
+
+/** How much of `text` a cut at `keptChars` keeps without splitting a character. */
+export function wholeCharacters(text: string, keptChars: number): number {
+  return splitsCharacter(text, keptChars) ? keptChars - 1 : keptChars;
 }
 
 /** The start of `text` that could hold `tokens`, cut before it is tokenized. */
@@ -162,7 +212,7 @@ export async function fitTextsToBudget(
   return Promise.all(
     entries.map(async (entry, index) => {
       const filename = entry.filename || 'document';
-      const fitted =
+      const limited =
         counts[index] <= limits[index]
           ? sliced[index]
           : (
@@ -172,7 +222,12 @@ export async function fitTextsToBudget(
                 tokenCountFn,
               })
             ).text;
+      const fitted = limited.slice(0, wholeCharacters(entry.text, limited.length));
       const truncated = fitted.length < entry.text.length;
+      const pagedFileId =
+        entry.file_id != null && budget.pageableFileIds?.has(entry.file_id)
+          ? entry.file_id
+          : undefined;
       if (truncated) {
         const { fileLabel } = getFileExtractionLogDetails({
           filters,
@@ -183,12 +238,25 @@ export async function fitTextsToBudget(
         logger.info(
           `[fitTextsToBudget] Truncated ${fileLabel}: ${formatTruncationRange(fitted.length, entry.text.length)}; token share ${limits[index]} of ${budget.totalTokens}`,
         );
+        if (budget.pagedRead) {
+          logPagedRead({
+            fileId: entry.file_id,
+            keptChars: fitted.length,
+            totalChars: entry.text.length,
+            readable: pagedFileId != null,
+          });
+        }
       }
       return {
         filename,
         truncated,
         text: truncated
-          ? `${fitted}${formatTruncationNotice(filename, fitted.length, entry.text.length)}`
+          ? `${fitted}${formatTruncationNotice(
+              filename,
+              fitted.length,
+              entry.text.length,
+              pagedFileId,
+            )}`
           : fitted,
       };
     }),

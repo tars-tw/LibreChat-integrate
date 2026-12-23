@@ -18,6 +18,9 @@ import type {
 } from '~/types';
 import {
   presliceForTokens,
+  isPagedReadEnabled,
+  logPagedRead,
+  wholeCharacters,
   formatTruncationRange,
   formatTruncationNotice,
   resolveFileTextBudget,
@@ -33,6 +36,7 @@ import { assertModelBoundContent } from '~/middleware/modelBoundContent';
 import { UninspectableFileError } from '~/protection/files';
 import { processTextWithTokenLimit } from '~/utils/text';
 import { tarsPdfReaderOf } from '~/tars/files/parse';
+import { pageableFileIdsOf } from '~/files/paged';
 import { runGuardedEncode } from './memoryGuard';
 import { countTokens } from '~/utils/tokenizer';
 
@@ -206,10 +210,20 @@ async function toTextBlock(
     });
     limited = tokenLimited.text;
   }
-  const keptChars = limited.length;
+  const keptChars = wholeCharacters(text, limited.length);
+  limited = limited.slice(0, keptChars);
   const truncated = keptChars < text.length;
+  const pagedFileId =
+    text === file.text && pageableFileIdsOf(req, fileConfig)?.has(file.file_id)
+      ? file.file_id
+      : undefined;
   if (budgetTokens != null && truncated) {
-    limited += formatTruncationNotice(file.filename ?? 'document', keptChars, text.length);
+    limited += formatTruncationNotice(
+      file.filename ?? 'document',
+      keptChars,
+      text.length,
+      pagedFileId,
+    );
   }
 
   logger.info(
@@ -219,6 +233,14 @@ async function toTextBlock(
     logger.info(
       `[encodeAndFormatDocuments] Truncated ${fileLabel}: ${formatTruncationRange(keptChars, text.length)}; token limit ${tokenLimit ?? 'none'}`,
     );
+    if (budgetTokens != null && isPagedReadEnabled(fileConfig)) {
+      logPagedRead({
+        fileId: file.file_id,
+        keptChars,
+        totalChars: text.length,
+        readable: pagedFileId != null,
+      });
+    }
   }
   return { type: 'text', text: `File: "${file.filename ?? 'document'}"\n\n${limited}` };
 }

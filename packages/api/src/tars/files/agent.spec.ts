@@ -21,6 +21,8 @@ import type { Agent } from 'librechat-data-provider';
 import type { InitializeAgentDbMethods } from '~/agents/initialize';
 import type { ServerRequest } from '~/types';
 import { initializeAgent } from '~/agents/initialize';
+import { READ_ATTACHMENT_TEXT_TOOL_NAME } from '~/files/paged';
+import * as paged from '~/files/paged';
 
 const REPORT = '/api/tars/static/generate_output/kb/report.xlsx?sig=a';
 const NO_PARENT = String(Constants.NO_PARENT);
@@ -43,7 +45,14 @@ const thread = [
 /** One `initializeAgent` call answering `u2` (child of `a1`), `loadTools` resolving to `loaded`. */
 async function initialize(
   loaded: Record<string, unknown>,
-  overrides: { user?: object; body?: object; config?: object } = {},
+  overrides: {
+    user?: object;
+    body?: object;
+    config?: object;
+    thread?: object[];
+    db?: Partial<InitializeAgentDbMethods>;
+    loadTools?: jest.Mock;
+  } = {},
 ) {
   const agent = {
     id: 'agent-1',
@@ -64,10 +73,11 @@ async function initialize(
     getUserKey: jest.fn().mockResolvedValue('user-1'),
     getUserKeyValues: jest.fn().mockResolvedValue([]),
     updateFilesUsage: jest.fn().mockResolvedValue([]),
-    getMessages: jest.fn().mockResolvedValue(thread),
+    getMessages: jest.fn().mockResolvedValue(overrides.thread ?? thread),
     getRoleByName: jest.fn().mockResolvedValue({
       permissions: { [PermissionTypes.MEMORIES]: { [Permissions.USE]: true } },
     }),
+    ...overrides.db,
   } as unknown as InitializeAgentDbMethods;
 
   return initializeAgent(
@@ -75,7 +85,7 @@ async function initialize(
       req,
       res: {} as import('express').Response,
       agent,
-      loadTools: jest.fn().mockResolvedValue(loaded),
+      loadTools: overrides.loadTools ?? jest.fn().mockResolvedValue(loaded),
       conversationId: 'convo-1',
       parentMessageId: 'a1',
       endpointOption: { endpoint: EModelEndpoint.agents },
@@ -208,5 +218,78 @@ describe('personal memory reaching the agent', () => {
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(result.dynamicToolContextMap?.tars_user_memory).toBeUndefined();
+  });
+});
+
+describe('paging a cut attachment', () => {
+  beforeAll(() => {
+    process.env.TARS_AUTH_URL = 'http://tars.invalid';
+  });
+  afterAll(() => {
+    delete process.env.TARS_AUTH_URL;
+  });
+
+  const withNotes = [
+    { messageId: 'u1', parentMessageId: NO_PARENT, files: [{ file_id: 'notes' }] },
+    { messageId: 'a1', parentMessageId: 'u1' },
+  ];
+  const notes = {
+    file_id: 'notes',
+    filename: 'notes.txt',
+    type: 'text/plain',
+    llmDeliveryPath: 'text',
+  };
+  const pagedConfig = { fileConfig: { longFiles: { enabled: true, pagedRead: true } } };
+
+  async function toolsLoaded(config: object, files: object[]) {
+    const loadTools = jest.fn().mockResolvedValue({ toolDefinitions: [] });
+    const req = await initialize(
+      {},
+      {
+        config,
+        thread: withNotes,
+        loadTools,
+        db: {
+          getFiles: jest.fn(async (filter: { file_id?: { $in?: string[] } }) =>
+            filter?.file_id?.$in ? files : [],
+          ) as unknown as InitializeAgentDbMethods['getFiles'],
+        },
+      },
+    );
+    return { tools: loadTools.mock.calls[0]?.[0]?.tools as string[] | undefined, agent: req };
+  }
+
+  /** Guards the `withReadAttachmentTextTool` seam after the spreadsheet tools in `initializeAgent`. */
+  it('equips read_attachment_text when the thread carries a readable attachment', async () => {
+    const { tools } = await toolsLoaded(pagedConfig, [notes]);
+    expect(tools).toContain(READ_ATTACHMENT_TEXT_TOOL_NAME);
+  });
+
+  /** Guards `notePagedReadWindow` after `addTarsMemoryContext`: pages are sized to these limits. */
+  it("records the agent's window and tool result cap for its pages", async () => {
+    const note = jest.spyOn(paged, 'notePagedReadWindow');
+    try {
+      const { agent } = await toolsLoaded(
+        { ...pagedConfig, endpoints: { all: { maxToolResultChars: 12_345 } } },
+        [notes],
+      );
+      expect(note).toHaveBeenCalledWith(
+        expect.anything(),
+        'agent-1',
+        agent.maxContextTokens,
+        12_345,
+      );
+    } finally {
+      note.mockRestore();
+    }
+  });
+
+  it('leaves it off with paging off or nothing readable in the thread', async () => {
+    expect((await toolsLoaded({}, [notes])).tools ?? []).not.toContain(
+      READ_ATTACHMENT_TEXT_TOOL_NAME,
+    );
+    expect((await toolsLoaded(pagedConfig, [])).tools ?? []).not.toContain(
+      READ_ATTACHMENT_TEXT_TOOL_NAME,
+    );
   });
 });

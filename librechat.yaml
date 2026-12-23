@@ -184,6 +184,15 @@ fileConfig:
   longFiles:
     enabled: true
     contextRatio: 0.5
+    # A cut attachment's notice tells the model to page through or keyword-search the rest with
+    # read_attachment_text, at most pageChars characters a call (default 20000) and never more
+    # than a quarter of the model's context window. Needs TARS_AUTH_URL: the tool reads only the
+    # conversation's own attachments, through the TARS turn files. A keyword search holds the
+    # server while it runs, so it stops after searchTimeoutMs (default 5000) and the model is
+    # told where to go on from.
+    pagedRead: true
+    pageChars: 20000
+    searchTimeoutMs: 5000
   # Per-file token cap (upstream default 100000). With longFiles on, each known model is still
   # bounded by contextRatio of its window; 128000 lets models up to ~256k context use their full
   # 50% share for a single file while keeping a safer ceiling whenever a window is unknown.

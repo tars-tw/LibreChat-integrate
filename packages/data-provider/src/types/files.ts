@@ -90,6 +90,12 @@ export type LongFilesConfig = {
   enabled?: boolean;
   /** Share of each agent's context window the attachment text it cannot prune may take. */
   contextRatio?: number;
+  /** Equips `read_attachment_text` so the model can page through a cut file's remainder. */
+  pagedRead?: boolean;
+  /** Most characters one `read_attachment_text` call returns. */
+  pageChars?: number;
+  /** Milliseconds one `read_attachment_text` keyword search may take. */
+  searchTimeoutMs?: number;
 };
 
 export type FileConfig = {

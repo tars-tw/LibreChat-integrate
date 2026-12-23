@@ -62,6 +62,8 @@ const {
   isFileAuthoringToolDefinition,
   normalizeActionToolName,
   ASK_USER_QUESTION_TOOL_NAME,
+  READ_ATTACHMENT_TEXT_TOOL_NAME,
+  isPagedReadEnabled,
   splitMCPToolKey,
   buildServerNameAliases,
   findShadowedServerNames,
@@ -400,6 +402,7 @@ const nativeTools = new Set([
   Tools.data_query,
   Tools.table_task,
   Tools.memory,
+  READ_ATTACHMENT_TEXT_TOOL_NAME,
 ]);
 
 const mcpServerPinPrefix = `${Constants.mcp_server}${Constants.mcp_delimiter}`;
@@ -623,6 +626,9 @@ async function loadToolDefinitionsWrapper({
     }
     if (tool === ASK_USER_QUESTION_TOOL_NAME) {
       return checkCapability(AgentCapabilities.ask_user_question);
+    }
+    if (tool === READ_ATTACHMENT_TEXT_TOOL_NAME) {
+      return isPagedReadEnabled(req.config?.fileConfig);
     }
     if (isActionTool(tool)) {
       return actionsEnabled;
@@ -1522,6 +1528,8 @@ async function loadAgentTools({
       return checkCapability(AgentCapabilities.memory);
     } else if (tool === ASK_USER_QUESTION_TOOL_NAME) {
       return checkCapability(AgentCapabilities.ask_user_question);
+    } else if (tool === READ_ATTACHMENT_TEXT_TOOL_NAME) {
+      return isPagedReadEnabled(req.config?.fileConfig);
     } else if (isActionTool(tool)) {
       return actionsEnabled;
     } else if (tool?.includes(Constants.mcp_delimiter)) {
