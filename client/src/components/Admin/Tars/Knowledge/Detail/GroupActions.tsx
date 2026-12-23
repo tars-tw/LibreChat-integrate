@@ -8,6 +8,7 @@ import {
   RotateCw,
   RotateCcw,
   RefreshCcw,
+  CircleStop,
   ShieldCheck,
   MoreHorizontal,
 } from 'lucide-react';
@@ -16,11 +17,13 @@ import { useLocalize } from '~/hooks';
 
 /**
  * One document group's actions: view and sync stay as icons, the rest open from 「⋯」 so the
- * row stays narrow enough to need no sideways scroll. Unlinking sits apart, last and in red.
+ * row stays narrow enough to need no sideways scroll. What removes the group's content sits
+ * apart, last and in red.
  */
 export default function GroupActions({
   menuId,
   isBusy,
+  isCanceling,
   downloadsReady,
   onView,
   onSync,
@@ -28,11 +31,14 @@ export default function GroupActions({
   onSetDownload,
   onReprocess,
   onRebuild,
+  onCancelImport,
   onUnlink,
 }: {
   menuId: string;
   /** Another group-wide job is running, so the ones that start a job wait. */
   isBusy: boolean;
+  /** The import was canceled and its content is being removed: nothing else applies to the group. */
+  isCanceling: boolean;
   downloadsReady: boolean;
   onView: () => void;
   onSync: () => void;
@@ -40,6 +46,7 @@ export default function GroupActions({
   onSetDownload: () => void;
   onReprocess: () => void;
   onRebuild: () => void;
+  onCancelImport: () => void;
   onUnlink: () => void;
 }) {
   const localize = useLocalize();
@@ -52,13 +59,14 @@ export default function GroupActions({
       label: localize('com_ui_tars_kb_level_set'),
       icon: <ShieldCheck aria-hidden />,
       onClick: onSetLevel,
+      disabled: isCanceling,
     },
     {
       id: 'download',
       label: localize('com_ui_tars_kb_dl_set'),
       icon: <Download aria-hidden />,
       onClick: onSetDownload,
-      disabled: !downloadsReady,
+      disabled: !downloadsReady || isCanceling,
     },
     { separate: true },
     {
@@ -66,21 +74,30 @@ export default function GroupActions({
       label: localize('com_ui_tars_kb_ds_reprocess_group'),
       icon: <RotateCw aria-hidden />,
       onClick: onReprocess,
-      disabled: isBusy,
+      disabled: isBusy || isCanceling,
     },
     {
       id: 'rebuild',
       label: localize('com_ui_tars_kb_ds_rebuild'),
       icon: <RotateCcw aria-hidden />,
       onClick: onRebuild,
-      disabled: isBusy,
+      disabled: isBusy || isCanceling,
     },
     { separate: true },
+    {
+      id: 'cancel',
+      label: localize('com_ui_tars_kb_ds_cancel_import'),
+      icon: <CircleStop aria-hidden />,
+      onClick: onCancelImport,
+      disabled: isCanceling,
+      className: 'text-text-destructive',
+    },
     {
       id: 'unlink',
       label: localize('com_ui_tars_kb_ds_unlink'),
       icon: <Unlink aria-hidden />,
       onClick: onUnlink,
+      disabled: isCanceling,
       className: 'text-text-destructive',
     },
   ];
@@ -99,7 +116,7 @@ export default function GroupActions({
       <Button
         variant="ghost"
         size="icon-xs"
-        disabled={isBusy}
+        disabled={isBusy || isCanceling}
         onClick={onSync}
         aria-label={localize('com_ui_tars_kb_ds_sync')}
         title={localize('com_ui_tars_kb_ds_sync')}
