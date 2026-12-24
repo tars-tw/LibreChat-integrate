@@ -654,6 +654,12 @@ const defaultContextCharLimit = 1_000_000;
 /** Default share of an agent's context window one message's attachment text may take. */
 export const DEFAULT_LONG_FILES_CONTEXT_RATIO = 0.5;
 
+/** Default characters one `read_attachment_text` call returns under `longFiles.pagedRead`. */
+export const DEFAULT_LONG_FILES_PAGE_CHARS = 20_000;
+
+/** Default time one `read_attachment_text` keyword search may take. */
+export const DEFAULT_LONG_FILES_SEARCH_TIMEOUT_MS = 5000;
+
 const agentsFileConfig = {
   fileLimit: 10,
   fileSizeLimit: defaultSizeLimit,
@@ -714,6 +720,9 @@ export const fileConfig = {
   longFiles: {
     enabled: false,
     contextRatio: DEFAULT_LONG_FILES_CONTEXT_RATIO,
+    pagedRead: false,
+    pageChars: DEFAULT_LONG_FILES_PAGE_CHARS,
+    searchTimeoutMs: DEFAULT_LONG_FILES_SEARCH_TIMEOUT_MS,
   },
   clientImageResize: {
     enabled: false,
@@ -812,6 +821,15 @@ export type PdfPageCountLimits = z.output<typeof pdfPageCountSchema>;
 export const longFilesConfigSchema = z.object({
   enabled: z.boolean().optional(),
   contextRatio: z.number().gt(0).max(1).optional(),
+  /** Equips `read_attachment_text`, so the model can page through the part of a cut file the
+   *  prompt left out. */
+  pagedRead: z.boolean().optional(),
+  /** Most characters one `read_attachment_text` call returns; a page is also held to a quarter
+   *  of the reading agent's context window. */
+  pageChars: z.number().int().min(1000).max(200_000).optional(),
+  /** Time one keyword search may take, during which it holds the event loop; past it, the search
+   *  returns what it has found and the offset to go on from. */
+  searchTimeoutMs: z.number().int().min(100).max(30_000).optional(),
 });
 
 export const fileConfigSchema = z.object({

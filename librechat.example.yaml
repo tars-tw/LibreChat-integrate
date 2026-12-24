@@ -2139,6 +2139,12 @@ endpoints:
 #   longFiles:
 #     enabled: false
 #     contextRatio: 0.5
+#     # Let the model page through or keyword-search the rest of a cut attachment with
+#     # read_attachment_text. Needs TARS_AUTH_URL, and models that support tool calling: any
+#     # conversation with a document attached carries the tool.
+#     pagedRead: false
+#     pageChars: 20000  # Most characters one call returns (1000-200000), also held to a quarter of the model's context window
+#     searchTimeoutMs: 5000  # Longest one keyword search runs, in ms (100-30000); past it, the model gets the matches so far and where to go on from
 #   endpoints:
 #     agents:
 #       fileLimit: 10

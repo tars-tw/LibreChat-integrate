@@ -9,6 +9,7 @@ import {
   Wrench,
   BookOpen,
   Database,
+  FileText,
   Workflow,
   FileOutput,
   ListChecks,
@@ -25,7 +26,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { TOptions } from 'i18next';
 import type { TranslationKeys } from '~/hooks';
 
-/** pwc_tars agent tools by their pwc_tars name; the audit trace names them the same way. */
+/** pwc_tars agent tools by their pwc_tars name, and LibreChat's `read_attachment_text`; the audit
+ *  trace names them the same way. */
 export const TOOL_LABEL_KEYS: Record<string, TranslationKeys> = {
   knowledge_search: 'com_ui_tars_trace_tool_knowledge_search',
   sql_schema: 'com_ui_tars_trace_tool_sql_schema',
@@ -41,6 +43,7 @@ export const TOOL_LABEL_KEYS: Record<string, TranslationKeys> = {
   todo_write: 'com_ui_tars_trace_tool_todo_write',
   ask_user: 'com_ui_tars_trace_tool_ask_user',
   langflow_run: 'com_ui_tars_trace_tool_langflow_run',
+  read_attachment_text: 'com_ui_tool_name_read_attachment_text',
 };
 
 export const TOOL_ICONS: Record<string, LucideIcon> = {
@@ -58,6 +61,7 @@ export const TOOL_ICONS: Record<string, LucideIcon> = {
   todo_write: ListChecks,
   ask_user: MessageSquareText,
   langflow_run: Workflow,
+  read_attachment_text: FileText,
 };
 
 /**

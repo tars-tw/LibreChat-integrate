@@ -6,6 +6,7 @@ export * from './code';
 export * from './citations';
 export * from './context';
 export * from './budget';
+export * from './paged';
 export * from './windows';
 export * from './deletion';
 export * from './finalize';

@@ -10,6 +10,7 @@ import { ContentFilterError } from '~/middleware/contentFilter';
 import { UninspectableFileError } from '~/protection/files';
 import { usesDocumentTextFallback } from './fallback';
 import { encodeAndFormatDocuments } from './document';
+import * as turnFiles from '~/tars/files/turn';
 
 jest.mock('~/files/validation', () => ({
   ...jest.requireActual('~/files/validation'),
@@ -310,6 +311,74 @@ describe('encodeAndFormatDocuments - supportsFileParts: false text fallback', ()
     expect(unknownWindow.documents).toEqual([
       { type: 'text', text: 'File: "long.pdf"\n\n0123456789abcdefghij' },
     ]);
+  });
+
+  it('names read_attachment_text only for a cut of the stored text the turn can read', async () => {
+    const getTurnFiles = jest.spyOn(turnFiles, 'getTarsTurnFiles');
+    const info = jest.spyOn(logger, 'info').mockImplementation(() => logger);
+    try {
+      const req = createVllmRequest({ longFiles: { enabled: true, pagedRead: true } });
+      const longText = Array.from({ length: 400 }, (_, idx) => `word${idx}`).join(' ');
+      const readable = createFile({ filename: 'mine.pdf', text: longText, textFormat: 'text' });
+      const outside = createFile({ filename: 'other.pdf', text: longText, textFormat: 'text' });
+      const parsed = createFile({ filename: 'parsed.pdf' });
+      mockedGetFileStream.mockResolvedValueOnce({
+        file: parsed,
+        content: buildMinimalPdfBuffer(longText).toString('base64'),
+        metadata: parsed,
+      });
+      getTurnFiles.mockReturnValue({
+        readableFileIds: new Set([readable.file_id, parsed.file_id]),
+      } as unknown as turnFiles.TarsTurnFiles);
+
+      const result = await encodeAndFormatDocuments(
+        req,
+        [readable, outside, parsed],
+        { provider: Providers.OPENAI, endpoint: 'vLLM', contextTokens: 600 },
+        mockStrategyFunctions,
+      );
+
+      const [mine, other, fromBytes] = result.documents as Array<{ text: string }>;
+      const kept = Number(/only the first (\d+) of/.exec(mine.text)?.[1]);
+      expect(mine.text).toContain(
+        `call read_attachment_text with file_id="${readable.file_id}" and offset=${kept}.`,
+      );
+      expect(other.text).toContain('is too long for the model');
+      expect(other.text).not.toContain('read_attachment_text');
+      expect(fromBytes.text).toContain('is too long for the model');
+      expect(fromBytes.text).not.toContain('read_attachment_text');
+      const cuts = info.mock.calls
+        .map(([line]) => String(line))
+        .filter((line) => line.startsWith('[paged read]'));
+      expect(cuts[0]).toContain(
+        `needed: file_id=${readable.file_id} from offset ${kept} of ${longText.length}`,
+      );
+      expect(cuts[1]).toContain(`unavailable: file_id=${outside.file_id}`);
+      expect(cuts[2]).toContain(`unavailable: file_id=${parsed.file_id}`);
+    } finally {
+      info.mockRestore();
+      getTurnFiles.mockRestore();
+    }
+  });
+
+  it('cuts a document before a surrogate pair rather than through it', async () => {
+    const req = createVllmRequest({ longFiles: { enabled: true, pagedRead: true } });
+    for (const lead of ['', 'a']) {
+      const file = createFile({
+        filename: 'rare.pdf',
+        text: `${lead}${'𠮷'.repeat(4000)}`,
+        textFormat: 'text',
+      });
+      const result = await encodeAndFormatDocuments(
+        req,
+        [file],
+        { provider: Providers.OPENAI, endpoint: 'vLLM', contextTokens: 600 },
+        mockStrategyFunctions,
+      );
+      const [{ text }] = result.documents as Array<{ text: string }>;
+      expect(text).toContain('is too long for the model');
+      expect(text.isWellFormed()).toBe(true);
+    }
   });
 
   it('logs the truncated range of a document cut to fit', async () => {

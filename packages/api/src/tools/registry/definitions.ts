@@ -5,6 +5,7 @@ import {
 } from '@librechat/agents';
 import type { ExtendedJsonSchema } from './schema';
 import { AskUserQuestionToolDefinition } from '~/agents/hitl/askUserQuestionTool';
+import { ReadAttachmentTextToolDefinition } from '~/files/paged';
 import { TarsChartToolDefinition } from '~/tars/langflow/chart';
 import { TarsTableToolDefinition } from '~/tars/langflow/table';
 import { TarsDataToolDefinition } from '~/tars/langflow/data';
@@ -477,6 +478,12 @@ const agentToolDefinitions: Record<string, ToolRegistryDefinition> = {
     schema: TarsTableToolDefinition.schema as unknown as ExtendedJsonSchema,
     toolType: 'builtin',
     responseFormat: 'content_and_artifact',
+  },
+  [ReadAttachmentTextToolDefinition.name]: {
+    name: ReadAttachmentTextToolDefinition.name,
+    description: ReadAttachmentTextToolDefinition.description,
+    schema: ReadAttachmentTextToolDefinition.schema as unknown as ExtendedJsonSchema,
+    toolType: 'builtin',
   },
 };
 

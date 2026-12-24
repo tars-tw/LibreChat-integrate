@@ -12,6 +12,7 @@ import type {
   ActionToolDefinition,
   MCPServerTools,
 } from './definitions';
+import { READ_ATTACHMENT_TEXT_TOOL_NAME, ReadAttachmentTextToolDefinition } from '~/files/paged';
 import { loadToolDefinitions, orderMCPServerNames } from './definitions';
 import { toolkitExpansion, toolkitParent } from './toolkits/mapping';
 import * as registryDefinitions from './registry/definitions';
@@ -39,6 +40,16 @@ describe('definitions.ts', () => {
     expect(definition.description).toBe(WebSearchToolDefinition.description);
     expect(definition.description).toMatch(/search/i);
     expect(definition.description.length).toBeLessThanOrEqual(MAX_PROVIDER_TOOL_DESCRIPTION_LENGTH);
+  });
+
+  /** Guards the registry entry: without it the load skips the tool with no error, while a cut
+   *  attachment's notice still tells the model to call it. */
+  it('registers read_attachment_text', () => {
+    expect(registryDefinitions.getToolDefinition(READ_ATTACHMENT_TEXT_TOOL_NAME)).toMatchObject({
+      name: READ_ATTACHMENT_TEXT_TOOL_NAME,
+      description: ReadAttachmentTextToolDefinition.description,
+      schema: ReadAttachmentTextToolDefinition.schema,
+    });
   });
 
   describe('loadToolDefinitions', () => {
