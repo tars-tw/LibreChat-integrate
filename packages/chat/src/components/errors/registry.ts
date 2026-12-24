@@ -34,6 +34,7 @@ function errorRenderers(): Record<string, ErrorRenderer> {
     [ErrorTypes.ENDPOINT_MODELS_NOT_LOADED]: ModelError,
     [ErrorTypes.UPSTREAM_MODEL_ERROR]: ModelError,
     [ErrorTypes.CODE_WORKSPACE_UNAVAILABLE]: ModelError,
+    [ErrorTypes.TARS_TOKEN_QUOTA]: ModelError,
     [ViolationTypes.ILLEGAL_MODEL_REQUEST]: ModelError,
     [ErrorTypes.REFUSAL]: ProviderError,
     [ErrorTypes.GOOGLE_ERROR]: ProviderError,

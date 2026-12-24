@@ -1,6 +1,6 @@
 import path from 'path';
 import { Providers } from '@librechat/agents';
-import { EModelEndpoint, AuthKeys } from 'librechat-data-provider';
+import { EModelEndpoint, AuthKeys, isSensitiveEnvVar } from 'librechat-data-provider';
 import type {
   InitializeResultBase,
   GoogleConfigOptions,
@@ -101,7 +101,7 @@ export async function initializeGoogle(
 ): Promise<InitializeResultBase> {
   const { endpoint, model_parameters, db } = params;
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
-  const { GOOGLE_REVERSE_PROXY, GOOGLE_AUTH_HEADER, PROXY } = process.env;
+  const { GOOGLE_AUTH_HEADER, PROXY } = process.env;
   const modelName = typeof model_parameters?.model === 'string' ? model_parameters.model : '';
   /**
    * pwc_tars models are LiteLLM models, reached on the Gemini API protocol, `(enterprise)`
@@ -196,7 +196,8 @@ export async function initializeGoogle(
     : undefined;
 
   clientOptions = {
-    reverseProxyUrl: liteLLMRoute?.baseURL ?? GOOGLE_REVERSE_PROXY ?? undefined,
+    reverseProxyUrl:
+      liteLLMRoute?.baseURL ?? resolveGoogleBaseURL(googleConfig?.baseURL, process.env),
     authHeader: liteLLMRoute ? false : (isEnabled(GOOGLE_AUTH_HEADER) ?? undefined),
     proxy: PROXY ?? undefined,
     ...(headers && { headers }),

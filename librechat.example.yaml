@@ -136,6 +136,10 @@ projects:
 #     contextTimeoutMs: 6000   # how long a turn waits for the recall (500-30000 ms)
 #     panelRefreshMs: 30000    # how often an open panel re-reads the list (0-3600000 ms, 0 = off)
 #     writeTimeoutMs: 60000    # how long adding, editing, deleting or clearing waits for pwc_tars (5000-300000 ms)
+#   # Token 額度 set in pwc_tars, checked by the server before a model is called.
+#   tokenQuota:
+#     enabled: true            # false leaves only the composer's own check
+#     timeoutMs: 5000          # how long a turn waits for pwc_tars; past it the turn goes on unchecked (500-30000 ms)
 #   # Chat mirrors and token usage reports that failed while pwc_tars was down, resent by the leader.
 #   outbox:
 #     enabled: true            # false only logs a failed write
@@ -146,6 +150,7 @@ projects:
 #   # Admin UI; 模型管理 links there and only assigns who may use each model.
 #   litellm:
 #     adminUrl: 'https://litellm.example.com/ui'   # as an admin's browser reaches it
+#     modelRefreshMs: 60000    # how often an open page checks for new models (0-3600000 ms, 0 = off)
 
 # Langfuse connections are managed through Settings > Langfuse when available.
 # That flow verifies the credentials and stores the secret key encrypted; do not

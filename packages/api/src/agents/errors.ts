@@ -11,6 +11,7 @@ import { PreflightError } from '~/agents/authority/readiness';
 import { AGENT_TOOL_OPTIONS_LIMIT_EXCEEDED } from './options';
 import { OboTokenResolutionError } from '~/mcp/oauth/obo';
 import { getRunRefusal } from '~/stream/admission';
+import { TarsTokenQuotaError } from '~/tars/quota';
 import { SdkAgentRuntimeError } from './sdk';
 import { A2ARunError } from './a2a/errors';
 
@@ -123,6 +124,7 @@ export function isFatalAgentInitializationError(
   const code = getErrorCode(error);
   return (
     error instanceof RunGrantPolicyError ||
+    error instanceof TarsTokenQuotaError ||
     // A strict run refused because an MCP server it needs did not load.
     error instanceof PreflightError ||
     // What the agent is bound to was refused, and an answer without it would look like its own.
@@ -448,7 +450,8 @@ export function getAgentErrorMetadata(
   | {
       status?: number;
       code?: string;
-      type?: AgentRunBalanceError['type'];
+      type?: AgentRunBalanceError['type'] | TarsTokenQuotaError['type'];
+      info?: string;
       retryable?: boolean;
     }
   | undefined {
@@ -457,6 +460,9 @@ export function getAgentErrorMetadata(
   }
   if (error instanceof AgentRunBalanceError) {
     return { status: error.status, code: error.code, type: error.type };
+  }
+  if (error instanceof TarsTokenQuotaError) {
+    return { status: error.status, code: error.code, type: error.type, info: error.info };
   }
   // Fixed host refusal code; names no submitted content so a content policy keeps it.
   if (error instanceof CodeInterpreterSpreadsheetUnavailableError) {

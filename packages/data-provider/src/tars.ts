@@ -1141,6 +1141,9 @@ export const tarsConfigSchema = z.object({
       /** LiteLLM's Admin UI as an admin's browser reaches it (e.g. `https://litellm.example.com/ui`);
        *  模型管理 links there. Unset, the page only says where models are managed. */
       adminUrl: z.string().url().optional(),
+      /** How often an open page asks whether the gateway's models changed, to show a new model
+       *  without a reload. `0` turns it off. */
+      modelRefreshMs: z.number().int().min(0).max(3600000).default(60000),
     })
     .prefault({}),
   /** pwc_tars's personal memory (Memory Assist): recalled before each turn, updated after it. */
@@ -1174,6 +1177,15 @@ export const tarsConfigSchema = z.object({
         .min(60000)
         .max(30 * 24 * 60 * 60 * 1000)
         .default(7 * 24 * 60 * 60 * 1000),
+    })
+    .prefault({}),
+  /** The pwc_tars token quotas (Token 額度), checked before a model is called. Off, only the
+   *  composer refuses a user over quota and a direct API call goes through. */
+  tokenQuota: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** How long a turn waits for pwc_tars; past it the turn goes on unchecked. */
+      timeoutMs: z.number().int().min(500).max(30000).default(5000),
     })
     .prefault({}),
   /** Enterprise file decryption integration (single global API configured in pwc_tars). */
@@ -1218,6 +1230,7 @@ export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflo
 export type TTarsReplayFilesConfig = z.infer<typeof tarsConfigSchema>['replayFiles'];
 export type TTarsConfig = z.infer<typeof tarsConfigSchema>;
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
+export type TTarsTokenQuotaConfig = z.infer<typeof tarsConfigSchema>['tokenQuota'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
 export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];
 export type TTarsLiteLLMConfig = z.infer<typeof tarsConfigSchema>['litellm'];
@@ -1567,3 +1580,32 @@ export const MCP_WORKFLOW_FILE_META_KEY = 'tars/workflowFile';
 
 /** Request header LibreChat adds to Workflow MCP servers when it can fetch output files over HTTP. */
 export const TARS_WORKFLOW_OUTPUT_FILE_REF_HEADER = 'x-tars-output-file-ref';
+
+/** The providers pwc_tars keeps a token quota for, by their display names. */
+export const TARS_TOKEN_PROVIDER_LABELS = {
+  openai: 'OpenAI',
+  gemini: 'Gemini',
+  anthropic: 'Anthropic',
+} as const;
+
+export type TTarsMeteredProvider = keyof typeof TARS_TOKEN_PROVIDER_LABELS;
+
+/** The quota a model spends, by the same rule as pwc_tars's `resolve_provider`; null when none. */
+export function resolveTarsTokenProvider(
+  model: string | null | undefined,
+): TTarsMeteredProvider | null {
+  const name = model?.toLowerCase();
+  if (!name) {
+    return null;
+  }
+  if (name.includes('gemini')) {
+    return 'gemini';
+  }
+  if (name.includes('gpt') || name.includes('openai')) {
+    return 'openai';
+  }
+  if (name.includes('claude') || name.includes('anthropic')) {
+    return 'anthropic';
+  }
+  return null;
+}

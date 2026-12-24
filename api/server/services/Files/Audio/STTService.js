@@ -164,16 +164,17 @@ class STTService {
 
     const [provider, schema] = resolved;
     logger.debug(`[STT] Using provider "${provider}" for endpoint "${endpoint ?? '(none)'}"`);
+    const transport = getSpeechTransport(appConfig, 'stt', provider);
     const routed = await routeSpeechThroughTarsLiteLLM(
       provider,
       schema,
-      sttSchema.allowedAddresses,
+      transport,
       req?.user?.tarsId,
     );
     if (routed) {
-      return [provider, routed.schema, routed.allowedAddresses];
+      return [provider, routed.schema, routed.transport];
     }
-    return [provider, await resolveTarsSchemaApiKey(schema), sttSchema.allowedAddresses];
+    return [provider, await resolveTarsSchemaApiKey(schema), transport];
   }
 
   /**

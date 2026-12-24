@@ -958,6 +958,7 @@ export const tarsUsersImport = () => `${BASE_URL}/api/tars/users/import`;
 export const tarsUsersImportTemplate = () => `${BASE_URL}/api/tars/users/import-template`;
 export const tarsUsersExportLog = () => `${BASE_URL}/api/tars/users/export-log`;
 export const tarsModels = () => `${BASE_URL}/api/tars/models`;
+export const tarsModelsVersion = () => `${tarsModels()}/version`;
 export const tarsModelProfiles = () => `${BASE_URL}/api/tars/model-profiles`;
 /** GET previews pwc_tars's next copy of LiteLLM's model list, POST makes it now. */
 export const tarsLiteLLMMirror = () => `${BASE_URL}/api/tars/model-profiles/litellm`;

@@ -724,6 +724,72 @@ describe('getTarsUserModelList', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
+  it("serves the user's last list when a refresh fails, and reads again after the TTL", async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(buildResponse(200, modelList(['gpt-4o'])))
+      .mockRejectedValueOnce(new Error('down'))
+      .mockResolvedValueOnce(buildResponse(200, modelList(['o3'])));
+
+    await getTarsUserModelProfileNames('u1');
+    jest.advanceTimersByTime(61_000);
+    await expect(getTarsUserModelProfileNames('u1')).resolves.toEqual(['gpt-4o']);
+    await expect(getTarsUserModelProfileNames('u1')).resolves.toEqual(['gpt-4o']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    jest.advanceTimersByTime(61_000);
+    await expect(getTarsUserModelProfileNames('u1')).resolves.toEqual(['o3']);
+  });
+
+  it('serves the last list while a read is slow, then the answer once it arrives', async () => {
+    jest.useFakeTimers();
+    let answer: (response: Response) => void = () => undefined;
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(buildResponse(200, modelList(['gpt-4o'])))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+
+    await getTarsUserModelProfileNames('u1');
+    jest.advanceTimersByTime(61_000);
+    const during = getTarsUserModelProfileNames('u1');
+    await jest.advanceTimersByTimeAsync(3_000);
+    await expect(during).resolves.toEqual(['gpt-4o']);
+
+    answer(buildResponse(200, modelList(['gpt-4o', 'new-model'])));
+    await jest.advanceTimersByTimeAsync(0);
+    await expect(getTarsUserModelProfileNames('u1')).resolves.toEqual(['gpt-4o', 'new-model']);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('waits for the read when a permission save drops the last list meanwhile', async () => {
+    jest.useFakeTimers();
+    let answer: (response: Response) => void = () => undefined;
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(buildResponse(200, modelList(['gpt-4o'])))
+      .mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+
+    await getTarsUserModelProfileNames('u1');
+    jest.advanceTimersByTime(61_000);
+    const during = getTarsUserModelProfileNames('u1');
+    invalidateTarsUserModelsCache();
+    await jest.advanceTimersByTimeAsync(3_000);
+    answer(buildResponse(200, modelList(['o3'])));
+    await expect(during).resolves.toEqual(['o3']);
+  });
+
+  it('serves no last list once a permission save dropped it', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(buildResponse(200, modelList(['gpt-4o'])))
+      .mockRejectedValue(new Error('down'));
+
+    await getTarsUserModelProfileNames('u1');
+    invalidateTarsUserModelsCache();
+    await expect(getTarsUserModelProfileNames('u1')).rejects.toThrow('down');
+  });
+
   it('throws on a failed fetch and does not cache the failure', async () => {
     const fetchMock = jest
       .spyOn(global, 'fetch')

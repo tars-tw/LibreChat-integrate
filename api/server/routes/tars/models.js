@@ -7,6 +7,7 @@ const {
   saveTarsModelAssignees,
   fetchTarsModelAssignees,
   fetchTarsModelPermissions,
+  getTarsLiteLLMModelsVersion,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsMenuAccess, configMiddleware } = require('~/server/middleware');
 const { relayTarsError } = require('./relay');
@@ -36,6 +37,22 @@ router.get('/models', async (req, res) => {
   } catch (error) {
     logger.error('[GET /api/tars/models] Failed', error);
     return relayTarsError(res, error, 'Failed to fetch pwc_tars model profiles');
+  }
+});
+
+/**
+ * @route GET /api/tars/models/version
+ * @desc A digest of the gateway's model list, which an open page asks for every `refreshMs`
+ *       (`tars.litellm.modelRefreshMs`) and re-reads its model lists when it changes.
+ * @access Authenticated
+ */
+router.get('/models/version', configMiddleware, async (req, res) => {
+  const refreshMs = req.config?.config?.tars?.litellm?.modelRefreshMs ?? 60000;
+  try {
+    return res.json({ version: await getTarsLiteLLMModelsVersion(), refreshMs });
+  } catch (error) {
+    logger.error('[GET /api/tars/models/version] Failed', error);
+    return relayTarsError(res, error, 'Failed to read the TARS-LLM model list');
   }
 });
 

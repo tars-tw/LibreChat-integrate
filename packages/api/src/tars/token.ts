@@ -348,10 +348,11 @@ export interface TarsMyTokenQuota {
 export async function fetchTarsMyTokenQuotas(
   userId: string,
   baseUrl?: string,
+  timeoutMs?: number,
 ): Promise<TarsMyTokenQuota[]> {
   const response = await tarsFetch<TarsEnvelope<TarsMyTokenQuota[]>>(
     `${TOKEN_BASE}/get_my_quotas`,
-    { query: { user_id: userId }, baseUrl },
+    { query: { user_id: userId }, baseUrl, timeoutMs },
   );
   return response.data ?? [];
 }

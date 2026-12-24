@@ -334,11 +334,23 @@ export async function getTarsModelProfileEndpoint(
 
 async function fetchUserModelList(tarsId: string): Promise<TarsModelList> {
   const generation = userProfileGeneration;
-  const rows = await tarsFetch<TarsModelListEntry[]>(USER_MODEL_LIST_PATH, {
-    query: { user_id: tarsId },
-    timeoutMs: FETCH_TIMEOUT_MS,
-  });
-  const list = toModelList(USER_MODEL_LIST_PATH, rows);
+  const held = userProfileCache.get(tarsId);
+  let list: TarsModelList;
+  try {
+    const rows = await tarsFetch<TarsModelListEntry[]>(USER_MODEL_LIST_PATH, {
+      query: { user_id: tarsId },
+    });
+    list = toModelList(USER_MODEL_LIST_PATH, rows);
+  } catch (error) {
+    if (!held || generation !== userProfileGeneration) {
+      throw error;
+    }
+    logger.warn(
+      `[TarsModelProfiles] Failed to refresh the models of user ${tarsId}; serving the last list`,
+      error,
+    );
+    list = { names: held.names, labels: held.labels };
+  }
   if (generation === userProfileGeneration) {
     userProfileCache.set(tarsId, { ...list, at: Date.now() });
   }
@@ -351,8 +363,8 @@ async function fetchUserModelList(tarsId: string): Promise<TarsModelList> {
  * plus those assigned to the user or one of their active groups; admins get every
  * model). Read per user through a TTL cache with one shared in-flight fetch per user.
  * An account with no pwc_tars link keeps the global list, and null still means "no
- * restriction" when TARS is unconfigured. A failed fetch throws — pwc_tars being down
- * already locks users out of logging in, so there is no stale list to fall back on.
+ * restriction" when TARS is unconfigured. A slow or failed fetch serves the user's last list,
+ * which a permission change made here drops, and a failed one throws when there is none.
  * `labels` carries the display names of those models, for the selectors to show.
  */
 export async function getTarsUserModelList(
@@ -369,11 +381,31 @@ export async function getTarsUserModelList(
   return { models: names, labels };
 }
 
-function readUserModelList(tarsId: string): Promise<TarsModelList> {
+/**
+ * The user's list, from the cache within its TTL. Past it, a pwc_tars slower than
+ * `FETCH_TIMEOUT_MS` is answered with the last list while the read goes on, so its answer is
+ * there for the next request; with no last list the read is waited for.
+ */
+async function readUserModelList(tarsId: string): Promise<TarsModelList> {
   const cached = userProfileCache.get(tarsId);
   if (cached && Date.now() - cached.at < PROFILE_CACHE_TTL_MS) {
-    return Promise.resolve(cached);
+    return cached;
   }
+  const request = requestUserModelList(tarsId);
+  if (!cached) {
+    return request;
+  }
+  let timer: NodeJS.Timeout | undefined;
+  const slow = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), FETCH_TIMEOUT_MS);
+  });
+  const list = await Promise.race([request.catch(() => null), slow]);
+  clearTimeout(timer);
+  /** An admin edit may have dropped the last list meanwhile; then only the read can answer. */
+  return list ?? userProfileCache.get(tarsId) ?? request;
+}
+
+function requestUserModelList(tarsId: string): Promise<TarsModelList> {
   const inflight = userProfileInflight.get(tarsId);
   if (inflight) {
     return inflight;

@@ -24,6 +24,7 @@ import { ARTIFACT_TOOLS_MARKER, isArtifactToolsConfigured } from '~/exhibit/tool
 import { isCodeEnvironmentSelectionEnabled } from '~/code/protocol';
 import { getServingConfig } from '~/agents/a2a/server/config';
 import { getAppConfigOptionsFromUser } from '~/app/service';
+import { listA2AAgents } from '~/agents/a2a/context';
 import { getResponsesApiRouting } from './responses';
 
 type PartialEndpointEntry = Partial<TConfig> & Record<string, unknown>;

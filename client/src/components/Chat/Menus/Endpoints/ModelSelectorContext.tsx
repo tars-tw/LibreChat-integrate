@@ -17,6 +17,7 @@ import {
 } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { Endpoint, SelectedValues } from '~/common';
+import type { ModelsNotice } from './notice';
 import {
   useGetEndpointsQuery,
   useListAgentsQuery,
@@ -38,6 +39,7 @@ import { useCatalogReady } from '~/hooks/useCatalogWarmup';
 import { filterItems, getModelName } from './utils';
 import useModelSpecs from '~/hooks/Agents/specs';
 import useEndpointFallback from './fallback';
+import { getModelsNotice } from './notice';
 import { pickModelNames } from './labels';
 import store from '~/store';
 
@@ -50,6 +52,8 @@ type ModelSelectorContextType = {
   // LibreChat
   modelSpecs: t.TModelSpec[];
   mappedEndpoints: Endpoint[];
+  /** Set while the models this user may pick are unknown: no model is offered then. */
+  modelsNotice: ModelsNotice;
   agentsEndpoint: Endpoint | undefined;
   agentsMap: t.TAgentsMap | undefined;
   endpointsConfig: t.TEndpointsConfig;
@@ -125,7 +129,12 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     only,
   });
 
-  const { data: tarsAllowedModels, isLoading: tarsModelsLoading } = useTarsAllowedModelsQuery();
+  const { data: tarsAllowedModels, isError: tarsModelsFailed } = useTarsAllowedModelsQuery();
+  const modelsNotice = getModelsNotice({
+    enabled: startupConfig?.tarsAuth === true,
+    known: tarsAllowedModels !== undefined,
+    failed: tarsModelsFailed,
+  });
   const { data: tarsModelLabels } = useTarsModelLabelsQuery();
   const tarsAllowedSet = useMemo(() => {
     if (!tarsAllowedModels) {
@@ -403,7 +412,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   ]);
 
   useEndpointFallback({
-    enabled: startupConfig?.tarsAuth === true && !onSelectModel && !spec && !tarsModelsLoading,
+    enabled: startupConfig?.tarsAuth === true && !onSelectModel && !spec && modelsNotice == null,
     endpoint,
     endpoints: mappedEndpoints,
     onSelect: handleSelectModel,
@@ -419,6 +428,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      modelsNotice,
       agentsEndpoint,
       endpointsConfig,
       viewerName,
@@ -439,6 +449,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      modelsNotice,
       agentsEndpoint,
       endpointsConfig,
       viewerName,

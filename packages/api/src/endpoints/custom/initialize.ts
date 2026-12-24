@@ -21,6 +21,7 @@ import {
   routeOpenAIConfigThroughTarsLiteLLM,
   routeAnthropicConfigThroughTarsLiteLLM,
 } from '~/tars/litellm';
+import { assertStoredAddress, getEndpointURLs, isStoredEndpoint } from '~/endpoints/address';
 import { isTarsLocalEndpoint, resolveTarsLocalModelBaseURL } from '~/tars/models';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { parseTarsConfigRef, resolveTarsConfigValue } from '~/tars/sysconfig';

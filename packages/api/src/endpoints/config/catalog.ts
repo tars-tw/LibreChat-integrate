@@ -2,7 +2,7 @@ import { logger } from '@librechat/data-schemas';
 import { EModelEndpoint, getEnabledEndpoints } from 'librechat-data-provider';
 import type { TConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
-import type { ServerRequest } from '~/types';
+import type { TurnCaller } from '~/agents/scope';
 import { withTarsGatewayEndpoints } from '~/tars/litellm';
 import { getSafeErrorMetadata } from '~/utils/errors';
 

@@ -22,6 +22,7 @@ import type { InitializeAgentDbMethods } from '~/agents/initialize';
 import type { ServerRequest } from '~/types';
 import { initializeAgent } from '~/agents/initialize';
 import { READ_ATTACHMENT_TEXT_TOOL_NAME } from '~/files/paged';
+import { TarsTokenQuotaError } from '~/tars/quota';
 import * as paged from '~/files/paged';
 import * as litellm from '~/tars/litellm';
 
@@ -205,7 +206,9 @@ describe('personal memory reaching the agent', () => {
       { user: { tarsId: '42', role: 'USER' }, body: { text: '你記得我喜歡什麼嗎？' } },
     );
 
-    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/memory/context');
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).toContainEqual(
+      expect.stringContaining('/api/memory/context'),
+    );
     expect(result.dynamicToolContextMap?.tars_user_memory).toContain('使用者偏好繁體中文');
   });
 
@@ -255,7 +258,7 @@ describe('personal memory reaching the agent', () => {
   });
 
   it('adds nothing for a user who turned memory off', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch');
+    const fetchMock = recalled('- 偏好繁體中文');
 
     const result = await initialize(
       { toolDefinitions: [] },
@@ -265,8 +268,49 @@ describe('personal memory reaching the agent', () => {
       },
     );
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock.mock.calls.map(([url]) => String(url))).not.toContainEqual(
+      expect.stringContaining('/api/memory'),
+    );
     expect(result.dynamicToolContextMap?.tars_user_memory).toBeUndefined();
+  });
+});
+
+describe('the token quota of the model', () => {
+  beforeAll(() => {
+    process.env.TARS_AUTH_URL = 'http://tars.invalid';
+  });
+  afterAll(() => {
+    delete process.env.TARS_AUTH_URL;
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const spent = (provider: string) =>
+    jest.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [{ provider, limit: 1000, used: 1500, quota_exceeded: true, unlimited: false }],
+      }),
+    } as Response);
+
+  it('refuses the agent, before its tools load, once the quota is spent', async () => {
+    spent('openai');
+    const loadTools = jest.fn().mockResolvedValue({ toolDefinitions: [] });
+
+    await expect(initialize({}, { user: { tarsId: '42' }, loadTools })).rejects.toBeInstanceOf(
+      TarsTokenQuotaError,
+    );
+    expect(loadTools).not.toHaveBeenCalled();
+  });
+
+  it('runs a model whose own provider has quota left', async () => {
+    spent('gemini');
+
+    await expect(
+      initialize({ toolDefinitions: [] }, { user: { tarsId: '42' } }),
+    ).resolves.toBeDefined();
   });
 });
 

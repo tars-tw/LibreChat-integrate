@@ -1,6 +1,6 @@
 import React from 'react';
 import { dataService } from 'librechat-data-provider';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { TStartupConfig } from 'librechat-data-provider';
 import {
@@ -84,6 +84,30 @@ describe('chat-shell TARS queries', () => {
 
     await waitFor(() => expect(result.current.isSuccess).toBe(true));
     expect(result.current.data?.size).toBe(0);
+  });
+
+  it('leaves the whitelist unknown when it cannot be read, and asks again', async () => {
+    jest.useFakeTimers();
+    mockStartupConfig({ tarsAuth: true });
+    getTarsModels.mockRejectedValueOnce(new Error('down'));
+    const { result, unmount } = renderHook(() => useTarsAllowedModelsQuery(), {
+      wrapper: createWrapper(),
+    });
+
+    await waitFor(() => expect(result.current.isError).toBe(true));
+    expect(result.current.data).toBeUndefined();
+
+    await act(async () => {
+      jest.advanceTimersByTime(15_000);
+    });
+    await waitFor(() => expect(result.current.data).toEqual(['gpt-5.4-mini']));
+
+    await act(async () => {
+      jest.advanceTimersByTime(60_000);
+    });
+    expect(getTarsModels).toHaveBeenCalledTimes(2);
+    unmount();
+    jest.useRealTimers();
   });
 
   it('fetches once pwc_tars is configured', async () => {

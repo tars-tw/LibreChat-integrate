@@ -33,6 +33,29 @@ function draw(node: React.ReactNode, host: Partial<MessagePartsHost> = {}) {
 
 const text = (payload: Record<string, unknown>) => JSON.stringify(payload);
 
+describe('a spent TARS token quota', () => {
+  const thrown = { type: ErrorTypes.TARS_TOKEN_QUOTA, info: 'gemini' };
+  /** What the chat route sends and stores for a turn refused before it started. */
+  const refused = {
+    status: 429,
+    code: ErrorTypes.TARS_TOKEN_QUOTA,
+    type: 'insufficient_quota',
+    info: 'gemini',
+    error: text(thrown),
+  };
+
+  it.each([
+    ['refused at its start', refused, 'Gemini'],
+    ['failed mid-run', thrown, 'Gemini'],
+    ['reduced to its code', { type: ErrorTypes.TARS_TOKEN_QUOTA }, 'this model'],
+  ])('is told as the user quota, not a provider key, when %s', (_case, payload, name) => {
+    draw(<ErrorText text={text(payload)} message={row} />);
+    expect(
+      screen.getByText(`The usage quota for ${name} has been reached. Please try again later.`),
+    ).toBeInTheDocument();
+  });
+});
+
 describe('an error with no host members', () => {
   it('states a key failure in the generic sentence and offers no fix', () => {
     draw(<ErrorText text={text({ type: ErrorTypes.NO_USER_KEY })} message={row} />);

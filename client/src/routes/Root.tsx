@@ -43,6 +43,7 @@ import {
   resolveConfiguredSidebarLabels,
 } from '~/store/sidebarLabels';
 import { ComposerHostProvider, appComposerHost } from '~/Providers/ComposerHostContext';
+import { useHealthCheck, useTarsHeartbeat, useTarsModelRefresh } from '~/data-provider';
 import { StreamHostProvider, appStreamHost } from '~/Providers/StreamHostContext';
 import KeyboardShortcutsDialog from '~/components/Nav/KeyboardShortcutsDialog';
 import { SteerHostProvider, appSteerHost } from '~/Providers/SteerHostContext';
@@ -55,7 +56,6 @@ import { MobileDrawerScrim } from '~/components/UnifiedSidebar/mobile';
 import { isWorkspaceRoute } from '~/components/Workspace/presentation';
 import { LeaveHistoryHost } from '~/components/Workspace/Page/guard';
 import AnalyticsConsent from '~/components/System/AnalyticsConsent';
-import { useHealthCheck, useTarsHeartbeat } from '~/data-provider';
 import useKeyboardShortcuts from '~/hooks/useKeyboardShortcuts';
 import useDrawerDismiss from '~/hooks/Nav/useDrawerDismiss';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
@@ -156,6 +156,7 @@ function RootLayout() {
 
   useHealthCheck(isAuthenticated);
   useTarsHeartbeat(isAuthenticated);
+  useTarsModelRefresh(isAuthenticated);
 
   const agentsMap = useAgentsMap({ isAuthenticated });
   const fileMap = useFileMap({ isAuthenticated });

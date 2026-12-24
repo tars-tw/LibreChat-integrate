@@ -55,6 +55,7 @@ export * from './syslogs';
 export * from './tickets';
 export * from './tools';
 export * from './token';
+export * from './quota';
 export * from './trace';
 export * from './usage';
 export * from './usageReport';

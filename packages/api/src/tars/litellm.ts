@@ -1,6 +1,7 @@
+import { createHash } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import type { TTokenConfigMap, TCustomConfig, TEndpoint } from 'librechat-data-provider';
-import type { InitializeResultBase, TokenConfig } from '~/types';
+import type { InitializeResultBase, SpeechTransport, TokenConfig } from '~/types';
 import { getTarsSysConfigValue } from './sysconfig';
 import { isTarsConfigured } from './client';
 
@@ -336,6 +337,20 @@ async function getGatewayModels(route: TarsLiteLLMRoute): Promise<GatewayModels 
       return models;
     });
   return modelListInflight;
+}
+
+/**
+ * A digest of the gateway's model list (names, providers, limits and prices) that changes when
+ * the list does, whatever order LiteLLM answers in. Null without pwc_tars or while the gateway
+ * cannot be read. Answered from the cached list, so an open page can ask often.
+ */
+export async function getTarsLiteLLMModelsVersion(): Promise<string | null> {
+  const models = await readGatewayModels();
+  if (!models) {
+    return null;
+  }
+  const rows = [...models].sort(([a], [b]) => (a < b ? -1 : 1));
+  return createHash('sha256').update(JSON.stringify(rows)).digest('hex').slice(0, 16);
 }
 
 /** Drops the cached gateway model list. */
@@ -958,11 +973,11 @@ const GATEWAY_SPEECH_LEVELS: Record<string, TarsReasoningLevel | undefined> = { 
 export async function routeSpeechThroughTarsLiteLLM<T extends TarsSpeechSchema>(
   provider: string,
   schema: T,
-  allowedAddresses: string[] | undefined,
+  transport: SpeechTransport | undefined,
   tarsId?: string | null,
 ): Promise<{
   schema: T & Required<Pick<TarsSpeechSchema, 'url' | 'apiKey' | 'headers'>>;
-  allowedAddresses: string[];
+  transport: SpeechTransport;
 } | null> {
   const gatewayURL = GATEWAY_SPEECH_URLS[provider];
   if (!gatewayURL) {
@@ -982,7 +997,10 @@ export async function routeSpeechThroughTarsLiteLLM<T extends TarsSpeechSchema>(
         ...tarsLiteLLMHeaders({ tarsId, level: GATEWAY_SPEECH_LEVELS[provider] }),
       },
     },
-    allowedAddresses: [...(allowedAddresses ?? []), gatewayAddress(route)],
+    transport: {
+      allowedAddresses: [...(transport?.allowedAddresses ?? []), gatewayAddress(route)],
+      operatorHost: true,
+    },
   };
 }
 

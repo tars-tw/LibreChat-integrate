@@ -2502,6 +2502,10 @@ export const getTarsModels = (): Promise<t.TTarsModelsResponse> => {
   return request.get(endpoints.tarsModels());
 };
 
+export const getTarsModelsVersion = (): Promise<t.TTarsModelsVersionResponse> => {
+  return request.get(endpoints.tarsModelsVersion());
+};
+
 export const getTarsModelProfiles = (): Promise<t.TTarsModelProfilesResponse> => {
   return request.get(endpoints.tarsModelProfiles());
 };

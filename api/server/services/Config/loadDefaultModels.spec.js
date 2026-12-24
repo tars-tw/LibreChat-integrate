@@ -89,6 +89,25 @@ describe('loadDefaultModels', () => {
     }
   });
 
+  it('forwards endpoints.google.baseURL to getGoogleModels as reverseProxyUrl', async () => {
+    const config = {
+      endpoints: {
+        [EModelEndpoint.google]: {
+          fetch: true,
+          baseURL: 'https://yaml-google-proxy.example.test',
+        },
+      },
+    };
+    await loadDefaultModels({ ...request, config });
+
+    expect(getGoogleModels).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fetch: true,
+        reverseProxyUrl: 'https://yaml-google-proxy.example.test',
+      }),
+    );
+  });
+
   it('lists OpenAI, Anthropic and Google through the LiteLLM gateway, and nothing else', async () => {
     await loadDefaultModels(request);
 

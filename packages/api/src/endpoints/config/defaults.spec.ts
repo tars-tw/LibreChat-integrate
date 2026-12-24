@@ -131,6 +131,97 @@ describe('scoped default model discovery', () => {
     });
   });
 
+  it('forwards endpoints.google.baseURL as reverseProxyUrl to Google model discovery', async () => {
+    const customFetch = jest.fn();
+    const deps = { ...loaders(), fetchModels: customFetch };
+    const configured = Object.assign({}, config, {
+      endpoints: {
+        google: { fetch: true, baseURL: '${GOOGLE_GATEWAY}/${GOOGLE_API_PATH}' },
+      },
+    });
+    await loadDefaultEndpointModels(
+      req,
+      configured,
+      'google',
+      {
+        env: {
+          GOOGLE_KEY: 'server-key',
+          GOOGLE_GATEWAY: 'https://yaml-google-proxy.example.test',
+          GOOGLE_API_PATH: 'gemini',
+          GOOGLE_REVERSE_PROXY: 'https://env-proxy.example.test',
+        },
+      },
+      deps,
+    );
+    expect(deps.getGoogleModels).toHaveBeenCalledWith({
+      configuredModels: undefined,
+      fetch: true,
+      apiKey: 'server-key',
+      reverseProxyUrl: 'https://yaml-google-proxy.example.test/gemini',
+      envModels: undefined,
+      fetchModels: customFetch,
+    });
+  });
+
+  it('orchestrates default model loading with injected env in createDefaultModelsLoader', async () => {
+    const deps = loaders();
+    const customFetch = jest.fn();
+    const loadDefaultModels = createDefaultModelsLoader({
+      getAppConfig: jest.fn(),
+      fetchModels: customFetch,
+      ...deps,
+      env: {
+        GOOGLE_KEY: 'injected-key',
+        GOOGLE_GATEWAY: 'https://injected-gw.example.test',
+        GOOGLE_API_PATH: 'v1beta',
+      },
+    });
+    const configured = Object.assign({}, config, {
+      endpoints: {
+        google: { fetch: true, baseURL: '${GOOGLE_GATEWAY}/${GOOGLE_API_PATH}' },
+      },
+    });
+
+    await loadDefaultModels({ ...req, config: configured });
+
+    expect(deps.getGoogleModels).toHaveBeenCalledWith({
+      configuredModels: undefined,
+      fetch: true,
+      apiKey: 'injected-key',
+      reverseProxyUrl: 'https://injected-gw.example.test/v1beta',
+      envModels: undefined,
+      fetchModels: customFetch,
+    });
+  });
+
+  it('lists OpenAI, Anthropic and Google from the LiteLLM gateway in the full catalog', async () => {
+    const deps = loaders();
+    const withTarsLiteLLMModels = jest.fn(
+      async (endpoint: string, _load: () => Promise<string[]>, _listing?: boolean) => [
+        `litellm-${endpoint}`,
+      ],
+    );
+    const loadDefaultModels = createDefaultModelsLoader({
+      getAppConfig: jest.fn(),
+      env: {},
+      ...deps,
+      withTarsLiteLLMModels,
+    });
+
+    const models = await loadDefaultModels({ ...req, config });
+
+    expect(models.openAI).toEqual(['litellm-openAI']);
+    expect(models.anthropic).toEqual(['litellm-anthropic']);
+    expect(models.google).toEqual(['litellm-google']);
+    expect(withTarsLiteLLMModels.mock.calls.map((call) => call[2])).toEqual([true, true, true]);
+    expect(deps.getGoogleModels).not.toHaveBeenCalled();
+    expect(deps.getAnthropicModels).not.toHaveBeenCalled();
+
+    withTarsLiteLLMModels.mockRejectedValueOnce(new Error('gateway is down'));
+    const failed = await loadDefaultModels({ ...req, config });
+    expect(failed.openAI).toEqual([]);
+    expect(failed.google).toEqual(models.google);
+  });
   it('keeps the existing empty-list fallback when a provider fails', async () => {
     const deps = loaders();
     deps.getOpenAIModels.mockRejectedValue(new Error('private upstream failure'));

@@ -41,6 +41,7 @@ jest.mock('~/hooks', () => ({
   useKeyDialog: () => ({}),
   useEndpoints: () => ({ mappedEndpoints: [openAI], endpointRequiresUserKey: () => false }),
   useLocalize: () => (key: string) => key,
+  useAuthContext: () => ({ user: undefined }),
 }));
 
 jest.mock('../ModelSelectorChatContext', () => {

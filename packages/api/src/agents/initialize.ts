@@ -147,6 +147,10 @@ import {
   getTarsLiteLLMContextWindow,
 } from '~/tars/litellm';
 import {
+  recordConfiguredInstructions,
+  captureConfiguredAdditionalInstructions,
+} from './instructionTail';
+import {
   formatChatProjectInstructions,
   hydrateChatProjectContextResources,
 } from '../projects/context';
@@ -176,6 +180,7 @@ import { withReadAttachmentTextTool, notePagedReadWindow } from '~/files/paged';
 import { registerMCPSignInTools, unattendedMCPSignIns } from '~/mcp/signin';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
+import { primeTarsTokenQuota, assertTarsTokenQuota } from '~/tars/quota';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
 import { workspaceLifecycleDefinitions } from '~/code/worktree-tools';
 import { addTarsGeneratedFilesContext } from '~/tars/files/generated';
@@ -1413,6 +1418,13 @@ export async function initializeAgent(
       })
     : null;
 
+  /** The user's pwc_tars token quotas, read in parallel with the rest of init and checked
+   *  before the model is configured. Fail-soft: unread, the turn goes on unchecked. */
+  const tarsQuotaPromise = primeTarsTokenQuota(params.req ?? runtime, {
+    tarsId: user?.tarsId,
+    config: appConfig?.config?.tars?.tokenQuota,
+  });
+
   /** The thread's spreadsheets for pwc_tars's data tools, resolved in parallel
    *  with the rest of init. Fail-soft, and skipped unless TARS is configured;
    *  request-free hosts have no tool factories to hand them to. */
@@ -1828,18 +1840,24 @@ export async function initializeAgent(
     inference.parameters,
   );
   const finalModelOptions = pinAgentModel(modelOptions, agent.model);
+  assertTarsTokenQuota(await tarsQuotaPromise, agent.model);
 
-  const options: InitializeResultBase = await getOptions({
-    runtime: {
-      appConfig,
-      user,
-      requestBody: runtime.requestBody,
-    },
-    endpoint: provider,
-    model_parameters: finalModelOptions,
-    inferenceParameters: inference.customParameters,
-    db,
-  });
+  /** A remote agent calls no model of ours, so a missing key for one must not stop it. */
+  const options: InitializeResultBase =
+    a2aTools != null
+      ? { llmConfig: { model: agent.model ?? undefined } }
+      : await getOptions({
+          runtime: {
+            appConfig,
+            user,
+            requestBody: runtime.requestBody,
+          },
+          endpoint: provider,
+          model_parameters: finalModelOptions,
+          inferenceParameters: inference.customParameters,
+          db,
+          signal: params.signal,
+        });
   await holdToTarsLiteLLMModel(options);
 
   if (usesNativeWebSearch) {

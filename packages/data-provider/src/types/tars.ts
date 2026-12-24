@@ -189,6 +189,14 @@ export type TTarsModelsResponse = {
   labels?: Record<string, string>;
 };
 
+/** Tells an open page that the gateway's models changed, without sending them. */
+export type TTarsModelsVersionResponse = {
+  /** Null while the gateway cannot be read, which says nothing about a change. */
+  version: string | null;
+  /** When to ask again; `0` never. */
+  refreshMs: number;
+};
+
 /** A pwc_tars `model_profile` row on the model admin page (模型管理). */
 export type TTarsModelProfile = {
   id: string;

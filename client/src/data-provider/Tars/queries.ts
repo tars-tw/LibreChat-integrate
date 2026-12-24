@@ -18,6 +18,7 @@ import type {
   TTarsMcpServer,
   TTarsModelOptions,
   TTarsModelsResponse,
+  TTarsModelsVersionResponse,
   TTarsChunksResponse,
   TTarsDomainsResponse,
   TTarsKnowledgeBase,
@@ -815,6 +816,7 @@ export const useTarsMcpChatToolsQuery = (
 
 /** Both hooks below observe the one `tarsModels` entry, so they fetch it the same way. */
 const fetchTarsModels = () => dataService.getTarsModels();
+const TARS_MODELS_RETRY_MS = 15 * 1000;
 const tarsModelsQueryOptions = {
   staleTime: 5 * 60 * 1000,
   retry: false,
@@ -838,8 +840,8 @@ export const useTarsModelLabelsQuery = (): QueryObserverResult<Map<string, strin
 };
 
 /**
- * The pwc_tars model_profile whitelist for the model selector. `null` means no
- * restriction (TARS unconfigured, unreachable, or the request failed).
+ * The pwc_tars model_profile whitelist for the model selector. `null` means no restriction
+ * (TARS unconfigured); `undefined` means the list is not known yet, or could not be read.
  */
 export const useTarsAllowedModelsQuery = (
   config?: UseQueryOptions<TTarsModelsResponse, unknown, string[] | null>,
@@ -851,8 +853,32 @@ export const useTarsAllowedModelsQuery = (
     {
       select: (data) => data.models ?? null,
       ...tarsModelsQueryOptions,
+      /** The selector offers no model until the list is read, so a failed read is asked again. */
+      refetchInterval: (_data, query) =>
+        query.state.status === 'error' ? TARS_MODELS_RETRY_MS : false,
       ...config,
       enabled: tarsEnabled && (config?.enabled ?? true),
+    },
+  );
+};
+
+/** How soon a page asks again when the last answer named no interval, i.e. it failed. */
+const MODELS_VERSION_RETRY_MS = 60 * 1000;
+
+/** Whether the gateway's models changed, asked every `refreshMs` while the tab is visible. */
+export const useTarsModelsVersionQuery = (
+  isAuthenticated: boolean,
+): QueryObserverResult<TTarsModelsVersionResponse> => {
+  const tarsEnabled = useTarsEnabled();
+  return useQuery<TTarsModelsVersionResponse>(
+    [QueryKeys.tarsModelsVersion],
+    () => dataService.getTarsModelsVersion(),
+    {
+      retry: false,
+      staleTime: 30 * 1000,
+      refetchOnWindowFocus: (query) => query.state.data?.refreshMs !== 0,
+      refetchInterval: (data) => (data ? data.refreshMs || false : MODELS_VERSION_RETRY_MS),
+      enabled: tarsEnabled && isAuthenticated,
     },
   );
 };

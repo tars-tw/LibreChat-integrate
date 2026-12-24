@@ -16,7 +16,7 @@ export default function useSubmitMessage() {
   const { conversation: addedConvo } = useAddedChatContext();
   const { ask, index, getMessages, setMessages, conversation } = useChatContext();
   const getLatestMessage = useGetLatestMessage(index);
-  const quotaGuard = useTokenQuotaGuard(conversation?.model);
+  const quotaGuard = useTokenQuotaGuard(conversation);
 
   const autoSendPrompts = useRecoilValue(store.autoSendPrompts);
   const setActivePrompt = useSetRecoilState(store.activePromptByIndex(index));

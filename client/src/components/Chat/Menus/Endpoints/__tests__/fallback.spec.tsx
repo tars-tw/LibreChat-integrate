@@ -10,7 +10,7 @@ const mockSelectEndpoint = jest.fn();
 let mockConversation: Record<string, string | undefined>;
 let mockEndpoints: Endpoint[];
 let mockEndpointsConfig: TEndpointsConfig;
-let mockAllowed: { data?: string[] | null; isLoading: boolean };
+let mockAllowed: { data?: string[] | null; isLoading: boolean; isError?: boolean };
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
@@ -132,9 +132,13 @@ describe('a new chat on an endpoint the picker leaves out', () => {
     expect(mockSelectEndpoint).toHaveBeenCalledWith('Azure', { model: 'my-deployment' });
   });
 
-  it('still moves when the allowed models cannot be read', () => {
-    mockAllowed = { data: undefined, isLoading: false };
-    render(tree());
+  it('waits while the allowed models cannot be read, and moves once a retry reads them', () => {
+    mockAllowed = { data: undefined, isLoading: false, isError: true };
+    const { rerender } = render(tree());
+    expect(mockSelectEndpoint).not.toHaveBeenCalled();
+
+    mockAllowed = { data: ['my-deployment'], isLoading: false };
+    rerender(tree());
     expect(mockSelectEndpoint).toHaveBeenCalledWith('Azure', { model: 'my-deployment' });
   });
 

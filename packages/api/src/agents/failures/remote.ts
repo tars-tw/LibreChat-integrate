@@ -19,6 +19,7 @@ import { getSafeErrorMetadata, getSafeErrorText } from '~/utils/errors';
 import { getContentFilterError } from '~/middleware/contentFilter';
 import { PreflightError } from '../authority/readiness';
 import { isOutputTruncationError } from '../truncation';
+import { TarsTokenQuotaError } from '~/tars/quota';
 import { SdkAgentRuntimeError } from '../sdk';
 import { getHostErrorMessage } from './host';
 import { A2ARunError } from '../a2a/errors';
@@ -186,6 +187,7 @@ export function createRemoteRunFailure({
       return error.message;
     }
     if (error instanceof A2ARunError || error instanceof SdkAgentRuntimeError) return error.message;
+    if (error instanceof TarsTokenQuotaError) return error.reason;
     if (error instanceof PreflightError) return MCP_NOT_READY_MESSAGE;
     if (isStepLimitError(error)) return STEP_LIMIT_MESSAGE;
     return getContentFilterError(error)?.message;

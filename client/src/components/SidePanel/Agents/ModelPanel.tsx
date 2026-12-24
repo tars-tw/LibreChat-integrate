@@ -130,6 +130,7 @@ export default function ModelPanel({
       tempProvider,
       startupConfig,
       webSearchAllowed,
+      tempModelParameters?.web_search,
     ],
   );
   /** The rendered set omits role-gated controls; `parameterSettings.parameters`

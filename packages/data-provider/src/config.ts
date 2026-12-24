@@ -8511,6 +8511,10 @@ export enum ErrorTypes {
    */
   MODEL_RATE_LIMIT = 'model_rate_limit',
   /**
+   * The user has spent the pwc_tars token quota of the model's provider, named in `info`
+   */
+  TARS_TOKEN_QUOTA = 'tars_token_quota',
+  /**
    * Provider accepted the request, then closed the connection before the response finished
    */
   MODEL_STREAM_CLOSED = 'model_stream_closed',

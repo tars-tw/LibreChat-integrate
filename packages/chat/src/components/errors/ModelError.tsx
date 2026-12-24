@@ -2,6 +2,7 @@ import { useLocalize } from '@librechat/client';
 import {
   ErrorTypes,
   ViolationTypes,
+  TARS_TOKEN_PROVIDER_LABELS,
   isCodeWorkspaceSelectionErrorReason,
 } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
@@ -43,6 +44,13 @@ export default function ModelError({ json, message }: ErrorRendererProps): React
       return localize('com_error_model_not_found');
     }
     return localize('com_error_illegal_model_request', { 0: model, 1: requestedProvider });
+  }
+
+  if (errorKey === ErrorTypes.TARS_TOKEN_QUOTA) {
+    const metered = Object.entries(TARS_TOKEN_PROVIDER_LABELS).find(([id]) => id === info)?.[1];
+    return metered != null
+      ? localize('com_ui_tars_quota_exceeded_notice', { 0: metered })
+      : localize('com_error_tars_token_quota');
   }
 
   if (errorKey === ErrorTypes.CODE_WORKSPACE_UNAVAILABLE) {

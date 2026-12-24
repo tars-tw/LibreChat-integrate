@@ -25,7 +25,7 @@ import {
   getVertexToolCallSignature,
 } from './vertex';
 import { convertInputToMessages } from '~/agents/responses/service';
-import { toLangChainMessages } from '~/agents/openai/service';
+import { toLangChainMessages } from '~/agents/gateway/service';
 import { sanitizeGeminiSchema } from '~/mcp/zod';
 import { initializeAgent } from '~/agents/initialize';
 import { getProviderConfig } from '~/endpoints';
