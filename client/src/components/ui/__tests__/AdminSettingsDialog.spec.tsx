@@ -67,18 +67,19 @@ const renderDialog = async (
 };
 
 /** The fork shows the system roles by their display names; custom roles keep their own. */
-const ROLE_LABELS = { ADMIN: 'Admin', USER: 'User' } as const;
+const ROLE_LABELS: Record<string, string> = { ADMIN: 'Admin', USER: 'User' };
 
 /** Picks a role from the dialog's own menu, which starts on USER. */
 const pickRole = async (role: string) => {
+  const label = ROLE_LABELS[role] ?? role;
   await act(async () => {
     fireEvent.click(screen.getByRole('button', { name: /^Role / }));
   });
   const menu = await screen.findByRole('menu');
   await act(async () => {
-    fireEvent.click(within(menu).getByRole('menuitem', { name: ROLE_LABELS[role] }));
+    fireEvent.click(within(menu).getByRole('menuitem', { name: label }));
   });
-  expect(screen.getByRole('button', { name: `Role ${ROLE_LABELS[role]}` })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: `Role ${label}` })).toBeInTheDocument();
 };
 
 const toggle = async (name: string) => {

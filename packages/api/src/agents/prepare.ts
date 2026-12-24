@@ -39,12 +39,11 @@ export interface AgentToolLoad
   agent: Pick<
     LoadToolsInput,
     | 'tools'
-    | 'actions'
     | 'model'
     | 'provider'
     | 'tool_options'
-    | 'secret_tools'
     | 'repositoryInstructions'
+    | 'tars_knowledge_bases'
   > & { id: string };
 }
 
@@ -148,6 +147,7 @@ export function createToolLoader(
     tool_resources,
     repositoryInstructions,
     prefetchRepositoryInstructions,
+    tars_knowledge_bases,
     requestBody,
     codeExecutionContext,
     attachedEnvironmentOptOut,
@@ -156,12 +156,11 @@ export function createToolLoader(
     const agent = {
       id: agentId,
       tools,
-      actions,
       provider,
       model,
       tool_options,
-      secret_tools,
       repositoryInstructions,
+      tars_knowledge_bases,
     };
     try {
       return await load({

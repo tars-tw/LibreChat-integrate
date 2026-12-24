@@ -332,6 +332,130 @@ describe('getMCPServersList', () => {
     expect(payload.dbServer.url).toBeUndefined();
   });
 
+  const contactConfig = { interfaceConfig: { mcpServers: { contacts: true } } };
+
+  it('skips the owner lookup when MCP server contacts are disabled', async () => {
+    const reqUser = await createUser();
+    const dbId = new mongoose.Types.ObjectId();
+    mockResolveAllMcpConfigs.mockResolvedValue({
+      dbServer: { ...createDbConfig(dbId), author: reqUser.id },
+    });
+    const ownerLookup = jest.spyOn(db, 'getFirstOwnerIdsByResource');
+    const userLookup = jest.spyOn(db, 'findOwnerContactUsers');
+
+    mockConfig = { interfaceConfig: {} };
+    const res = createRes();
+    await getMCPServersList({ user: reqUser }, res);
+
+    expect(ownerLookup).not.toHaveBeenCalled();
+    expect(userLookup).not.toHaveBeenCalled();
+    expect(res.json.mock.calls[0][0].dbServer.owner_contact).toBeUndefined();
+    ownerLookup.mockRestore();
+    userLookup.mockRestore();
+  });
+
+  it('returns configured support contact without an owner fallback', async () => {
+    const reqUser = await createUser();
+    const dbId = new mongoose.Types.ObjectId();
+    mockResolveAllMcpConfigs.mockResolvedValue({
+      dbServer: {
+        ...createDbConfig(dbId),
+        support_contact: { name: 'Support Team', email: 'support@example.com' },
+      },
+    });
+
+    mockConfig = contactConfig;
+    const res = createRes();
+    await getMCPServersList({ user: reqUser }, res);
+
+    const payload = res.json.mock.calls[0][0];
+    expect(payload.dbServer.support_contact).toEqual({
+      name: 'Support Team',
+      email: 'support@example.com',
+    });
+    expect(payload.dbServer.owner_contact).toBeUndefined();
+  });
+
+  it('returns the first MCP owner as fallback contact after redaction', async () => {
+    const reqUser = await createUser();
+    const owner = await User.create({
+      name: 'Server Owner',
+      email: 'owner@example.com',
+      provider: 'local',
+      role: SystemRoles.USER,
+    });
+    const dbId = new mongoose.Types.ObjectId();
+    await grantPermission({
+      principalType: PrincipalType.USER,
+      principalId: owner._id,
+      resourceType: ResourceType.MCPSERVER,
+      resourceId: dbId,
+      accessRoleId: AccessRoleIds.MCPSERVER_OWNER,
+      grantedBy: owner._id,
+    });
+    mockResolveAllMcpConfigs.mockResolvedValue({
+      dbServer: { ...createDbConfig(dbId), author: reqUser.id },
+    });
+
+    mockConfig = contactConfig;
+    const res = createRes();
+    await getMCPServersList({ user: reqUser }, res);
+
+    const payload = res.json.mock.calls[0][0];
+    expect(payload.dbServer.url).toBeUndefined();
+    expect(payload.dbServer.support_contact).toBeUndefined();
+    expect(payload.dbServer.owner_contact).toEqual({ name: 'Server Owner' });
+  });
+
+  it('uses the legacy author fallback when no MCP owner ACL exists', async () => {
+    const reqUser = await createUser();
+    const author = await User.create({
+      name: 'Legacy Author',
+      email: 'legacy@example.com',
+      provider: 'local',
+      role: SystemRoles.USER,
+    });
+    const dbId = new mongoose.Types.ObjectId();
+    mockResolveAllMcpConfigs.mockResolvedValue({
+      dbServer: { ...createDbConfig(dbId), author: author._id.toString() },
+    });
+
+    mockConfig = contactConfig;
+    const res = createRes();
+    await getMCPServersList({ user: reqUser }, res);
+
+    expect(res.json.mock.calls[0][0].dbServer.owner_contact).toEqual({ name: 'Legacy Author' });
+  });
+
+  it('does not add owner fallback to operator-managed servers', async () => {
+    const reqUser = await createUser();
+    mockResolveAllMcpConfigs.mockResolvedValue({ yamlServer: { ...yamlConfig } });
+
+    mockConfig = contactConfig;
+    const res = createRes();
+    await getMCPServersList({ user: reqUser }, res);
+
+    expect(res.json.mock.calls[0][0].yamlServer.owner_contact).toBeUndefined();
+  });
+
+  it('keeps the list available when owner lookup fails', async () => {
+    const reqUser = await createUser();
+    const dbId = new mongoose.Types.ObjectId();
+    mockResolveAllMcpConfigs.mockResolvedValue({ dbServer: createDbConfig(dbId) });
+    const ownerLookup = jest
+      .spyOn(db, 'getFirstOwnerIdsByResource')
+      .mockRejectedValueOnce(new Error('DB'));
+
+    mockConfig = contactConfig;
+    const res = createRes();
+    await getMCPServersList({ user: reqUser }, res);
+
+    expect(res.status).not.toHaveBeenCalledWith(500);
+    expect(res.json.mock.calls[0][0].dbServer.title).toBe('DB Server');
+    expect(res.json.mock.calls[0][0].dbServer.owner_contact).toBeUndefined();
+    ownerLookup.mockRestore();
+  });
+
   it("marks a Workflow project shared with the user with its owner's name and their role", async () => {
     const projectId = 'abcdef01-0000-4000-8000-000000000003';
     await withWorkflowMcpConfig(

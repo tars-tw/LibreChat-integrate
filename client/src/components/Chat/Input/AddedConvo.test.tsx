@@ -210,7 +210,7 @@ describe('AddedConvo', () => {
       spec: 'gpt-everyday',
     });
 
-    expect(await screen.findByText('+ My Gateway')).toBeInTheDocument();
+    expect(await screen.findByText('+ gpt-4o')).toBeInTheDocument();
 
     await act(async () => {
       pendingStartup.resolve(
@@ -331,11 +331,11 @@ describe('AddedConvo', () => {
       spec: 'gpt-everyday',
     });
 
-    expect(await screen.findByText('+ My Gateway')).toBeInTheDocument();
+    expect(await screen.findByText('+ gpt-4o')).toBeInTheDocument();
     await waitFor(() =>
       expect(queryClient.getQueryState(startupConfigKey(false))?.status).toBe('error'),
     );
-    expect(screen.getByText('+ My Gateway')).toBeInTheDocument();
+    expect(screen.getByText('+ gpt-4o')).toBeInTheDocument();
   });
 
   it('resolves localized model spec labels for the active locale', async () => {
@@ -371,7 +371,7 @@ describe('AddedConvo', () => {
     expect(await screen.findByText('+ Modèle rapide')).toBeInTheDocument();
   });
 
-  it('falls back to modelDisplayLabel, modelLabel, then model when spec is unknown or has a whitespace label', async () => {
+  it('falls back to modelLabel, then model, ahead of the endpoint name when spec is unknown or has a whitespace label', async () => {
     getEndpoints.mockResolvedValue({
       'My Gateway': {
         order: 0,
@@ -405,7 +405,7 @@ describe('AddedConvo', () => {
       modelLabel: 'Custom Model Label',
     });
 
-    expect(await screen.findByText('+ My Gateway')).toBeInTheDocument();
+    expect(await screen.findByText('+ Custom Model Label')).toBeInTheDocument();
     await waitFor(() => expect(queryClient.getQueryData(startupConfigKey(false))).toBeDefined());
 
     act(() => {

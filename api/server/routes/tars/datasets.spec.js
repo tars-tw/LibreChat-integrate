@@ -197,6 +197,40 @@ describe('knowledge base data security routes', () => {
     });
   });
 
+  it.each([
+    ['an import', '', { name: 'Reports' }],
+    ['a sync', '/refresh', { associationId: 'a1' }],
+  ])('passes the update dates of %s on, a blank side included', async (_case, path, body) => {
+    await as(MANAGER, (agent) =>
+      agent
+        .post(`${KB}/file-systems/fs1${path}`)
+        .send({ ...body, modifiedFrom: '2016-01-01', modifiedTo: '' }),
+    );
+
+    expect(sentTo(fetchMock).body).toMatchObject({
+      file_modified_from: '2016-01-01',
+      file_modified_to: '',
+    });
+  });
+
+  it('lists the files updated inside the dates of the query', async () => {
+    answer = reply(200, { dataset_file_systems: [{ id: 'fs1', mount_type: 'FTP', path: '/' }] });
+
+    const res = await as(MANAGER, (agent) =>
+      agent.get(`${KB}/file-systems/fs1/files?folder=2026&modifiedTo=2024-12-31`),
+    );
+
+    expect(res.status).toBe(200);
+    const [, init] = relayed(fetchMock).find(([input]) =>
+      String(input).endsWith('/api/dataset_file_system/test_connection'),
+    );
+    expect(JSON.parse(init.body)).toMatchObject({
+      folder: '2026',
+      file_modified_from: '',
+      file_modified_to: '2024-12-31',
+    });
+  });
+
   it('only switches a group to sync everything on a literal true', async () => {
     await as(MANAGER, (agent) =>
       agent.post(`${KB}/file-systems/fs1/refresh`).send({ associationId: 'a1', syncAll: 'yes' }),

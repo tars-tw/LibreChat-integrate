@@ -62,6 +62,8 @@ export type AgentForm = {
   skills_scope?: SkillsScope;
   /** Memory partition: 'agent' isolates memories per (user, agent); default shared pool */
   memory_scope?: MemoryScope;
+  /** What the agent does with memories when it cannot change them; unset until chosen */
+  memory_access?: MemoryAccess | null;
   /** The knowledge bases each TARS tool reaches; see `TTarsAgentKnowledgeBases`. */
   tars_knowledge_bases?: TTarsAgentKnowledgeBases;
   /** Knowledge-search source files are downloadable from the answer; unset is off. */

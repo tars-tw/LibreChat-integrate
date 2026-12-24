@@ -694,11 +694,8 @@ export class MCPTokenStore {
          */
         credentialSetId = validTokenCredentialSetId ?? randomUUID();
       }
+      let authorizationId = credentialSetId;
       const idTokenSubject = 'id_token_subject' in tokens ? tokens.id_token_subject : undefined;
-      const tokenMetadata = {
-        credential_set_id: credentialSetId,
-        ...(idTokenSubject && { id_token_subject: idTokenSubject }),
-      };
 
       /**
        * Snapshot every record before the first write. Conditional updates below use these
@@ -780,6 +777,7 @@ export class MCPTokenStore {
       const tokenMetadata = {
         credential_set_id: credentialSetId,
         authorization_id: authorizationId,
+        ...(idTokenSubject && { id_token_subject: idTokenSubject }),
       };
       const deleteOnRollback = (type: string, recordIdentifier: string, token: string) => {
         if (!deleteTokens) {

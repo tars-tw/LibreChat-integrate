@@ -189,6 +189,11 @@ describe('getEndpointLabelHeader', () => {
     });
     expect(header(idFor('Team__Local'), 'Team__Local')).toEqual({
       name: 'llama3:8b',
+      note: 'Team__Local',
+    });
+    /** An id stored before the escaped format reads its colons back wherever `__` stood. */
+    expect(header('Ollama__llama3__8b___Team__Local____1', 'Team__Local')).toEqual({
+      name: 'llama3:8b',
       note: 'Team:Local',
     });
   });

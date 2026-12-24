@@ -482,7 +482,6 @@ export default function DataTable({
   showIntermediate,
   onShowIntermediateChange,
   hiddenIntermediate,
-  onClearAllFilters,
   sortBy,
   sortOrder,
   onSortChange,
@@ -511,7 +510,6 @@ export default function DataTable({
   onShowIntermediateChange: (value: boolean) => void;
   /** Intermediate files the current view leaves out, counted on the first page. */
   hiddenIntermediate?: number;
-  onClearAllFilters: () => void;
   sortBy: FileListSortBy;
   sortOrder: FileListSortOrder;
   onSortChange: (sortBy: FileListSortBy, sortOrder: FileListSortOrder) => void;

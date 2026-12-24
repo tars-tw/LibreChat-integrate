@@ -17,6 +17,7 @@ import { createSafeAgent, createSafeUser } from '~/utils/env';
 import { resolveRequestTenantId } from '~/middleware/tenant';
 import { removeDeniedProviderTools } from '~/agents/search';
 import { prepareTitleClientOptions } from '~/agents/client';
+import { withTarsVertexUsageModel } from '~/tars/vertex';
 import { resolveConfigHeaders } from '~/utils/headers';
 import { createUsageCollector } from '~/agents/usage';
 import { getSafeErrorMetadata } from '~/utils/errors';
@@ -163,7 +164,7 @@ export async function generateRunTitle(
     await recordUsage({
       collectedUsage: collected,
       context: 'title',
-      model: clientOptions.model as string | undefined,
+      model: withTarsVertexUsageModel(clientOptions as { model?: string }).model,
       balance: getBalanceConfig(appConfig),
       transactions: getTransactionsConfig(appConfig),
       endpointTokenConfig: options.endpointTokenConfig,

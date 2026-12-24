@@ -19,6 +19,7 @@ import type { TurnConversationRequest } from '~/conversations/save';
 import type { CheckAccessParams } from '~/middleware/access';
 import type { TarsHistoryMessage } from './plugins/context';
 import type { TarsReplayRequest } from './replay/source';
+import { readChatTurnState, readMemoryReader, updateChatTurnState } from '~/agents/chat/state';
 import { TarsRequestError, isTarsConfigured, tarsErrorReply, tarsFetch } from './client';
 import { tarsReplayMemory, tarsReplaySource } from './replay/source';
 import { resolveLangflowModelName } from './langflow/client';
@@ -158,7 +159,7 @@ export interface TarsMemoryAccessDeps {
 
 /** The request fields that tell a temporary chat apart (see `isTemporaryTurn`). */
 export interface TarsTemporaryTurnFields
-  extends Pick<TurnConversationRequest, 'resolvedConversation' | '_agentEventBindingRetention'> {
+  extends Pick<TurnConversationRequest, 'resolvedConversation'> {
   body?: { isTemporary?: boolean } | null;
   config?: TurnConversationRequest['config'] | null;
 }
@@ -169,12 +170,14 @@ export interface TarsTemporaryTurnFields
  * temporary chat continued without the flag still stays out.
  */
 export function isTemporaryChat(req: TarsTemporaryTurnFields): boolean {
-  return isTemporaryTurn({
+  const turn: TurnConversationRequest = {
     body: { isTemporary: req.body?.isTemporary },
     config: req.config ?? undefined,
     resolvedConversation: req.resolvedConversation,
-    _agentEventBindingRetention: req._agentEventBindingRetention,
-  });
+  };
+  /** The retention an event's binding sets lives in the run state, which a plain copy drops. */
+  updateChatTurnState(turn, readChatTurnState(req));
+  return isTemporaryTurn(turn);
 }
 
 export interface TarsMemoryRequest extends TarsTemporaryTurnFields {
@@ -292,6 +295,10 @@ async function fetchTarsMemoryRecall(
   const query = typeof req.body?.text === 'string' ? req.body.text.trim() : '';
   /** No `text` is an API caller (the LLM gateway, `/v1`), which runs on someone else's prompt. */
   if (!query || req.body?.compact === true || isTemporaryChat(req)) {
+    return NO_RECALL;
+  }
+  /** An event sent with an API key answers whoever holds the key, though it runs as the person. */
+  if (readMemoryReader(req) === 'key') {
     return NO_RECALL;
   }
   const replay = req as TarsReplayRequest;
@@ -459,7 +466,7 @@ export async function scheduleTarsMemoryUpdate(
     if (!query || !response.trim() || req.user?.personalization?.memoryAutoUpdate === false) {
       return;
     }
-    if (isTemporaryChat(req)) {
+    if (isTemporaryChat(req) || readMemoryReader(req) === 'key') {
       return;
     }
     if (!(await canUseTarsMemory(req.user, config, { getRoleByName }))) {

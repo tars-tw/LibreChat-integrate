@@ -6,7 +6,6 @@ import Identifier from '~/components/Workspace/Page/Identifier';
 import BackButton from '~/components/SidePanel/BackButton';
 import { useAgentPanelContext } from '~/Providers';
 import useA2ACard from '~/hooks/Agents/useA2ACard';
-import SupportContact from './SupportContact';
 import MaxAgentSteps from './MaxAgentSteps';
 import { groupHeadingClass } from './ui';
 import AgentChain from './AgentChain';
@@ -78,8 +77,6 @@ export default function AdvancedPanel({
         )}
 
         {!remote && <Callers />}
-
-        <SupportContact />
 
         {identifiers.map(({ name, value, copy }) => (
           <div

@@ -16,6 +16,8 @@ import type {
   TTarsDatasetLimits,
   TTarsDatasetFileSystemLink,
 } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
+import type { ModifiedRange } from './dates';
 import {
   sameNamesIn,
   recordedChunk,
@@ -27,8 +29,18 @@ import {
   chunkSettingsInvalid,
   documentNamesBySource,
 } from './helpers';
-import { useTarsFileSystemFilesQuery, useTarsFileSystemSourcesQuery } from '~/data-provider';
+import {
+  rangeOf,
+  choiceOf,
+  hasDates,
+  recordedRange,
+  modifiedStamp,
+  modifiedProblem,
+} from './dates';
+import { useTarsFileSystemSourcesQuery } from '~/data-provider';
+import ModifiedField, { ModifiedMatch } from './Modified';
 import { SameNameTag, SameNameNotice } from './SameName';
+import { useFolderFiles } from './listing';
 import FolderPicker from './FolderPicker';
 import { useLocalize } from '~/hooks';
 
@@ -36,7 +48,12 @@ import { useLocalize } from '~/hooks';
 type ChunkOverride = { chunkSize?: number; overlap?: number };
 
 export type EditFile = { path: string; chunkSize: number; overlap: number };
-export type EditValue = { folder: string; syncAll: boolean; files: EditFile[] };
+export type EditValue = {
+  folder: string;
+  dates: ModifiedRange;
+  syncAll: boolean;
+  files: EditFile[];
+};
 
 const directoryOf = (file: string): string => {
   const cut = file.lastIndexOf('/');
@@ -46,8 +63,8 @@ const directoryOf = (file: string): string => {
 const fileNameOf = (file: string): string => file.slice(file.lastIndexOf('/') + 1);
 
 /**
- * Re-points one document-group association at another folder, or at a different
- * set of files, each with its own chunking. The folder is chosen one level at a
+ * Re-points one document-group association at another folder, other update dates or
+ * a different set of files, each with its own chunking. The folder is chosen one level at a
  * time from the one stored, and files are listed only when asked, so a large
  * share opens at once. The association's schedule and its recorded chunking are
  * kept; the caller sends the request and closes this dialog, so the work carries
@@ -84,19 +101,15 @@ export default function FileSystemEditDialog({
   const [selected, setSelected] = useState<string[]>([]);
   const [overrides, setOverrides] = useState<Record<string, ChunkOverride>>({});
   const [filter, setFilter] = useState('');
-  /** Only set once asked, so choosing a folder does not walk a remote tree. */
-  const [listed, setListed] = useState(false);
+  const [dates, setDates] = useState(() => choiceOf(recordedRange(link)));
 
-  const filesQuery = useTarsFileSystemFilesQuery(
-    knowledgeBaseId,
-    listed ? link.dataset_file_system_id : null,
-    folder,
-  );
-  const listing = listed ? filesQuery.data : undefined;
-  const scopedFiles = useMemo(
-    () => (listing != null && !listing.tooMany ? listing.files : []),
-    [listing],
-  );
+  const listed = useFolderFiles(knowledgeBaseId, link.dataset_file_system_id, folder, dates);
+  const { listing, files: scopedFiles } = listed;
+  /** Ticks the dates leave out are kept for when the dates let them back in, but neither counted nor sent. */
+  const ticked = useMemo(() => {
+    const inScope = new Set(scopedFiles);
+    return selected.filter((file) => inScope.has(file));
+  }, [scopedFiles, selected]);
   const visibleFiles = useMemo(() => {
     const needle = filter.trim().toLowerCase();
     return needle === ''
@@ -107,14 +120,14 @@ export default function FileSystemEditDialog({
   /** Files that would sit beside an upload of the same name; only a listed folder can be checked. */
   const { uploaded } = useMemo(() => documentNamesBySource(documents), [documents]);
   const sameNames = useMemo(
-    () => sameNamesIn(syncAll ? scopedFiles : selected, uploaded),
-    [syncAll, scopedFiles, selected, uploaded],
+    () => sameNamesIn(syncAll ? scopedFiles : ticked, uploaded),
+    [syncAll, scopedFiles, ticked, uploaded],
   );
 
   /** A tick outside the new folder would pull in a file the association no longer covers. */
   const changeFolder = (value: string) => {
     setChosenFolder(value);
-    setListed(false);
+    listed.forget();
     setSelected([]);
     setOverrides({});
   };
@@ -145,7 +158,7 @@ export default function FileSystemEditDialog({
    * Taking everything sends only the files given their own chunking: pwc_tars
    * reads the folder itself, in the background, and gives the rest the binding's.
    */
-  const filesToSend = syncAll ? scopedFiles.filter((file) => overrides[file] != null) : selected;
+  const filesToSend = syncAll ? scopedFiles.filter((file) => overrides[file] != null) : ticked;
 
   const invalidFiles = new Set(
     filesToSend.filter((file) => {
@@ -154,7 +167,12 @@ export default function FileSystemEditDialog({
     }),
   );
 
-  const canConfirm = source != null && (syncAll || selected.length > 0) && invalidFiles.size === 0;
+  const datesProblem = modifiedProblem(dates);
+  const canConfirm =
+    source != null &&
+    datesProblem == null &&
+    (syncAll || ticked.length > 0) &&
+    invalidFiles.size === 0;
 
   const submit = () => {
     if (!canConfirm) {
@@ -162,6 +180,7 @@ export default function FileSystemEditDialog({
     }
     onConfirm({
       folder,
+      dates: rangeOf(dates),
       syncAll,
       files: filesToSend.map((path) => ({ path, ...settingsOf(path) })),
     });
@@ -195,6 +214,10 @@ export default function FileSystemEditDialog({
           />
         </div>
 
+        <div className="border-border-light border-t pt-3">
+          <ModifiedField value={dates} onChange={setDates} />
+        </div>
+
         <div className="border-border-light space-y-1 border-t pt-3">
           <div className="flex items-center justify-between gap-3">
             <Label htmlFor="tars-fs-edit-sync-all" className="text-sm">
@@ -212,7 +235,11 @@ export default function FileSystemEditDialog({
             />
           </div>
           <p className="text-text-secondary text-xs">
-            {localize('com_ui_tars_kb_ds_sync_all_hint')}
+            {localize(
+              hasDates(dates)
+                ? 'com_ui_tars_kb_ds_sync_all_hint_dated'
+                : 'com_ui_tars_kb_ds_sync_all_hint',
+            )}
           </p>
         </div>
 
@@ -221,22 +248,27 @@ export default function FileSystemEditDialog({
     );
   };
 
+  const listPrompt = (): TranslationKeys => {
+    if (syncAll) {
+      return 'com_ui_tars_kb_ds_list_optional';
+    }
+    return listed.outdated ? 'com_ui_tars_kb_ds_modified_relist' : 'com_ui_tars_kb_ds_list_hint';
+  };
+
   /** Not listed yet, listing, too many to list, or listed. */
   const fileList = () => {
-    if (!listed) {
+    if (listed.needsAsking) {
       return (
         <div className="space-y-2 text-center">
-          <p className="text-text-secondary text-sm">
-            {localize(syncAll ? 'com_ui_tars_kb_ds_list_optional' : 'com_ui_tars_kb_ds_list_hint')}
-          </p>
-          <Button variant="outline" onClick={() => setListed(true)}>
+          <p className="text-text-secondary text-sm">{localize(listPrompt())}</p>
+          <Button variant="outline" onClick={listed.ask} disabled={datesProblem === 'order'}>
             <Eye className="size-4" aria-hidden />
             {localize('com_ui_tars_kb_ds_browse')}
           </Button>
         </div>
       );
     }
-    if (filesQuery.isFetching) {
+    if (listed.isFetching) {
       return (
         <div className="text-text-secondary flex h-24 items-center justify-center gap-2 text-sm">
           <Spinner className="size-4" />
@@ -244,8 +276,8 @@ export default function FileSystemEditDialog({
         </div>
       );
     }
-    if (filesQuery.isError || listing == null) {
-      return <Alert variant="error">{fileListingError(filesQuery.error, localize)}</Alert>;
+    if (listed.isError || listing == null) {
+      return <Alert variant="error">{fileListingError(listed.error, localize)}</Alert>;
     }
     if (listing.tooMany) {
       return (
@@ -256,6 +288,7 @@ export default function FileSystemEditDialog({
     }
     return (
       <>
+        {hasDates(dates) && <ModifiedMatch dated={listed} />}
         <div className="flex items-center gap-2">
           <div className="border-border-control focus-within:border-border-heavy flex min-w-0 flex-1 items-center rounded-lg border ps-3">
             <Search className="text-text-secondary size-4 shrink-0" aria-hidden />
@@ -270,7 +303,7 @@ export default function FileSystemEditDialog({
           <span className="text-text-secondary shrink-0 text-sm">
             {syncAll
               ? `${localize('com_ui_tars_kb_ds_total')}: ${scopedFiles.length}`
-              : localize('com_ui_tars_audit_selected_count', { 0: String(selected.length) })}
+              : localize('com_ui_tars_audit_selected_count', { 0: String(ticked.length) })}
           </span>
         </div>
 
@@ -284,11 +317,15 @@ export default function FileSystemEditDialog({
 
         {visibleFiles.length === 0 ? (
           <p className="text-text-secondary py-8 text-center text-sm">
-            {localize('com_ui_tars_kb_ds_no_remote_files')}
+            {localize(
+              hasDates(dates) && scopedFiles.length === 0
+                ? 'com_ui_tars_kb_ds_modified_no_match'
+                : 'com_ui_tars_kb_ds_no_remote_files',
+            )}
           </p>
         ) : (
           <div className="border-border-light max-h-72 overflow-auto rounded-lg border">
-            <table className="w-full min-w-[48rem] border-collapse text-sm">
+            <table className="w-full min-w-[56rem] border-collapse text-sm">
               <thead className="bg-surface-secondary sticky top-0 z-10">
                 <tr className="text-text-secondary text-left">
                   <th className="w-10 px-3 py-2">
@@ -304,6 +341,9 @@ export default function FileSystemEditDialog({
                   <th className="px-3 py-2 font-medium">{localize('com_ui_tars_fs_file_name')}</th>
                   <th className="px-3 py-2 font-medium">
                     {localize('com_ui_tars_fs_file_directory')}
+                  </th>
+                  <th className="w-36 px-3 py-2 font-medium">
+                    {localize('com_ui_tars_kb_ds_modified_at')}
                   </th>
                   <th className="w-28 px-2 py-2 font-medium">
                     {localize('com_ui_tars_kb_chunk_size')}
@@ -344,6 +384,9 @@ export default function FileSystemEditDialog({
                         <span className="text-text-secondary block truncate" title={directory}>
                           {directory === '' ? '—' : directory}
                         </span>
+                      </td>
+                      <td className="text-text-secondary px-3 py-1 whitespace-nowrap tabular-nums">
+                        {modifiedStamp(listed.modifiedTimes.get(file))}
                       </td>
                       <td className="px-2 py-1">
                         <Input

@@ -190,6 +190,8 @@ export function AgentPanelProvider({
           metadata,
           dbId: serverConfig?.dbId,
           consumeOnly: serverConfig?.consumeOnly,
+          support_contact: serverConfig?.support_contact,
+          owner_contact: serverConfig?.owner_contact,
           tarsWorkflowShared: serverConfig?.tarsWorkflowShared,
           tarsWorkflowSharedWithMe: serverConfig?.tarsWorkflowSharedWithMe,
         });
@@ -229,6 +231,8 @@ export function AgentPanelProvider({
         requestScoped: serverConfig?.requestScoped,
         dbId: serverConfig?.dbId,
         consumeOnly: serverConfig?.consumeOnly,
+        support_contact: serverConfig?.support_contact,
+        owner_contact: serverConfig?.owner_contact,
         tarsWorkflowShared: serverConfig?.tarsWorkflowShared,
         tarsWorkflowSharedWithMe: serverConfig?.tarsWorkflowSharedWithMe,
       });

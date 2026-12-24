@@ -142,7 +142,7 @@ export interface LoadAgentParams {
     body?: {
       promptPrefix?: string;
       system?: string;
-      ephemeralAgent?: TEphemeralAgent;
+      ephemeralAgent?: TEphemeralAgent | null;
     };
   };
   spec?: string;
@@ -164,7 +164,7 @@ export async function loadEphemeralAgent(
   if (spec != null && spec !== '') {
     modelSpec = modelSpecs?.list?.find((s) => s.name === spec) ?? null;
   }
-  const requestAgent: TEphemeralAgent | undefined = req.body?.ephemeralAgent;
+  const requestAgent: TEphemeralAgent | undefined = req.body?.ephemeralAgent ?? undefined;
   /** A spec that gives the user no control over its tools makes what it
    *  configures unconditional, so a request toggle against one is dropped. */
   const ephemeralAgent: TEphemeralAgent | undefined = resolveSpecUserToggles(
@@ -228,7 +228,7 @@ export async function loadEphemeralAgent(
            *  overlay server's tools and emits only the keys it can resolve. */
           return selectedTools ? [...selectedTools] : [`${mcp_all}${mcp_delimiter}${mcpServer}`];
         }
-        const toolKeys = Object.keys(serverTools);
+        const toolKeys = orderNames(req.config, Object.keys(serverTools));
         return selectedTools ? toolKeys.filter((key) => selectedTools.has(key)) : toolKeys;
       },
     );

@@ -105,6 +105,30 @@ type LabelControllerProps = {
   control: Control<FormValues, unknown, FormValues>;
 };
 
+const PermissionRow = ({
+  id,
+  label,
+  description,
+  children,
+}: {
+  id: string;
+  label: string;
+  description?: string;
+  children: React.ReactNode;
+}) => (
+  /* `relative` keeps the switch's absolutely positioned form input in the row. Without it the
+   * input escapes the scrolling body and lets the dialog itself scroll its title away. */
+  <div className="relative flex min-h-12 items-center justify-between gap-4 px-2">
+    <div className="flex min-w-0 items-center gap-2">
+      <Label htmlFor={id} variant="row" className="cursor-pointer break-normal select-none">
+        {label}
+      </Label>
+      {description && <InfoHoverCard side={ESide.Top} text={description} />}
+    </div>
+    {children}
+  </div>
+);
+
 const LabelController: React.FC<LabelControllerProps> = ({
   id,
   control,
@@ -112,16 +136,7 @@ const LabelController: React.FC<LabelControllerProps> = ({
   label,
   description,
 }) => (
-  <div className="flex items-center justify-between gap-4 px-4 py-3.5">
-    <div className="flex items-center gap-2">
-      <Label
-        htmlFor={id}
-        className="w-auto cursor-pointer text-sm font-medium break-normal select-none"
-      >
-        {label}
-      </Label>
-      {description && <InfoHoverCard side={ESide.Top} text={description} />}
-    </div>
+  <PermissionRow id={id} label={label} description={description}>
     <Controller
       name={permission}
       control={control}
@@ -400,10 +415,10 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
           </OGDialogHeader>
 
           <form onSubmit={handleSubmit(onSubmit)} className="flex min-h-0 flex-1 flex-col">
-            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
-              <div className="border-border-light bg-surface-secondary grid gap-3 rounded-xl border p-4 sm:grid-cols-[minmax(0,1fr)_9rem] sm:items-center">
+            <div className="min-h-0 flex-1 overflow-y-auto py-2">
+              <div className="flex min-h-14 items-center justify-between gap-4 px-2">
                 <div className="min-w-0 space-y-1">
-                  <span id={roleLabelId} className="text-text-primary text-sm font-semibold">
+                  <span id={roleLabelId} className="text-text-primary text-sm">
                     {localize('com_ui_role_select')}
                   </span>
                   {roleDescriptionKey && (
@@ -420,7 +435,7 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                       aria-labelledby={`${roleLabelId} ${roleValueId}`}
                       className="border-border-control text-text-primary hover:bg-surface-hover popup-open:bg-surface-hover focus-visible:ring-text-primary inline-flex h-10 w-36 items-center justify-between gap-2 rounded-lg border bg-transparent px-3 text-sm transition-colors focus-visible:ring-2 focus-visible:outline-hidden"
                     >
-                      <span id={roleValueId} className="truncate font-medium">
+                      <span id={roleValueId} className="truncate">
                         {roleLabel(selectedRole)}
                       </span>
                       <ChevronDown
@@ -438,7 +453,7 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                 />
               </div>
 
-              <div className="divide-border-light border-border-light bg-surface-secondary divide-y overflow-hidden rounded-xl border">
+              <div>
                 {permissions.map(({ permission, labelKey, descriptionKey, hideForAdmin }) =>
                   hideForAdmin && selectedRole === SystemRoles.ADMIN ? null : (
                     <div key={permission}>
@@ -450,7 +465,7 @@ const AdminSettingsDialog: React.FC<AdminSettingsDialogProps> = ({
                         description={descriptionKey ? localize(descriptionKey) : undefined}
                       />
                       {permission === Permissions.USE && isRevokingAdminUse && (
-                        <div className="px-4 pb-3.5">
+                        <div className="px-2 pb-3">
                           <Alert variant="error">
                             <p>
                               {localize('com_ui_admin_lockout_warning', { section: sectionName })}

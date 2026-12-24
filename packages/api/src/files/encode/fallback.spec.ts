@@ -6,10 +6,10 @@ import { logger } from '@librechat/data-schemas';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
 import { buildMinimalPdfBuffer, mockPdfjs } from '~/files/documents/pdf.fixture';
+import { DocumentValidationError, encodeAndFormatDocuments } from './document';
 import { ContentFilterError } from '~/middleware/contentFilter';
 import { UninspectableFileError } from '~/protection/files';
 import { usesDocumentTextFallback } from './fallback';
-import { encodeAndFormatDocuments } from './document';
 import * as turnFiles from '~/tars/files/turn';
 
 jest.mock('~/files/validation', () => ({
@@ -21,23 +21,16 @@ jest.mock('~/files/validation', () => ({
 jest.mock('pdfjs-dist/legacy/build/pdf.mjs', () => mockPdfjs());
 
 jest.mock('./utils', () => ({
+  ...jest.requireActual('./utils'),
   getFileStream: jest.fn(),
   getConfiguredFileSizeLimit: jest.fn(),
-  isAttachmentObjectNotFoundError: jest.fn(() => false),
 }));
 
-import {
-  getFileStream,
-  getConfiguredFileSizeLimit,
-  isAttachmentObjectNotFoundError,
-} from './utils';
+import { AttachmentObjectNotFoundError, getFileStream, getConfiguredFileSizeLimit } from './utils';
 import { validatePdf } from '~/files/validation';
 
 const mockedValidatePdf = validatePdf as jest.MockedFunction<typeof validatePdf>;
 const mockedGetFileStream = getFileStream as jest.MockedFunction<typeof getFileStream>;
-const mockedIsNotFound = isAttachmentObjectNotFoundError as jest.MockedFunction<
-  typeof isAttachmentObjectNotFoundError
->;
 const mockedGetConfiguredFileSizeLimit = getConfiguredFileSizeLimit as jest.MockedFunction<
   typeof getConfiguredFileSizeLimit
 >;
@@ -86,7 +79,6 @@ describe('encodeAndFormatDocuments - supportsFileParts: false text fallback', ()
     jest.clearAllMocks();
     mockedGetConfiguredFileSizeLimit.mockReturnValue(undefined);
     mockedValidatePdf.mockResolvedValue({ isValid: true });
-    mockedIsNotFound.mockReturnValue(false);
   });
 
   it('extracts PDF text into a text part instead of emitting a file part for vLLM', async () => {
@@ -139,8 +131,7 @@ describe('encodeAndFormatDocuments - supportsFileParts: false text fallback', ()
     const missing = createFile({ filename: 'missing.pdf' });
     const unreadable = createFile({ filename: 'unreadable.pdf' });
     const healthy = createFile({ filename: 'healthy.pdf' });
-    const notFound = new Error('object not found');
-    mockedIsNotFound.mockImplementation((error) => error === notFound);
+    const notFound = new AttachmentObjectNotFoundError(missing.file_id);
 
     mockedGetFileStream.mockRejectedValueOnce(notFound);
     await expect(
@@ -166,6 +157,71 @@ describe('encodeAndFormatDocuments - supportsFileParts: false text fallback', ()
     expect(result.documents).toEqual([
       { type: 'text', text: expect.stringContaining('Healthy sibling') },
     ]);
+  });
+
+  it('reports a missing stored object to a tolerant caller and still sends the rest', async () => {
+    const missing = createFile({ filename: 'missing.pdf' });
+    const healthy = createFile({ filename: 'healthy.pdf' });
+    const onMissingFile = jest.fn();
+    mockedGetFileStream
+      .mockRejectedValueOnce(new AttachmentObjectNotFoundError(missing.file_id))
+      .mockResolvedValueOnce({
+        file: healthy,
+        content: buildMinimalPdfBuffer('Healthy sibling').toString('base64'),
+        metadata: healthy,
+      });
+
+    const result = await encodeAndFormatDocuments(
+      createVllmRequest(),
+      [missing, healthy],
+      { provider: Providers.OPENAI, endpoint: 'vLLM', onMissingFile },
+      mockStrategyFunctions,
+    );
+
+    expect(onMissingFile).toHaveBeenCalledWith(missing);
+    expect(result.files.map((file) => file.filename)).toEqual(['healthy.pdf']);
+  });
+
+  it('reads content the request itself carried without opening storage', async () => {
+    const file = createFile();
+    const inlineContent = new Map([
+      [file, buildMinimalPdfBuffer('Sent inline').toString('base64')],
+    ]);
+
+    const result = await encodeAndFormatDocuments(
+      createVllmRequest(),
+      [file],
+      { provider: Providers.OPENAI, endpoint: 'vLLM', inlineContent, requireAll: true },
+      mockStrategyFunctions,
+    );
+
+    expect(mockedGetFileStream).not.toHaveBeenCalled();
+    expect(result.documents).toEqual([
+      { type: 'text', text: expect.stringContaining('Sent inline') },
+    ]);
+  });
+
+  it('refuses the request under requireAll when a document has no text to send', async () => {
+    const encode = (file: IMongoFile, content?: string) =>
+      encodeAndFormatDocuments(
+        createVllmRequest(),
+        [file],
+        {
+          provider: Providers.OPENAI,
+          endpoint: 'vLLM',
+          requireAll: true,
+          inlineContent: content == null ? undefined : new Map([[file, content]]),
+        },
+        mockStrategyFunctions,
+      );
+
+    const archive = createFile({ filename: 'bundle.zip', type: 'application/zip' });
+    await expect(encode(archive)).rejects.toBeInstanceOf(DocumentValidationError);
+
+    const blank = createFile({ filename: 'blank.txt', type: 'text/plain' });
+    await expect(encode(blank, Buffer.from('  ').toString('base64'))).rejects.toBeInstanceOf(
+      DocumentValidationError,
+    );
   });
 
   it('also falls back to text instead of input_file when useResponsesApi is true', async () => {

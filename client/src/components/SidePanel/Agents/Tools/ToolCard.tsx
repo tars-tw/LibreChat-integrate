@@ -4,6 +4,10 @@ import { TooltipAnchor, VerifiedIcon } from '@librechat/client';
 import { Check, Globe, Info, Settings, Star, User } from 'lucide-react';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentItem, ItemStatus } from './items/types';
+import MCPServerContact, {
+  shouldDisplayMCPServerContact,
+  useMCPServerContactEnabled,
+} from '~/components/MCP/MCPServerContact';
 import {
   itemSection,
   isSharedWorkflow,
@@ -86,11 +90,19 @@ function ItemIconView({ item, size }: ItemIconProps) {
 
 interface CardDescriptionProps {
   description: string;
-  fallback: string;
+  /** Shown in place of a missing description; a card without a kind label has none. */
+  fallback: string | null;
+  /** A skill card has no icon or kind label, so its description takes the extra lines. */
+  compact?: boolean;
   missingKeyProvider?: string;
 }
 
-function CardDescription({ description, fallback, missingKeyProvider }: CardDescriptionProps) {
+function CardDescription({
+  description,
+  fallback,
+  compact = false,
+  missingKeyProvider,
+}: CardDescriptionProps) {
   const localize = useLocalize();
   if (missingKeyProvider != null) {
     return (
@@ -100,7 +112,19 @@ function CardDescription({ description, fallback, missingKeyProvider }: CardDesc
     );
   }
   if (description) {
-    return <p className="text-text-secondary line-clamp-3 text-xs leading-snug">{description}</p>;
+    return (
+      <p
+        className={cn(
+          'text-text-secondary text-xs',
+          compact ? 'line-clamp-4 leading-tight wrap-anywhere' : 'line-clamp-3 leading-snug',
+        )}
+      >
+        {description}
+      </p>
+    );
+  }
+  if (!fallback) {
+    return null;
   }
   return <p className="text-text-tertiary line-clamp-3 text-xs leading-snug italic">{fallback}</p>;
 }
@@ -119,7 +143,8 @@ function ToolCardImpl({
   const { user } = useAuthContext();
   const mcpServerContactEnabled = useMCPServerContactEnabled();
   const isNative = item.kind === 'builtin';
-  const kindLabel = localize(SECTION_LABEL_KEYS[itemSection(item)]);
+  const isSkill = item.kind === 'skill';
+  const kindLabel = isSkill ? null : localize(SECTION_LABEL_KEYS[itemSection(item)]);
   const sharedWithMe = workflowSharedWithMe(item);
   const canFavorite = onToggleFavorite !== undefined && item.kind !== 'action';
   const canConfigure = hasConfigurableSettings(item) && onConfigure !== undefined;
@@ -160,12 +185,15 @@ function ToolCardImpl({
         aria-pressed={selected}
         className={cn(
           'touch:pb-9 flex h-full w-full flex-col gap-2 rounded-2xl p-4 text-start',
+          isSkill && 'touch:pb-2.5 gap-1 py-2.5',
+          isSkill && canFavorite && !isSharedSkill && !isPublicSkill && 'touch:pb-8 pb-8',
+          showMcpContact && 'pb-9',
           'focus-visible:ring-ring-primary focus:outline-hidden focus-visible:ring-2',
           unavailable ? 'cursor-not-allowed' : 'cursor-pointer',
         )}
       >
         <div className={cn('flex w-full items-start gap-3', unavailable && 'opacity-50')}>
-          <ItemIconView item={item} size="md" />
+          {!isSkill && <ItemIconView item={item} size="md" />}
           <div className="min-w-0 flex-1">
             <div className="flex items-start gap-1.5">
               <p className="text-text-primary flex min-w-0 flex-1 items-center gap-1 text-sm font-semibold">
@@ -210,6 +238,7 @@ function ToolCardImpl({
         <CardDescription
           description={description}
           fallback={isNative ? localize('com_ui_tools_native_short') : kindLabel}
+          compact={isSkill}
           missingKeyProvider={missingKeyProvider}
         />
         {(item.kind === 'action' && item.endpointCount > 0) || isPublicSkill || isSharedSkill ? (

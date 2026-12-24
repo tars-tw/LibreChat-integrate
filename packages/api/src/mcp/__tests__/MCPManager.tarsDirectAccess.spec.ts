@@ -145,4 +145,46 @@ describe('direct TARS MCP entries', () => {
       manager.discoverServerTools({ user, serverName: SERVER } as t.ToolDiscoveryOptions),
     ).rejects.toBeInstanceOf(TarsMcpAccessDeniedError);
   });
+
+  it('withServer refuses a page a tool the user cannot use before touching the server', async () => {
+    const manager = new MCPManager(undefined, undefined, {
+      create: jest.fn(() => 'binding'),
+      verify: jest.fn(() => true),
+      identify: jest.fn(() => 'server'),
+      readScope: jest.fn(() => undefined),
+    });
+    const request = jest.fn();
+    const held = {
+      ...connection(),
+      createdAt: 1,
+      toolListVersion: 1,
+      getLastConnectionCheckError: jest.fn(),
+      isOAuthAuthenticationError: jest.fn(() => false),
+      usesOAuth: jest.fn(() => false),
+      getMCPAppRuntimeTarget: jest.fn(() => serverConfig),
+      fetchOrderedToolsSnapshot: jest
+        .fn()
+        .mockResolvedValue({ tools: [{ name: 'whoami' }], complete: true }),
+      client: { request },
+    } as unknown as MCPConnection;
+    jest.spyOn(manager, 'getConnection').mockResolvedValue(held);
+
+    await expect(
+      manager.withServer(
+        {
+          serverName: SERVER,
+          user,
+          connectionTarget: {
+            serverConfig: { ...serverConfig, source: 'yaml' } as t.ParsedServerConfig,
+            connectionOwner: 'operator',
+          },
+          allowlists: { allowedDomains: null, allowedAddresses: null, useSSRFProtection: false },
+          flowManager: {} as Parameters<MCPManager['withServer']>[0]['flowManager'],
+          onOAuthCredentialsChanging: jest.fn(async () => async () => undefined),
+        } as Parameters<MCPManager['withServer']>[0],
+        (server) => server.callTool('whoami', {}),
+      ),
+    ).rejects.toBeInstanceOf(TarsMcpAccessDeniedError);
+    expect(request).not.toHaveBeenCalled();
+  });
 });

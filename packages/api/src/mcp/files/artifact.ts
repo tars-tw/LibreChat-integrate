@@ -2,8 +2,11 @@ import path from 'node:path';
 import { MCP_ATTACHMENT_META_KEY, MCP_WORKFLOW_FILE_META_KEY } from 'librechat-data-provider';
 import type { AudioContent, MCPFileArtifact, ResourceContents, ResourceLink } from '../types';
 
-/** Key of the files an MCP tool returned on its result's artifact. */
-export const MCP_FILES_ARTIFACT_KEY = 'mcp_files' as const;
+/**
+ * Key of the files an MCP tool returned on its result's artifact. Not `mcp_files`, which holds the
+ * already saved records of `mcp/fileTransfer`; these are still to be saved (`mcp/files/save`).
+ */
+export const MCP_FILES_ARTIFACT_KEY = 'tars_mcp_files' as const;
 
 const FALLBACK_MIME_TYPE = 'application/octet-stream';
 
@@ -143,7 +146,7 @@ export function toAudioFileArtifact(item: AudioContent): MCPFileArtifact | undef
 
 /**
  * A deferred Workflow output-file link (`type: 'resource_link'`) marked with `tars/attachment`
- * and `tars/workflowFile`. Every file type (images included) stays on the `mcp_files` download-card
+ * and `tars/workflowFile`. Every file type (images included) stays on the `tars_mcp_files` download-card
  * path; `processMCPFileOutput` validates and fetches it only for Workflow MCP tools.
  */
 export function toResourceLinkFileArtifact(item: ResourceLink): MCPFileArtifact | undefined {

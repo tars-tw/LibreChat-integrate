@@ -2,6 +2,7 @@ import fs from 'fs';
 import type { FileObject, ServerRequest, STTService } from '~/types';
 import { processAudioFile, convertSpeechTranscript } from './audio';
 import { UninspectableFileError } from '~/protection/files';
+import { OpenIDReauthRequiredError } from '~/utils/oidc';
 
 jest.mock('fs', () => {
   const actual = jest.requireActual('fs');

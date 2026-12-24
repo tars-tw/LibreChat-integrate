@@ -1,5 +1,6 @@
 import { useMemo, useState, useEffect, useCallback } from 'react';
 import keyBy from 'lodash/keyBy';
+import { Alert } from '@librechat/client';
 import {
   excludedKeys,
   paramSettings,
@@ -11,6 +12,7 @@ import {
   applyModelAwareDefaults,
 } from 'librechat-data-provider';
 import type { TConversation, TSetOption } from 'librechat-data-provider';
+import { webSearchSwitchesCustomEndpoint } from '~/components/SidePanel/Parameters/routing';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import ParametersFields from '~/components/SidePanel/Parameters/Fields';
 import ParametersModal from '~/components/SidePanel/Parameters/Modal';
@@ -169,6 +171,20 @@ export default function ParametersDialog({
     onClose();
   }, [onClose, paramKeys, setConversation, values]);
 
+  const webSearchNotice = webSearchSwitchesCustomEndpoint({
+    provider,
+    endpointType,
+    model,
+    endpointsConfig,
+    startupConfig,
+    values,
+    webSearchVisible: visibleParameters.some((setting) => setting.key === 'web_search'),
+  }) ? (
+    <Alert variant="info" role="status">
+      {localize('com_ui_web_search_uses_responses_api')}
+    </Alert>
+  ) : undefined;
+
   return (
     <ParametersModal
       open={open}
@@ -183,6 +199,7 @@ export default function ParametersDialog({
         setOption={setOption}
         onReset={handleReset}
         bedrockRegions={bedrockRegions}
+        webSearchNotice={webSearchNotice}
       />
     </ParametersModal>
   );

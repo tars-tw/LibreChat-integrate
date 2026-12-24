@@ -1,6 +1,8 @@
 import type {
   TTarsFileSystemFolder,
   TTarsFileListingStop,
+  TTarsFileListingFilter,
+  TTarsFileModifiedRange,
   TTarsFileSystemSyncInput,
   TTarsFileSystemSyncResult,
   TTarsFileSystemFileListing,
@@ -99,6 +101,9 @@ export interface TarsDatasetFileSystemLink {
   /** Chunking chosen at import, which syncs apply to files they find new. `null` predates the setting. */
   chunk_size: number | null;
   overlap_size: number | null;
+  /** The update dates (`YYYY-MM-DD`) new files must fall in; `null` is open-ended. */
+  file_modified_from?: string | null;
+  file_modified_to?: string | null;
   data_security_level_id?: string | null;
   created_by: string | null;
   created_at: string | null;
@@ -529,9 +534,28 @@ async function fetchRawFileSystemSource(
   return source;
 }
 
+/** A group's update dates as pwc_tars takes them; blank is open-ended. */
+interface RawModifiedRange {
+  file_modified_from?: string;
+  file_modified_to?: string;
+}
+
+/** Left out unless a date is given, since pwc_tars then keeps the group's own dates. */
+const modifiedRangeBody = ({
+  modifiedFrom,
+  modifiedTo,
+}: TTarsFileModifiedRange): RawModifiedRange =>
+  modifiedFrom == null && modifiedTo == null
+    ? {}
+    : { file_modified_from: modifiedFrom ?? '', file_modified_to: modifiedTo ?? '' };
+
 /** What `test_connection` answers for a folder of a group (`folder`, `limit_files`, `depth`). */
 interface RawFolderReading {
   files?: string[];
+  modified_times?: (string | null)[];
+  date_filtered?: boolean;
+  skipped_by_date?: number;
+  skipped_unknown_time?: number;
   folder?: string;
   root_folder?: string;
   too_many?: boolean;
@@ -549,7 +573,7 @@ async function readGroupFolder(
   tarsId: string,
   knowledgeBaseId: string,
   fileSystemId: string,
-  request: { folder: string } & ({ limit_files: true } | { depth: 1 }),
+  request: { folder: string } & (({ limit_files: true } & RawModifiedRange) | { depth: 1 }),
   baseUrl?: string,
 ): Promise<RawFolderReading | undefined> {
   const source = await fetchRawFileSystemSource(tarsId, knowledgeBaseId, fileSystemId, baseUrl);
@@ -576,26 +600,31 @@ async function readGroupFolder(
  * The files of one folder of a group, for picking what to import. pwc_tars
  * stops once there are more than `MAX_FILES_LIMIT` (no more can be picked at
  * once) or its wait runs out, and then reports only how many it found, so a
- * share of hundreds of thousands of files answers in seconds. An older
- * pwc_tars lists everything and reports nothing more.
+ * share of hundreds of thousands of files answers in seconds. Only files updated
+ * inside the dates asked for count towards that limit. An older pwc_tars lists
+ * everything and reports nothing more, so no file has a known update time.
  */
 export async function fetchTarsFileSystemFiles(
   tarsId: string,
   knowledgeBaseId: string,
   fileSystemId: string,
-  folder = '',
+  { folder = '', ...range }: TTarsFileListingFilter = {},
   baseUrl?: string,
 ): Promise<TTarsFileSystemFileListing> {
   const data = await readGroupFolder(
     tarsId,
     knowledgeBaseId,
     fileSystemId,
-    { folder, limit_files: true },
+    { folder, limit_files: true, ...modifiedRangeBody(range) },
     baseUrl,
   );
   const files = data?.files ?? [];
   return {
     files,
+    modifiedTimes: files.map((_, index) => data?.modified_times?.[index] ?? null),
+    dateFiltered: data?.date_filtered === true,
+    skippedByDate: data?.skipped_by_date ?? 0,
+    skippedUnknownTime: data?.skipped_unknown_time ?? 0,
     folder: data?.folder ?? folder,
     rootFolder: data?.root_folder ?? '',
     tooMany: data?.too_many === true,
@@ -640,7 +669,7 @@ export interface TarsFileSystemImportFile {
   overlap?: number;
 }
 
-export interface TarsFileSystemImportInput {
+export interface TarsFileSystemImportInput extends TTarsFileModifiedRange {
   knowledgeBaseId: string;
   fileSystemId: string;
   name: string;
@@ -704,6 +733,7 @@ export async function importTarsFileSystemDataset(
         /** Left out unless given, so pwc_tars records no setting and keeps its 1000/100 default. */
         ...(input.chunkSize != null ? { chunk_size: input.chunkSize } : {}),
         ...(input.overlap != null ? { overlap: input.overlap } : {}),
+        ...modifiedRangeBody(input),
         selected_folder: input.selectedFolder ?? '',
         tags: input.tags ?? '',
         ...(input.existingAssociationId
@@ -726,13 +756,18 @@ interface RawFileSystemSyncResult {
   deletion_notices?: string[];
   same_name_files?: string[];
   is_sync_all?: boolean;
+  file_modified_from?: string | null;
+  file_modified_to?: string | null;
+  skipped_by_date?: number;
+  skipped_unknown_time?: number;
 }
 
 /**
  * Brings a document group in line with its source
  * (`POST /api/knowledge_detail/refresh_file_server_files`): changed files are
  * re-imported, files gone from the source are removed, and new files come in
- * only when the group syncs everything. pwc_tars reads the connection itself,
+ * only when the group syncs everything and they fall inside its update dates,
+ * which this sync may change. pwc_tars reads the connection itself,
  * so only the ids travel; `associationId` picks which of the group's
  * associations (directories) to sync. `syncAll` switches a selected-files
  * group to sync everything, which imports the whole source, so it gets the
@@ -759,6 +794,7 @@ export async function refreshTarsFileSystemDataset(
         new_file_chunk_size: input.chunkSize ?? 1000,
         new_file_overlap_size: input.overlap ?? 100,
         ...(input.syncAll === true ? { sync_all: true } : {}),
+        ...modifiedRangeBody(input),
       },
     },
   );
@@ -771,6 +807,10 @@ export async function refreshTarsFileSystemDataset(
     deletion_notices: data?.deletion_notices ?? [],
     same_name_files: data?.same_name_files ?? [],
     is_sync_all: typeof data?.is_sync_all === 'boolean' ? data.is_sync_all : null,
+    file_modified_from: data?.file_modified_from ?? null,
+    file_modified_to: data?.file_modified_to ?? null,
+    skipped_by_date: data?.skipped_by_date ?? 0,
+    skipped_unknown_time: data?.skipped_unknown_time ?? 0,
     status: data?.status === 'warning' ? 'warning' : 'success',
   };
 }

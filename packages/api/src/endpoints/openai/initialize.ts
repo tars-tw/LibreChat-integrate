@@ -33,6 +33,7 @@ import {
   resolveTarsProviderKey,
   isExpiredKeyCoveredByTars,
 } from '~/tars/sysconfig';
+import { getAzureModelConfig, getOpenAIEndpointParameters } from './parameters';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
@@ -158,13 +159,13 @@ export async function initializeOpenAI(
    *  A mapped Azure group has its own key and address, so it never reads one. */
   const usesUserRecord = (userProvidesKey || userProvidesURL) && !mappedAzureConfig;
 
-  const isOpenAIProvider = endpoint === EModelEndpoint.openAI;
-  /** An expired personal key is ignored when an active sys_config key covers
-   *  the openAI endpoint; Azure and user-provided-URL flows keep the strict
-   *  expiry check. */
+  /** An expired or missing personal key is tolerated only where a sys_config key can stand in for
+   *  it: the openAI endpoint at an operator-set address. Azure and user-provided-URL flows stay
+   *  strict, so an organization key never goes to an address the user chose. */
+  const tarsKeyMayCover = endpoint === EModelEndpoint.openAI && !userProvidesURL;
   let expiredKeyCovered = false;
-  if (expiresAt && (needsUserKey || needsUserURL)) {
-    if (isOpenAIProvider && !userProvidesURL) {
+  if (usesUserRecord && expiresAt) {
+    if (tarsKeyMayCover) {
       expiredKeyCovered = await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.openAI);
     } else {
       checkUserKeyExpiry(expiresAt, endpoint);
@@ -172,26 +173,35 @@ export async function initializeOpenAI(
   }
 
   let userValues: UserKeyValues | null = null;
-  if (!expiredKeyCovered && (needsUserKey || needsUserURL)) {
+  if (usesUserRecord && !expiredKeyCovered) {
     try {
       userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
     } catch (error) {
-      /** A missing personal key is tolerated only where sys_config can supply
-       *  the openAI key below; Azure and user-provided-URL flows keep throwing. */
-      if (!isOpenAIProvider || userProvidesURL || !isNoUserKeyError(error)) {
+      if (!tarsKeyMayCover || !isNoUserKeyError(error)) {
         throw error;
       }
-      userValues = null;
     }
   }
 
   let apiKey = usesUserRecord
     ? userValues?.apiKey
     : credentials[endpoint as keyof typeof credentials];
-  if (isOpenAIProvider && userProvidesKey && !apiKey) {
+  if (tarsKeyMayCover && userProvidesKey && !apiKey) {
     apiKey = await getTarsProviderApiKey(EModelEndpoint.openAI);
   }
-  const baseURL = userProvidesURL ? userValues?.baseURL : configuredBaseURL;
+  if (usesUserRecord && !apiKey) {
+    throw new Error(
+      JSON.stringify({
+        type: ErrorTypes.NO_USER_KEY,
+      }),
+    );
+  }
+  let baseURL = configuredBaseURL;
+  if (mappedAzureConfig) {
+    baseURL = mappedAzureConfig.baseURL ?? getSharedAzureBaseURL();
+  } else if (userProvidesURL) {
+    baseURL = userValues?.baseURL;
+  }
 
   const clientOptions: OpenAIConfigOptions = {
     proxy: PROXY ?? undefined,

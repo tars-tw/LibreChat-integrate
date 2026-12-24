@@ -1755,6 +1755,7 @@ export class MCPOAuthHandler {
 
       let mcpTokens: MCPOAuthTokens = {
         ...(idTokenCheck ? tokensWithoutIdToken : tokens),
+        ...lifetime,
         ...(idTokenSubject && { id_token_subject: idTokenSubject }),
         credential_set_id: randomBytes(16).toString('hex'),
         obtained_at: now,

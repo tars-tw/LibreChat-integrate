@@ -242,12 +242,7 @@ const fillAndSubmit = async (getByLabelText: (text: RegExp) => HTMLElement) => {
 
 test('checks the SSO option by default when pwc_tars has an LDAP SSO config', async () => {
   const { getByLabelText, getByRole } = render(
-    <Login
-      onSubmit={mockLogin}
-      startupConfig={ldapStartupConfig}
-      error={undefined}
-      setError={jest.fn()}
-    />,
+    <Login onSubmit={mockLogin} startupConfig={ldapStartupConfig} error={undefined} />,
   );
   expect(getByRole('checkbox', { name: /sso/i })).toBeChecked();
 
@@ -262,12 +257,7 @@ test('checks the SSO option by default when pwc_tars has an LDAP SSO config', as
 
 test('signs in with local credentials once the SSO option is unchecked', async () => {
   const { getByLabelText, getByRole } = render(
-    <Login
-      onSubmit={mockLogin}
-      startupConfig={ldapStartupConfig}
-      error={undefined}
-      setError={jest.fn()}
-    />,
+    <Login onSubmit={mockLogin} startupConfig={ldapStartupConfig} error={undefined} />,
   );
   await userEvent.click(getByRole('checkbox', { name: /sso/i }));
 
@@ -282,12 +272,7 @@ test('signs in with local credentials once the SSO option is unchecked', async (
 
 test('accepts an AD password shorter than 8 characters with the SSO option checked', async () => {
   const { getByLabelText, queryByText } = render(
-    <Login
-      onSubmit={mockLogin}
-      startupConfig={ldapStartupConfig}
-      error={undefined}
-      setError={jest.fn()}
-    />,
+    <Login onSubmit={mockLogin} startupConfig={ldapStartupConfig} error={undefined} />,
   );
   await userEvent.type(getByLabelText(/email/i), 'ad.user');
   await userEvent.type(getByLabelText(/^password$/i), 'short1');
@@ -303,12 +288,7 @@ test('accepts an AD password shorter than 8 characters with the SSO option check
 
 test('still requires 8 characters for a local sign-in with the SSO option unchecked', async () => {
   const { getByLabelText, getByRole, getByText } = render(
-    <Login
-      onSubmit={mockLogin}
-      startupConfig={ldapStartupConfig}
-      error={undefined}
-      setError={jest.fn()}
-    />,
+    <Login onSubmit={mockLogin} startupConfig={ldapStartupConfig} error={undefined} />,
   );
   await userEvent.click(getByRole('checkbox', { name: /sso/i }));
   await userEvent.type(getByLabelText(/email/i), 'local.user');
@@ -325,7 +305,6 @@ test('shows no SSO option without an LDAP SSO config', () => {
       onSubmit={mockLogin}
       startupConfig={{ ...mockStartupConfig, tarsAuth: true }}
       error={undefined}
-      setError={jest.fn()}
     />,
   );
   expect(queryByRole('checkbox', { name: /sso/i })).not.toBeInTheDocument();
@@ -333,12 +312,7 @@ test('shows no SSO option without an LDAP SSO config', () => {
 
 test('asks for the username, not an email, when TARS signs in by username', async () => {
   const { getByText, queryByText } = render(
-    <Login
-      onSubmit={mockLogin}
-      startupConfig={ldapStartupConfig}
-      error={undefined}
-      setError={jest.fn()}
-    />,
+    <Login onSubmit={mockLogin} startupConfig={ldapStartupConfig} error={undefined} />,
   );
   await userEvent.click(getByTestId(document.body, 'login-button'));
 

@@ -11,6 +11,7 @@ import { cn, disabledFillClasses } from '~/utils';
 import useTopLayer from '~/hooks/useTopLayer';
 import { focusOutlineRole } from './Focus';
 import { useListEscape } from '~/hooks';
+import EmptyState from './EmptyState';
 import './Dropdown.css';
 
 type DropdownShape = 'default' | 'theme' | 'round';

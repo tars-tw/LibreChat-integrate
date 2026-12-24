@@ -89,6 +89,7 @@ jest.mock('../ExportAndShareMenu', () => () => null);
 jest.mock('../SubagentThreadLink', () => () => null);
 jest.mock('../Menus/BookmarkMenu', () => () => null);
 jest.mock('../AddMultiConvo', () => () => null);
+jest.mock('../Slack', () => ({ SlackChip: () => null, OpenInSlack: () => null }));
 jest.mock('../TokenQuotaBar', () => () => null);
 jest.mock('~/hooks/Tars/useTarsAgentTemporaryChat', () => () => false);
 

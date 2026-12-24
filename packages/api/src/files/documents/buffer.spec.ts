@@ -58,8 +58,8 @@ describe('parseDocumentBuffer() & canParseDocumentMimeType()', () => {
     ['sample.xls', 'application/vnd.ms-excel', 'Data,on,first,sheet'],
     ['sample.ods', 'application/vnd.oasis.opendocument.spreadsheet', 'Data,on,first,sheet'],
     ['sample.odt', 'application/vnd.oasis.opendocument.text', 'sample ODT'],
-    ['sample.odp', ODP_MIME, 'Slide 1:'],
-    ['sample.pptx', PPTX_MIME, 'Slide 1:'],
+    ['sample.odp', ODP_MIME, 'Slide 1'],
+    ['sample.pptx', PPTX_MIME, 'Slide 1'],
   ])('parseDocumentBuffer() extracts text from %s', async (fixture, mimetype, expected) => {
     const buffer = await fs.promises.readFile(path.join(__dirname, fixture));
     const result = await parseDocumentBuffer({ buffer, mimetype, originalname: fixture });

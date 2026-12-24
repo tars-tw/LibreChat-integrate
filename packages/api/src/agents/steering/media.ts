@@ -19,10 +19,10 @@ import { mergeSteerModelText } from './text';
 export interface SteerMediaClient {
   /** The turn's view of stored records, which every check and encode below must share. */
   resolveTurnAttachments(
-    files: IMongoFile[],
+    files: FileRecord[],
     consumers?: TurnFileConsumers,
     attachedFileIds?: ReadonlySet<string>,
-  ): IMongoFile[];
+  ): FileRecord[];
   addFileContextToMessage(
     message: Record<string, unknown>,
     files: FileRecord[],
@@ -37,7 +37,7 @@ export interface SteerMediaClient {
 
 interface PseudoMessage {
   messageId: string;
-  files?: IMongoFile[];
+  files?: FileRecord[];
   fileContext?: string;
   image_urls?: Array<Record<string, unknown>>;
   documents?: Array<Record<string, unknown>>;

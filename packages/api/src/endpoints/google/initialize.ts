@@ -1,6 +1,6 @@
 import path from 'path';
 import { Providers } from '@librechat/agents';
-import { ErrorTypes, EModelEndpoint, AuthKeys } from 'librechat-data-provider';
+import { ErrorTypes, EModelEndpoint, AuthKeys, isSensitiveEnvVar } from 'librechat-data-provider';
 import type {
   InitializeResultBase,
   GoogleConfigOptions,
@@ -108,12 +108,7 @@ export async function initializeGoogle(
 ): Promise<InitializeResultBase> {
   const { endpoint, model_parameters, db } = params;
   const { appConfig, user, requestBody } = resolveEndpointRuntime(params);
-  const {
-    GOOGLE_REVERSE_PROXY,
-    GOOGLE_AUTH_HEADER,
-    GOOGLE_LOC: configuredLocation,
-    PROXY,
-  } = process.env;
+  const { GOOGLE_AUTH_HEADER, GOOGLE_LOC: configuredLocation, PROXY } = process.env;
   const modelName = typeof model_parameters?.model === 'string' ? model_parameters.model : '';
   /** A pwc_tars `(enterprise)` Gemini runs on Vertex AI under pwc_tars's own credential. */
   const isTarsVertex = isTarsVertexModel(modelName);

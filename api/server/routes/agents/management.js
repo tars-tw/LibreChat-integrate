@@ -65,7 +65,7 @@ const deleteHandler = createAgentManagementDeleteHandler({
   getAgentWithVersionCount: db.getAgentWithVersionCount,
   checkPermission,
   hasCapability,
-  deleteAgent: withTarsAgentPromptCleanup(db.deleteAgent),
+  deleteAgent: withTarsAgentPromptCleanup(deleteAgentWithFiles),
 });
 const fileHandlers = createAgentManagementFileHandlers({
   getRoleByName: db.getRoleByName,

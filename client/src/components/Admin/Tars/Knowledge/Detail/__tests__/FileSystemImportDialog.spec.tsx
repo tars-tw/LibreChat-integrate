@@ -1,10 +1,11 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import type {
   TTarsDocument,
   TTarsDatasetLimits,
   TTarsFileSystemFolder,
+  TTarsFileListingFilter,
 } from 'librechat-data-provider';
 import FileSystemImportDialog from '../FileSystemImportDialog';
 
@@ -20,8 +21,18 @@ const options: { import?: MutationOptions } = {};
 let mockListingError: unknown = null;
 /** Set to make listing stop early, as pwc_tars does past MAX_FILES_LIMIT. */
 let mockTooMany = false;
+/** Set to hold more files than can be listed: only those inside the dates asked for come back. */
+let mockCrowded = false;
+const mockListed = jest.fn();
 
-const FILES = ['demo_ftp.txt', 'test/demo_ftp.txt', 'test/deep/test_ftp.txt', 'test2/demo_ftp.txt'];
+/** Each file's update time; pwc_tars gives none where the file server does not. */
+const TIMES: Record<string, string | null> = {
+  'demo_ftp.txt': '2015-12-31T23:59:59+08:00',
+  'test/demo_ftp.txt': '2016-01-01T00:00:00+08:00',
+  'test/deep/test_ftp.txt': '2024-05-06T07:08:09+08:00',
+  'test2/demo_ftp.txt': null,
+};
+const mockFiles = Object.keys(TIMES);
 const LIMITS: TTarsDatasetLimits = {
   max_upload_counts: 5,
   max_chunk_size: 30000,
@@ -30,9 +41,9 @@ const LIMITS: TTarsDatasetLimits = {
 
 const folderOf = (folder: string): TTarsFileSystemFolder => {
   const prefix = folder === '' ? '' : `${folder}/`;
-  const below = FILES.filter((file) => file.startsWith(prefix)).map((file) =>
-    file.slice(prefix.length),
-  );
+  const below = mockFiles
+    .filter((file) => file.startsWith(prefix))
+    .map((file) => file.slice(prefix.length));
   const folders = [
     ...new Set(below.filter((rest) => rest.includes('/')).map((rest) => rest.split('/')[0])),
   ];
@@ -57,23 +68,44 @@ jest.mock('~/data-provider', () => ({
     isLoading: false,
     isError: false,
   }),
-  useTarsFileSystemFilesQuery: (_kb: string, listingId: string | null, folder: string) => {
-    if (!listingId) {
-      return { data: undefined, isSuccess: false, isFetching: false, isError: false };
-    }
-    if (mockListingError != null) {
-      return { data: undefined, isFetching: false, isError: true, error: mockListingError };
-    }
-    const files = FILES.filter((file) => folder === '' || file.startsWith(`${folder}/`));
-    const data = mockTooMany
-      ? { files: [], tooMany: true, stoppedBy: 'limit', found: 1501, limit: 1500 }
-      : { files, tooMany: false, stoppedBy: null, found: files.length, limit: 1500 };
-    return {
-      data: { ...data, folder, rootFolder: '', elapsedSeconds: 2 },
-      isSuccess: true,
-      isFetching: false,
-      isError: false,
-    };
+  useTarsFileSystemFilesQuery: (
+    _kb: string,
+    listingId: string | null,
+    { folder = '', modifiedFrom = '' }: TTarsFileListingFilter,
+  ) => {
+    const key = `${folder}|${modifiedFrom}`;
+    return jest.requireActual<typeof import('react')>('react').useMemo(() => {
+      if (!listingId) {
+        return { data: undefined, isSuccess: false, isFetching: false, isError: false };
+      }
+      mockListed(key);
+      if (mockListingError != null) {
+        return { data: undefined, isFetching: false, isError: true, error: mockListingError };
+      }
+      const inFolder = mockFiles.filter((file) => folder === '' || file.startsWith(`${folder}/`));
+      const files = mockCrowded
+        ? inFolder.filter((file) => (TIMES[file] ?? '') >= modifiedFrom)
+        : inFolder;
+      const stopped = mockTooMany || (mockCrowded && modifiedFrom === '');
+      const data = stopped
+        ? { files: [], tooMany: true, stoppedBy: 'limit', found: 1501, limit: 1500 }
+        : { files, tooMany: false, stoppedBy: null, found: files.length, limit: 1500 };
+      return {
+        data: {
+          ...data,
+          modifiedTimes: data.files.map((file) => TIMES[file]),
+          dateFiltered: mockCrowded && !stopped,
+          skippedByDate: mockCrowded ? 4210 : 0,
+          skippedUnknownTime: mockCrowded ? 1 : 0,
+          folder,
+          rootFolder: '',
+          elapsedSeconds: 2,
+        },
+        isSuccess: true,
+        isFetching: false,
+        isError: false,
+      };
+    }, [listingId, folder, modifiedFrom, key]);
   },
   useImportTarsFileSystemMutation: (_kb: string, opts: MutationOptions) => {
     options.import = opts;
@@ -141,11 +173,20 @@ const tick = (file: string) =>
 const importButton = () => screen.getByRole('button', { name: 'com_ui_tars_kb_ds_import' });
 const location = () => screen.getByRole('navigation', { name: 'com_ui_tars_fs_location' });
 
+const startDate = () => screen.getByLabelText('com_ui_tars_audit_start_date');
+const endDate = () => screen.getByLabelText('com_ui_tars_audit_end_date');
+const setDate = (input: HTMLElement, value: string) =>
+  fireEvent.change(input, { target: { value } });
+const pickPreset = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+  user.click(screen.getByRole('radio', { name }));
+
 beforeEach(() => {
   mockImport.mockClear();
   mockShowToast.mockClear();
+  mockListed.mockClear();
   mockListingError = null;
   mockTooMany = false;
+  mockCrowded = false;
 });
 
 describe('FileSystemImportDialog', () => {
@@ -170,6 +211,8 @@ describe('FileSystemImportDialog', () => {
         uploadOnly: false,
         chunkSize: 1000,
         overlap: 100,
+        modifiedFrom: '',
+        modifiedTo: '',
         selectedFolder: 'test',
         files: [{ path: 'test/deep/test_ftp.txt', chunkSize: 1000, overlap: 100 }],
       },
@@ -455,6 +498,115 @@ describe('FileSystemImportDialog', () => {
 
     expect(screen.getByText('com_ui_tars_kb_ds_list_timeout 240')).toBeInTheDocument();
     expect(screen.queryByText(/Failed to list/)).not.toBeInTheDocument();
+  });
+});
+
+describe('FileSystemImportDialog update dates', () => {
+  it('narrows a listed folder at once, and sends only the ticks inside the dates', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await listFiles(user);
+    expect(screen.getByText('2015/12/31 23:59')).toBeInTheDocument();
+    await user.click(tick('demo_ftp.txt'));
+    await user.click(tick('test/demo_ftp.txt'));
+
+    setDate(startDate(), '2016-01-01');
+
+    expect(screen.getByRole('radio', { name: 'com_ui_custom' })).toBeChecked();
+    expect(
+      screen.getByText('com_ui_tars_kb_ds_modified_since_hint 2016/01/01'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_match 2')).toBeInTheDocument();
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_unknown 1')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getByText('com_ui_tars_audit_selected_count 1')).toBeInTheDocument();
+    expect(mockListed).toHaveBeenCalledTimes(1);
+
+    await user.click(importButton());
+    expect(mockImport.mock.calls[0][0].data).toMatchObject({
+      modifiedFrom: '2016-01-01',
+      modifiedTo: '',
+      files: [{ path: 'test/demo_ftp.txt' }],
+    });
+  });
+
+  it('brings the ticks back once the dates let their files in again', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await listFiles(user);
+    await user.click(tick('demo_ftp.txt'));
+
+    setDate(startDate(), '2030-01-01');
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_no_match')).toBeInTheDocument();
+    expect(importButton()).toBeDisabled();
+
+    await pickPreset(user, 'com_ui_any');
+    expect(startDate()).toHaveValue('');
+    expect(tick('demo_ftp.txt')).toBeChecked();
+    expect(importButton()).toBeEnabled();
+  });
+
+  it('records the dates when taking everything without a listing', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    setDate(startDate(), '2016-01-01');
+    setDate(endDate(), '2024-12-31');
+
+    expect(screen.getByText('com_ui_tars_kb_ds_sync_all_hint_dated')).toBeInTheDocument();
+    await user.click(importButton());
+    expect(mockImport.mock.calls[0][0].data).toMatchObject({
+      syncAll: true,
+      modifiedFrom: '2016-01-01',
+      modifiedTo: '2024-12-31',
+      files: [],
+    });
+  });
+
+  it('holds the import until custom has a date and the dates run forwards', async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await nameGroup(user);
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    expect(importButton()).toBeEnabled();
+
+    await pickPreset(user, 'com_ui_custom');
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_blank')).toBeInTheDocument();
+    expect(importButton()).toBeDisabled();
+
+    setDate(startDate(), '2024-01-02');
+    setDate(endDate(), '2024-01-01');
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_order')).toBeInTheDocument();
+    expect(startDate()).toHaveAttribute('aria-invalid', 'true');
+    expect(importButton()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' })).toBeDisabled();
+
+    setDate(endDate(), '2024-01-02');
+    expect(importButton()).toBeEnabled();
+  });
+
+  it('lists a crowded folder by its dates, and asks again only when they reach further', async () => {
+    mockCrowded = true;
+    const user = userEvent.setup();
+    renderDialog();
+    await listFiles(user);
+    expect(screen.getByText('com_ui_tars_kb_ds_too_many_files 1500')).toBeInTheDocument();
+
+    setDate(startDate(), '2016-01-01');
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_relist')).toBeInTheDocument();
+    await listFiles(user);
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_match 2')).toBeInTheDocument();
+
+    setDate(startDate(), '2020-01-01');
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_match 1')).toBeInTheDocument();
+    expect(mockListed).toHaveBeenCalledTimes(2);
+
+    setDate(startDate(), '2015-01-01');
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_relist')).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 });
 

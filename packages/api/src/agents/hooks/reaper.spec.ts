@@ -63,7 +63,7 @@ function hasPid(file: string): boolean {
   }
 }
 
-async function waitFor(condition: () => boolean): Promise<void> {
+async function waitFor(condition: () => boolean, label: string): Promise<void> {
   const deadline = Date.now() + 5_000;
   while (!condition() && Date.now() < deadline) {
     await new Promise((resolve) => setTimeout(resolve, 25));
@@ -114,7 +114,7 @@ posixDescribe('createReaper (POSIX process groups)', () => {
     const child = run(
       `trap '' TERM; echo $$ > "${pidFile}.tmp"; mv "${pidFile}.tmp" "${pidFile}"; sleep 30`,
     );
-    await waitFor(() => hasPid(pidFile));
+    await waitFor(() => hasPid(pidFile), `pid file ${pidFile}`);
     const rootPid = Number((await fs.promises.readFile(pidFile, 'utf8')).trim());
     createReaper(child, 200).reap();
     /** SIGTERM alone leaves the trap-protected root running. */
@@ -131,7 +131,7 @@ posixDescribe('createReaper (POSIX process groups)', () => {
     const reaper = createReaper(child, 200);
     const closed = new Promise<void>((resolve) => child.once('close', () => resolve()));
     await closed;
-    await waitFor(() => hasPid(pidFile));
+    await waitFor(() => hasPid(pidFile), `pid file ${pidFile}`);
     const workerPid = Number((await fs.promises.readFile(pidFile, 'utf8')).trim());
     expect(isGone(workerPid)).toBe(false);
     reaper.sweep();

@@ -12,7 +12,6 @@ import { useComposerPreferences } from '~/Providers/ComposerPreferencesContext';
 import { getConvoSwitchLogic, getModelLabel, switchesInPlace } from '~/utils';
 import { useGetConversation, useLocalize, TranslationKeys } from '~/hooks';
 import { keepsSavedAgent, mentionAgentId } from '~/utils/switching';
-import { getConvoSwitchLogic, switchesInPlace } from '~/utils';
 import useMentions from '~/hooks/Input/useMentions';
 
 type MentionProps = {

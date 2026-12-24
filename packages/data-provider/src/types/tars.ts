@@ -566,6 +566,18 @@ export type TTarsDatabaseConnectionTest = {
   views: string[];
 };
 
+/**
+ * The update dates a document group takes new files from: `YYYY-MM-DD` in Taiwan
+ * time, both days included. A blank side is open-ended.
+ */
+export type TTarsFileModifiedRange = {
+  modifiedFrom?: string;
+  modifiedTo?: string;
+};
+
+/** Which of a document group's files to list: one folder's, inside some update dates. */
+export type TTarsFileListingFilter = TTarsFileModifiedRange & { folder?: string };
+
 /** A document-group link between a knowledge base and a file server. */
 export type TTarsDatasetFileSystemLink = {
   id: string;
@@ -587,6 +599,9 @@ export type TTarsDatasetFileSystemLink = {
   /** Chunking chosen at import, which syncs apply to files they find new. `null` predates the setting. */
   chunk_size: number | null;
   overlap_size: number | null;
+  /** The update dates (`YYYY-MM-DD`) new files must fall in; files already there stay whatever it says. */
+  file_modified_from?: string | null;
+  file_modified_to?: string | null;
   /** Files new to the group inherit it; files already there keep their own. */
   data_security_level_id?: string | null;
   created_by: string | null;
@@ -804,7 +819,8 @@ export type TTarsFileSystemImportFile = {
   overlap?: number;
 };
 
-export type TTarsFileSystemImportInput = {
+/** The update dates are recorded on the group; editing without them keeps the group's own. */
+export type TTarsFileSystemImportInput = TTarsFileModifiedRange & {
   name: string;
   syncAll?: boolean;
   uploadOnly?: boolean;
@@ -835,12 +851,22 @@ export type TTarsFileListingStop = 'limit' | 'time';
  */
 export type TTarsFileSystemFileListing = {
   files: string[];
+  /** When each of `files` was last updated (ISO, Taiwan time); `null` where the file server gave none. */
+  modifiedTimes: (string | null)[];
+  /**
+   * The folder holds more than `limit` files, so `files` are only those inside the
+   * dates asked for, and dates reaching further need another listing.
+   */
+  dateFiltered: boolean;
+  /** Files left out by the dates asked for, and those with no update time to check. */
+  skippedByDate: number;
+  skippedUnknownTime: number;
   folder: string;
   rootFolder: string;
   /** The listing stopped early (more than `limit` files, or out of time); `files` is then empty. */
   tooMany: boolean;
   stoppedBy: TTarsFileListingStop | null;
-  /** Files counted, past `limit` when there were too many. */
+  /** Files counted, past `limit` when there were too many; only those inside the dates asked for. */
   found: number;
   limit: number;
   elapsedSeconds: number;
@@ -862,8 +888,8 @@ export type TTarsFileSystemImportResult = {
   background: boolean;
 };
 
-/** A manual sync of one document group. */
-export type TTarsFileSystemSyncInput = {
+/** A manual sync of one document group; without update dates the group keeps its own. */
+export type TTarsFileSystemSyncInput = TTarsFileModifiedRange & {
   associationId?: string;
   /** Chunking for the files this sync finds new; files already imported keep their own. */
   chunkSize?: number;
@@ -895,6 +921,12 @@ export type TTarsFileSystemSyncResult = {
   same_name_files: string[];
   /** The group's mode after the sync; `null` from a pwc_tars that predates the switch. */
   is_sync_all: boolean | null;
+  /** The group's update dates after the sync; `null` is open-ended. */
+  file_modified_from: string | null;
+  file_modified_to: string | null;
+  /** New files left out by those dates, and those with no update time to check. */
+  skipped_by_date: number;
+  skipped_unknown_time: number;
   /** `warning` when something was deferred, failed, or the switch could not be saved. */
   status: 'success' | 'warning';
 };

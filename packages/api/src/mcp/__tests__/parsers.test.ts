@@ -996,7 +996,7 @@ describe('formatToolContent', () => {
       );
       // A typed text body is only a file candidate; `processMCPFileOutput` keeps listed types.
       expect(artifacts).toEqual({
-        mcp_files: [
+        tars_mcp_files: [
           expect.objectContaining({
             filename: 'document.pdf',
             mimeType: 'application/pdf',
@@ -1239,7 +1239,7 @@ describe('formatToolContent', () => {
           'Resource MIME Type: text/plain',
         ].join('\n'),
       );
-      expect(artifacts?.mcp_files).toEqual([
+      expect(artifacts?.tars_mcp_files).toEqual([
         expect.objectContaining({ filename: 'IMyServiceCheck.cs', candidate: true }),
       ]);
     });
@@ -1351,7 +1351,7 @@ describe('formatToolContent', () => {
       );
       expect(content).not.toContain(binary);
       expect(artifacts).toEqual({
-        mcp_files: [
+        tars_mcp_files: [
           { filename: 'report.pdf', mimeType: 'application/pdf', data: binary, bytes: 5 },
         ],
       });
@@ -1366,7 +1366,7 @@ describe('formatToolContent', () => {
       const [content, artifacts] = formatToolContent(result, 'openai');
 
       expect(content).toBe('Resource File: mcp-audio.mp3 (audio/mpeg, 15 bytes)');
-      expect(artifacts?.mcp_files).toEqual([
+      expect(artifacts?.tars_mcp_files).toEqual([
         { filename: 'mcp-audio.mp3', mimeType: 'audio/mpeg', data: audio, bytes: 15 },
       ]);
     });
@@ -1388,7 +1388,7 @@ describe('formatToolContent', () => {
 
       const [, artifacts] = formatToolContent(result, 'openai');
 
-      expect(artifacts?.mcp_files?.[0]?.filename).toBe('報表.xlsx');
+      expect(artifacts?.tars_mcp_files?.[0]?.filename).toBe('報表.xlsx');
     });
 
     describe('attachments for unrecognized providers', () => {
@@ -1418,7 +1418,7 @@ describe('formatToolContent', () => {
             '\n\n',
           ),
         );
-        expect(artifacts?.mcp_files).toEqual([
+        expect(artifacts?.tars_mcp_files).toEqual([
           expect.objectContaining({
             filename: 'sales_q4.csv',
             mimeType: 'text/csv',
@@ -1437,7 +1437,7 @@ describe('formatToolContent', () => {
           'vllm' as t.Provider,
         );
 
-        expect(artifacts?.mcp_files).toEqual([
+        expect(artifacts?.tars_mcp_files).toEqual([
           expect.objectContaining({
             filename: 'summary.txt',
             mimeType: 'text/plain',
@@ -1460,7 +1460,7 @@ describe('formatToolContent', () => {
 
         expect(content).not.toContain(binary);
         expect(content).not.toContain('Resource File:');
-        expect(artifacts?.mcp_files).toEqual([
+        expect(artifacts?.tars_mcp_files).toEqual([
           expect.objectContaining({ filename: 'report.xlsx', data: binary, bytes: 5 }),
         ]);
       });
@@ -1489,7 +1489,7 @@ describe('formatToolContent', () => {
           'vllm' as t.Provider,
         );
 
-        expect(artifacts?.mcp_files).toBeUndefined();
+        expect(artifacts?.tars_mcp_files).toBeUndefined();
         expect(artifacts?.content).toEqual([]);
         expect(artifacts?.imageAttachments).toEqual([
           { type: 'image_url', image_url: { url: `data:image/png;base64,${png}` } },
@@ -1575,7 +1575,7 @@ describe('formatToolContent', () => {
         expect(content).toContain('Resource Name: report.pdf');
         expect(content).not.toContain('sig=');
         expect(content).not.toContain('/api/v1/tars/output-files');
-        expect(artifacts?.mcp_files).toEqual([
+        expect(artifacts?.tars_mcp_files).toEqual([
           {
             filename: 'report.pdf',
             mimeType: 'application/pdf',
@@ -1596,7 +1596,7 @@ describe('formatToolContent', () => {
         expect(content).toContain('完成');
         expect(content).toContain('Resource Name: report.pdf');
         expect(content).not.toContain('sig=');
-        expect(artifacts?.mcp_files).toEqual([
+        expect(artifacts?.tars_mcp_files).toEqual([
           expect.objectContaining({
             filename: 'report.pdf',
             downloadPath: signedPath,
@@ -1605,7 +1605,7 @@ describe('formatToolContent', () => {
         ]);
       });
 
-      it('keeps image resource links on mcp_files as download cards rather than vision input', () => {
+      it('keeps image resource links on tars_mcp_files as download cards rather than vision input', () => {
         const [, artifacts] = formatToolContent(
           {
             content: [
@@ -1622,7 +1622,7 @@ describe('formatToolContent', () => {
 
         expect(artifacts?.content).toBeUndefined();
         expect(artifacts?.imageAttachments).toBeUndefined();
-        expect(artifacts?.mcp_files).toEqual([
+        expect(artifacts?.tars_mcp_files).toEqual([
           expect.objectContaining({
             filename: 'chart.png',
             mimeType: 'image/png',

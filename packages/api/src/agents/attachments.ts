@@ -14,6 +14,7 @@ import type { TurnCaller } from '~/agents/scope';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
 import { AGENT_ATTACHMENT_LIMIT_EXCEEDED } from './errors';
 import { AttachmentSizeError } from '~/files/encode/utils';
+import { readChatTurnState } from '~/agents/chat/state';
 import { isLongFilesEnabled } from '~/files/budget';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
@@ -394,9 +395,9 @@ export function assertAgentAttachmentLimits({
     [
       'extracted_text',
       stats.extractedTextChars,
-      isLongFilesEnabled(fileConfig)
+      isLongFilesEnabled(mergeFileConfig(dynamicFileConfig))
         ? undefined
-        : (configuredContextCharLimit ?? fileConfig.fileContextCharLimit),
+        : configuredContextCharLimit,
     ],
   ];
 
@@ -1060,7 +1061,11 @@ export async function buildAgentScopedContext({
   return new Map(entries.filter(([, context]) => Boolean(context)));
 }
 
-type FileAgent = AgentContextAttachmentCarrier<IMongoFile> & { endpoint?: string | null };
+type FileAgent = AgentContextAttachmentCarrier<IMongoFile> & {
+  endpoint?: string | null;
+  /** Sizes the budget the agent's own files are fitted to (`fileConfig.longFiles`). */
+  maxContextTokens?: number | null;
+};
 
 /**
  * The text of the files each agent carries itself, by agent ID, for every entry point. A chat turn
@@ -1073,8 +1078,9 @@ export function readAgentFiles(
     turn,
     attachmentsByAgentId = buildAgentContextAttachmentsByAgentId(agents),
     endpointsByAgentId = new Map(
-      agents.flatMap<[string, { endpoint?: string }]>(({ id, endpoint }) =>
-        id ? [[id, { endpoint: endpoint ?? undefined }]] : [],
+      agents.flatMap<[string, { endpoint?: string; contextTokens?: number | null }]>(
+        ({ id, endpoint, maxContextTokens }) =>
+          id ? [[id, { endpoint: endpoint ?? undefined, contextTokens: maxContextTokens }]] : [],
       ),
     ),
     read = buildAgentScopedContext,

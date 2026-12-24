@@ -18,11 +18,15 @@ interface TurnFiles {
   turnAggregateOnlyAttachmentFiles?: IMongoFile[];
   turnHistoricalAttachmentIds?: ReadonlySet<string>;
   turnScopedAttachmentsByAgentId: Map<string, IMongoFile[]>;
-  turnAttachmentEndpointsByAgentId: Map<string, { endpoint?: string | null }>;
+  turnAttachmentEndpointsByAgentId: Map<
+    string,
+    { endpoint?: string | null; contextTokens?: number | null }
+  >;
 }
 
 interface ChatAgent extends AgentWithTools {
   endpoint?: string | null;
+  maxContextTokens?: number | null;
   agentContextAttachments?: IMongoFile[] | null;
   subagentAgentConfigs?: ChatAgent[];
   subagentGraphConfigs?: { memberConfigs: ChatAgent[] }[];
@@ -65,7 +69,12 @@ async function loadFiles(
       ...scopedFiles,
     ],
   });
-  const endpointsByAgentId = new Map(agents.map(({ id, endpoint }) => [id, { endpoint }]));
+  const endpointsByAgentId = new Map(
+    agents.map(({ id, endpoint, maxContextTokens }) => [
+      id,
+      { endpoint, contextTokens: maxContextTokens },
+    ]),
+  );
   for (const [id, own] of filesByAgentId) turn.turnScopedAttachmentsByAgentId.set(id, own);
   for (const [id, own] of endpointsByAgentId) turn.turnAttachmentEndpointsByAgentId.set(id, own);
   return readAgentFiles(agents, {

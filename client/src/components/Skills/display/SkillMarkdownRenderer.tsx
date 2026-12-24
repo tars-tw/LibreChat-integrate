@@ -18,6 +18,7 @@ import { skillHref } from '~/components/Skills/utils/links';
 import remarkLang from '~/components/Skills/utils/lang';
 
 const MARKDOWN_COMPONENTS = { code: codeNoExecutionExpanded };
+const REMARK_PLUGINS = [remarkLang, ...MATH_REMARK];
 const URI_SCHEME_PATTERN = /^[a-zA-Z][a-zA-Z\d+.-]*:/;
 const TEL_PROTOCOL_PATTERN = /^tel:/i;
 

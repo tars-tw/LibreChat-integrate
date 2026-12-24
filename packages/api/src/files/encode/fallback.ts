@@ -8,14 +8,12 @@ import {
   resolveSupportsFileParts,
 } from 'librechat-data-provider';
 import type { TurnDeliveryFile } from 'librechat-data-provider';
-import type { IMongoFile } from '@librechat/data-schemas';
 import type { Providers } from '@librechat/agents';
-import type {
-  ServerRequest,
-  DocumentResult,
-  StrategyFunctions,
-  OpenAITextDocumentBlock,
-} from '~/types';
+import type { DocumentResult, StrategyFunctions, OpenAITextDocumentBlock } from '~/types';
+import type { MissingAttachmentHandler } from './utils';
+import type { TextCaller } from '~/files/context';
+import type { DocumentInputFile } from './input';
+import type { TurnCaller } from '~/agents/scope';
 import {
   presliceForTokens,
   isPagedReadEnabled,
@@ -25,17 +23,16 @@ import {
   formatTruncationNotice,
   resolveFileTextBudget,
 } from '~/files/budget';
-import {
-  getFileStream,
-  getConfiguredFileSizeLimit,
-  isAttachmentObjectNotFoundError,
-} from './utils';
+import { getFileStream, skipMissingAttachment, getConfiguredFileSizeLimit } from './utils';
 import { extractInspectableFileText, getFileExtractionLogDetails } from '~/files/extract';
 import { parseDocumentBuffer, canParseDocumentMimeType } from '~/files/documents/crud';
 import { assertModelBoundContent } from '~/middleware/modelBoundContent';
 import { UninspectableFileError } from '~/protection/files';
+import { configuredRequestBudget } from '~/utils/timeouts';
 import { processTextWithTokenLimit } from '~/utils/text';
+import { resolveFileTokenLimit } from '~/files/context';
 import { tarsPdfReaderOf } from '~/tars/files/parse';
+import { DocumentValidationError } from './input';
 import { pageableFileIdsOf } from '~/files/paged';
 import { runGuardedEncode } from './memoryGuard';
 import { countTokens } from '~/utils/tokenizer';
@@ -47,10 +44,21 @@ interface DocumentParams {
   contextTokens?: number | null;
 }
 
+/** What the native document path takes per call and this one honors alike. */
+interface FallbackParams extends DocumentParams {
+  onMissingFile?: MissingAttachmentHandler;
+  inlineContent?: ReadonlyMap<DocumentInputFile, string>;
+  requireAll?: boolean;
+  signal?: AbortSignal;
+}
+
+/** A document that may carry the text extracted from it at upload. */
+type FallbackDocument = DocumentInputFile & Pick<TurnDeliveryFile, 'text' | 'textFormat'>;
+
 /** Whether the endpoint refuses OpenAI `file` / `input_file` parts (`supportsFileParts: false`,
  *  e.g. vLLM), so its documents have to be sent as extracted text. */
 export function usesDocumentTextFallback(
-  req: ServerRequest | null | undefined,
+  req: TurnCaller | null | undefined,
   { provider, endpoint }: DocumentParams,
 ): boolean {
   if (!req?.config?.fileConfig) {
@@ -101,7 +109,7 @@ export function isTextFallbackCandidate(
   return isTextFallbackReadable(file);
 }
 
-function fileLabelOf(req: ServerRequest, file: IMongoFile, error?: unknown) {
+function fileLabelOf(req: TextCaller, file: FallbackDocument, error?: unknown) {
   return getFileExtractionLogDetails({
     filters: req.config?.filters,
     filename: file.filename ?? 'document',
@@ -113,8 +121,8 @@ function fileLabelOf(req: ServerRequest, file: IMongoFile, error?: unknown) {
 /** Text from a stored document's bytes, or undefined when it has none; content-protection
  *  failures propagate, since an uninspectable file must not reach the model either way. */
 async function extractStoredText(
-  req: ServerRequest,
-  file: IMongoFile,
+  req: TextCaller,
+  file: FallbackDocument,
   buffer: Buffer,
 ): Promise<string | undefined> {
   const mimetype = file.type ?? '';
@@ -148,14 +156,14 @@ async function extractStoredText(
 /** Each document's equal share of the message's budget, so the documents together fit the
  *  model when `fileConfig.longFiles` is on; undefined keeps the per-file `fileTokenLimit`. */
 function shareOfBudget(
-  req: ServerRequest,
+  req: TextCaller,
   contextTokens: number | null | undefined,
   fileCount: number,
 ): number | undefined {
   const fileConfig = mergeFileConfig(req.config?.fileConfig);
   const budget = resolveFileTextBudget({
     fileConfig,
-    tokenLimit: req.body?.fileTokenLimit ?? fileConfig.fileTokenLimit,
+    tokenLimit: resolveFileTokenLimit(req.body?.fileTokenLimit, fileConfig.fileTokenLimit),
     contextTokens,
   });
   if (!budget || fileCount <= 0) {
@@ -183,8 +191,8 @@ function presliceDocumentText(
  *  (`extractFileContext`). The text is cut first (`presliceDocumentText`), so a multi-MB extract
  *  is not tokenized only to be sliced. */
 async function toTextBlock(
-  req: ServerRequest,
-  file: IMongoFile,
+  req: TextCaller,
+  file: FallbackDocument,
   text: string,
   budgetTokens?: number,
 ): Promise<OpenAITextDocumentBlock | null> {
@@ -200,7 +208,10 @@ async function toTextBlock(
 
   const fileConfig = mergeFileConfig(req.config?.fileConfig);
   let limited = presliceDocumentText(text, budgetTokens, fileConfig.fileContextCharLimit);
-  const configuredTokenLimit = req.body?.fileTokenLimit ?? fileConfig.fileTokenLimit;
+  const configuredTokenLimit = resolveFileTokenLimit(
+    req.body?.fileTokenLimit,
+    fileConfig.fileTokenLimit,
+  );
   const tokenLimit = budgetTokens ?? configuredTokenLimit;
   if (tokenLimit != null && tokenLimit > 0) {
     const tokenLimited = await processTextWithTokenLimit({
@@ -251,11 +262,12 @@ async function toTextBlock(
  * storage and parsed in memory. A document with no extractable text is left out.
  */
 export async function encodeDocumentsWithTextFallback(
-  req: ServerRequest,
-  files: IMongoFile[],
-  { provider, endpoint, contextTokens }: DocumentParams,
+  req: TextCaller,
+  files: FallbackDocument[],
+  params: FallbackParams,
   getStrategyFunctions: (source: string) => StrategyFunctions,
 ): Promise<DocumentResult> {
+  const { provider, endpoint, contextTokens, inlineContent, requireAll, signal } = params;
   const result: DocumentResult = { documents: [], files: [] };
   /* Checked before any download: a type with no extractor cannot become text. */
   const readable = files.filter((file) => {
@@ -267,6 +279,9 @@ export async function encodeDocumentsWithTextFallback(
     );
     return false;
   });
+  if (requireAll && readable.length !== files.length) {
+    throw new DocumentValidationError('One of the documents has no text that can be read.');
+  }
   if (!readable.length) {
     return result;
   }
@@ -275,19 +290,34 @@ export async function encodeDocumentsWithTextFallback(
   const sizeLimit = getConfiguredFileSizeLimit(req, { provider, endpoint });
   const budgetTokens = shareOfBudget(req, contextTokens, readable.length);
   const loaded = await Promise.allSettled(
-    readable.map((file) =>
-      hasPlainTextContent(file)
-        ? null
-        : runGuardedEncode(file.bytes ?? 0, () =>
-            getFileStream(req, file, encodingMethods, getStrategyFunctions),
-          ),
-    ),
+    readable.map(async (file) => {
+      if (hasPlainTextContent(file)) {
+        return undefined;
+      }
+      const inline = inlineContent?.get(file);
+      if (inline !== undefined) {
+        return inline;
+      }
+      const stored = await runGuardedEncode(file.bytes ?? 0, () =>
+        getFileStream(
+          req,
+          file,
+          encodingMethods,
+          getStrategyFunctions,
+          configuredRequestBudget(req.config, 'fileFetchMs', signal),
+        ),
+      );
+      return stored?.content;
+    }),
   );
 
   for (const [index, settled] of loaded.entries()) {
     const file = readable[index];
     if (settled.status === 'rejected') {
-      if (isAttachmentObjectNotFoundError(settled.reason)) {
+      if (skipMissingAttachment(settled.reason, file, params.onMissingFile)) {
+        continue;
+      }
+      if (requireAll) {
         throw settled.reason;
       }
       const { fileLabel, errorMetadata } = fileLabelOf(req, file, settled.reason);
@@ -296,13 +326,13 @@ export async function encodeDocumentsWithTextFallback(
     }
 
     let text = hasPlainTextContent(file) ? file.text : undefined;
-    const content = settled.value?.content;
+    const content = settled.value;
     if (text == null && content) {
       const buffer = Buffer.from(content, 'base64');
       /* Only the configured limit applies: the provider's own file-part limits (`validatePdf`)
        * govern bytes it receives, and this endpoint receives text, bounded by the parser's cap. */
       if (sizeLimit && buffer.length > sizeLimit) {
-        throw new Error(
+        throw new DocumentValidationError(
           `File size (~${(buffer.length / 1024 / 1024).toFixed(1)}MB) exceeds the configured limit for ${provider}`,
         );
       }
@@ -310,6 +340,9 @@ export async function encodeDocumentsWithTextFallback(
     }
 
     const block = text == null ? null : await toTextBlock(req, file, text, budgetTokens);
+    if (!block && requireAll) {
+      throw new DocumentValidationError('One of the documents has no text that can be read.');
+    }
     if (block) {
       result.documents.push(block);
       result.files.push({

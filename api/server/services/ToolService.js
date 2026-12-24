@@ -19,7 +19,7 @@ const {
   loadAgentActionSets,
   isActionDomainAllowed,
   resolveActionDomains,
-  buildWebSearchContext,
+  setWebSearchContext,
   buildTarsSqlContext,
   buildTarsRagContext,
   buildTarsAgentContext,
@@ -117,7 +117,6 @@ const {
   isEphemeralAgentId,
   isTarsPluginToolName,
   isTarsBuiltinToolName,
-  validateActionDomain,
   actionDomainSeparator,
   defaultAgentCapabilities,
   resolveMCPAppsPolicy,
@@ -1943,6 +1942,9 @@ async function loadToolsForExecution({
   actionsEnabled,
   accessibleMcpServerNames,
   runFileCodeExecutionContext,
+  provisionContext,
+  provisionContexts,
+  toolDispatch,
   emitAttachment,
 }) {
   const appConfig = req.config;

@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { clickHouseToolInfo } from '@librechat/chat/clickhouse';
 import {
   Part as ChatPart,
   Container,
@@ -155,11 +156,13 @@ const renderText: PartRenderer<Extract<StoredContentPart, { type: ContentTypes.T
   );
 };
 
-/** The chat package's renderers with this app's pwc_tars cards laid over them. */
+/** The chat package's renderers with this app's pwc_tars cards laid over them, and the tools of a
+ *  ClickHouse server with the package's card for them. */
 export const renderers: PartRenderers = extendPartRenderers(
   {
     parts: { [ContentTypes.TEXT]: renderText },
     matchTool,
+    matchToolInfo: clickHouseToolInfo(),
     defaultTool: renderDefaultTool,
   },
   base,

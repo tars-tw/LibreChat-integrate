@@ -45,6 +45,7 @@ jest.mock('~/hooks', () => ({
   useHasAccess: () => false,
   useAuthContext: () => ({ user: { id: 'user-1', role: 'USER' } }),
   useSelectAgent: () => ({ onSelect: jest.fn() }),
+  useEndpoints: () => ({ mappedEndpoints: [] }),
 }));
 
 jest.mock('~/hooks/useResourcePermissions', () => ({
@@ -55,7 +56,9 @@ jest.mock('~/data-provider', () => {
   const query = () => ({ data: undefined, isInitialLoading: false, isFetching: false });
   const mutation = () => ({ mutate: jest.fn(), reset: jest.fn(), isLoading: false });
   return {
+    useListAgentsQuery: query,
     useGetAgentByIdQuery: query,
+    useTarsAllowedModelsQuery: query,
     useGetExpandedAgentByIdQuery: query,
     useCreateAgentMutation: mutation,
     useUpdateAgentMutation: mutation,

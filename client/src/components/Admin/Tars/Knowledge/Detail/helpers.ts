@@ -3,6 +3,8 @@ import type {
   TTarsDocumentFailureReason,
   TTarsFileSystemFileListing,
   TTarsFileSystemSyncResult,
+  TTarsFileSystemSyncInput,
+  TTarsFileModifiedRange,
   TTarsDatasetFileSystemLink,
   TTarsDatasetDatabase,
   TTarsDatasetWebsite,
@@ -369,19 +371,30 @@ export interface SyncToast {
   status: 'success' | 'warning';
 }
 
+/** Dates asked for that the group does not have after the sync; left out, none were asked for. */
+const datesNotSaved = (
+  result: TTarsFileSystemSyncResult,
+  { modifiedFrom, modifiedTo }: TTarsFileModifiedRange,
+): boolean =>
+  (modifiedFrom ?? result.file_modified_from ?? '') !== (result.file_modified_from ?? '') ||
+  (modifiedTo ?? result.file_modified_to ?? '') !== (result.file_modified_to ?? '');
+
 /**
- * The toast a finished sync leaves: what it did, whether a requested switch to
- * sync everything took, which files now sit beside an upload of the same name,
- * then pwc_tars's own reasons for failed files and deferred deletions. The
- * switch only counts as made when pwc_tars reports the group syncing
- * everything, so an older pwc_tars that ignores it says so.
+ * The toast a finished sync leaves: what it did, how many new files the group's
+ * update dates left out, whether a requested switch to sync everything and new
+ * dates took, which files now sit beside an upload of the same name, then
+ * pwc_tars's own reasons for failed files and deferred deletions. The switch and
+ * the dates only count as made when pwc_tars reports the group with them, so an
+ * older pwc_tars that ignores them says so.
  */
 export const syncResultToast = (
   result: TTarsFileSystemSyncResult,
-  requestedSyncAll: boolean,
+  requested: TTarsFileSystemSyncInput,
   localize: Localize,
 ): SyncToast => {
+  const requestedSyncAll = requested.syncAll === true;
   const switchFailed = requestedSyncAll && result.is_sync_all !== true;
+  const datesFailed = datesNotSaved(result, requested);
   const details = [
     ...result.failed_files.map(({ file, reason }) =>
       localize('com_ui_tars_kb_ds_sync_failed_file', { 0: file, 1: reason }),
@@ -397,6 +410,15 @@ export const syncResultToast = (
       1: String(result.total_failed),
       2: String(result.deleted_count),
     }),
+    result.skipped_by_date > 0
+      ? localize('com_ui_tars_kb_ds_sync_dated', { 0: String(result.skipped_by_date) })
+      : null,
+    result.skipped_unknown_time > 0
+      ? localize('com_ui_tars_kb_ds_sync_unknown_time', {
+          0: String(result.skipped_unknown_time),
+        })
+      : null,
+    datesFailed ? localize('com_ui_tars_kb_ds_sync_dates_failed') : null,
     requestedSyncAll
       ? localize(
           switchFailed ? 'com_ui_tars_kb_ds_sync_switch_failed' : 'com_ui_tars_kb_ds_sync_switched',
@@ -414,7 +436,11 @@ export const syncResultToast = (
   return {
     message: lines.filter((line): line is string => line != null).join('\n'),
     status:
-      result.status === 'warning' || result.total_failed > 0 || sameNames.length > 0 || switchFailed
+      result.status === 'warning' ||
+      result.total_failed > 0 ||
+      sameNames.length > 0 ||
+      switchFailed ||
+      datesFailed
         ? 'warning'
         : 'success',
   };

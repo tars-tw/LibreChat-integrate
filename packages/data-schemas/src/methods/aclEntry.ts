@@ -327,6 +327,17 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
     resourceIds?: Types.ObjectId[],
     readPrimary?: boolean,
   ) => Promise<Types.ObjectId[]>;
+  /**
+   * Of these resources, the ids anyone besides `ownerId` holds an active grant on (another user,
+   * a group, a role or the public), in one read.
+   */
+  findSharedResourceIds: (
+    resourceType: ResourceType,
+    resourceIds: readonly string[],
+    ownerId: string,
+    /** Count only grants that carry all of these bits, such as `PermissionBits.EDIT`. */
+    requiredBits?: number,
+  ) => Promise<string[]>;
   findGrantsByPrincipals: (
     principalsList: Array<{ principalType: PrincipalType; principalId?: string | Types.ObjectId }>,
     resourceType: ResourceType,
@@ -1398,6 +1409,7 @@ export function createAclEntryMethods(mongoose: typeof import('mongoose')): {
     replaceRoleBits,
     bulkWriteAclEntries,
     findPublicResourceIds,
+    findSharedResourceIds,
     findGrantsByPrincipals,
     aggregateAclEntries,
     findResourcePermissionEntries,

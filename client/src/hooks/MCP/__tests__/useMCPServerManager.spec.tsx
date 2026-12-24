@@ -24,7 +24,11 @@ jest.mock('~/utils', () => ({ openInNewTab: (...args: unknown[]) => mockOpenInNe
 
 const mockUser = { id: 'user', tenantId: 'tenant-a' };
 const mockShowToast = jest.fn();
-const mockLocalize = jest.fn((key: string, _values?: Record<number, string>) => key);
+/** Set by a test that has to read what a message was interpolated with. */
+let mockEchoValues = false;
+const mockLocalize = jest.fn((key: string, values?: Record<number, string>) =>
+  mockEchoValues && values ? `${key}:${values[0]}` : key,
+);
 let mockLoadedServers: Record<string, { title?: string }> = {};
 const mockSetMCPValues = jest.fn();
 const mockReinitialize = jest.fn();
@@ -56,8 +60,6 @@ jest.mock('@librechat/client', () => ({
   useToastContext: () => ({ showToast: mockShowToast }),
 }));
 
-/** Set by a test that has to read what a message was interpolated with. */
-let mockEchoValues = false;
 jest.mock('~/hooks', () => ({
   useLocalize: () => mockLocalize,
   useAuthContext: () => ({ user: mockUser }),
@@ -120,7 +122,7 @@ describe('useMCPServerManager initialization', () => {
         await result.current.initializeServer('workflow_1a2b3c4d');
       });
 
-      expect(mockLocalize).toHaveBeenCalledWith('com_ui_mcp_initialized_success', {
+      expect(mockLocalize).toHaveBeenCalledWith('com_ui_mcp_connected_success', {
         0: '共用流程 - Starter Project',
       });
       expect(mockLocalize).not.toHaveBeenCalledWith(expect.anything(), {

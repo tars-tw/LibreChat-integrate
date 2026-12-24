@@ -1,5 +1,6 @@
 import type { MCPOptions, MCPServerUserInput } from '../mcp';
 import type { TTarsWorkflowSharedWithMe } from './tars';
+import type { SupportContact } from './agents';
 
 /**
  * Base MCP Server interface

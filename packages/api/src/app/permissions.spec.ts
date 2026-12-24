@@ -102,7 +102,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -189,7 +189,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -405,7 +405,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -492,7 +492,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -628,7 +628,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -712,7 +712,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -860,7 +860,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -944,7 +944,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -1079,7 +1079,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -1163,7 +1163,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -1303,7 +1303,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -1375,7 +1375,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,
@@ -1532,7 +1532,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: false, [Permissions.PUBLISH]: false },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: false,
         [Permissions.VIEW_GROUPS]: false,
@@ -1608,7 +1608,7 @@ describe('updateInterfacePermissions - permissions', () => {
       [PermissionTypes.RAG_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.CHART_AGENT]: { [Permissions.USE]: true },
       [PermissionTypes.FILE_AGENT]: { [Permissions.USE]: true },
-      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true },
+      [PermissionTypes.MARKETPLACE]: { [Permissions.USE]: true, [Permissions.PUBLISH]: true },
       [PermissionTypes.PEOPLE_PICKER]: {
         [Permissions.VIEW_USERS]: true,
         [Permissions.VIEW_GROUPS]: true,

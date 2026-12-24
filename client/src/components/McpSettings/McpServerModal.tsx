@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { tarsMcpServerName } from 'librechat-data-provider';
+import { resolveAppUrl, tarsMcpServerName } from 'librechat-data-provider';
 import {
   Tabs,
   Label,
@@ -72,7 +72,8 @@ interface AuthForm {
 }
 
 /** This app's own callback page for servers TARS signs users in to; TARS adds it on save. */
-const ownOAuthCallback = () => `${window.location.origin}/tars/mcp/oauth/callback`;
+const ownOAuthCallback = () =>
+  new URL(resolveAppUrl('/tars/mcp/oauth/callback'), window.location.origin).href;
 
 type ServerType = 'openapi' | 'custom_api' | 'external';
 type ExternalTransport = 'streamable_http' | 'stdio';

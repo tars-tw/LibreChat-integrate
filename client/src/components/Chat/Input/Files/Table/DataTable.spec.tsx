@@ -64,7 +64,6 @@ function renderTable(overrides: Partial<Parameters<typeof DataTable>[0]> = {}) {
     onTypeChange: jest.fn(),
     showIntermediate: false,
     onShowIntermediateChange: jest.fn(),
-    onClearAllFilters: jest.fn(),
     sortBy: 'updatedAt' as FileListSortBy,
     sortOrder: 'desc' as FileListSortOrder,
     onSortChange: jest.fn(),

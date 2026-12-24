@@ -16,12 +16,15 @@ export default function ParametersFields({
   setOption,
   onReset,
   bedrockRegions = [],
+  webSearchNotice,
 }: {
   parameters: SettingDefinition[];
   values: Partial<t.TConversation>;
   setOption: t.TSetOption;
   onReset: () => void;
   bedrockRegions?: string[];
+  /** Shown under the grid when the web search switch changes how the endpoint is called. */
+  webSearchNotice?: React.ReactNode;
 }) {
   const localize = useLocalize();
 
@@ -59,6 +62,8 @@ export default function ParametersFields({
           );
         })}
       </div>
+
+      {webSearchNotice}
 
       <Button
         type="button"

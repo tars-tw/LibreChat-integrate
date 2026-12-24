@@ -12,6 +12,7 @@ import { SystemRoles, Permissions, RetentionMode, PermissionTypes } from 'librec
 import type { Request, Response } from 'express';
 import type { IRole } from '@librechat/data-schemas';
 import type { TarsMemoryUser } from './memory';
+import { updateChatTurnState } from '~/agents/chat/state';
 import {
   addTarsMemoryContext,
   enforceTarsMemoryPolicy,
@@ -346,6 +347,13 @@ describe('tars memory', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
+    it('recall nothing when the event binding the run started from is temporary', async () => {
+      const req = { user, body: { text: 'hi' } };
+      updateChatTurnState(req, { retention: { isTemporary: true } });
+      await expect(prime(req)).resolves.toBeNull();
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
     it('teach nothing when only the stored conversation says temporary', async () => {
       await scheduleTarsMemoryUpdate(
         { user, resolvedConversation: { isTemporary: true } },
@@ -353,6 +361,20 @@ describe('tars memory', () => {
       );
       expect(fetchMock).not.toHaveBeenCalled();
     });
+  });
+
+  it('takes no part in a run an API key started, which answers whoever holds the key', async () => {
+    const req = { user, body: { text: 'hi', isTemporary: false } };
+    updateChatTurnState(req, { reader: 'key' });
+    await expect(prime(req)).resolves.toBeNull();
+    await scheduleTarsMemoryUpdate(req, {
+      conversationId: 'c-1',
+      query: 'hi',
+      response: 'hello',
+      history: [],
+      getRoleByName,
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   describe('enforceTarsMemoryPolicy', () => {

@@ -79,7 +79,7 @@ const CodeBar: React.NamedExoticComponent<CodeBarProps> = React.memo(
             </span>
           )}
         </span>
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center justify-center gap-2 print:hidden">
           {onToggleCollapsed != null && (
             <button
               type="button"
@@ -102,6 +102,7 @@ const CodeBar: React.NamedExoticComponent<CodeBarProps> = React.memo(
               {allowExecution === true && renderRun?.({ lang, codeRef, blockIndex })}
               {error !== true && (
                 <>
+                  {onWrap && !collapsed && <WrapButton isWrapped={isWrapped} onClick={onWrap} />}
                   <DownloadButton
                     isDownloaded={isDownloaded}
                     iconOnly

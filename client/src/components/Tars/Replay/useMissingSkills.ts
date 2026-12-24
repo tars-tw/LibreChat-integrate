@@ -24,7 +24,9 @@ export default function useMissingSkills(names: string[]): string[] {
       return [];
     }
     const usable = new Set(
-      data.pages.flatMap(({ skills }) => (skills ?? []).filter(isActive).map(({ name }) => name)),
+      data.pages.flatMap(({ skills }) =>
+        (skills ?? []).filter((skill) => isActive(skill)).map(({ name }) => name),
+      ),
     );
     return names.filter((name) => !usable.has(name));
   }, [wanted, data, hasNextPage, isActive, names]);

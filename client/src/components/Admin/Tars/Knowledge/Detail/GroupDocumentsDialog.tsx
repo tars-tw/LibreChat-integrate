@@ -47,6 +47,7 @@ import { useLocalize, useTarsAdminAccess } from '~/hooks';
 import DownloadDialog, { DownloadChip } from './Download';
 import DocumentRowActions from './DocumentRowActions';
 import { formatDateTime } from '../../Users/helpers';
+import { rangeLabel, recordedRange } from './dates';
 import LevelDialog, { LevelChip } from './Level';
 import ConfirmDialog from './ConfirmDialog';
 import RenameDialog from './RenameDialog';
@@ -217,6 +218,10 @@ export default function GroupDocumentsDialog({
       ]
         .filter(Boolean)
         .join(' · '),
+    },
+    {
+      labelKey: 'com_ui_tars_kb_ds_modified',
+      value: rangeLabel(recordedRange(link), localize),
     },
     {
       labelKey: 'com_ui_tars_kb_ds_chunk_settings',

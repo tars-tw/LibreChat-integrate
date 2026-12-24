@@ -49,7 +49,7 @@ describe('filterSettings', () => {
       [
         entry(SettingsTabValues.GENERAL),
         entry(SettingsTabValues.DATA),
-        entry(SettingsTabValues.LANGFUSE),
+        entry(SettingsTabValues.MEMORIES),
       ],
       'settings',
       ctx,

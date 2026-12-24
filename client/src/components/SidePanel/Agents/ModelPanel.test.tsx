@@ -5,7 +5,11 @@ import React from 'react';
 import { FormProvider, useForm } from 'react-hook-form';
 import { EModelEndpoint } from 'librechat-data-provider';
 import { fireEvent, render } from '@testing-library/react';
-import type { TEndpointsConfig, TStartupConfig } from 'librechat-data-provider';
+import type {
+  TStartupConfig,
+  TEndpointsConfig,
+  DynamicSettingProps,
+} from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { AgentForm } from '~/common';
 import ModelPanel from './ModelPanel';
@@ -95,7 +99,20 @@ jest.mock('./Advanced/ui', () => ({
 }));
 
 jest.mock('~/components/SidePanel/Parameters/components', () => ({
-  componentMapping: {},
+  componentMapping: {
+    switch: ({ settingKey, label, conversation, setOption }: DynamicSettingProps) => {
+      const checked = conversation?.[settingKey] === true;
+      return (
+        <button
+          type="button"
+          role="switch"
+          aria-label={label}
+          aria-checked={checked}
+          onClick={() => setOption(settingKey)(!checked)}
+        />
+      );
+    },
+  },
 }));
 
 jest.mock('~/data-provider', () => ({
@@ -200,6 +217,7 @@ describe('ModelPanel', () => {
       <TestForm
         defaultProvider={EModelEndpoint.openAI}
         defaultModel="gpt-4o"
+        defaultModelParameters={params}
         modelsByProvider={{ [EModelEndpoint.openAI]: ['gpt-4o'] }}
         providers={openAIProviders}
       />,
@@ -215,20 +233,18 @@ describe('ModelPanel', () => {
         nativeWebSearch: { 'gpt-4o': true, 'gpt-4o-mini': false },
       },
     });
-    const formRef: React.MutableRefObject<UseFormReturn<AgentForm> | null> = { current: null };
     const { getByRole, queryByRole, rerender } = render(
       <TestForm
         key="azure-on"
         defaultProvider={EModelEndpoint.azureOpenAI}
         defaultModel="gpt-4o"
         defaultModelParameters={{ web_search: false }}
-        formRef={formRef}
-        models={{ [EModelEndpoint.azureOpenAI]: ['gpt-4o', 'gpt-4o-mini'] }}
-        modelsReady={true}
+        modelsByProvider={{ [EModelEndpoint.azureOpenAI]: ['gpt-4o', 'gpt-4o-mini'] }}
+        providers={[{ label: 'Azure OpenAI', value: EModelEndpoint.azureOpenAI }]}
       />,
     );
     expect(getByRole('status')).toHaveTextContent('com_ui_native_web_search_denied');
-    expect(formRef.current?.getValues('model_parameters')).toEqual({ web_search: false });
+    expect(capturedFormMethods?.getValues('model_parameters')).toEqual({ web_search: false });
 
     rerender(
       <TestForm
@@ -236,8 +252,8 @@ describe('ModelPanel', () => {
         defaultProvider={EModelEndpoint.azureOpenAI}
         defaultModel="gpt-4o-mini"
         defaultModelParameters={{ web_search: true }}
-        models={{ [EModelEndpoint.azureOpenAI]: ['gpt-4o', 'gpt-4o-mini'] }}
-        modelsReady={true}
+        modelsByProvider={{ [EModelEndpoint.azureOpenAI]: ['gpt-4o', 'gpt-4o-mini'] }}
+        providers={[{ label: 'Azure OpenAI', value: EModelEndpoint.azureOpenAI }]}
       />,
     );
     expect(queryByRole('status')).toBeNull();
@@ -261,8 +277,8 @@ describe('ModelPanel', () => {
         key="default-on"
         defaultProvider="custom"
         defaultModel="custom-model"
-        models={{ custom: ['custom-model'] }}
-        modelsReady={true}
+        modelsByProvider={{ custom: ['custom-model'] }}
+        providers={[{ label: 'custom', value: 'custom' }]}
       />,
     );
     expect(getByRole('status')).toHaveTextContent('com_ui_native_web_search_denied');
@@ -273,8 +289,8 @@ describe('ModelPanel', () => {
         defaultProvider="custom"
         defaultModel="custom-model"
         defaultModelParameters={{ web_search: false }}
-        models={{ custom: ['custom-model'] }}
-        modelsReady={true}
+        modelsByProvider={{ custom: ['custom-model'] }}
+        providers={[{ label: 'custom', value: 'custom' }]}
       />,
     );
     expect(queryByRole('status')).toBeNull();
@@ -287,8 +303,8 @@ describe('ModelPanel', () => {
         key="dropped"
         defaultProvider="custom"
         defaultModel="custom-model"
-        models={{ custom: ['custom-model'] }}
-        modelsReady={true}
+        modelsByProvider={{ custom: ['custom-model'] }}
+        providers={[{ label: 'custom', value: 'custom' }]}
       />,
     );
     expect(queryByRole('status')).toBeNull();
@@ -473,8 +489,8 @@ describe('ModelPanel', () => {
       <TestForm
         defaultProvider="OVHcloud"
         defaultModel="qwen3.5-397b"
-        models={{ OVHcloud: ['qwen3.5-397b'] }}
-        modelsReady={true}
+        modelsByProvider={{ OVHcloud: ['qwen3.5-397b'] }}
+        providers={[{ label: 'OVHcloud', value: 'OVHcloud' }]}
       />,
     );
 
@@ -499,8 +515,8 @@ describe('ModelPanel', () => {
         defaultProvider="OVHcloud"
         defaultModel="qwen3.5-397b"
         defaultModelParameters={{ web_search: true }}
-        models={{ OVHcloud: ['qwen3.5-397b'] }}
-        modelsReady={true}
+        modelsByProvider={{ OVHcloud: ['qwen3.5-397b'] }}
+        providers={[{ label: 'OVHcloud', value: 'OVHcloud' }]}
       />,
     );
 
@@ -514,8 +530,8 @@ describe('ModelPanel', () => {
         defaultProvider="OVHcloud"
         defaultModel="qwen3.5-397b"
         defaultModelParameters={{ web_search: true }}
-        models={{ OVHcloud: ['qwen3.5-397b'] }}
-        modelsReady={true}
+        modelsByProvider={{ OVHcloud: ['qwen3.5-397b'] }}
+        providers={[{ label: 'OVHcloud', value: 'OVHcloud' }]}
       />,
     );
 

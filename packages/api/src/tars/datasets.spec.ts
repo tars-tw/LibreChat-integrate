@@ -226,6 +226,10 @@ describe('fetchTarsFileSystemFiles', () => {
   it('lists one folder, stopping at MAX_FILES_LIMIT and waiting as long as sys_config says', async () => {
     const fetchMock = answer({
       files: ['reports/2026/a.pdf'],
+      modified_times: ['2026-01-15T11:08:00+08:00'],
+      date_filtered: false,
+      skipped_by_date: 0,
+      skipped_unknown_time: 0,
       folder: 'reports/2026',
       root_folder: 'reports',
       too_many: false,
@@ -240,12 +244,16 @@ describe('fetchTarsFileSystemFiles', () => {
       'user-1',
       'kb-1',
       'fs-1',
-      'reports/2026',
+      { folder: 'reports/2026' },
       BASE_URL,
     );
 
     expect(listing).toEqual({
       files: ['reports/2026/a.pdf'],
+      modifiedTimes: ['2026-01-15T11:08:00+08:00'],
+      dateFiltered: false,
+      skippedByDate: 0,
+      skippedUnknownTime: 0,
       folder: 'reports/2026',
       rootFolder: 'reports',
       tooMany: false,
@@ -262,7 +270,45 @@ describe('fetchTarsFileSystemFiles', () => {
       folder: 'reports/2026',
     });
     expect(readingBody(fetchMock)).not.toHaveProperty('depth');
+    expect(readingBody(fetchMock)).not.toHaveProperty('file_modified_from');
     expect(timers.mock.calls.map(([, ms]) => ms)).toContain(240000);
+  });
+
+  it('counts only files updated inside the dates asked for', async () => {
+    const fetchMock = answer({
+      files: ['reports/new.pdf'],
+      modified_times: ['2026-01-15T11:08:00+08:00'],
+      date_filtered: true,
+      skipped_by_date: 4210,
+      skipped_unknown_time: 3,
+      folder: 'reports',
+      root_folder: 'reports',
+      too_many: false,
+      stopped_by: null,
+      found: 1,
+      limit: 1500,
+      elapsed_seconds: 2,
+    });
+
+    const listing = await fetchTarsFileSystemFiles(
+      'user-1',
+      'kb-1',
+      'fs-1',
+      { modifiedFrom: '2016-01-01' },
+      BASE_URL,
+    );
+
+    expect(readingBody(fetchMock)).toMatchObject({
+      folder: '',
+      file_modified_from: '2016-01-01',
+      file_modified_to: '',
+    });
+    expect(listing).toMatchObject({
+      files: ['reports/new.pdf'],
+      dateFiltered: true,
+      skippedByDate: 4210,
+      skippedUnknownTime: 3,
+    });
   });
 
   it('reports how many files a crowded folder holds instead of listing them', async () => {
@@ -277,7 +323,7 @@ describe('fetchTarsFileSystemFiles', () => {
       elapsed_seconds: 3,
     });
 
-    const listing = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', '', BASE_URL);
+    const listing = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', {}, BASE_URL);
 
     expect(listing).toMatchObject({
       files: [],
@@ -291,10 +337,14 @@ describe('fetchTarsFileSystemFiles', () => {
   it('reads an older pwc_tars that lists everything and says nothing more', async () => {
     answer({ files: ['a.pdf', 'b.pdf'] });
 
-    const listing = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', '', BASE_URL);
+    const listing = await fetchTarsFileSystemFiles('user-1', 'kb-1', 'fs-1', {}, BASE_URL);
 
     expect(listing).toEqual({
       files: ['a.pdf', 'b.pdf'],
+      modifiedTimes: [null, null],
+      dateFiltered: false,
+      skippedByDate: 0,
+      skippedUnknownTime: 0,
       folder: '',
       rootFolder: '',
       tooMany: false,
@@ -465,6 +515,34 @@ describe('importTarsFileSystemDataset', () => {
     });
   });
 
+  /** pwc_tars keeps an edited group's own dates when it is sent neither. */
+  it('sends the update dates only when given, a blank side as open-ended', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(202, { background: true }));
+    const input = { knowledgeBaseId: 'kb-1', fileSystemId: 'fs-1', name: 'Reports' };
+
+    await importTarsFileSystemDataset('user-1', input, BASE_URL);
+    await importTarsFileSystemDataset(
+      'user-1',
+      { ...input, modifiedFrom: '2016-01-01', modifiedTo: '' },
+      BASE_URL,
+    );
+    await importTarsFileSystemDataset(
+      'user-1',
+      { ...input, modifiedFrom: '', modifiedTo: '' },
+      BASE_URL,
+    );
+
+    expect(bodyOf(fetchMock, 0)).not.toHaveProperty('file_modified_from');
+    expect(bodyOf(fetchMock, 0)).not.toHaveProperty('file_modified_to');
+    expect(bodyOf(fetchMock, 1)).toMatchObject({
+      file_modified_from: '2016-01-01',
+      file_modified_to: '',
+    });
+    expect(bodyOf(fetchMock, 2)).toMatchObject({ file_modified_from: '', file_modified_to: '' });
+  });
+
   /** Omitting them lets pwc_tars record no setting and fall back to its 1000/100 default. */
   it('binds the whole path and leaves chunking out when none was chosen', async () => {
     const fetchMock = jest
@@ -518,6 +596,25 @@ describe('refreshTarsFileSystemDataset', () => {
     expect(bodyOf(fetchMock, 1)).toMatchObject({ association_id: 'assoc-1', sync_all: true });
   });
 
+  it('changes the update dates only when told to', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(200, { status: 'success' }));
+
+    await refreshTarsFileSystemDataset(
+      'user-1',
+      'kb-1',
+      'fs-1',
+      { associationId: 'assoc-1', modifiedFrom: '2016-01-01', modifiedTo: '2024-12-31' },
+      BASE_URL,
+    );
+
+    expect(bodyOf(fetchMock)).toMatchObject({
+      file_modified_from: '2016-01-01',
+      file_modified_to: '2024-12-31',
+    });
+  });
+
   it("reports what the sync did in pwc_tars's own terms", async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(
       buildResponse(200, {
@@ -530,6 +627,10 @@ describe('refreshTarsFileSystemDataset', () => {
         deletion_notices: ['「b.pdf」：已延後刪除'],
         same_name_files: ['c.pdf'],
         is_sync_all: true,
+        file_modified_from: '2016-01-01',
+        file_modified_to: null,
+        skipped_by_date: 342,
+        skipped_unknown_time: 2,
         updated_files_info: [{ file_path: '/srv/a.pdf' }],
       }),
     );
@@ -544,6 +645,10 @@ describe('refreshTarsFileSystemDataset', () => {
       deletion_notices: ['「b.pdf」：已延後刪除'],
       same_name_files: ['c.pdf'],
       is_sync_all: true,
+      file_modified_from: '2016-01-01',
+      file_modified_to: null,
+      skipped_by_date: 342,
+      skipped_unknown_time: 2,
       status: 'warning',
     });
   });
@@ -559,6 +664,9 @@ describe('refreshTarsFileSystemDataset', () => {
       is_sync_all: null,
       deleted_count: 0,
       same_name_files: [],
+      file_modified_from: null,
+      skipped_by_date: 0,
+      skipped_unknown_time: 0,
       status: 'success',
     });
   });

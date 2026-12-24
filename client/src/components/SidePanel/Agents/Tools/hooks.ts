@@ -22,6 +22,7 @@ import { useFileMapContext, useAgentPanelContext } from '~/Providers';
 import { deriveSelectedItems } from './items/selectors';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { localizePlugins } from './items/plugins';
+import { getMemoryChoice } from './items/memory';
 import { buildCatalog } from './items/catalog';
 import { processAgentOption } from '~/utils';
 
@@ -207,6 +208,10 @@ export function useAgentItems({
     permissionType: PermissionTypes.AGENTS,
     permission: Permissions.CREATE,
   });
+  const hasArtifactAccess = useHasAccess({
+    permissionType: PermissionTypes.ARTIFACTS,
+    permission: Permissions.USE,
+  });
   const hasRagAgentAccess = useHasAccess({
     permissionType: PermissionTypes.RAG_AGENT,
     permission: Permissions.USE,
@@ -270,6 +275,7 @@ export function useAgentItems({
           runCode: hasRunCodeAccess,
           fileSearch: hasFileSearchAccess,
           agentBuilder: hasAgentCreateAccess,
+          artifacts: hasArtifactAccess,
           ragAgent: hasRagAgentAccess,
           sqlAgent: hasSqlAgentAccess,
           chartAgent: hasChartAgentAccess,
@@ -292,6 +298,7 @@ export function useAgentItems({
       hasRunCodeAccess,
       hasFileSearchAccess,
       hasAgentCreateAccess,
+      hasArtifactAccess,
       hasRagAgentAccess,
       hasSqlAgentAccess,
       hasChartAgentAccess,

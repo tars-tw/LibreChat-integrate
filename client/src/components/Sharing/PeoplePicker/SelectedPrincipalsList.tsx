@@ -45,7 +45,7 @@ function RolePicker({ locked, picker }: { locked: boolean; picker: React.ReactNo
 export default function SelectedPrincipalsList({
   principles,
   onRemoveHandler,
-  className,
+  className = '',
   onRoleChange,
   onInsightsAccessChange,
   showInsightsAccess = false,

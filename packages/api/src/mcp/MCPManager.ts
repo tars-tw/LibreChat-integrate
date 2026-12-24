@@ -2454,9 +2454,9 @@ export class MCPManager extends UserConnectionManager {
                       });
                     },
                   },
-                },
-                CallToolResultSchema,
-                toolCallRequestOptions(connection!, { ...options, signal }),
+                  CallToolResultSchema,
+                  toolCallRequestOptions(connection!, { ...options, signal }),
+                ),
               ),
             isScheduledMCPBearer(requestScopedConnections) && directBearerRecovery,
           );
@@ -2713,6 +2713,28 @@ export class MCPManager extends UserConnectionManager {
           resourceMeta = undefined;
           resolvedAppResource = undefined;
         }
+
+        const effectiveFileTransfer = resolveMCPFileTransferPolicy(
+          fileTransferPolicy,
+          checkedOutTarget?.serverConfig?.fileTransfer ?? providedConfig?.fileTransfer,
+        );
+        const fileTransfers =
+          toolResult?.isError !== true && effectiveFileTransfer.enabled && saveMCPFile != null
+            ? await transferMCPToolResources({
+                result: toolResult,
+                policy: effectiveFileTransfer,
+                serverName,
+                toolName,
+                saveFile: saveMCPFile,
+                detectFileType: detectMCPFileType,
+                reserveDestination: reserveMCPFileDestination,
+                signal: options?.signal,
+                conversationId:
+                  requestBody?.conversationId && requestBody.conversationId !== Constants.NEW_CONVO
+                    ? requestBody.conversationId
+                    : undefined,
+              })
+            : undefined;
 
         const formatted = markMCPToolResultError(
           formatToolContent(
@@ -3390,13 +3412,15 @@ export class MCPManager extends UserConnectionManager {
               `[MCP][User: ${user.id}][${serverName}] The tool is not available to pages.`,
             );
           }
-          return observeToolCall(context.turnUsage, serverName, serverConfig, signal, () => {
-            prepare();
-            return connection.request(
+          /** TARS: a page is held to the same per-tool access as a chat call. */
+          await assertTarsDirectMcpAccess(serverName, serverConfig, user, name);
+          return observeToolCall(context.turnUsage, serverName, serverConfig, signal, () =>
+            connection.client.request(
               { method: 'tools/call', params: { name, arguments: args } },
-              { ...options, ...RESET_ON_PROGRESS },
-            );
-          });
+              CallToolResultSchema,
+              toolCallRequestOptions(connection, options),
+            ),
+          );
         };
         return operation({ listTools, findTool, callTool });
       },
@@ -3454,13 +3478,26 @@ export class MCPManager extends UserConnectionManager {
           `${logPrefix} Tool "${toolName}" is not available to apps (visibility excludes "app").`,
         );
       }
-      return connection.client.request(
-        {
-          method: 'tools/call',
-          params: { name: toolName, arguments: toolArguments },
-        },
-        CallToolResultSchema,
-        toolCallRequestOptions(connection, options),
+      if (scope && !this.isScopedAppTool(scope, serverName, toolName, cacheKey)) {
+        throw new McpError(
+          ErrorCode.InvalidRequest,
+          `${logPrefix} Tool "${toolName}" is not one of this agent's tools on server "${serverName}".`,
+        );
+      }
+      return observeToolCall(
+        context.turnUsage,
+        serverName,
+        context.connectionTarget.serverConfig,
+        context.signal,
+        () =>
+          connection.client.request(
+            {
+              method: 'tools/call',
+              params: { name: toolName, arguments: toolArguments },
+            },
+            CallToolResultSchema,
+            toolCallRequestOptions(connection, options),
+          ),
       );
     });
   }

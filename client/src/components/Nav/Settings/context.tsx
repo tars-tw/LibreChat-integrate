@@ -23,8 +23,8 @@ export function useSettingsContext(): SettingsContextValue {
   const { user } = useAuthContext();
   const { data: startupConfig } = useGetStartupConfig();
   const { agentsConfig } = useGetAgentsConfig();
-  const discordEnabled =
-    agentsConfig?.channels?.enabled === true && agentsConfig.channels.discord?.enabled === true;
+  const channelsEnabled = agentsConfig?.channels?.enabled === true;
+  const discordEnabled = channelsEnabled && agentsConfig?.channels?.discord?.enabled === true;
   /** Keep management visible while stored applications outlive a disabled integration for cleanup. */
   const discord = useDiscordApplications();
   const discordManagement = discord.available && (discordEnabled || discord.mayHaveApplications);
@@ -122,6 +122,7 @@ export function useSettingsContext(): SettingsContextValue {
 
   return useMemo(
     () => ({
+      channelsEnabled,
       discordManagement,
       balanceEnabled,
       hasAnyPersonalizationFeature,
@@ -156,6 +157,7 @@ export function useSettingsContext(): SettingsContextValue {
       analyticsConfigured,
     }),
     [
+      channelsEnabled,
       discordManagement,
       balanceEnabled,
       hasAnyPersonalizationFeature,

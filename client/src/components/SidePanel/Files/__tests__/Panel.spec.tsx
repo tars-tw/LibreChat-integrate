@@ -364,7 +364,7 @@ describe('while something is missing', () => {
     );
     const { user } = setup({ files: null });
 
-    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(await screen.findByText('Loading...')).toBeInTheDocument();
     expect(title()).toBe('Files in this chat');
     expect(screen.queryByText('No files in this chat')).not.toBeInTheDocument();
     await user.click(button('Show all files'));
@@ -376,7 +376,7 @@ describe('while something is missing', () => {
 
   it('waits for the messages of the chat instead of calling it empty', async () => {
     const { queryClient } = setup({ history: {} });
-    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(await screen.findByText('Loading...')).toBeInTheDocument();
     expect(screen.queryByText('No files in this chat')).not.toBeInTheDocument();
 
     queryClient.setQueryData([QueryKeys.messages, 'convo-1'], messages);

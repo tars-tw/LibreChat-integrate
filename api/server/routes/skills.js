@@ -183,7 +183,15 @@ router.post(
   skillUpload,
   restoreTenantContextFromReq,
   decryptTarsSkillUpload,
-  importHandler,
+  createImportHandler(importDeps),
+);
+
+router.post(
+  '/import/github',
+  checkSkillCreate,
+  fileUploadIpLimiter,
+  fileUploadUserLimiter,
+  createImportHandler({ ...importDeps, download: createSkillRepoDownload(axios) }),
 );
 
 router.get('/', maybeStartRequestSkillSync, handlers.list);

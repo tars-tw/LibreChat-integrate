@@ -15,7 +15,9 @@ import type {
 } from 'librechat-data-provider';
 import type { BaseMessage } from '@librechat/agents/langchain';
 import type { Providers } from '@librechat/agents';
-import type { ServerRequest, StrategyFunctions } from '~/types';
+import type { ImageCaller } from '~/files/encode/image';
+import type { TextCaller } from '~/files/context';
+import type { StrategyFunctions } from '~/types';
 import type { TokenCountFn } from '~/utils/text';
 import {
   isToolOwnedAttachment,
@@ -25,6 +27,7 @@ import {
 } from '../attachments';
 import { assertModelBoundContent } from '~/middleware/modelBoundContent';
 import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
+import { isGeneratedFileContext } from '~/files/upload/routing';
 import { resolveMessageFileWindow } from '~/files/windows';
 import { countTokens } from '~/utils/tokenizer';
 

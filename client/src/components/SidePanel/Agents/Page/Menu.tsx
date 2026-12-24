@@ -115,6 +115,7 @@ export default function Menu({
           resourceId={agentId}
           resourceName={apiAccess.resourceName}
           resourceType={ResourceType.REMOTE_AGENT}
+          extra={<Served agent={agent} />}
           hidePublicSharing
         />
       )}

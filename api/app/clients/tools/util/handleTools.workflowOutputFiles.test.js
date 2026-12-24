@@ -65,7 +65,7 @@ describe('loadTools — Workflow output files', () => {
       func: async () => [
         'Done',
         {
-          mcp_files: [
+          tars_mcp_files: [
             {
               filename: 'report.zip',
               mimeType: 'application/zip',
@@ -91,7 +91,7 @@ describe('loadTools — Workflow output files', () => {
       `http://langflow.test:7860${DOWNLOAD_PATH}&c=call_1`,
       expect.objectContaining({ headers: { 'x-api-key': 'sys-key' } }),
     );
-    expect(fileArtifactBuffer(artifact.mcp_files[0]).toString()).toBe('zip-bytes');
+    expect(fileArtifactBuffer(artifact.tars_mcp_files[0]).toString()).toBe('zip-bytes');
   });
   it('decrypts an encrypted file a tool returns before it is read or saved', async () => {
     process.env.TARS_AUTH_URL = 'http://tars.test:5000';
@@ -126,7 +126,7 @@ describe('loadTools — Workflow output files', () => {
       func: async () => [
         'Done',
         {
-          mcp_files: [
+          tars_mcp_files: [
             {
               filename: 'report.zip',
               mimeType: 'application/zip',
@@ -147,7 +147,7 @@ describe('loadTools — Workflow output files', () => {
     });
     const [, artifact] = await loadedTools[0].func({}, undefined, { toolCall: { id: 'call_2' } });
 
-    expect(fileArtifactBuffer(artifact.mcp_files[0])).toEqual(plain);
+    expect(fileArtifactBuffer(artifact.tars_mcp_files[0])).toEqual(plain);
     const decryptCall = global.fetch.mock.calls.find(([url]) =>
       String(url).endsWith('/api/langflow-service/files/decrypt'),
     );

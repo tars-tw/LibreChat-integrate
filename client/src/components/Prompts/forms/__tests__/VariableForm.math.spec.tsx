@@ -75,7 +75,9 @@ describe('VariableForm fields', () => {
 
   it('fills special variables itself and removes a field left empty on submit', async () => {
     mockSubmitPrompt.mockClear();
-    render(<VariableForm group={special} onClose={jest.fn()} />);
+    render(<VariableForm group={special} onClose={jest.fn()} enterToSend />, {
+      wrapper: RecoilRoot,
+    });
 
     expect(screen.getAllByRole('textbox')).toHaveLength(1);
     expect(screen.queryByLabelText('current_date')).not.toBeInTheDocument();

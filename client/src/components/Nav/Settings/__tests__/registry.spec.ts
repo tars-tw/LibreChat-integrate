@@ -163,13 +163,15 @@ describe('settings registry', () => {
   });
 
   it('finds moved settings in Integrations only with the relevant access', () => {
-    const find = (term: string, ctx = settingsContext) =>
+    /** TARS offers the tab only where there is a provider to connect. */
+    const connectable = { ...settingsContext, hasPullRequestConnect: true };
+    const find = (term: string, ctx = connectable) =>
       filterSettings(registry, term, ctx, (key) => en[key]).map(({ entry }) => entry.tab);
     expect(find('langfuse')).toEqual([]);
-    expect(find('langfuse', { ...settingsContext, langfuseConnectionAccess: true })).toEqual([
+    expect(find('langfuse', { ...connectable, langfuseConnectionAccess: true })).toEqual([
       SettingsTabValues.INTEGRATIONS,
     ]);
-    expect(find('prompt sync', { ...settingsContext, langfusePromptSyncAccess: true })).toContain(
+    expect(find('prompt sync', { ...connectable, langfusePromptSyncAccess: true })).toContain(
       SettingsTabValues.INTEGRATIONS,
     );
     expect(find('account links')).toContain(SettingsTabValues.INTEGRATIONS);

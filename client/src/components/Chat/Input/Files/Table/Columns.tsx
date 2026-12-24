@@ -2,13 +2,13 @@ import { memo, useMemo, useRef } from 'react';
 import { atom, useAtom } from 'jotai';
 import { useTranslation } from 'react-i18next';
 import { fileOriginOf } from 'librechat-data-provider';
-import { FileIcon, Checkbox, TooltipAnchor } from '@librechat/client';
 import { ImagePreview, getFileType } from '@librechat/chat/components';
 import { FileIcon, Checkbox, TooltipAnchor, Chip } from '@librechat/client';
 import type { ColumnDef } from '@tanstack/react-table';
 import type { TFile } from 'librechat-data-provider';
 import { formatFileSize, showTooltipOnOverflow, suppressUnclippedFocusTooltip } from '~/utils';
 import { AgentChip, originLabelKeys } from '../Library';
+import { fileLabel, indexState } from './labels';
 import { useLocalize } from '~/hooks';
 
 const Filename = memo(function Filename({

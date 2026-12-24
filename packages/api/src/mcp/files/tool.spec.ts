@@ -44,34 +44,37 @@ describe('processMCPFileOutput', () => {
 
     const [content, artifact] = (await processMCPFileOutput([
       'Resource File: sample.docx',
-      { mcp_files: [docxFile()] },
-    ])) as [string, { mcp_files: MCPFileArtifact[] }];
+      { tars_mcp_files: [docxFile()] },
+    ])) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content).toContain('Resource File: sample.docx');
     expect(content).toContain('File "sample.docx" was saved and attached to your reply');
     expect(content).toContain(expected.trim().slice(0, 40));
-    expect(artifact.mcp_files[0].text).toBe(expected);
+    expect(artifact.tars_mcp_files[0].text).toBe(expected);
   });
 
   it('truncates the text the model reads but stores all of it', async () => {
     const readText = jest.fn(async () => 'x'.repeat(50));
 
-    const [content, artifact] = (await processMCPFileOutput(['', { mcp_files: [docxFile()] }], {
-      config: { maxTextChars: 10 },
-      readText,
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    const [content, artifact] = (await processMCPFileOutput(
+      ['', { tars_mcp_files: [docxFile()] }],
+      {
+        config: { maxTextChars: 10 },
+        readText,
+      },
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content).toContain(`${'x'.repeat(10)}\n[... truncated; 40 more characters`);
-    expect(artifact.mcp_files[0].text).toHaveLength(50);
+    expect(artifact.tars_mcp_files[0].text).toHaveLength(50);
   });
 
   it('drops a file over the size limit and says so', async () => {
     const [content, artifact] = (await processMCPFileOutput(
-      ['done', { mcp_files: [docxFile(), zipFile] }],
+      ['done', { tars_mcp_files: [docxFile(), zipFile] }],
       { config: { maxBytes: 10 } },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
     expect(content).toContain('"sample.docx"');
     expect(content).toContain('exceeds the 10-byte limit');
   });
@@ -84,16 +87,16 @@ describe('processMCPFileOutput', () => {
       [
         '',
         {
-          mcp_files: [
+          tars_mcp_files: [
             { ...zipFile, bytes: limit },
             { ...zipFile, filename: 'big.zip', bytes: limit + 1 },
           ],
         },
       ],
       { readText },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
     expect(content).toContain(
       `File "big.zip" (${limit + 1} bytes) exceeds the ${limit}-byte limit`,
     );
@@ -104,7 +107,7 @@ describe('processMCPFileOutput', () => {
       [
         '',
         {
-          mcp_files: [
+          tars_mcp_files: [
             { ...zipFile, filename: 'first.zip', bytes: 60 },
             { ...zipFile, filename: 'second.zip', bytes: 50 },
             { ...zipFile, filename: 'third.zip', bytes: 30 },
@@ -112,9 +115,12 @@ describe('processMCPFileOutput', () => {
         },
       ],
       { config: { maxBytes: 80, maxTotalBytes: 100 } },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['first.zip', 'third.zip']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual([
+      'first.zip',
+      'third.zip',
+    ]);
     expect(content).toContain('File "second.zip" (50 bytes) exceeds the 100-byte total limit');
   });
 
@@ -123,11 +129,14 @@ describe('processMCPFileOutput', () => {
       throw new Error('corrupt');
     });
 
-    const [content, artifact] = (await processMCPFileOutput(['', { mcp_files: [docxFile()] }], {
-      readText,
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    const [content, artifact] = (await processMCPFileOutput(
+      ['', { tars_mcp_files: [docxFile()] }],
+      {
+        readText,
+      },
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
-    expect(artifact.mcp_files[0].text).toBeUndefined();
+    expect(artifact.tars_mcp_files[0].text).toBeUndefined();
     expect(content).toBe(
       'File "sample.docx" was saved and attached to your reply; the user can open or download it there.' +
         ' It already appears as a download card on your reply: do not write a link, URL or file path for it, and do not ask the user to click a link; just say the file is attached.',
@@ -137,9 +146,12 @@ describe('processMCPFileOutput', () => {
   it('keeps the other artifacts and drops the files when disabled', async () => {
     const images = [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } }];
 
-    const output = await processMCPFileOutput(['text', { content: images, mcp_files: [zipFile] }], {
-      config: { enabled: false },
-    });
+    const output = await processMCPFileOutput(
+      ['text', { content: images, tars_mcp_files: [zipFile] }],
+      {
+        config: { enabled: false },
+      },
+    );
 
     expect(output).toEqual(['text', { content: images }]);
   });
@@ -163,7 +175,7 @@ describe('processMCPFileOutput', () => {
     const oversized: MCPFileArtifact = { ...zipFile, filename: 'big.zip', bytes: 50 };
 
     try {
-      await processMCPFileOutput(['', { mcp_files: [zipFile, unwanted, oversized] }], {
+      await processMCPFileOutput(['', { tars_mcp_files: [zipFile, unwanted, oversized] }], {
         config: { maxBytes: 10 },
       });
 
@@ -179,7 +191,9 @@ describe('processMCPFileOutput', () => {
     const infoSpy = jest.spyOn(logger, 'info').mockImplementation(() => logger);
 
     try {
-      await processMCPFileOutput(['', { mcp_files: [docxFile()] }], { config: { maxBytes: 10 } });
+      await processMCPFileOutput(['', { tars_mcp_files: [docxFile()] }], {
+        config: { maxBytes: 10 },
+      });
 
       expect(infoSpy).toHaveBeenCalledWith(
         expect.stringContaining(
@@ -217,12 +231,12 @@ describe('text files (tars.mcpFiles.textTypes)', () => {
 
     const [content, artifact] = (await processMCPFileOutput(textResult('text/csv; charset=utf-8'), {
       readText,
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    })) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(readText).not.toHaveBeenCalled();
     expect(content).toContain(`Resource Text: ${CSV}`);
     expect(content).toContain('File "inventory.csv" was saved and attached to your reply');
-    expect(artifact.mcp_files).toEqual([
+    expect(artifact.tars_mcp_files).toEqual([
       {
         filename: 'inventory.csv',
         mimeType: 'text/csv',
@@ -247,12 +261,12 @@ describe('text files (tars.mcpFiles.textTypes)', () => {
   it('follows the configured types', async () => {
     const [, artifact] = (await processMCPFileOutput(textResult('text/markdown'), {
       config: { textTypes: ['Text/Markdown'] },
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    })) as [string, { tars_mcp_files: MCPFileArtifact[] }];
     const [, csvArtifact] = (await processMCPFileOutput(textResult('text/csv'), {
       config: { textTypes: [] },
     })) as [string, unknown];
 
-    expect(artifact.mcp_files[0].mimeType).toBe('text/markdown');
+    expect(artifact.tars_mcp_files[0].mimeType).toBe('text/markdown');
     expect(csvArtifact).toBeUndefined();
   });
 
@@ -260,13 +274,13 @@ describe('text files (tars.mcpFiles.textTypes)', () => {
     const [, artifact] = (await processMCPFileOutput(
       textResult('application/json', { 'tars/attachment': true }),
       { config: { textTypes: [] } },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
-    expect(artifact.mcp_files[0]).toMatchObject({
+    expect(artifact.tars_mcp_files[0]).toMatchObject({
       mimeType: 'application/json',
       attachment: true,
     });
-    expect(artifact.mcp_files[0]).not.toHaveProperty('candidate');
+    expect(artifact.tars_mcp_files[0]).not.toHaveProperty('candidate');
   });
 
   it('holds a text file to the size limit', async () => {
@@ -330,10 +344,10 @@ describe('links in the tool output (tars.mcpFiles.links)', () => {
       config: { links, maxTotalBytes: 20 },
       fetchLink,
       readText: async () => undefined,
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    })) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(started).toHaveLength(3);
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['a.xlsx', 'b.pdf']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['a.xlsx', 'b.pdf']);
     expect(content).toContain('File "c.pdf" (8 bytes) exceeds the 20-byte total limit');
     expect(content).toContain('https://files.example.net/c.pdf');
   });
@@ -348,13 +362,13 @@ describe('links in the tool output (tars.mcpFiles.links)', () => {
       config: { links },
       fetchLink,
       call: 'call-1',
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    })) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(fetchLink).toHaveBeenCalledWith(link, expect.objectContaining({ call: 'call-1' }));
     expect(content).not.toContain(link);
     expect(content).toContain('[attached file: 管理報表.xlsx]');
     expect(content).toContain('File "管理報表.xlsx" was saved and attached to your reply');
-    const [file] = artifact.mcp_files;
+    const [file] = artifact.tars_mcp_files;
     expect(file).toMatchObject({
       filename: '管理報表.xlsx',
       mimeType: XLSX,
@@ -367,13 +381,16 @@ describe('links in the tool output (tars.mcpFiles.links)', () => {
   it('keeps a link that is a page, and the other files, as they were', async () => {
     const fetchLink = jest.fn().mockResolvedValue({ ok: false, error: { code: 'not_a_file' } });
 
-    const [content, artifact] = (await processMCPFileOutput([reply, { mcp_files: [zipFile] }], {
-      config: { links },
-      fetchLink,
-    })) as [string, { mcp_files: MCPFileArtifact[] }];
+    const [content, artifact] = (await processMCPFileOutput(
+      [reply, { tars_mcp_files: [zipFile] }],
+      {
+        config: { links },
+        fetchLink,
+      },
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content.startsWith(reply)).toBe(true);
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
   });
 
   it('caps a linked file by what the other files left of the total, and says so', async () => {
@@ -382,7 +399,7 @@ describe('links in the tool output (tars.mcpFiles.links)', () => {
       error: { code: 'too_large', bytes: 50 },
     });
 
-    const [content] = (await processMCPFileOutput([reply, { mcp_files: [zipFile] }], {
+    const [content] = (await processMCPFileOutput([reply, { tars_mcp_files: [zipFile] }], {
       config: { links, maxTotalBytes: 20 },
       fetchLink,
     })) as [string];
@@ -423,7 +440,7 @@ describe('attachMCPFileOutputs', () => {
       },
       'openai',
     );
-    const nativeOutput = ['native', { mcp_files: [zipFile] }];
+    const nativeOutput = ['native', { tars_mcp_files: [zipFile] }];
     const mcpTool: MCPFileToolCandidate = {
       name: 'export_mcp_files',
       mcp: true,
@@ -435,11 +452,11 @@ describe('attachMCPFileOutputs', () => {
 
     const [content, artifact] = (await mcpTool.func?.({}, undefined, undefined)) as [
       string,
-      { mcp_files: MCPFileArtifact[] },
+      { tars_mcp_files: MCPFileArtifact[] },
     ];
     expect(content).toContain('exported');
     expect(content).toContain('File "bundle.zip" was saved and attached to your reply');
-    expect(artifact.mcp_files[0]).toMatchObject({ filename: 'bundle.zip', bytes: 5 });
+    expect(artifact.tars_mcp_files[0]).toMatchObject({ filename: 'bundle.zip', bytes: 5 });
     await expect(nativeTool.func?.({}, undefined, undefined)).resolves.toBe(nativeOutput);
   });
 
@@ -483,7 +500,7 @@ describe('attachMCPFileOutputs', () => {
 
     const [wfContent, wfArtifact] = (await workflowTool.func?.({}, undefined, {
       toolCall: { id: 'call_wf_1' },
-    } as never)) as [string, { mcp_files: MCPFileArtifact[] }];
+    } as never)) as [string, { tars_mcp_files: MCPFileArtifact[] }];
     expect(downloadWorkflowFile).toHaveBeenCalledTimes(1);
     expect(downloadWorkflowFile).toHaveBeenCalledWith(
       signedPath,
@@ -491,14 +508,14 @@ describe('attachMCPFileOutputs', () => {
     );
     expect(wfContent).toContain('File "budget.csv" was saved and attached to your reply');
     expect(wfContent).toContain('dept,amount\nEng,4200');
-    expect(wfArtifact.mcp_files[0]).toMatchObject({
+    expect(wfArtifact.tars_mcp_files[0]).toMatchObject({
       filename: 'budget.csv',
       mimeType: 'text/csv',
       bytes: csvBytes.byteLength,
       buffer: csvBytes,
       text: 'dept,amount\nEng,4200\n',
     });
-    expect(wfArtifact.mcp_files[0].downloadPath).toBeUndefined();
+    expect(wfArtifact.tars_mcp_files[0].downloadPath).toBeUndefined();
 
     const [extContent, extArtifact] = (await thirdPartyTool.func?.({}, undefined, undefined)) as [
       string,
@@ -529,16 +546,19 @@ describe('out-of-band deferred files', () => {
     const downloadWorkflowFile = jest.fn(async () => ({ ok: true as const, buffer: sampleDocx }));
 
     try {
-      const [content, artifact] = (await processMCPFileOutput(['', { mcp_files: [deferred()] }], {
-        downloadWorkflowFile,
-      })) as [string, { mcp_files: MCPFileArtifact[] }];
+      const [content, artifact] = (await processMCPFileOutput(
+        ['', { tars_mcp_files: [deferred()] }],
+        {
+          downloadWorkflowFile,
+        },
+      )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
       expect(content).toContain('File "sample.docx" was saved and attached to your reply');
       expect(content).toContain('Text of "sample.docx":');
-      expect(artifact.mcp_files[0].buffer).toBe(sampleDocx);
-      expect(artifact.mcp_files[0].data).toBe('');
-      expect(artifact.mcp_files[0].downloadPath).toBeUndefined();
-      expect(artifact.mcp_files[0].text?.trim().length).toBeGreaterThan(0);
+      expect(artifact.tars_mcp_files[0].buffer).toBe(sampleDocx);
+      expect(artifact.tars_mcp_files[0].data).toBe('');
+      expect(artifact.tars_mcp_files[0].downloadPath).toBeUndefined();
+      expect(artifact.tars_mcp_files[0].text?.trim().length).toBeGreaterThan(0);
       expect(infoSpy).toHaveBeenCalledWith(
         `[mcp/files] Tool returned 1 file(s); 1 to save for download: sample.docx (${DOCX}, ${sampleDocx.byteLength} bytes, link)`,
       );
@@ -552,11 +572,11 @@ describe('out-of-band deferred files', () => {
     const downloadWorkflowFile = jest.fn(async () => ({ ok: true as const, buffer: big }));
 
     const [, artifact] = (await processMCPFileOutput(
-      ['', { mcp_files: [deferred({ filename: 'big.zip', mimeType: 'application/zip' })] }],
+      ['', { tars_mcp_files: [deferred({ filename: 'big.zip', mimeType: 'application/zip' })] }],
       { downloadWorkflowFile },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
-    expect(artifact.mcp_files[0].buffer).toBe(big);
+    expect(artifact.tars_mcp_files[0].buffer).toBe(big);
     expect(JSON.stringify(artifact).length).toBeLessThan(1024);
   });
 
@@ -575,7 +595,7 @@ describe('out-of-band deferred files', () => {
       [
         'summary',
         {
-          mcp_files: [
+          tars_mcp_files: [
             deferred({ filename: 'missing.pdf', mimeType: 'application/pdf', bytes: 100 }),
             deferred({ filename: 'chart.png', mimeType: 'image/png', bytes: pngBytes.byteLength }),
             deferred({ filename: 'empty.txt', mimeType: 'text/plain', bytes: 0 }),
@@ -583,12 +603,12 @@ describe('out-of-band deferred files', () => {
         },
       ],
       { downloadWorkflowFile },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content).toContain('summary');
     expect(content).toContain('File "missing.pdf" could not be downloaded and was not saved.');
     expect(content).not.toContain('sig=');
-    expect(artifact.mcp_files.map((file) => [file.filename, file.bytes])).toEqual([
+    expect(artifact.tars_mcp_files.map((file) => [file.filename, file.bytes])).toEqual([
       ['chart.png', pngBytes.byteLength],
       ['empty.txt', 0],
     ]);
@@ -604,18 +624,18 @@ describe('out-of-band deferred files', () => {
       [
         'summary',
         {
-          mcp_files: [
+          tars_mcp_files: [
             deferred({ filename: 'broken.zip', mimeType: 'application/zip', bytes: 10 }),
             deferred({ filename: 'ok.txt', mimeType: 'text/plain', bytes: 2 }),
           ],
         },
       ],
       { downloadWorkflowFile },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content).toContain('summary');
     expect(content).toContain('File "broken.zip" could not be downloaded and was not saved.');
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
   });
 
   it('rejects oversized declared or streamed deferred files without losing smaller siblings', async () => {
@@ -632,7 +652,7 @@ describe('out-of-band deferred files', () => {
       [
         '',
         {
-          mcp_files: [
+          tars_mcp_files: [
             deferred({ filename: 'declared_big.zip', mimeType: 'application/zip', bytes: 500 }),
             deferred({ filename: 'streamed_big.zip', mimeType: 'application/zip', bytes: 0 }),
             deferred({ filename: 'ok.txt', mimeType: 'text/plain', bytes: 2 }),
@@ -640,12 +660,12 @@ describe('out-of-band deferred files', () => {
         },
       ],
       { config: { maxBytes: 100, maxTotalBytes: 150 }, downloadWorkflowFile },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(downloadWorkflowFile).toHaveBeenCalledTimes(2);
     expect(content).toContain('File "declared_big.zip" (500 bytes) exceeds the 100-byte limit');
     expect(content).toContain('File "streamed_big.zip" (120 bytes) exceeds the 100-byte limit');
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['ok.txt']);
   });
 });
 
@@ -673,18 +693,18 @@ describe('encrypted files (decrypt)', () => {
       [
         '',
         {
-          mcp_files: [
+          tars_mcp_files: [
             docxFile({ data: encrypted.toString('base64'), bytes: encrypted.byteLength }),
             zipFile,
           ],
         },
       ],
       { decrypt },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(decrypt).toHaveBeenCalledWith(encrypted, 'sample.docx');
     expect(content).toContain(expected.trim().slice(0, 40));
-    const [docx, zip] = artifact.mcp_files;
+    const [docx, zip] = artifact.tars_mcp_files;
     expect(fileArtifactBuffer(docx)).toEqual(sampleDocx);
     expect(docx.bytes).toBe(sampleDocx.byteLength);
     expect(zip).toBe(zipFile);
@@ -692,18 +712,18 @@ describe('encrypted files (decrypt)', () => {
 
   it('drops a file that cannot be decrypted, says why, and keeps the rest', async () => {
     const [content, artifact] = (await processMCPFileOutput(
-      ['Done', { mcp_files: [docxFile(), zipFile] }],
+      ['Done', { tars_mcp_files: [docxFile(), zipFile] }],
       {
         decrypt: jest.fn(async (buffer: Buffer, name: string) =>
           name === 'bundle.zip' ? buffer : refuse(),
         ),
       },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content).toContain(
       'File "sample.docx" is encrypted and could not be decrypted (檔案解密失敗); it was not saved.',
     );
-    expect(artifact.mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
+    expect(artifact.tars_mcp_files.map((file) => file.filename)).toEqual(['bundle.zip']);
   });
 
   it('decrypts a downloaded Workflow file and a fetched link before reading them', async () => {
@@ -724,7 +744,7 @@ describe('encrypted files (decrypt)', () => {
       [
         JSON.stringify({ download_url: link }),
         {
-          mcp_files: [
+          tars_mcp_files: [
             {
               filename: 'sample.docx',
               mimeType: DOCX,
@@ -737,11 +757,11 @@ describe('encrypted files (decrypt)', () => {
         },
       ],
       { decrypt, downloadWorkflowFile, fetchLink },
-    )) as [string, { mcp_files: MCPFileArtifact[] }];
+    )) as [string, { tars_mcp_files: MCPFileArtifact[] }];
 
     expect(content).toContain('Text of "sample.docx":');
     expect(content).toContain('[attached file: report.xlsx]');
-    expect(artifact.mcp_files.map((file) => fileArtifactBuffer(file))).toEqual([
+    expect(artifact.tars_mcp_files.map((file) => fileArtifactBuffer(file))).toEqual([
       sampleDocx,
       workbook,
     ]);
@@ -763,11 +783,11 @@ describe('encrypted files (decrypt)', () => {
     const [content, artifact] = (await processMCPFileOutput([`See ${link}`, undefined], {
       decrypt: refuse,
       fetchLink,
-    })) as [string, { mcp_files?: MCPFileArtifact[] } | undefined];
+    })) as [string, { tars_mcp_files?: MCPFileArtifact[] } | undefined];
 
     expect(content).toContain(link);
     expect(content).toContain('File "report.xlsx" is encrypted and could not be decrypted');
-    expect(artifact?.mcp_files).toBeUndefined();
+    expect(artifact?.tars_mcp_files).toBeUndefined();
   });
 
   it('never decrypts a text body offered as a file', async () => {
@@ -775,7 +795,7 @@ describe('encrypted files (decrypt)', () => {
       [
         '',
         {
-          mcp_files: [
+          tars_mcp_files: [
             {
               filename: 'a.csv',
               mimeType: 'text/csv',

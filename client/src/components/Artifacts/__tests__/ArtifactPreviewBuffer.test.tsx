@@ -19,12 +19,13 @@ jest.mock('@monaco-editor/react', () => ({
   },
 }));
 
-/** Sandpack runs in a remote frame, so the preview is read from the files it is handed. */
+/** A static artifact runs in this app's own frame, so the preview is read from the page it is handed. */
+jest.mock('../Static', () => ({
+  StaticPreview: ({ html }: { html: string }) => <pre data-testid="preview">{html}</pre>,
+}));
+
 jest.mock('@codesandbox/sandpack-react/unstyled', () => ({
-  SandpackProvider: ({ files }: { files: Record<string, string | { code: string }> }) => {
-    const file = files['content.md'];
-    return <pre data-testid="preview">{typeof file === 'string' ? file : file?.code}</pre>;
-  },
+  SandpackProvider: () => null,
   SandpackPreview: () => null,
   useSandpack: () => ({ sandpack: {}, listen: () => () => {} }),
 }));
@@ -64,7 +65,7 @@ const artifact: Artifact = {
   revision: 0,
   messageId: 'message',
   content: 'ORIGINAL',
-  type: 'text/plain',
+  type: 'text/html',
 };
 
 const previewRef = {
