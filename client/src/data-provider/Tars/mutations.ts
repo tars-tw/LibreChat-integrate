@@ -335,6 +335,18 @@ export const useUpdateTarsKnowledgeBaseMutation = (
   );
 };
 
+/**
+ * Deleting a knowledge base takes it out of every data source it was granted or bound to, so
+ * the 應用資料庫, 文檔群組 and 外部網站 lists go too. None of them is mounted on the page that
+ * deletes, and they read with `refetchOnMount: false`, hence `refetchType: 'all'`: left stale,
+ * they would name the deleted base by its id.
+ */
+const invalidateGrantedSources = (queryClient: ReturnType<typeof useQueryClient>) => {
+  queryClient.invalidateQueries([QueryKeys.tarsDatabases], { refetchType: 'all' });
+  queryClient.invalidateQueries([QueryKeys.tarsFileSystems], { refetchType: 'all' });
+  queryClient.invalidateQueries([QueryKeys.tarsWebsites], { refetchType: 'all' });
+};
+
 export const useDeleteTarsKnowledgeBaseMutation = (
   options?: UseMutationOptions<{ success: boolean }, unknown, string>,
 ): UseMutationResult<{ success: boolean }, unknown, string> => {
@@ -343,6 +355,7 @@ export const useDeleteTarsKnowledgeBaseMutation = (
     ...options,
     onSuccess: (...args) => {
       invalidateKnowledgeBases(queryClient);
+      invalidateGrantedSources(queryClient);
       options?.onSuccess?.(...args);
     },
   });
