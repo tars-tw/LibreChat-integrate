@@ -10,24 +10,10 @@ export interface SkillValues {
   alwaysApply: boolean;
 }
 
-export const DEFAULT_BODY = `# Overview
-
-Describe what this skill does and how it should be applied.
-
-## When to use
-
-- List concrete signals that should trigger this skill
-- Add examples that make the trigger unambiguous
-
-## How to apply
-
-Walk through the steps the agent should take.
-`;
-
 export const EMPTY_VALUES: SkillValues = {
   name: '',
   description: '',
-  body: DEFAULT_BODY,
+  body: '',
   category: '',
   mode: InvocationMode.both,
   alwaysApply: false,

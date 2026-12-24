@@ -404,7 +404,7 @@ function AgentSelect({
             agents == null
               ? [
                   {
-                    label: 'Loading...',
+                    label: localize('com_ui_loading'),
                     value: '',
                   },
                 ]
