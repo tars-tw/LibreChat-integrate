@@ -13,20 +13,28 @@ import {
   Switch,
   useToastContext,
 } from '@librechat/client';
-import type { TTarsDatasetLimits, TTarsDataSecurityLevel } from 'librechat-data-provider';
+import type {
+  TTarsDocument,
+  TTarsDatasetLimits,
+  TTarsDataSecurityLevel,
+} from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
+import {
+  sameNamesIn,
+  storedFileName,
+  fileListingError,
+  fileListingCutShort,
+  chunkSettingsInvalid,
+  documentNamesBySource,
+  FILE_SYSTEM_DEFAULT_CHUNK,
+} from './helpers';
 import {
   useImportTarsFileSystemMutation,
   useTarsFileSystemFilesQuery,
   useTarsFileSystemSourcesQuery,
 } from '~/data-provider';
-import {
-  FILE_SYSTEM_DEFAULT_CHUNK,
-  fileListingCutShort,
-  chunkSettingsInvalid,
-  fileListingError,
-} from './helpers';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import { SameNameTag, SameNameNotice } from './SameName';
 import { relayedError } from '../helpers';
 import FolderPicker from './FolderPicker';
 import { LevelSelect } from './Level';
@@ -58,11 +66,13 @@ type ChunkOverride = { chunkSize?: number; overlap?: number };
  */
 export default function FileSystemImportDialog({
   knowledgeBaseId,
+  documents,
   levels,
   limits,
   onClose,
 }: {
   knowledgeBaseId: string;
+  documents: TTarsDocument[];
   levels: TTarsDataSecurityLevel[];
   limits: TTarsDatasetLimits;
   onClose: () => void;
@@ -111,6 +121,13 @@ export default function FileSystemImportDialog({
       ? scopedFiles
       : scopedFiles.filter((file) => file.toLowerCase().includes(needle));
   }, [scopedFiles, filter]);
+
+  /** Files that would sit beside an upload of the same name; only a listed folder can be checked. */
+  const { uploaded } = useMemo(() => documentNamesBySource(documents), [documents]);
+  const sameNames = useMemo(
+    () => sameNamesIn(syncAll ? scopedFiles : selected, uploaded),
+    [syncAll, scopedFiles, selected, uploaded],
+  );
 
   const importMutation = useImportTarsFileSystemMutation(knowledgeBaseId, {
     onSuccess: ({ background }) => {
@@ -438,6 +455,7 @@ export default function FileSystemImportDialog({
             {localize('com_ui_tars_kb_ds_sync_all_count', { 0: String(scopedFiles.length) })}
           </p>
         )}
+        <SameNameNotice messageKey="com_ui_tars_kb_same_name_import_warning" names={sameNames} />
         {fileTable()}
       </>
     );
@@ -559,9 +577,14 @@ export default function FileSystemImportDialog({
                     </td>
                     <td className="text-text-secondary px-2 py-1 tabular-nums">{index + 1}</td>
                     <td className="max-w-[20rem] px-3 py-1">
-                      <span className="text-text-primary block truncate" title={file}>
-                        {fileNameOf(file)}
-                      </span>
+                      <div className="flex items-center gap-2">
+                        <span className="text-text-primary min-w-0 truncate" title={file}>
+                          {fileNameOf(file)}
+                        </span>
+                        {uploaded.has(storedFileName(file)) && (
+                          <SameNameTag hintKey="com_ui_tars_kb_same_name_uploaded_hint" />
+                        )}
+                      </div>
                     </td>
                     <td className="max-w-[16rem] px-3 py-1">
                       <span className="text-text-secondary block truncate" title={directory}>

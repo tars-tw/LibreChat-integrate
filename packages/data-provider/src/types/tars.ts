@@ -891,6 +891,8 @@ export type TTarsFileSystemSyncResult = {
   deleted_count: number;
   /** pwc_tars's own sentences about deletions it deferred or could not finish. */
   deletion_notices: string[];
+  /** Files this sync added or updated that the knowledge base also holds as an upload. */
+  same_name_files: string[];
   /** The group's mode after the sync; `null` from a pwc_tars that predates the switch. */
   is_sync_all: boolean | null;
   /** `warning` when something was deferred, failed, or the switch could not be saved. */

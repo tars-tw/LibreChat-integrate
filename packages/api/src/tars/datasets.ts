@@ -724,6 +724,7 @@ interface RawFileSystemSyncResult {
   failed_files?: TTarsFileSystemSyncFailure[];
   deleted_count?: number | null;
   deletion_notices?: string[];
+  same_name_files?: string[];
   is_sync_all?: boolean;
 }
 
@@ -768,6 +769,7 @@ export async function refreshTarsFileSystemDataset(
     failed_files: failed,
     deleted_count: data?.deleted_count ?? 0,
     deletion_notices: data?.deletion_notices ?? [],
+    same_name_files: data?.same_name_files ?? [],
     is_sync_all: typeof data?.is_sync_all === 'boolean' ? data.is_sync_all : null,
     status: data?.status === 'warning' ? 'warning' : 'success',
   };

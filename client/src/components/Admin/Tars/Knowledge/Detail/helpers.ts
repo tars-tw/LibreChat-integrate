@@ -134,6 +134,58 @@ export const fileSystemStatusMeta = (
   return enabledStatusMeta(link.status);
 };
 
+/** What pwc_tars converts on the way in; every other file keeps its name. */
+const CONVERTED_EXTENSIONS: Record<string, string> = { doc: 'docx', ppt: 'pdf', pptx: 'pdf' };
+
+/** The name pwc_tars stores a file under, given its name or its path on the file server. */
+export const storedFileName = (file: string): string => {
+  const name = file.slice(file.lastIndexOf('/') + 1);
+  const dot = name.lastIndexOf('.');
+  const converted = CONVERTED_EXTENSIONS[name.slice(dot + 1).toLowerCase()];
+  return dot > 0 && converted != null ? `${name.slice(0, dot)}.${converted}` : name;
+};
+
+export interface DocumentNames {
+  uploaded: Set<string>;
+  grouped: Set<string>;
+}
+
+/**
+ * The file names a knowledge base holds, by how they came in. An upload never
+ * replaces a document group's file, nor the other way round, so a name in both
+ * is kept twice.
+ */
+export const documentNamesBySource = (
+  documents: Pick<TTarsDocument, 'filename' | 'file_source'>[],
+): DocumentNames => {
+  const names: DocumentNames = { uploaded: new Set(), grouped: new Set() };
+  documents.forEach(({ filename, file_source }) => {
+    const source = file_source?.trim().toUpperCase();
+    if (source) {
+      names[source === 'MANUAL' ? 'uploaded' : 'grouped'].add(filename);
+    }
+  });
+  return names;
+};
+
+/** The stored names among `files` that `taken` already holds, each once. */
+export const sameNamesIn = (files: string[], taken: Set<string>): string[] => [
+  ...new Set(files.map(storedFileName).filter((name) => taken.has(name))),
+];
+
+/**
+ * Files picked together that pwc_tars would store under one name, grouped. It
+ * refuses such an upload: the later file would overwrite the earlier one.
+ */
+export const clashingUploads = (files: string[]): string[][] => {
+  const byStoredName = new Map<string, string[]>();
+  files.forEach((file) => {
+    const stored = storedFileName(file);
+    byStoredName.set(stored, [...(byStoredName.get(stored) ?? []), file]);
+  });
+  return [...byStoredName.values()].filter((group) => group.length > 1);
+};
+
 /** Matches the name filter on every tab: case-insensitive, name only. */
 export const matchesName = (name: string | null | undefined, search: string): boolean => {
   const query = search.trim().toLowerCase();
@@ -309,7 +361,7 @@ export const chunkSettingsInvalid = (
   overlap > limits.max_overlap ||
   overlap >= chunkSize;
 
-/** How many failures and pwc_tars notices one sync toast lists before counting the rest. */
+/** How many same-named files, and how many failures and notices, one sync toast lists. */
 const SYNC_DETAIL_LIMIT = 5;
 
 export interface SyncToast {
@@ -319,9 +371,10 @@ export interface SyncToast {
 
 /**
  * The toast a finished sync leaves: what it did, whether a requested switch to
- * sync everything took, then pwc_tars's own reasons for failed files and
- * deferred deletions. The switch only counts as made when pwc_tars reports the
- * group syncing everything, so an older pwc_tars that ignores it says so.
+ * sync everything took, which files now sit beside an upload of the same name,
+ * then pwc_tars's own reasons for failed files and deferred deletions. The
+ * switch only counts as made when pwc_tars reports the group syncing
+ * everything, so an older pwc_tars that ignores it says so.
  */
 export const syncResultToast = (
   result: TTarsFileSystemSyncResult,
@@ -336,6 +389,8 @@ export const syncResultToast = (
     ...result.deletion_notices,
   ];
   const hidden = details.length - SYNC_DETAIL_LIMIT;
+  const sameNames = result.same_name_files;
+  const listedNames = sameNames.slice(0, SYNC_DETAIL_LIMIT).join(', ');
   const lines = [
     localize('com_ui_tars_kb_ds_sync_done', {
       0: String(result.total_updated),
@@ -347,13 +402,19 @@ export const syncResultToast = (
           switchFailed ? 'com_ui_tars_kb_ds_sync_switch_failed' : 'com_ui_tars_kb_ds_sync_switched',
         )
       : null,
+    sameNames.length > 0
+      ? localize('com_ui_tars_kb_ds_sync_same_name', {
+          0: String(sameNames.length),
+          1: sameNames.length > SYNC_DETAIL_LIMIT ? `${listedNames}…` : listedNames,
+        })
+      : null,
     ...details.slice(0, SYNC_DETAIL_LIMIT),
     hidden > 0 ? localize('com_ui_tars_kb_ds_sync_more', { 0: String(hidden) }) : null,
   ];
   return {
     message: lines.filter((line): line is string => line != null).join('\n'),
     status:
-      result.status === 'warning' || result.total_failed > 0 || switchFailed
+      result.status === 'warning' || result.total_failed > 0 || sameNames.length > 0 || switchFailed
         ? 'warning'
         : 'success',
   };

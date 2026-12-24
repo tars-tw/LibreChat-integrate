@@ -2,6 +2,7 @@ import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
 import type {
+  TTarsDocument,
   TTarsDatasetLimits,
   TTarsFileSystemSource,
   TTarsDatasetFileSystemLink,
@@ -48,10 +49,11 @@ const LINK: TTarsDatasetFileSystemLink = {
   updated_at: null,
 };
 
-const renderDialog = (onConfirm = jest.fn()) => {
+const renderDialog = (onConfirm = jest.fn(), documents: TTarsDocument[] = []) => {
   render(
     <FileSystemEditDialog
       knowledgeBaseId="kb-1"
+      documents={documents}
       link={LINK}
       limits={LIMITS}
       onConfirm={onConfirm}
@@ -101,6 +103,21 @@ beforeEach(() => {
 });
 
 describe('FileSystemEditDialog', () => {
+  it('warns when a ticked file has already been uploaded under the same name', async () => {
+    const user = userEvent.setup();
+    renderDialog(jest.fn(), [{ id: 'doc-1', filename: 'a.pdf', file_source: 'MANUAL', status: 2 }]);
+
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' }));
+    expect(screen.getAllByText('com_ui_tars_kb_same_name')).toHaveLength(1);
+    expect(screen.queryByText(/same_name_import_warning/)).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole('checkbox', { name: 'com_ui_tars_kb_ds_select_item reports/2026/a.pdf' }),
+    );
+    expect(screen.getByText('com_ui_tars_kb_same_name_import_warning 1')).toBeInTheDocument();
+    expect(confirmButton()).toBeEnabled();
+  });
+
   it('starts from the stored folder without putting the share in front twice', async () => {
     const user = userEvent.setup();
     const onConfirm = renderDialog();
