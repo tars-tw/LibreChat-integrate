@@ -749,12 +749,13 @@ export const tarsWebsite = (id: string) => `${tarsWebsitesBase()}/${encodeURICom
 export const tarsKnowledgeBaseFileSystems = (id: string) => `${tarsKb(id)}/file-systems`;
 export const tarsKnowledgeBaseFileSystem = (id: string, fsId: string) =>
   `${tarsKb(id)}/file-systems/${encodeURIComponent(fsId)}`;
-const folderQuery = (folder?: string) =>
-  folder != null && folder !== '' ? `?folder=${encodeURIComponent(folder)}` : '';
-export const tarsKnowledgeBaseFileSystemFiles = (id: string, fsId: string, folder?: string) =>
-  `${tarsKnowledgeBaseFileSystem(id, fsId)}/files${folderQuery(folder)}`;
+export const tarsKnowledgeBaseFileSystemFiles = (
+  id: string,
+  fsId: string,
+  filter: t.TTarsFileListingFilter = {},
+) => `${tarsKnowledgeBaseFileSystem(id, fsId)}/files${buildQuery(filter)}`;
 export const tarsKnowledgeBaseFileSystemFolder = (id: string, fsId: string, folder?: string) =>
-  `${tarsKnowledgeBaseFileSystem(id, fsId)}/folder${folderQuery(folder)}`;
+  `${tarsKnowledgeBaseFileSystem(id, fsId)}/folder${buildQuery({ folder })}`;
 export const tarsKnowledgeBaseFileSystemRefresh = (id: string, fsId: string) =>
   `${tarsKnowledgeBaseFileSystem(id, fsId)}/refresh`;
 export const tarsKnowledgeBaseFileSystemRebuild = (id: string, fsId: string) =>

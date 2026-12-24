@@ -1,12 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useOutletContext, useSearchParams, useLocation } from 'react-router-dom';
-import { Button, OGDialog, OGDialogTemplate, OpenIDIcon, useToastContext } from '@librechat/client';
 import {
   ErrorTypes,
   registerPage,
   TARS_LOGIN_INVALID_PASSWORD,
   TARS_LOGIN_NO_DEFAULT_PERMISSION,
 } from 'librechat-data-provider';
+import {
+  Alert,
+  Button,
+  Spinner,
+  OGDialog,
+  OpenIDIcon,
+  InfoHoverCard,
+  OGDialogTemplate,
+  useToastContext,
+} from '@librechat/client';
 import type { TTarsLoginAttempt } from 'librechat-data-provider';
 import type { TLoginLayoutContext } from '~/common';
 import type { TranslationKeys } from '~/hooks';
@@ -17,7 +26,10 @@ import { useResendVerificationEmail } from '~/data-provider';
 import SocialButton from '~/components/Auth/SocialButton';
 import { hasPublishedPolicies } from '~/utils/policies';
 import { useAuthContext } from '~/hooks/AuthContext';
+import AuthStatus, { AuthSkeleton } from './Status';
+import SocialLoginRender from './SocialLoginRender';
 import TarsLicenseUpload from './TarsLicenseUpload';
+import { withBasePath } from '~/utils/redirect';
 import { useAuthImage } from './image';
 import { useLocalize } from '~/hooks';
 import LoginForm from './LoginForm';
@@ -82,7 +94,7 @@ function Login() {
   const { showToast } = useToastContext();
   const { error, setError, login, tarsLicenseStatus, setTarsLicenseStatus, tarsLoginAttempt } =
     useAuthContext();
-  const { startupConfig } = useOutletContext<TLoginLayoutContext>();
+  const { startupConfig, isFetching } = useOutletContext<TLoginLayoutContext>();
 
   const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
@@ -195,48 +207,85 @@ function Login() {
     );
   }
 
+  if (startupConfig == null && isFetching) {
+    return <AuthSkeleton />;
+  }
+
+  const content = terms?.modalAcceptance === true ? terms.modalContent : undefined;
+  const termsText = Array.isArray(content) ? content.join('\n') : content;
+
   const isTars = startupConfig?.tarsAuth === true;
-  const loginError = error != null && tarsLicenseStatus == null && (
-    <ErrorMessage className={isTars ? undefined : 'mt-4'}>
-      {tarsLoginAttempt != null
-        ? tarsLoginAttemptText(tarsLoginAttempt, localize)
-        : localize(getLoginError(error))}
-    </ErrorMessage>
+
+  const notice = () => {
+    if (error == null || tarsLicenseStatus != null) {
+      return null;
+    }
+    if (tarsLoginAttempt != null) {
+      return <ErrorMessage>{tarsLoginAttemptText(tarsLoginAttempt, localize)}</ErrorMessage>;
+    }
+    const key = getLoginError(error);
+    if (key === 'com_auth_error_login_unverified') {
+      return (
+        <div className="flex flex-col gap-3">
+          <Alert variant="warning">{localize(key)}</Alert>
+          {submitted.current != null && submitted.current !== '' && (
+            <Resend email={submitted.current} onSend={() => setError(undefined)} />
+          )}
+        </div>
+      );
+    }
+    if (key === 'com_auth_error_login_ban') {
+      return (
+        <ErrorMessage>
+          <span className="flex items-center justify-between gap-2">
+            {localize(key)}
+            <InfoHoverCard icon="info" text={localize('com_auth_error_login_ban_detail')} />
+          </span>
+        </ErrorMessage>
+      );
+    }
+    const credentials =
+      key === 'com_auth_error_login' && (isTars || startupConfig?.ldap?.username === true)
+        ? 'com_auth_error_login_username'
+        : key;
+    return <ErrorMessage>{localize(credentials)}</ErrorMessage>;
+  };
+
+  const form = startupConfig?.emailLoginEnabled === true && (
+    <LoginForm
+      onSubmit={(data) => {
+        submitted.current = data.email;
+        return login(data);
+      }}
+      startupConfig={startupConfig}
+      error={error}
+    />
   );
 
   return (
-    <>
-      {isTars && loginError}
-      {startupConfig?.emailLoginEnabled === true &&
-        (isTars ? (
-          <TarsLicenseUpload
-            forcedLicenseStatus={tarsLicenseStatus}
-            onUploaded={() => setTarsLicenseStatus(undefined)}
-          >
-            <LoginForm
-              onSubmit={login}
-              startupConfig={startupConfig}
-              error={error}
-              setError={setError}
-            />
-          </TarsLicenseUpload>
-        ) : (
-          <LoginForm
-            onSubmit={login}
-            startupConfig={startupConfig}
-            error={error}
-            setError={setError}
-          />
-        ))}
-      {!isTars && loginError}
+    <div className={isTars ? 'w-full' : 'flex w-full flex-col gap-5'}>
+      {notice()}
+      {isTars && form ? (
+        <TarsLicenseUpload
+          forcedLicenseStatus={tarsLicenseStatus}
+          onUploaded={() => setTarsLicenseStatus(undefined)}
+        >
+          {form}
+        </TarsLicenseUpload>
+      ) : (
+        form
+      )}
+      {!isTars && (
+        <SocialLoginRender
+          startupConfig={startupConfig}
+          hasForm={startupConfig?.emailLoginEnabled}
+          showPasskey
+        />
+      )}
       {!isTars && startupConfig?.registrationEnabled === true && (
-        <p className="text-text-secondary my-4 text-center text-sm font-light">
-          {' '}
+        <p className="text-text-secondary mt-3 text-center text-sm">
           {localize('com_auth_no_account')}{' '}
-          <a
-            href={registerPage()}
-            className="text-accent-primary hover:text-accent-primary-hover hover:decoration-accent-primary-hover focus:text-accent-primary-hover focus:decoration-accent-primary-hover inline-flex p-1 text-sm font-medium underline decoration-transparent transition-colors duration-200"
-          >
+          <a href={registerPage()} className={linkClassName}>
             {localize('com_auth_sign_up')}
           </a>
         </p>

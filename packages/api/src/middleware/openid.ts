@@ -58,7 +58,7 @@ type TurnOption = Partial<TEndpointOption> & {
 /** The request cache of the added conversation's saved agent, read by `loadAddedAgent`. */
 type TurnRequest = ServerRequest &
   Pick<OpenIDRequest, 'session'> & {
-    body: { ephemeralAgent?: TEphemeralAgent; spec?: string | null };
+    body: { ephemeralAgent?: TEphemeralAgent | null; spec?: string | null };
     resolvedAddedAgent?: Agent | null;
   };
 

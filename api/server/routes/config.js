@@ -44,6 +44,7 @@ const {
   withSafePolicyLinks,
   resolveCompactionCapabilities,
   resolveHandoffCapability,
+  resolveBackgroundSignInOffer,
   isOpenAINativeWebSearchEnabled,
 } = require('@librechat/api');
 const {

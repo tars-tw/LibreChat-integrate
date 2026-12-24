@@ -125,6 +125,8 @@ export interface MCPOAuthFlowMetadata extends FlowMetadata {
 export interface MCPOAuthTokens extends OAuthTokens {
   /** Internal identifier for the persisted credential set; never sent to the OAuth provider. */
   credential_set_id?: string;
+  /** Internal approval identity retained across refreshes of one interactive authorization. */
+  authorization_id?: string;
   /** The validated ID Token's subject; a later refresh must keep it. Never the token itself. */
   id_token_subject?: string;
   /** When the tokens were obtained */

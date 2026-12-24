@@ -3,6 +3,7 @@ const express = require('express');
 const { ResourceType, PermissionBits } = require('librechat-data-provider');
 const {
   isAgentPermissionsAdmin,
+  createSharedLinkOwnerGuard,
   createResourcePermissionAccess,
   createAgentAdminPermissionAccess,
   createPrincipalDirectoryHandler,
@@ -27,6 +28,7 @@ const {
   configMiddleware,
 } = require('~/server/middleware');
 const { checkPeoplePickerAccess } = require('~/server/middleware/checkPeoplePickerAccess');
+const projectSharing = require('~/server/services/Projects/sharing');
 const tarsAgentShare = require('~/server/services/tarsAgentShare');
 const tarsSharing = require('~/server/services/tarsSharing');
 const db = require('~/models');

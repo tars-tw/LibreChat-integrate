@@ -3,7 +3,9 @@ import { useAtomValue } from 'jotai';
 import { useRecoilState } from 'recoil';
 import { useToastContext } from '@librechat/client';
 import { useSpeechToTextMutation } from '~/data-provider';
+import { decibelValueAtom } from '~/store/speech';
 import useLocalize from '../useLocalize';
+import { isSilent } from './silence';
 import { logger } from '~/utils';
 import store from '~/store';
 
@@ -206,25 +208,15 @@ const useSpeechToTextExternal = (
         /* Dropped, or the composer left, while the recording was being read. */
         if (abortedRef.current) {
           setIsRequestBeingMade(false);
-          onTranscriptionSettled(takeId);
-          if (autoSendText > -1 && speechToText && extractedText.length > 0) {
-            if (autoSendTimerRef.current != null) {
-              clearTimeout(autoSendTimerRef.current);
-              autoSendTimerRef.current = null;
-            }
-            autoSendTimerRef.current = setTimeout(() => {
-              autoSendTimerRef.current = null;
-              onTranscriptionComplete(extractedText, takeId);
-            }, autoSendText * 1000);
-          }
-        },
-        /* The server answers a provider failure, an empty transcript and audio too
-           short to transcribe with the same bare 500, so the toast names no cause. */
-        onError: () => {
-          showToast({ message: localize('com_ui_speech_transcription_failed'), status: 'error' });
-          setIsRequestBeingMade(false);
-          onTranscriptionSettled(takeId);
-        },
+          return;
+        }
+        if (!silent) {
+          transcribe(audioBlob, takeId);
+          return;
+        }
+        showToast({ message: localize('com_ui_speech_no_speech'), status: 'warning' });
+        setIsRequestBeingMade(false);
+        onTranscriptionSettled(takeId);
       });
     } else {
       showToast({ message: localize('com_ui_speech_too_short'), status: 'warning' });

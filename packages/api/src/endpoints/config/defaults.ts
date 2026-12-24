@@ -143,6 +143,8 @@ export interface DefaultModelsLoaderDeps {
   getAnthropicModels?: typeof getAnthropicModels;
   getGoogleModels?: typeof getGoogleModels;
   getBedrockModels?: typeof getBedrockModels;
+  /** Appends the pwc_tars `(enterprise)` Gemini profiles to the Google list. */
+  withTarsVertexModels?: typeof withTarsVertexModels;
   mergeHeaders?: typeof mergeHeaders;
   getAppConfigOptionsFromUser?: typeof getAppConfigOptionsFromUser;
 }
@@ -210,10 +212,12 @@ export function createDefaultModelsLoader(deps: DefaultModelsLoaderDeps) {
           ),
           envModels: env.GOOGLE_MODELS,
           fetchModels: fetch,
-        }).catch((error: unknown) => {
-          logger.error('Error getting Google models:', error);
-          return [];
-        }),
+        })
+          .then((models) => deps.withTarsVertexModels?.(models) ?? models)
+          .catch((error: unknown) => {
+            logger.error('Error getting Google models:', error);
+            return [];
+          }),
         Promise.resolve(loadBedrock()).catch((error: unknown) => {
           logger.error('Error getting Bedrock models:', error);
           return [];

@@ -35,6 +35,7 @@ import {
   selectedMCPToolKeys,
 } from '~/mcp/utils';
 import { applyModelSpecPreset, resolveModelSpecForEndpoint } from '~/modelSpecs';
+import { resolveEphemeralInstructions, withoutDisabledCopy } from './load';
 import { resolveMCPClientCapabilityProfile } from '~/mcp/capabilities';
 import { getLookupConcurrency } from '~/utils/concurrency';
 import { getAgentInferencePolicy } from '~/agents/input';
@@ -108,7 +109,7 @@ interface LoadAddedAgentParams {
   req: {
     user?: { id?: string; role?: string };
     config?: Record<string, unknown>;
-    body?: { ephemeralAgent?: TEphemeralAgent; spec?: string | null };
+    body?: { ephemeralAgent?: TEphemeralAgent | null; spec?: string | null };
   };
   conversation: TConversation | null;
   primaryAgent?: Agent | null;
@@ -274,7 +275,7 @@ export async function loadAddedAgent(
   }
 
   const { model, endpoint, ...rest } = conversation as TConversation & {
-    ephemeralAgent?: TEphemeralAgent;
+    ephemeralAgent?: TEphemeralAgent | null;
     [key: string]: unknown;
   };
 
@@ -428,7 +429,7 @@ export async function loadAddedAgent(
          *  overlay server's tools and emits only the keys it can resolve. */
         return selectedTools ? [...selectedTools] : [`${mcp_all}${mcp_delimiter}${mcpServer}`];
       }
-      const toolKeys = Object.keys(serverTools);
+      const toolKeys = orderNames(appConfig, Object.keys(serverTools));
       return selectedTools ? toolKeys.filter((key) => selectedTools.has(key)) : toolKeys;
     },
   );

@@ -14,6 +14,7 @@ import type {
   AnthropicModelOptions,
   ProviderInitializeParams,
 } from '~/types';
+import { assertStoredAddress, getEndpointURLs, isStoredEndpoint } from '~/endpoints/address';
 import { isTarsLocalEndpoint, resolveTarsLocalModelBaseURL } from '~/tars/models';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { parseTarsConfigRef, resolveTarsConfigValue } from '~/tars/sysconfig';

@@ -86,12 +86,6 @@ describe('loadDefaultModels', () => {
     }
   });
 
-  it('adds the Vertex models to the Google list', async () => {
-    await loadDefaultModels(request);
-
-    expect(withTarsVertexModels).toHaveBeenCalledWith(['gemini-3.7-flash']);
-  });
-
   it('forwards endpoints.google.baseURL to getGoogleModels as reverseProxyUrl', async () => {
     const config = {
       endpoints: {
@@ -109,6 +103,12 @@ describe('loadDefaultModels', () => {
         reverseProxyUrl: 'https://yaml-google-proxy.example.test',
       }),
     );
+  });
+
+  it('adds the Vertex models to the Google list', async () => {
+    await loadDefaultModels(request);
+
+    expect(withTarsVertexModels).toHaveBeenCalledWith(['gemini-3.7-flash']);
   });
 
   it('keeps the configured Google catalog empty when its model source fails', async () => {

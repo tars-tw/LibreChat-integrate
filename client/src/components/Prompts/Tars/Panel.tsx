@@ -105,7 +105,7 @@ export default function TarsPromptsPanel({ autoSend }: { autoSend?: AutoSend }) 
           {!isLoading && categories.length > 0 && (
             <CategoryFilter categories={categories} selected={selected} onSelect={setSelected} />
           )}
-          {autoSend && <AutoSendPrompt {...autoSend} expanded />}
+          {autoSend && <AutoSendPrompt {...autoSend} />}
         </div>
         <section className="flex-grow" aria-label={localize('com_ui_prompt_groups')}>
           {isLoading &&

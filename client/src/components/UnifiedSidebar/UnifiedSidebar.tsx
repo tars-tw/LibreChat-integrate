@@ -36,6 +36,7 @@ import { useLocalize } from '~/hooks';
 import Sidebar from './Sidebar';
 import { cn } from '~/utils';
 import './navigation.css';
+import { MARKETPLACE_PATH, isPagePath } from '~/components/Workspace/paths';
 
 function getInitialWidth(): number {
   const saved = localStorage.getItem('side:width');
@@ -118,8 +119,12 @@ function UnifiedSidebar({
   const workspaceActiveId =
     presentation === 'workspace' ? workspacePanel(location.pathname) : undefined;
   const routeActiveId = viewId ?? workspaceActiveId;
-  const panelExpanded =
-    expanded && !isForcedClosedView && !isWorkspacePath && presentation !== 'workspace';
+  /** Like Insights, the marketplace is a full page with its own rail entry: the panel folds away
+   *  while it is open, and a panel entry leads back to the chat. */
+  const isMarketplaceRoute = isPagePath(location.pathname, MARKETPLACE_PATH);
+  const canResize =
+    !isForcedClosedView && !isMarketplaceRoute && !isWorkspacePath && presentation !== 'workspace';
+  const panelExpanded = expanded && canResize;
   const railWidth = showLabels ? LABELED_WIDTH : COLLAPSED_WIDTH;
   /** Stored widths describe the compact layout, so switching labels preserves panel space. */
   const labelWidth = railWidth - COLLAPSED_WIDTH;
@@ -195,11 +200,11 @@ function UnifiedSidebar({
   }, [navigate]);
 
   const handlePanelExpand = useCallback(() => {
-    if (viewId != null) {
+    if (viewId != null || isMarketplaceRoute) {
       handleLeaveInsights();
     }
     handleExpand();
-  }, [handleExpand, handleLeaveInsights, viewId]);
+  }, [handleExpand, handleLeaveInsights, viewId, isMarketplaceRoute]);
 
   const handleResizeStart = useCallback(
     (event: ReactPointerEvent<HTMLElement>) => {

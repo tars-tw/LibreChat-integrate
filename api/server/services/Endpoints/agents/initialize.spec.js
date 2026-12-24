@@ -4429,6 +4429,8 @@ describe('initializeClient — subagent loading', () => {
     expect(arg.toolRegistry).toBeInstanceOf(Map);
     expect(arg.tool_resources).toEqual({ file_search: { file_ids: ['file_1'] } });
     expect(arg.actionsEnabled).toBe(true);
+    /** TARS: pwc_tars tools report their progress through it. */
+    expect(arg.emitAttachment).toBe(capturedToolExecuteOptions.emitAttachment);
   });
 
   it('threads run-scoped MCP tool definitions into ON_TOOL_EXECUTE loading', async () => {

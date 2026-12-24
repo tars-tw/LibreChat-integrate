@@ -65,6 +65,7 @@ import { TermsAndConditionsModal } from '~/components/ui';
 import useDrawerSwipe from '~/hooks/Nav/useDrawerSwipe';
 import { ImportMonitor } from '~/data-provider/Imports';
 import ChatSettingsProvider from './ChatSettings';
+import SkipLink from '~/components/Nav/SkipLink';
 import Settings from '~/components/Nav/Settings';
 import { Banner } from '~/components/Banners';
 import ChatRecord from './Record';

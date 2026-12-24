@@ -8,6 +8,7 @@ import { parseDocument } from './crud';
 
 const DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 const ODT = 'application/vnd.oasis.opendocument.text';
+const PPTX = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 /** Writes `buffer` out as an upload named `name`, parses it and removes it again. */
 async function parseUpload(name: string, mimetype: string, buffer: Buffer): Promise<string> {
@@ -34,7 +35,7 @@ const POTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.
 const ODP_MIME = 'application/vnd.oasis.opendocument.presentation';
 
 const slideXml = (paragraphs: string[]): string =>
-  `<p:sld xmlns:a="a" xmlns:p="p"><p:txBody>${paragraphs
+  `<p:sld xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p="p"><p:txBody>${paragraphs
     .map((text) => `<a:p><a:r><a:t>${text}</a:t></a:r></a:p>`)
     .join('')}</p:txBody></p:sld>`;
 
@@ -395,7 +396,7 @@ describe('Document Parser', () => {
         ...overrides,
       }) as Express.Multer.File;
 
-    test('parseDocument() reads slide text in slide-number order, skipping slides without text', async () => {
+    test('parseDocument() reads slide text in slide-number order, numbered by position, skipping slides without text', async () => {
       const deckPath = await writeDeck('order.pptx', {
         'ppt/slides/slide10.xml': slideXml(['Last']),
         'ppt/slides/slide2.xml': slideXml(['系統一 &amp; 系統二', 'x &lt; y']),
@@ -407,7 +408,7 @@ describe('Document Parser', () => {
 
       expect(document.filepath).toBe('document_parser');
       expect(document.text).toBe(
-        'Slide 1:\nFirst\nBullet\n\nSlide 2:\n系統一 & 系統二\nx < y\n\nSlide 10:\nLast',
+        'Slide 1\nFirst\nBullet\n\nSlide 2\n系統一 & 系統二\nx < y\n\nSlide 4\nLast',
       );
     });
 
@@ -420,7 +421,7 @@ describe('Document Parser', () => {
         file: deckFile(deckPath, { mimetype: POTX_MIME }),
       });
 
-      expect(document.text).toBe('Slide 1:\nTemplate');
+      expect(document.text).toBe('Slide 1\nTemplate');
     });
 
     test('parseDocument() throws for a deck with no slide text', async () => {
@@ -442,7 +443,7 @@ describe('Document Parser', () => {
         file: deckFile(deckPath, { size: 60 * 1024 * 1024 }),
       });
 
-      expect(document.text).toBe('Slide 1:\nStill readable');
+      expect(document.text).toBe('Slide 1\nStill readable');
     });
 
     test('parseDocument() refuses slide XML past the deck-wide decompressed cap', async () => {
@@ -468,7 +469,7 @@ describe('Document Parser', () => {
       const document = await parseDocument({ file });
 
       expect(document.filepath).toBe('document_parser');
-      expect(document.text).toMatch(/^Slide 1:\nLibreChat conversion fixture/);
+      expect(document.text).toMatch(/^Slide 1\nLibreChat conversion fixture/);
     });
 
     test('parseDocument() leaves speaker notes and alt text out of an ODP, and skips empty slides', async () => {
@@ -490,7 +491,7 @@ describe('Document Parser', () => {
         file: deckFile(deckPath, { mimetype: ODP_MIME, size: 60 * 1024 * 1024 }),
       });
 
-      expect(document.text).toBe('Slide 1:\nFirst\n\nSlide 3:\nA & B');
+      expect(document.text).toBe('Slide 1\nFirst\n\nSlide 3\nA & B');
     });
 
     test('parseDocument() rejects a file that is not a zip archive', async () => {

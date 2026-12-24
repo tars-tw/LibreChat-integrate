@@ -23,7 +23,7 @@ import {
 import type {
   TPlugin,
   MCPServersResponse,
-  MCPServersListResponse,
+  MCPAuthValuesResponse,
   MCPConnectionStatusResponse,
   MCPOAuthStatusResponse,
   SupportContact,
@@ -55,14 +55,16 @@ import {
   useMCPToolsQuery,
   useTarsMcpUserSettingsQuery,
 } from '~/data-provider';
+import {
+  getServerInitState,
+  mcpDialogServerAtom,
+  mcpConnectResultsAtom,
+  mcpServerInitStatesAtom,
+} from '~/store/mcp';
 import { getMCPConnectionView, getMCPConnectKey, reconcileMCPConnectResult } from './connection';
-import { mcpServerInitStatesAtom, mcpConnectResultsAtom, getServerInitState } from '~/store/mcp';
-import { getMCPReinitializeErrorMessage } from './errors';
+import { getMCPReinitializeErrorMessage, getMCPFailure } from './errors';
+import { compareMCPServerNames } from '~/components/MCP/mcpServerUtils';
 import { openInNewTab } from '~/utils';
-
-/** The name people know a server by: its title, else its key (`workflow_<id>`, `tars_<code>`). */
-const serverDisplayName = (serverName: string, servers?: MCPServersListResponse): string =>
-  servers?.[serverName]?.title?.trim() || serverName;
 
 export interface MCPServerDefinition {
   serverName: string;
@@ -191,6 +193,11 @@ export function useMCPServerManager({
     },
     [isTarsUser, visibleTarsNames],
   );
+  /** For copy only: the key stays the identifier in requests, storage and logs. */
+  const titleOf = useCallback(
+    (serverName: string) => contextRef.current.servers?.[serverName]?.title?.trim() || serverName,
+    [],
+  );
 
   // Fetch effective permissions for all MCP servers
   const { data: permissionsMap } = useGetAllEffectivePermissionsQuery(ResourceType.MCPSERVER, {
@@ -208,7 +215,8 @@ export function useMCPServerManager({
         if (!isTarsServerVisible(serverName)) {
           continue;
         }
-        const { dbId, consumeOnly, requestScoped, ...config } = metadata;
+        const { dbId, consumeOnly, requestScoped, support_contact, owner_contact, ...config } =
+          metadata;
 
         // Get effective permissions from the permissions map using _id
         // Fall back to 1 (VIEW) for YAML-based servers without _id
@@ -257,16 +265,6 @@ export function useMCPServerManager({
   useEffect(() => {
     mcpValuesRef.current = mcpValues;
   }, [mcpValues]);
-
-  /** Read through a ref so the OAuth callbacks below keep their identity when the list refetches. */
-  const loadedServersRef = useRef(loadedServers);
-  useEffect(() => {
-    loadedServersRef.current = loadedServers;
-  }, [loadedServers]);
-  const serverLabel = useCallback(
-    (serverName: string) => serverDisplayName(serverName, loadedServersRef.current),
-    [],
-  );
 
   // Check if specific permission bit is set
   const checkEffectivePermission = useCallback(
@@ -514,10 +512,11 @@ export function useMCPServerManager({
         console.warn(
           `[MCP Manager] OAuth timeout for ${serverName} after ${(elapsedTime / 1000).toFixed(0)}s (attempt ${pollAttempts})`,
         );
-        showToast({
-          message: localize('com_ui_mcp_oauth_timeout', { 0: serverLabel(serverName) }),
-          status: 'error',
-        });
+        fail(
+          serverName,
+          'timeout',
+          localize('com_ui_mcp_oauth_timeout', { 0: titleOf(serverName) }),
+        );
         if (timeoutId) {
           clearTimeout(timeoutId);
         }
@@ -602,7 +601,7 @@ export function useMCPServerManager({
 
             /** Dialogs that only sign in close now, so the result is said outside them too. */
             showToast({
-              message: localize('com_ui_mcp_authenticated_success', { 0: serverLabel(serverName) }),
+              message: localize('com_ui_mcp_authenticated_success', { 0: titleOf(serverName) }),
               status: 'success',
             });
 
@@ -691,12 +690,12 @@ export function useMCPServerManager({
       showToast,
       queryClient,
       localize,
-      serverLabel,
       setMCPValues,
       refreshServers,
       cleanupServerState,
       reinitializeServer,
       sessionStore,
+      titleOf,
     ],
   );
 
@@ -812,10 +811,11 @@ export function useMCPServerManager({
             console.error(`[MCP Manager] Failed to refresh queries for ${serverName}:`, error);
           });
 
-          showToast({
-            message: localize('com_ui_mcp_initialized_success', { 0: serverLabel(serverName) }),
-            status: 'success',
-          });
+          notify(
+            serverName,
+            localize('com_ui_mcp_connected_success', { 0: titleOf(serverName) }),
+            'success',
+          );
 
           selectInitializedMCPServer(mcpValuesRef, setMCPValues, serverName);
         }
@@ -825,10 +825,7 @@ export function useMCPServerManager({
         await settle('error');
         if (!isCurrent()) return;
         console.error(`[MCP Manager] Failed to initialize ${serverName}:`, error);
-        showToast({
-          message: localize('com_ui_mcp_init_failed', { 0: serverLabel(serverName) }),
-          status: 'error',
-        });
+        fail(serverName, 'connect', localize('com_ui_mcp_error_connect'));
         cleanupServerState(serverName);
       }
     },
@@ -844,7 +841,6 @@ export function useMCPServerManager({
       startServerPolling,
       queryClient,
       localize,
-      serverLabel,
       cleanupServerState,
       setMCPValues,
       titleOf,
@@ -860,36 +856,29 @@ export function useMCPServerManager({
         onSuccess: () => {
           if (!isCurrent()) return;
           cleanupServerState(serverName);
-          Promise.all([
-            queryClient.invalidateQueries([QueryKeys.mcpServers]),
-            queryClient.invalidateQueries([QueryKeys.mcpTools]),
-            queryClient.invalidateQueries([QueryKeys.mcpAuthValues]),
-            queryClient.invalidateQueries([QueryKeys.mcpConnectionStatus]),
-          ]);
-
-          showToast({
-            message: localize('com_ui_mcp_oauth_cancelled', { 0: serverLabel(serverName) }),
-            status: 'warning',
-          });
+          void refreshServers();
+          notify(
+            serverName,
+            localize('com_ui_mcp_oauth_cancelled', { 0: titleOf(serverName) }),
+            'warning',
+          );
         },
         onError: (error) => {
           if (!isCurrent()) return;
           console.error(`[MCP Manager] Failed to cancel OAuth for ${serverName}:`, error);
-          showToast({
-            message: localize('com_ui_mcp_init_failed', { 0: serverLabel(serverName) }),
-            status: 'error',
-          });
+          fail(serverName, 'connect', localize('com_ui_mcp_error_connect'));
         },
       });
     },
     [
-      queryClient,
+      fail,
+      notify,
+      refreshServers,
       cleanupServerState,
-      showToast,
       localize,
-      serverLabel,
       cancelMCPOAuth,
       sessionStore,
+      titleOf,
     ],
   );
 

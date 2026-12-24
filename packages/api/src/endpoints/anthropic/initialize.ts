@@ -10,8 +10,8 @@ import {
   resolveTarsProviderKey,
   isExpiredKeyCoveredByTars,
 } from '~/tars/sysconfig';
-import { loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
-import { isEnabled, isNoUserKeyError, mergeHeaders } from '~/utils';
+import { usesVertexAI, loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
+import { isNoUserKeyError, mergeHeaders } from '~/utils';
 import { resolveEndpointRuntime } from '~/types';
 import { getLLMConfig } from './llm';
 

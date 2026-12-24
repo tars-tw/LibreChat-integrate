@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Input, Label } from '@librechat/client';
 import { getEndpointField } from 'librechat-data-provider';
+import { Input, Label, TextareaAutosize } from '@librechat/client';
 import { Controller, useWatch, useFormContext } from 'react-hook-form';
-import { Button, Input, Label, TextareaAutosize } from '@librechat/client';
 import type { ReactNode } from 'react';
 import type { InstructionsPromptStatus } from './Instructions';
 import type { AgentForm, StringOption } from '~/common';
+import type { RemoteChoice } from './remote';
 import { ResolvedProviderIcon } from '~/components/Endpoints/ResolvedProviderIcon';
 import { Disclosure, Rows, Section } from '~/components/Workspace/Page/Section';
 import { useWorkspace } from '~/components/Workspace/presentation';
@@ -17,7 +17,8 @@ import { useAgentPanelContext } from '~/Providers';
 import { useProviderIcon } from '~/hooks/Endpoint';
 import VersionPanel from './Version/VersionPanel';
 import ToolsSection from './Tools/ToolsSection';
-import { cn, getModelLabel } from '~/utils';
+import { getModelLabel, cn } from '~/utils';
+import { showsLocalTools } from './remote';
 import Instructions from './Instructions';
 import RemoteSelect from './RemoteSelect';
 import FileContext from './FileContext';
@@ -27,12 +28,15 @@ import AgentPrompts from './Prompts';
 import Starters from './Starters';
 
 const fieldClass = 'h-9';
+const NO_REMOTE: RemoteChoice = { options: [] };
 
 interface AgentConfigProps {
   /** The models each provider may run, already narrowed to the pwc_tars whitelist. */
   modelsByProvider: Record<string, string[]>;
   /** The endpoints an agent may run on. */
   providers: StringOption[];
+  /** The remote agents that can stand in for a model, and whether one does. */
+  remote?: RemoteChoice;
   instructionsPromptStatus?: InstructionsPromptStatus;
   onRetryInstructionsPrompt?: () => void;
   /** The Channels section, placed with the other parts that shape how people reach the agent. */
@@ -50,6 +54,7 @@ interface AgentConfigProps {
 export default function AgentConfig({
   modelsByProvider,
   providers,
+  remote = NO_REMOTE,
   instructionsPromptStatus,
   onRetryInstructionsPrompt,
   channels,
@@ -83,9 +88,14 @@ export default function AgentConfig({
 
   /** The side panel walks a new agent through name → model → the rest. */
   const step1Completed = Boolean(name?.trim() && !errors.name);
-  const step2Completed = Boolean(typeof model === 'string' && model.trim());
+  const step2Completed = isRemote || Boolean(typeof model === 'string' && model.trim());
   const showStep2 = step1Completed;
   const showStep3 = showStep2 && step2Completed;
+
+  const modelMissing = isSubmitted && !model && remote.unlisted == null;
+  /** The page's field label shows the error; the side panel only says the field is required. */
+  const pageDescription = modelMissing ? 'agent-model-error' : undefined;
+  const describedBy = workspace ? pageDescription : 'agent-model-required';
 
   const providerValue = typeof provider === 'string' ? provider : provider?.value;
   const modelLabels = getEndpointField(
@@ -104,6 +114,8 @@ export default function AgentConfig({
       id="provider"
       type="button"
       onClick={() => setShowModelModal(true)}
+      aria-labelledby="agent-model-label provider-value"
+      aria-describedby={describedBy}
       title={modelDisplayName}
       className={cn(
         'border-border-control bg-surface-secondary text-text-primary hover:bg-surface-tertiary focus-visible:ring-ring-primary relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2',
@@ -121,7 +133,9 @@ export default function AgentConfig({
             />
           </div>
         )}
-        <span className="truncate">{modelDisplayName || localize('com_ui_select_model')}</span>
+        <span id="provider-value" className="truncate">
+          {modelDisplayName || localize('com_ui_select_model')}
+        </span>
       </div>
     </button>
   );
@@ -160,7 +174,7 @@ export default function AgentConfig({
             type="text"
             placeholder={localize('com_agents_name_placeholder')}
             aria-label={localize('com_ui_agent_name')}
-            aria-required={workspace ? true : undefined}
+            aria-required={true}
             aria-invalid={!!errors.name}
             aria-describedby={errors.name ? 'agent-name-error' : undefined}
           />
@@ -178,13 +192,16 @@ export default function AgentConfig({
       name="description"
       control={control}
       render={({ field }) => (
-        <Input
+        <TextareaAutosize
           {...field}
           value={field.value ?? ''}
           maxLength={512}
-          className={workspace ? undefined : fieldClass}
+          minRows={1}
+          maxRows={6}
+          variant="field"
+          /* On the page, one row is as tall as the single-line field it sits under. */
+          className={cn('resize-none', workspace && 'min-h-10 max-md:min-h-11')}
           id="description"
-          type="text"
           placeholder={localize('com_agents_description_placeholder')}
           aria-label={localize('com_ui_agent_description')}
         />
@@ -210,13 +227,21 @@ export default function AgentConfig({
     <div className="mb-3 w-full">
       <div className="flex w-full min-w-0 flex-col">
         <Label
+          id="agent-model-label"
           variant="secondary"
           className="text-2xs mb-1 block font-medium tracking-wide uppercase"
           htmlFor="provider"
         >
-          {localize('com_ui_model')} <span className="text-text-destructive">*</span>
+          {localize('com_ui_model')}{' '}
+          <span className="text-text-destructive" aria-hidden="true">
+            *
+          </span>
         </Label>
         {modelButton}
+        {/* A button cannot carry `aria-required`, so its description says it instead. */}
+        <span id="agent-model-required" hidden>
+          {localize('com_ui_required')}
+        </span>
       </div>
     </div>
   );
@@ -247,7 +272,6 @@ export default function AgentConfig({
   const prompts = <AgentPrompts agent_id={agent_id} />;
 
   if (workspace) {
-    const modelMissing = isSubmitted && !model;
     /* Two columns of one build pane. The first holds what the author writes: who the agent
        is, which model runs it, how a chat opens and what it is told. The second holds what the author
        attaches, as one list. Every group opens with the same heading, so the columns and
@@ -268,22 +292,29 @@ export default function AgentConfig({
           </Section>
 
           <Section title={localize('com_agents_section_behavior')} data-page-fill="">
-            <div className="mb-4 flex flex-col gap-1">
-              <FieldLabel
-                id="agent-model-label"
-                htmlFor="provider"
-                label={localize('com_ui_model')}
-                required={true}
-                error={modelMissing ? localize('com_agents_editor_model_required') : undefined}
-                errorId="agent-model-error"
-              />
-              {modelButton}
-            </div>
+            {showsRemote && (
+              <div className="mb-4 flex flex-col gap-1">
+                <RemoteSelect choice={remote} captionClassName="text-sm" />
+              </div>
+            )}
+            {!isRemote && (
+              <div className="mb-4 flex flex-col gap-1">
+                <FieldLabel
+                  id="agent-model-label"
+                  htmlFor="provider"
+                  label={localize('com_ui_model')}
+                  required={true}
+                  error={modelMissing ? localize('com_agents_editor_model_required') : undefined}
+                  errorId="agent-model-error"
+                />
+                {modelButton}
+              </div>
+            )}
             {/* What the agent offers to be asked comes before what it is told, and takes
               only the rows it has; the instructions keep the rest of the column. */}
             <Starters />
             {prompts}
-            <div data-page-field="">{instructions}</div>
+            {!isRemote && <div data-page-field="">{instructions}</div>}
           </Section>
         </div>
 
@@ -298,7 +329,10 @@ export default function AgentConfig({
           )}
 
           {(channels != null || events != null) && (
-            <Section title={localize('com_agents_editor_access')}>
+            <Section
+              title={localize('com_agents_editor_access')}
+              action={showsTools ? undefined : capabilitiesAction}
+            >
               <Rows>
                 {channels}
                 {events}
@@ -340,10 +374,20 @@ export default function AgentConfig({
     <div className="h-auto pt-1">
       {identity}
 
-      {/* MODEL: shown once the agent has a name */}
-      {showStep2 && modelField}
+      {/* REMOTE AGENT: only where the operator set one up, or the agent is bound to one */}
+      {showStep2 && showsRemote && (
+        <div className="mb-3 flex min-w-0 flex-col">
+          <RemoteSelect
+            choice={remote}
+            captionClassName="text-2xs text-text-secondary mb-1 tracking-wide uppercase"
+          />
+        </div>
+      )}
 
-      {showStep2 && instructions}
+      {/* MODEL: shown once the agent has a name */}
+      {showStep2 && !isRemote && modelField}
+
+      {showStep2 && !isRemote && instructions}
 
       {/* CONVERSATION STARTERS */}
       {showStep2 && <Starters />}
@@ -358,7 +402,7 @@ export default function AgentConfig({
       {showStep2 && events}
 
       {/* TOOLS and FILE CONTEXT: shown once a model is picked */}
-      {showStep3 && tools}
+      {showStep3 && showsTools && tools}
 
       {modelPanel}
     </div>

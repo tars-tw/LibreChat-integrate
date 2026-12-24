@@ -339,7 +339,12 @@ describe('FilePreviewDialog lifecycle', () => {
     const frame = screen.getByTitle('com_ui_preview: 品質會議.xlsx');
     expect(frame).toHaveAttribute('sandbox', 'allow-scripts');
     expect(frame.getAttribute('srcdoc')).toContain('蘋果');
-    expect(mockUseFilePreview).toHaveBeenLastCalledWith('f1', { enabled: true }, undefined);
+    expect(mockUseFilePreview).toHaveBeenLastCalledWith(
+      'f1',
+      { enabled: true },
+      undefined,
+      undefined,
+    );
     expect(mockOwnedPreview).not.toHaveBeenCalled();
   });
 

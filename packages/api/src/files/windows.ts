@@ -1,7 +1,7 @@
 import type { Providers } from '@librechat/agents';
 import type { TextFallbackFile } from './encode/fallback';
 import type { FileTextCandidate } from './budget';
-import type { ServerRequest } from '~/types';
+import type { TurnCaller } from '~/agents/scope';
 import {
   isLongFilesEnabled,
   hasFileTextContext,
@@ -29,7 +29,7 @@ export interface WindowedMessage {
 
 /** What the split needs to know about a turn; the client builds it once per call. */
 export interface FileWindowContext {
-  req?: ServerRequest | null;
+  req?: TurnCaller | null;
   provider: Providers;
   endpoint?: string | null;
   /** The agents that read the shared history: the primary agent, chain, handoff and added

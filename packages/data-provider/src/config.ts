@@ -7032,7 +7032,13 @@ const endpointsSchema = z
      * endpoint > a custom endpoint's own config.
      */
     all: baseEndpointSchema.omit({ baseURL: true }).optional(),
-    [EModelEndpoint.openAI]: openAIEndpointSchema.optional(),
+    [EModelEndpoint.openAI]: openAIEndpointSchema
+      .extend({
+        addParams: z
+          .object({ prompt_cache_options: openAICacheOptionsSchema.optional() })
+          .optional(),
+      })
+      .optional(),
     [EModelEndpoint.google]: googleEndpointSchema.optional(),
     [EModelEndpoint.anthropic]: anthropicEndpointSchema.optional(),
     [EModelEndpoint.azureOpenAI]: azureEndpointSchema.optional(),

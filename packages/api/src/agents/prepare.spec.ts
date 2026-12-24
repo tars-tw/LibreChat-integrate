@@ -3,7 +3,7 @@ import type { AppConfig } from '@librechat/data-schemas';
 import type { Agent } from 'librechat-data-provider';
 import type { AgentRun, AgentRunHost, RunTurn } from './prepare';
 import type { InitializedAgent } from './initialize';
-import { prepareAgentRun } from './prepare';
+import { createToolLoader, prepareAgentRun } from './prepare';
 
 const { skills, file_search, execute_code, run_in_background } = AgentCapabilities;
 
@@ -117,5 +117,28 @@ describe('prepareAgentRun', () => {
         expect.any(Function),
       );
     },
+  );
+});
+
+/** TARS: without the picks a saved agent's pwc_tars tools would follow the chat's 專用腦. */
+it('hands an agent’s knowledge-base picks to the tool loader of its entry point', async () => {
+  const tars_knowledge_bases = { rag_agent: ['kb1'], sql_agent: ['kb2'] };
+  const load = jest.fn(async () => undefined);
+
+  await createToolLoader(
+    new AbortController().signal,
+    load as never,
+  )({
+    agentId: 'agent',
+    tools: ['tars_knowledge_search'],
+    provider: 'openAI',
+    model: 'gpt-4',
+    tars_knowledge_bases,
+  } as never);
+
+  expect(load).toHaveBeenCalledWith(
+    expect.objectContaining({
+      agent: expect.objectContaining({ id: 'agent', tars_knowledge_bases }),
+    }),
   );
 });

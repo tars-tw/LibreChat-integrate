@@ -46,6 +46,11 @@ export interface RemotePromptAgent extends SkillInstructionLocationAgent {
   id: string;
   allow_caller_instructions?: boolean | null;
   endpoint?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  model_parameters?: { model?: string | null };
+  tools?: unknown;
+  includeReasoningHistory?: boolean | null;
   maxContextTokens?: number | null;
   instructions?: string | null;
   additional_instructions?: string | null;
@@ -274,65 +279,7 @@ export function prepareOpenAIRunPrompt(
     contextParams: OpenAIRunContextParams,
     contextDeps: OpenAIRunContextDeps = {},
   ): Promise<void> => {
-    const buildAgentContextAttachmentsByAgentId =
-      contextDeps.buildAgentContextAttachmentsByAgentId ??
-      defaultBuildAgentContextAttachmentsByAgentId;
-    const buildAgentScopedContext =
-      contextDeps.buildAgentScopedContext ?? defaultBuildAgentScopedContext;
-    const buildInlineMemoryContext =
-      contextDeps.buildInlineMemoryContext ?? defaultBuildInlineMemoryContext;
-    const applyContextToAgent = contextDeps.applyContextToAgent ?? defaultApplyContextToAgent;
-
-    const contextAgentsById = new Map<string, RemotePromptAgent>(
-      contextParams.runAgents.map((runAgent) => [runAgent.id, runAgent]),
-    );
-    for (const runAgent of contextParams.runAgents) {
-      for (const graph of runAgent.subagentGraphConfigs ?? []) {
-        for (const memberConfig of graph.memberConfigs) {
-          contextAgentsById.set(memberConfig.id, memberConfig);
-        }
-      }
-    }
-    const contextAgents = [...contextAgentsById.values()];
-    const attachmentsByAgentId = buildAgentContextAttachmentsByAgentId(
-      contextAgents as unknown as AttachmentAgents,
-    ) as AgentContextAttachmentsByAgentId<IMongoFile>;
-    const endpointsByAgentId: AgentAttachmentEndpointsByAgentId = new Map(
-      contextAgents.map((runAgent) => [
-        runAgent.id,
-        { endpoint: runAgent.endpoint ?? undefined, contextTokens: runAgent.maxContextTokens },
-      ]),
-    );
-    const agentScopedContext = await buildAgentScopedContext({
-      agentIds: contextAgents.map(({ id }) => id),
-      attachmentsByAgentId,
-      req: contextParams.req,
-      endpoint: primaryConfig.endpoint,
-      endpointsByAgentId,
-    });
-
-    await Promise.all(
-      contextAgents.map(async (runAgent) => {
-        const memoryContext = await buildInlineMemoryContext({
-          agent: runAgent as unknown as InlineMemoryAgentParam,
-          req: contextParams.req,
-          userId: contextParams.userId,
-          memoryAvailable: contextParams.memoryAvailable,
-          getFormattedMemories: contextParams.getFormattedMemories,
-        });
-        return applyContextToAgent({
-          agent: runAgent as unknown as AgentWithTools,
-          agentId: runAgent.id,
-          logger: contextParams.logger,
-          mcpManager: contextParams.mcpManager,
-          configServers: contextParams.configServers,
-          user: contextParams.user,
-          sharedRunContext: [memoryContext, agentScopedContext.get(runAgent.id)]
-            .filter(Boolean)
-            .join('\n\n'),
-        });
-      }),
-    );
+    await applyRemoteAgentContext(contextParams, contextDeps);
 
     const runTargets = new Set<RemotePromptAgent>([primaryConfig, ...handoffList]);
     for (const target of runTargets) {

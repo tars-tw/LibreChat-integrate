@@ -481,11 +481,15 @@ describe('McpSection', () => {
       oauthRequired: true,
       oauthUrl: 'https://oauth.example/authorize?x=1',
     });
-    render(<McpSection item={item} />);
+    const titledItem: McpItem = {
+      ...item,
+      name: 'GitHub',
+      server: { ...item.server, metadata: { name: 'GitHub', description: 'desc' } } as never,
+    };
+    render(<McpSection item={titledItem} />);
     fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
-    expect(await screen.findByTestId('oauth-dialog')).toHaveTextContent(
-      'https://oauth.example/authorize?x=1',
-    );
+    const dialog = await screen.findByTestId('sign-in-dialog');
+    expect(dialog).toHaveTextContent('srv');
   });
 
   test.each([true, false])(
@@ -688,7 +692,7 @@ describe('McpSection', () => {
     });
     const { rerender } = render(<McpSection item={empty} />);
     fireEvent.click(screen.getByRole('button', { name: 'com_nav_mcp_connect_server' }));
-    expect(await screen.findByTestId('oauth-dialog')).toBeInTheDocument();
+    expect(await screen.findByTestId('sign-in-dialog')).toBeInTheDocument();
     expect(mockSetValue).not.toHaveBeenCalled();
 
     mockMcpServersMap.mockReturnValue(
@@ -1041,7 +1045,7 @@ describe('McpSection', () => {
       });
       render(<McpSection item={workflowItem} />);
 
-      expect(screen.getByText('Starter Project - Connecting')).toBeInTheDocument();
+      expect(screen.getByText('com_ui_connecting')).toBeInTheDocument();
       expect(mockLocalize).toHaveBeenCalledWith('com_nav_mcp_connect_server', {
         0: 'Starter Project',
       });

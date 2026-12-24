@@ -88,8 +88,6 @@ const logoutController = async (req, res) => {
         logout = result;
       }
     }
-    const { status, message } = logout;
-
     if (req.user?.provider === 'tars' && req.user?.tarsId && process.env.TARS_AUTH_URL) {
       notifyTarsLogout(req.user.tarsId).catch((err) =>
         logger.warn('[logoutController] pwc_tars logout notification failed:', err?.message),

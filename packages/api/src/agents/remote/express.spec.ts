@@ -5,9 +5,12 @@ import type { RemoteAgentServices } from './ports';
 import { PreflightError, endMCPLoad, noteMCPLoadFailure } from '~/agents/authority/readiness';
 import { resolveToolRoleGrants } from '~/tools/rolePermissions';
 import { ContentFilterError } from '~/middleware/contentFilter';
+import { reportTarsApiUsage } from '~/tars/usageReport';
 import { getMCPRequestContext } from '~/mcp/request';
 import { createRemoteAgentPorts } from './express';
 import { getRequestMemories } from '../memory';
+
+jest.mock('~/tars/usageReport', () => ({ reportTarsApiUsage: jest.fn() }));
 
 type Http = Parameters<RemoteAgentPorts['chat']>[1];
 type Envelope = Parameters<RemoteAgentPorts['chat']>[0];
@@ -129,6 +132,13 @@ const useServices = (services: RemoteAgentServices) => {
 };
 
 describe('createRemoteAgentPorts', () => {
+  it('reports the usage of a run to pwc_tars for the user of the request', () => {
+    const http = createHttp();
+    const usage = { messageId: 'run-1', conversationId: 'conversation-1' };
+    createPorts().ports.chat(envelope, http).services.reportTarsUsage?.(usage);
+    expect(reportTarsApiUsage).toHaveBeenCalledWith(http.req, usage);
+  });
+
   it('gives every function of the app the request and response the route received', () => {
     const { seen, names, ports } = createPorts();
     const http = createHttp();

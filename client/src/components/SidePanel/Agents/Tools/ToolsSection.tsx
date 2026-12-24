@@ -41,7 +41,6 @@ import { toggleTarsSwitchTools } from './items/tars';
 import { useLocalize, useHasAccess } from '~/hooks';
 import { useAgentPanelContext } from '~/Providers';
 import ItemDialog from './ItemDialog/ItemDialog';
-import { mcpAllToken } from './items/selectors';
 import SourceDownload from './SourceDownload';
 import { isEphemeralAgent } from '~/common';
 import SkillsSection from './SkillsSection';
@@ -460,7 +459,7 @@ function SelectedSection({
           type="button"
           onClick={onAdd}
           aria-label={addLabel}
-          className="hover:bg-surface-secondary focus-visible:ring-ring-primary inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#FD5108] transition hover:text-[#FD5108] focus:outline-hidden focus-visible:ring-2"
+          className="hover:bg-surface-secondary focus-visible:ring-ring-primary inline-flex h-7 shrink-0 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[#FD5108] transition hover:text-[#FD5108] focus:outline-hidden focus-visible:ring-2"
         >
           <Plus className="h-3.5 w-3.5" strokeWidth={1.75} aria-hidden="true" />
           {localize('com_ui_add')}

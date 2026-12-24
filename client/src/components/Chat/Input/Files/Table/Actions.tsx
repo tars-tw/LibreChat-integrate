@@ -3,7 +3,13 @@ import { atom, useAtom } from 'jotai';
 import { MenuButton } from '@ariakit/react';
 import { Ellipsis, Info, Eye, Download, Trash2 } from 'lucide-react';
 import { getPreviewKind, shouldUseExtractedTextPreview } from '@librechat/chat';
-import { apiBaseUrl, FileSources, fileOriginOf, checkOpenAIStorage } from 'librechat-data-provider';
+import {
+  apiBaseUrl,
+  FileSources,
+  fileOriginOf,
+  resolveAppUrl,
+  checkOpenAIStorage,
+} from 'librechat-data-provider';
 import {
   Button,
   DropdownPopup,
@@ -19,6 +25,7 @@ import { isLocallyStoredSource } from '~/components/Chat/Messages/Content/Parts/
 import FilePreviewDialog from '~/components/Chat/Messages/Content/FilePreviewDialog';
 import { formatFileSize, getDownloadFilename, triggerDownload } from '~/utils';
 import { useCodeOutputDownload, useFileDownload } from '~/data-provider';
+import { fileLabel, indexState } from './labels';
 import { originLabelKeys } from '../Library';
 import { useLocalize } from '~/hooks';
 import Confirm from './Confirm';
@@ -218,6 +225,7 @@ const Actions = memo(function Actions({
                 ...(file.agent ? [[localize('com_ui_agent'), file.agent.name]] : []),
                 [localize('com_ui_storage'), localize(fileLabel('source', file.source))],
                 [localize('com_files_used_for'), localize(fileLabel('context', file.context))],
+                [localize('com_ui_tool_name_file_search'), localize(indexState(file).label)],
               ].map(([label, value]) => (
                 <div className="contents" key={label}>
                   <dt className="text-text-secondary">{label}</dt>

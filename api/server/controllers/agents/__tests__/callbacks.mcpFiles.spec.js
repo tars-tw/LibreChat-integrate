@@ -31,7 +31,7 @@ const { saveBase64Image, saveToolFileBuffer } = require('~/server/services/Files
 const { writeAttachmentEvent } = require('@librechat/api');
 const { createToolEndCallback, createResponsesToolEndCallback } = require('../callbacks');
 
-/** TARS: guards the `mcp_files` branches of both tool-end callbacks across upstream rebases. */
+/** TARS: guards the `tars_mcp_files` branches of both tool-end callbacks across upstream rebases. */
 describe('createToolEndCallback — files an MCP tool returned', () => {
   const pdf = Buffer.from('%PDF-1.4 report');
   const req = { user: { id: 'user-1' }, config: {} };
@@ -51,7 +51,7 @@ describe('createToolEndCallback — files an MCP tool returned', () => {
           tool_call_id: 'call-1',
           artifact: {
             content: [{ type: 'image_url', image_url: { url: 'data:image/png;base64,AA' } }],
-            mcp_files: [
+            tars_mcp_files: [
               {
                 filename: 'report.pdf',
                 mimeType: 'application/pdf',
@@ -109,7 +109,7 @@ describe('createResponsesToolEndCallback — files an MCP tool returned', () => 
           name: 'export_mcp_inventory',
           tool_call_id: 'call-9',
           artifact: {
-            mcp_files: [
+            tars_mcp_files: [
               {
                 filename: 'inventory.csv',
                 mimeType: 'text/csv',

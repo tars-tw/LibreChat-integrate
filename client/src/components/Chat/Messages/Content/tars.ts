@@ -300,6 +300,8 @@ export const getEndpointLabelHeader = (
     return undefined;
   }
   const isEndpointLabel =
-    sender === endpoint || (!!modelDisplayLabel && sender === asDecodedSender(modelDisplayLabel));
+    sender === endpoint ||
+    (!!modelDisplayLabel &&
+      (sender === modelDisplayLabel || sender === asDecodedSender(modelDisplayLabel)));
   return isEndpointLabel ? { name: model, note: sender } : undefined;
 };

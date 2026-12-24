@@ -365,19 +365,17 @@ const getMCPServersList = async (req, res) => {
       return res.status(401).json({ message: 'Unauthorized' });
     }
 
-    const serverConfigs = await filterVisibleTarsMcpConfigs(
-      await resolveAllMcpConfigs(userId, req.user),
-      req.user.tarsId,
-    );
-    const canEditByServer = await computeCanEditByServer(req, serverConfigs, {
-      skipCapabilityWithoutDbIds: true,
+    const { servers, config } = await resolveMcpConfigSnapshot(userId, req.user);
+    const visible = await filterVisibleTarsMcpConfigs(servers, req.user.tarsId);
+    const response = await listMCPServers(visible, {
+      enabled: config?.interfaceConfig?.mcpServers?.contacts,
+      computeCanEdit: (configs) =>
+        computeCanEditByServer(req, configs, { skipCapabilityWithoutDbIds: true }),
+      getFirstOwnerIdsByResource: db.getFirstOwnerIdsByResource,
+      findOwnerContactUsers: db.findOwnerContactUsers,
+      logger,
     });
-    return res.json(
-      await markWorkflowSharedWithMe(
-        redactAllServerSecrets(serverConfigs, { canEditByServer }),
-        req.user.tarsId,
-      ),
-    );
+    return res.json(await markWorkflowSharedWithMe(response, req.user.tarsId));
   } catch (error) {
     logger.error('[getMCPServersList]', error);
     res.status(500).json({ error: error.message });

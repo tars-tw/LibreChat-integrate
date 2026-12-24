@@ -387,6 +387,19 @@ describe('Convos Routes', () => {
       });
     });
 
+    it('reports imported and failed counts from the importer summary', async () => {
+      importConversations.mockResolvedValue({ imported: 12, failed: 2 });
+
+      const response = await request(app).post('/api/convos/import');
+
+      expect(response.status).toBe(201);
+      expect(response.body).toEqual({
+        message: 'Conversation(s) imported successfully',
+        imported: 12,
+        failed: 2,
+      });
+    });
+
     it('decrypts the upload first, and a refusal imports nothing and removes the temp file', async () => {
       const { decryptTarsFileInPlaceIfNeeded } = require('@librechat/api');
       importConversations.mockClear();

@@ -20,6 +20,7 @@ export enum QueryKeys {
   sharedMessages = 'sharedMessages',
   sharedStartupConfig = 'sharedStartupConfig',
   sharedLinks = 'sharedLinks',
+  conversationImport = 'conversationImport',
   sharedWithMe = 'sharedWithMe',
   allConversations = 'allConversations',
   archivedConversations = 'archivedConversations',

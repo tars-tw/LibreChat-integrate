@@ -56,6 +56,7 @@ const {
   getSdkAgentWriteErrorStatus,
   sanitizeAzureAgent,
   sanitizeAzureAgents,
+  removeStagedUpload,
   withTarsSummaryTools,
   forgetTarsAgentPrompts,
   recordTarsAgentAudit,
@@ -84,8 +85,8 @@ const {
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { resizeAvatar } = require('~/server/services/Files/images/avatar');
 const { getFileStrategy } = require('~/server/utils/getFileStrategy');
-const { filterFile } = require('~/server/services/Files/process');
-const { getCachedTools } = require('~/server/services/Config');
+const { filterFile, deleteAgentWithFiles } = require('~/server/services/Files/process');
+const { getCachedTools, getAppConfig } = require('~/server/services/Config');
 const { reconcileLangflowAgents } = require('~/server/services/langflow/reconcile');
 const {
   createMCPPermissionContext,
@@ -549,7 +550,7 @@ const updateAgentForRequest = (req, authorized, input) => {
       pruneToolResourceFileIds: pruneToolResourceFileIdsForAgent,
       replaceSubagentGraphAgentId: replaceAndValidateSubagentGraphAgentId,
       classifyAgentReferences: (agentIds) =>
-        classifyAgentReferences(agentIds, req.user.id, req.user.role),
+        references.classify(agentIds, req.user, req.config?.endpoints?.agents),
       checkSubagentReferences: (subagents, allowedMissingIds) =>
         checkSubagentReferences(subagents, req, allowedMissingIds),
       instructionsPromptAccess,
@@ -856,7 +857,7 @@ const deleteAgentHandler = async (req, res) => {
     if (!agent) {
       return res.status(404).json({ error: 'Agent not found' });
     }
-    await db.deleteAgent({ id });
+    await deleteAgentWithFiles({ id }, req);
 
     await recordTarsAgentAudit({
       actionType: 'DELETE',

@@ -16,6 +16,7 @@ import {
   Network,
   Waypoints,
   Bot,
+  Shapes,
   BookOpen,
   Database,
   BarChart3,
@@ -74,6 +75,10 @@ const BUILTIN_ICONS: Record<string, ItemIcon> = {
     Icon: Bot,
     colorClass: 'bg-series-2/15 text-series-2',
   },
+  artifact_tools: {
+    Icon: Shapes,
+    colorClass: 'bg-series-6/15 text-series-6',
+  },
   rag_agent: {
     Icon: BookOpen,
     colorClass: 'bg-orange-500/15 text-orange-600 dark:text-orange-300',
@@ -89,10 +94,6 @@ const BUILTIN_ICONS: Record<string, ItemIcon> = {
   file_agent: {
     Icon: FileOutput,
     colorClass: 'bg-yellow-500/15 text-yellow-600 dark:text-yellow-300',
-  },
-  artifact_tools: {
-    Icon: Shapes,
-    colorClass: 'bg-series-6/15 text-series-6',
   },
 };
 

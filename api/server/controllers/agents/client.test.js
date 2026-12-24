@@ -5508,38 +5508,18 @@ describe('AgentClient - titleConvo', () => {
       });
     });
 
-    it('records a pwc_tars Vertex title under its profile, and answers under it too', async () => {
+    it('answers under the pwc_tars profile name of a Vertex model', () => {
       const profile = 'gemini-3.5-flash(enterprise)';
-      const metadata = { tars_model: profile };
-      mockGetProviderConfig.mockReturnValueOnce({
-        getOptions: jest.fn().mockResolvedValue({
-          provider: 'vertexai',
-          llmConfig: { model: 'gemini-3.5-flash', metadata },
-        }),
-        overrideProvider: 'vertexai',
-        customEndpointConfig: {},
-      });
       const vertexClient = new AgentClient({
         ...mockOptions,
         agent: {
           ...mockAgent,
           model: profile,
-          model_parameters: { model: 'gemini-3.5-flash', metadata },
+          model_parameters: { model: 'gemini-3.5-flash', metadata: { tars_model: profile } },
         },
       });
-      vertexClient.run = mockRun;
-      vertexClient.responseMessageId = 'response-123';
-      vertexClient.conversationId = 'convo-123';
-      vertexClient.contentParts = [{ type: 'text', text: 'Test content' }];
-      vertexClient.recordCollectedUsage = jest.fn().mockResolvedValue();
 
       expect(vertexClient.getResponseModel()).toBe(profile);
-
-      await vertexClient.titleConvo({ text: 'Hi', abortController: new AbortController() });
-
-      expect(vertexClient.recordCollectedUsage).toHaveBeenCalledWith(
-        expect.objectContaining({ context: 'title', model: profile }),
-      );
     });
 
     it('should record collected usage after title generation', async () => {

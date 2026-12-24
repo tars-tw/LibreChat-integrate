@@ -127,6 +127,8 @@ describe('progress seam in MCPManager.appToolCall', () => {
     const manager = new MCPManager(undefined, undefined, {
       create: jest.fn(() => 'binding'),
       verify: jest.fn(() => true),
+      identify: jest.fn(() => 'server'),
+      readScope: jest.fn(() => undefined),
     });
     jest.spyOn(manager, 'getConnection').mockResolvedValue(connection);
     const config = { ...serverConfig, source: 'yaml' } as t.ParsedServerConfig;

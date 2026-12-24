@@ -1,14 +1,7 @@
 import { useMemo } from 'react';
+import { SectionIcons } from '@librechat/client';
+import { Brain, Paperclip, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import { Permissions, EModelEndpoint, PermissionTypes } from 'librechat-data-provider';
-import {
-  Bot,
-  Brain,
-  Paperclip,
-  NotebookPen,
-  ScrollText,
-  CalendarClock,
-  ArrowRightToLine,
-} from 'lucide-react';
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import { useAgentCapabilities, useGetAgentsConfig, useHasAccess } from '~/hooks';
@@ -103,7 +96,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_ui_prompts',
         label: '',
-        icon: NotebookPen,
+        icon: SectionIcons.prompts,
         id: 'prompts',
         Component: PromptsPanel,
       });
@@ -137,7 +130,7 @@ export default function useSideNavLinks({
       links.push({
         title: 'com_ui_skills',
         label: '',
-        icon: ScrollText,
+        icon: SectionIcons.skills,
         id: 'skills',
         Component: SkillsAccordion,
       });

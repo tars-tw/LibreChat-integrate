@@ -287,6 +287,14 @@ export const registry: SettingEntry[] = [
       },
     }),
   },
+  {
+    id: 'notificationPosition',
+    tab: GENERAL,
+    section: 'notifications',
+    labelKey: 'com_nav_notification_position',
+    keywords: ['toast', 'corner', 'placement'],
+    Component: NotificationPosition,
+  },
   // General · Admin
   {
     id: 'adminPanel',
@@ -829,15 +837,6 @@ export const registry: SettingEntry[] = [
     ],
     Component: Integrations,
   },
-  {
-    id: 'langfuseConnection',
-    tab: SettingsTabValues.LANGFUSE,
-    section: 'langfuse',
-    labelKey: 'com_ui_langfuse_title',
-    keywords: ['langfuse', 'observability', 'tracing', 'telemetry', 'traces'],
-    show: (ctx) => ctx.langfuseConnectionAccess || ctx.langfusePromptSyncAccess === true,
-    Component: LangfuseConnection,
-  },
 
   // Account · Profile
   {
@@ -897,15 +896,6 @@ export const registry: SettingEntry[] = [
     labelKey: 'com_ui_tars_decrypt_user_title',
     keywords: ['decrypt', 'drm', 'token', 'igef', 'file'],
     Component: DecryptionCredentialsForm,
-  },
-  // Account · Connected accounts
-  {
-    id: 'channelLinks',
-    tab: ACCOUNT,
-    section: 'connections',
-    labelKey: 'com_ui_channel_link_personal',
-    keywords: ['slack', 'discord', 'channel', 'identity', 'link', 'revoke'],
-    Component: LinksSettings,
   },
   // Account · Billing
   {

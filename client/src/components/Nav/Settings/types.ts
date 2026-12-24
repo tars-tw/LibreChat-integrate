@@ -1,7 +1,7 @@
 import { createElement } from 'react';
-import { MessageSquare, Brain, Plug } from 'lucide-react';
+import { GearIcon, UserIcon } from '@librechat/client';
 import { SettingsTabValues } from 'librechat-data-provider';
-import { GearIcon, DataIcon, UserIcon, SpeechIcon } from '@librechat/client';
+import { MessageSquare, Database, Brain, Mic, Plug } from 'lucide-react';
 import type { ComponentType, ReactNode } from 'react';
 import type { TranslationKeys } from '~/hooks';
 
@@ -36,10 +36,11 @@ export type SectionId =
   | 'danger'
   | 'profile'
   | 'security'
-  | 'connections'
   | 'billing';
 
 export interface SettingsContextValue {
+  /** Slack or Discord channels are on, so a person may have an account to link there. */
+  channelsEnabled?: boolean;
   discordManagement?: boolean;
   balanceEnabled: boolean;
   hasAnyPersonalizationFeature: boolean;
@@ -103,17 +104,6 @@ export interface TabMeta {
   show?: (ctx: SettingsContextValue) => boolean;
 }
 
-function createLangfuseIcon(className: string): ReactNode {
-  return createElement('span', {
-    className: `${className} inline-block shrink-0 bg-current`,
-    'aria-hidden': true,
-    style: {
-      WebkitMask: 'url(/assets/langfuse-icon-monochrome.svg) center / contain no-repeat',
-      mask: 'url(/assets/langfuse-icon-monochrome.svg) center / contain no-repeat',
-    },
-  });
-}
-
 /** Tabs TARS does not offer. Their `TABS` and `registry` entries stay in place, so
  *  upstream's edits to them keep replaying on a rebase; search honors this too. */
 const hiddenInTars = () => false;
@@ -163,20 +153,10 @@ export const TABS: TabMeta[] = [
     sections: [{ id: 'integrations', labelKey: 'com_ui_integrations', bare: true }],
     /** Offered only where there is a provider to connect; a TARS install usually has none. */
     show: (ctx) =>
-      ctx.hasEventConnections || ctx.hasPullRequestConnect || ctx.discordManagement === true,
-  },
-  {
-    id: SettingsTabValues.LANGFUSE,
-    labelKey: 'com_ui_settings_tab_langfuse',
-    icon: createLangfuseIcon('h-4 w-4'),
-    sections: [
-      {
-        id: 'langfuse',
-        labelKey: 'com_ui_settings_section_langfuse',
-        icon: createLangfuseIcon('h-3.5 w-3.5'),
-      },
-    ],
-    show: hiddenInTars,
+      ctx.hasEventConnections ||
+      ctx.hasPullRequestConnect ||
+      ctx.channelsEnabled === true ||
+      ctx.discordManagement === true,
   },
   {
     id: SettingsTabValues.DATA,

@@ -52,7 +52,7 @@ jest.mock('~/agents/vertex', () => ({
   nameVertexToolResponses: () => mockNameVertexToolResponses(),
 }));
 
-import { initializeGoogle } from './initialize';
+import { initializeGoogle, resolveGoogleBaseURL, getGoogleReverseProxyUrl } from './initialize';
 import { resolveConfigHeaders } from '~/utils/headers';
 
 function createDb(): EndpointDbMethods {

@@ -49,6 +49,7 @@ jest.mock('@librechat/api', () => ({
   canAuthorSkillFiles: jest.fn(),
   checkAccess: jest.fn(),
   createCodeApiUploadRegistry: () => ({ scopes: new Map() }),
+  bindToolPlan: (context) => context,
   createDeploymentSkillMethods: (...args) => mockCreateDeploymentSkillMethods(...args),
   createSkillFileSaver: (...args) => mockCreateSkillFileSaver(...args),
   createSkillManagementFileSaver: (...args) => mockCreateSkillManagementFileSaver(...args),

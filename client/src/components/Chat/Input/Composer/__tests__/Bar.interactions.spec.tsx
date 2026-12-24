@@ -66,7 +66,7 @@ describe('ChipModes', () => {
     }));
     render(<ChipModes modes={modes} multiple />);
 
-    await user.click(screen.getByRole('button', { name: 'com_ui_mode_value' }));
+    await user.click(screen.getByRole('button', { name: 'Mode: 47/47 tools' }));
     const menu = screen.getByRole('menu');
     expect(menu.className).toContain('max-h-[min(24rem,var(--popover-available-height,24rem))]');
     expect(menu.className).toContain('overflow-y-auto');
@@ -83,10 +83,10 @@ describe('ChipModes', () => {
     ];
     render(<ChipModes modes={modes} multiple summary="1/2 個知識庫" />);
 
-    expect(screen.getByRole('button', { name: 'com_ui_mode_value' })).toHaveTextContent(
+    expect(screen.getByRole('button', { name: 'Mode: 1/2 個知識庫' })).toHaveTextContent(
       '1/2 個知識庫',
     );
-    expect(screen.queryByText('com_ui_tars_mcp_tools_count')).not.toBeInTheDocument();
+    expect(screen.queryByText('1/2 tools')).not.toBeInTheDocument();
   });
 });
 
@@ -327,27 +327,29 @@ describe('Bar tool chip order', () => {
 
       return (
         <ChatContext.Provider value={chatContext}>
-          <div ref={anchorRef}>
-            <Bar
-              index={0}
-              disabled={false}
-              endpoint={EModelEndpoint.openAI}
-              conversationId="new"
-              conversation={conversation}
-              files={files}
-              setFiles={jest.fn()}
-              setFilesLoading={jest.fn()}
-              canAttach={false}
-              anchorRef={anchorRef}
-              showTools={true}
-              isSubmitting={false}
-              showSpeech={false}
-              speechDisabled={true}
-              hasAddedConversation={false}
-              actionSlot={null}
-              dictation={idleDictation}
-            />
-          </div>
+          <BadgeRowProvider conversationId="new">
+            <div ref={anchorRef}>
+              <Bar
+                index={0}
+                disabled={false}
+                endpoint={EModelEndpoint.openAI}
+                conversationId="new"
+                conversation={conversation}
+                files={files}
+                setFiles={jest.fn()}
+                setFilesLoading={jest.fn()}
+                canAttach={false}
+                anchorRef={anchorRef}
+                showTools={true}
+                isSubmitting={false}
+                showSpeech={false}
+                speechDisabled={true}
+                hasAddedConversation={false}
+                actionSlot={null}
+                dictation={idleDictation}
+              />
+            </div>
+          </BadgeRowProvider>
         </ChatContext.Provider>
       );
     }
@@ -364,6 +366,8 @@ describe('Bar tool chip order', () => {
       setError: jest.fn(),
       retrySession: jest.fn(),
       completeAuthentication: jest.fn(),
+      tarsLicenseStatus: undefined,
+      setTarsLicenseStatus: jest.fn(),
       roles: mockRoles,
     };
 
@@ -374,9 +378,7 @@ describe('Bar tool chip order', () => {
             <RecoilRoot>
               <ToastProvider>
                 <AuthContext.Provider value={authValue}>
-                  <BadgeRowProvider conversationId="new">
-                    <ComposerShell />
-                  </BadgeRowProvider>
+                  <ComposerShell />
                 </AuthContext.Provider>
               </ToastProvider>
             </RecoilRoot>

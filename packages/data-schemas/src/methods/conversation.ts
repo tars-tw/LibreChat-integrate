@@ -71,6 +71,7 @@ import { isAgentFadingTier, isAgentFadingTierEntries } from '~/utils/fading';
 import { isCompactionSemanticIndexProjection } from '~/types/compaction';
 import { createChatProjectAccessMethods } from './chatProjectAccess';
 import { prepareSubagentContentDeletion } from './subagentContent';
+import { createChatPublicationMethods } from './chatPublication';
 import { buildTarsHiddenConversationFilter } from '~/utils/tars';
 import { allowsLegacyProjection } from '~/common/legacySearch';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';

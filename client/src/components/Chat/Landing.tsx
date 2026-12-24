@@ -13,6 +13,7 @@ import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import { useSelectedTarsDomain } from './Menus/Tars/domain';
 import ConvoIcon from '~/components/Endpoints/ConvoIcon';
 import { announceGreetingSettled } from './welcome';
+import { insertUserName } from '~/utils/name';
 
 const containerClassName =
   'relative flex h-full items-center justify-center rounded-full bg-presentation text-text-primary';
@@ -182,6 +183,10 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
    *  the landing too (its description already sits below). */
   const headline = (selectedAgent ? name : '') || domainName || name;
 
+  /** The space above the greeting never gets smaller than the header, which floats over it. The
+   *  pane's own trailing spacer balances this one, so with room to spare the greeting and the
+   *  composer sit centred. Over the centred composer the greeting overhangs its box by half its
+   *  height, which the space above has to hold too. */
   return (
     <>
       {centerFormOnLanding && (
@@ -227,23 +232,31 @@ export default function Landing({ centerFormOnLanding }: { centerFormOnLanding: 
                   </TooltipAnchor>
                 )}
               </div>
-              {startupConfig?.showBirthdayIcon && (
-                <TooltipAnchor
-                  className="absolute inset-e-2 bottom-[1.6875rem]"
-                  description={localize('com_ui_happy_birthday')}
-                  aria-label={localize('com_ui_happy_birthday')}
-                >
-                  <BirthdayIcon />
-                </TooltipAnchor>
-              )}
-            </div>
-          )}
-          {headline ? (
-            <div className="flex flex-col items-center gap-0 p-2">
+            )}
+            {headline ? (
+              <div className="flex max-w-full min-w-0 flex-col items-center gap-0 p-2">
+                <SplitText
+                  key={`split-text-${headline}`}
+                  as="h2"
+                  text={headline}
+                  className={`${getTextSizeClass(headline)} text-text-primary font-medium`}
+                  delay={50}
+                  textAlign="center"
+                  animationFrom={greetingAnimationFrom}
+                  animationTo={greetingAnimationTo}
+                  easing={easings.easeOutCubic}
+                  threshold={0}
+                  rootMargin="0px"
+                  onLineCountChange={handleLineCountChange}
+                  onLetterAnimationComplete={handleTitleSettled}
+                />
+              </div>
+            ) : (
               <SplitText
-                key={`split-text-${headline}`}
-                text={headline}
-                className={`${getTextSizeClass(headline)} text-text-primary font-medium`}
+                key={`split-text-${greetingText}${user?.name ? '-user' : ''}`}
+                as="h2"
+                text={greetingText}
+                className={`${getTextSizeClass(greetingText)} text-text-primary font-medium`}
                 delay={50}
                 textAlign="center"
                 animationFrom={greetingAnimationFrom}

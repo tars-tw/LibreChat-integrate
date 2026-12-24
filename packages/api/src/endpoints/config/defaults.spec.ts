@@ -131,6 +131,69 @@ describe('scoped default model discovery', () => {
     });
   });
 
+  it('forwards endpoints.google.baseURL as reverseProxyUrl to Google model discovery', async () => {
+    const customFetch = jest.fn();
+    const deps = { ...loaders(), fetchModels: customFetch };
+    const configured = Object.assign({}, config, {
+      endpoints: {
+        google: { fetch: true, baseURL: '${GOOGLE_GATEWAY}/${GOOGLE_API_PATH}' },
+      },
+    });
+    await loadDefaultEndpointModels(
+      req,
+      configured,
+      'google',
+      {
+        env: {
+          GOOGLE_KEY: 'server-key',
+          GOOGLE_GATEWAY: 'https://yaml-google-proxy.example.test',
+          GOOGLE_API_PATH: 'gemini',
+          GOOGLE_REVERSE_PROXY: 'https://env-proxy.example.test',
+        },
+      },
+      deps,
+    );
+    expect(deps.getGoogleModels).toHaveBeenCalledWith({
+      configuredModels: undefined,
+      fetch: true,
+      apiKey: 'server-key',
+      reverseProxyUrl: 'https://yaml-google-proxy.example.test/gemini',
+      envModels: undefined,
+      fetchModels: customFetch,
+    });
+  });
+
+  it('orchestrates default model loading with injected env in createDefaultModelsLoader', async () => {
+    const deps = loaders();
+    const customFetch = jest.fn();
+    const loadDefaultModels = createDefaultModelsLoader({
+      getAppConfig: jest.fn(),
+      fetchModels: customFetch,
+      ...deps,
+      env: {
+        GOOGLE_KEY: 'injected-key',
+        GOOGLE_GATEWAY: 'https://injected-gw.example.test',
+        GOOGLE_API_PATH: 'v1beta',
+      },
+    });
+    const configured = Object.assign({}, config, {
+      endpoints: {
+        google: { fetch: true, baseURL: '${GOOGLE_GATEWAY}/${GOOGLE_API_PATH}' },
+      },
+    });
+
+    await loadDefaultModels({ ...req, config: configured });
+
+    expect(deps.getGoogleModels).toHaveBeenCalledWith({
+      configuredModels: undefined,
+      fetch: true,
+      apiKey: 'injected-key',
+      reverseProxyUrl: 'https://injected-gw.example.test/v1beta',
+      envModels: undefined,
+      fetchModels: customFetch,
+    });
+  });
+
   it('appends the pwc_tars Vertex models to the Google list', async () => {
     const deps = {
       ...loaders(),
@@ -145,6 +208,26 @@ describe('scoped default model discovery', () => {
       google: ['gemini', 'gemini-3.5-flash(enterprise)'],
     });
     expect(deps.withTarsVertexModels).toHaveBeenCalledWith(['gemini']);
+  });
+
+  it('appends the pwc_tars Vertex models in the full catalog, and empties only Google when it fails', async () => {
+    const withTarsVertexModels = jest.fn(async (models: string[]) => [
+      ...models,
+      'gemini-3.5-flash(enterprise)',
+    ]);
+    const loadDefaultModels = createDefaultModelsLoader({
+      getAppConfig: jest.fn(),
+      env: {},
+      ...loaders(),
+      withTarsVertexModels,
+    });
+    const models = await loadDefaultModels({ ...req, config });
+    expect(models.google).toEqual(['gemini', 'gemini-3.5-flash(enterprise)']);
+
+    withTarsVertexModels.mockRejectedValueOnce(new Error('pwc_tars is down'));
+    const failed = await loadDefaultModels({ ...req, config });
+    expect(failed.google).toEqual([]);
+    expect(failed.openAI).toEqual(models.openAI);
   });
 
   it('keeps the existing empty-list fallback when a provider fails', async () => {

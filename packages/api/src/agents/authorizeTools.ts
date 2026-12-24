@@ -98,9 +98,15 @@ export async function authorizeAgentTools(
     const action = typeof tool === 'string' && isActionTool(tool);
     const mcp = tool?.includes(Constants.mcp_delimiter) && !action;
     if (!mcp) {
-      if (availableTools[tool] || systemTools.has(tool) || action || isPersistableTarsTool(tool)) {
+      if (
+        Object.prototype.hasOwnProperty.call(availableTools, tool) ||
+        systemTools.has(tool) ||
+        /** Attaching a file records its resource name in `tools`; the name alone loads no tool. */
+        isAgentToolResourceKey(tool) ||
+        action ||
+        isPersistableTarsTool(tool)
+      )
         filtered.push(tool);
-      }
       continue;
     }
     if (!canUse) {

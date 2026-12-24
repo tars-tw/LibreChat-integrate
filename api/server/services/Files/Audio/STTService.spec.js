@@ -39,10 +39,10 @@ jest.mock('@librechat/api', () => ({
   /* Real OpenAI STT request preparation and language validation logic. */
   getValidatedLanguageCode: jest.requireActual('@librechat/api').getValidatedLanguageCode,
   prepareOpenAISTTRequest: jest.requireActual('@librechat/api').prepareOpenAISTTRequest,
+  applySpeechTransport: jest.fn(),
   resolveTarsSchemaApiKey: jest.fn(async (schema) => schema),
   convertSpeechTranscript: jest.fn((text) => text),
   transcribeWithGemini: jest.fn(),
-  applySSRFSafeAgentIfDirect: jest.fn(),
   contentFilterBlockResponse: jest.fn((finding) => ({
     error: 'content_filter_block',
     message: 'Submitted content contains a protected value. Remove it and try again.',
@@ -56,12 +56,20 @@ jest.mock('@librechat/api', () => ({
     source: 'file',
     field,
   })),
+  getBlockedUninspectableSTTErrorField: jest.fn((error, filters) => {
+    const { OpenIDReauthRequiredError } = jest.requireActual('@librechat/api');
+    if (error instanceof OpenIDReauthRequiredError) {
+      return null;
+    }
+    return require('@librechat/api').getBlockedUninspectableFileField(filters, ['transcript']);
+  }),
+  handleSTTServiceError: jest.requireActual('@librechat/api').handleSTTServiceError,
+  removeStagedUpload: jest.requireActual('@librechat/api').removeStagedUpload,
   decryptTarsFileInPlaceIfNeeded: jest.fn(async () => ({ decrypted: false, status: 'skipped' })),
   isTarsFileDecryptionError: jest.fn((err) => err?.name === 'TarsFileDecryptionError'),
 }));
 jest.mock('librechat-data-provider', () => ({
   ...jest.requireActual('librechat-data-provider'),
-  extractEnvVariable: jest.fn(),
 }));
 jest.mock('~/server/services/Config', () => ({ getAppConfig: jest.fn() }));
 
@@ -184,14 +192,14 @@ describe('STTService.sttRequest gemini', () => {
         'gemini',
         schema,
         { audioBuffer, audioFile: { mimetype: 'audio/mpeg', originalname: 'a.mp3', size: 5 } },
-        ['stt:1'],
+        { allowedAddresses: ['stt:1'] },
       ),
     ).resolves.toBe('逐字稿');
     expect(transcribeWithGemini).toHaveBeenCalledWith({
       config: schema,
       audio: audioBuffer,
       mimeType: 'audio/mpeg',
-      allowedAddresses: ['stt:1'],
+      transport: { allowedAddresses: ['stt:1'] },
     });
     expect(axios.post).not.toHaveBeenCalled();
   });

@@ -120,6 +120,8 @@ export interface MCPServerInfo {
   /** True when tools can only be discovered with live chat request fields. */
   requestScoped?: boolean;
   consumeOnly?: boolean;
+  support_contact?: t.SupportContact;
+  owner_contact?: t.MCPServerOwnerContact;
   /** A Workflow project the system account shares with everyone (marked with an icon). */
   tarsWorkflowShared?: boolean;
   /** A Workflow project someone else shared with the user: whose it is and the user's role. */

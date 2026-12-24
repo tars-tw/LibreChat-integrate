@@ -1140,7 +1140,7 @@ export function createUserMethods(
     const updated = await User.findByIdAndUpdate(
       userId,
       { $set: { 'personalization.memoryAutoUpdate': autoUpdate } },
-      { new: true, runValidators: true },
+      { returnDocument: 'after', runValidators: true },
     ).lean<IUser>();
     if (updated) {
       await invalidateAuthUserDocCache(userId);

@@ -79,6 +79,8 @@ function isBuiltinSelected(
       return form.tools.includes('ask_user_question');
     case 'agent_builder':
       return form.tools.includes(AgentCapabilities.agent_builder);
+    case 'artifact_tools':
+      return form.tools.includes(AgentCapabilities.artifact_tools);
     case 'rag_agent':
     case 'sql_agent':
     case 'chart_agent':

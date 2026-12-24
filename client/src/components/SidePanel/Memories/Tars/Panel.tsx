@@ -13,8 +13,8 @@ import {
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { TarsMemoryRow } from './validate';
 import type { TarsMemoryMode } from './useMode';
+import { ErrorCard, PanelContent, PanelFooter, PanelHeader } from '~/components/ui';
 import { useGetStartupConfig, useTarsMemoriesQuery } from '~/data-provider';
-import { PanelContent, PanelFooter, PanelHeader } from '~/components/ui';
 import { useAuthContext, useHasAccess, useLocalize } from '~/hooks';
 import MemoryCardSkeleton from '../MemoryCardSkeleton';
 import TarsMemoryClearButton from './ClearButton';
@@ -137,20 +137,23 @@ export default function TarsMemoryPanel() {
     }
     if (isError) {
       return (
-        <EmptyState
-          icon={Brain}
-          title={localize('com_ui_tars_memory_error_load_title')}
-          description={localize('com_ui_tars_memory_error_load')}
-          action={
-            <Button size="sm" variant="outline" disabled={isFetching} onClick={() => refetch()}>
-              {localize('com_ui_retry')}
-            </Button>
+        <ErrorCard
+          message={
+            <>
+              <p className="font-medium">{localize('com_ui_tars_memory_error_load_title')}</p>
+              <p className="mt-0.5">{localize('com_ui_tars_memory_error_load')}</p>
+            </>
           }
+          action={{
+            label: localize('com_ui_retry'),
+            disabled: isFetching,
+            onClick: () => void refetch(),
+          }}
         />
       );
     }
     if (searchQuery.length > 0) {
-      return <EmptyState icon={Brain} description={localize('com_ui_no_memories_match')} />;
+      return <EmptyState icon={Brain} title={localize('com_ui_no_memories_match')} />;
     }
     return (
       <EmptyState

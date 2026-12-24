@@ -22,7 +22,13 @@ import {
   useTarsModelLabelsQuery,
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
-import { useSelectorEffects, useKeyDialog, useEndpoints, useLocalize } from '~/hooks';
+import {
+  useSelectorEffects,
+  useKeyDialog,
+  useEndpoints,
+  useAuthContext,
+  useLocalize,
+} from '~/hooks';
 import { useModelSelectorChatContext } from './ModelSelectorChatContext';
 import { compareModelNames, isTarsProviderKeyMissing } from '~/utils';
 import { useAgentsMapContext, useLiveAnnouncer } from '~/Providers';

@@ -12,8 +12,10 @@ const {
   GenerationJobManager,
   getSafeErrorMetadata,
   validateChatMessageIds,
+  rejectClientOrigin,
   admitAssistantRequest,
   createOpenIDTokenRefresh,
+  createQueuedSessionMiddleware,
   createKeyRunResume,
 } = require('@librechat/api');
 const { PermissionTypes, Permissions, PermissionBits } = require('librechat-data-provider');
@@ -21,7 +23,7 @@ const {
   moderateText,
   // validateModel,
   injectTarsDomain,
-  validateConvoAccess,
+  validateChatConvoAccess,
   buildEndpointOption,
   canAccessAgentFromBody,
 } = require('~/server/middleware');
@@ -34,11 +36,13 @@ const guardSubagentThreadTurn = require('~/server/middleware/validate/subagentTh
 const AgentController = require('~/server/controllers/agents/request');
 const ResumeController = require('~/server/controllers/agents/resume');
 const addTitle = require('~/server/services/Endpoints/agents/title');
+const balance = require('~/server/services/Agents/balance');
 const {
   getFiles,
   getRoleByName,
   getAgentWithVersionCount,
   getFixedScheduleJob,
+  getQueuedOpenIDSession,
 } = require('~/models');
 
 const router = express.Router();
@@ -84,10 +88,19 @@ router.use(checkAgentAccess);
 router.use(checkAgentResourceAccess);
 router.use(validateChatConvoAccess);
 router.use(guardSubagentThreadTurn);
+router.use(
+  createQueuedSessionMiddleware({
+    getKey: () => process.env.CREDS_KEY,
+    getQueuedOpenIDSession,
+    createOpenIDSessionTokenProvider,
+  }),
+);
+router.use(backgroundSignIn.attach);
 router.use(injectTarsDomain);
 router.use(buildEndpointOption);
 router.use(
   createOpenIDTokenRefresh({
+    getAccessibleMCPServers,
     createOpenIDSessionTokenProvider,
     getAgent: getAgentWithVersionCount,
   }),

@@ -7,9 +7,6 @@ import AuthStatus, { AuthHeadContext, AuthTitle } from './Status';
 import { ErrorMessage } from '~/components/Auth/ErrorMessage';
 import { hasPublishedPolicies } from '~/utils/policies';
 import { TranslationKeys, useLocalize } from '~/hooks';
-import SocialLoginRender from './SocialLoginRender';
-import { BlinkAnimation } from './BlinkAnimation';
-import { withBasePath } from '~/utils/redirect';
 import TarsBrandPanel from './TarsBrandPanel';
 import Logo from '~/components/Brand/Logo';
 import LegalConsent from './LegalConsent';
@@ -25,14 +22,15 @@ import Footer from './Footer';
  *  up to 260px. This table places it until the config has loaded. Screens match in order, and
  *  sign-in, which the two-factor code screen matches, is the default. */
 const SETTLED: ReadonlyArray<readonly [string, number]> = [
-  ['2fa/setup', 16.25],
-  ['register', 42],
-  ['forgot-password', 21],
-  ['reset-password', 23.25],
+  ['2fa/setup', 18.75],
+  ['register', 44.5],
+  ['forgot-password', 23.5],
+  ['reset-password', 25.75],
 ];
-const DEFAULT_REM = 22.5;
-/** The logo slot (`mt-6` and `h-20`) and the footer margins (`m-4`) around the card. */
-const CHROME_REM = 8.5;
+const DEFAULT_REM = 29.5;
+/** Screens that render without the startup config, so a config that fails to load leaves them up
+ *  instead of replacing them with the retry screen. */
+const STANDALONE = ['2fa', 'reset-password'];
 /** What the table cannot know (provider and passkey buttons, a consent sentence, a deployment
  *  without the email form) is in the card the loaded config renders, so that card is measured once,
  *  as it mounts, and placed from its own height. A card within this many rem of its table keeps the
@@ -164,28 +162,15 @@ function AuthLayout({
     );
   }
 
-  return (
-    <div className="bg-surface-primary relative flex min-h-screen flex-col">
-      <Banner />
-      <BlinkAnimation active={isInitialLoading}>
-        <div className="mt-6 flex h-20 w-full items-center justify-center bg-cover px-4">
-          <Logo className="h-full w-full" titleFallback />
-        </div>
-      </BlinkAnimation>
-      <div className="absolute inset-s-0 bottom-0 md:m-4">
-        <ThemeSelector />
-      </div>
-
-      <main
-        className="flex grow flex-col items-center justify-start pt-(--auth-top) pb-16"
-        style={{ '--auth-top': offset } as CSSProperties}
-      >
-        <div
-          ref={cardRef}
-          className={cn(
-            'bg-surface-primary overflow-hidden px-6 py-4 sm:rounded-lg',
-            isTwoFactorSetup ? 'w-11/12 max-w-lg' : 'w-authPageWidth max-w-full sm:max-w-md',
-          )}
+  const renderCard = () => {
+    /** Only a screen that needs a config it does not have is replaced: a background refetch that
+     *  fails keeps the form, and whatever the user typed, on screen. */
+    if (blocked) {
+      return (
+        <AuthStatus
+          icon={CloudOff}
+          title={localize('com_auth_error_server_unreachable')}
+          description={localize('com_auth_try_again_moment')}
         >
           {onRetry && (
             <Button
@@ -207,7 +192,7 @@ function AuthLayout({
       <>
         {!headHidden && (
           <div className="flex w-full flex-col items-center gap-5">
-            <div className="flex h-10 w-full items-center justify-center">
+            <div className="flex h-20 w-full items-center justify-center">
               <Logo className="h-full w-full" titleFallback />
             </div>
             {header != null && header !== '' ? (

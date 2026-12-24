@@ -1,7 +1,8 @@
 const mongoose = require('mongoose');
 const {
-  AccessControlService,
   isEnabled,
+  AccessControlService,
+  createEntraGroupSync,
   createPrincipalService,
   createTarsPrincipalStore,
   createTarsPrincipalResolver,

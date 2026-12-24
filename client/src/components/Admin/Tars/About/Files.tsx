@@ -1,4 +1,5 @@
 import { Download } from 'lucide-react';
+import { resolveAppUrl } from 'librechat-data-provider';
 import { SBOM_FILES } from './helpers';
 import { useLocalize } from '~/hooks';
 
@@ -12,7 +13,7 @@ export default function Files() {
         {SBOM_FILES.map((file) => (
           <li key={file.key} className="flex flex-col gap-0.5">
             <a
-              href={`/sbom/${file.filename}`}
+              href={resolveAppUrl(`/sbom/${file.filename}`)}
               download={file.filename}
               className="text-link-inline flex w-fit items-center gap-2 text-sm hover:underline dark:text-blue-400"
             >

@@ -14,6 +14,7 @@ import type { FunctionTool, AgentToolOptions, ToolApprovalGrantBinding } from '.
 import type { TTokenUsageEvent, TContextUsageEvent, TPendingSteer } from './runs';
 import type { TTarsAgentKnowledgeBases, TTarsAgentOwnership } from '../tars';
 import type { StatefulCodeEnvironment } from '../stateful-code';
+import type { DispatchedToolCall } from '../toolDispatch';
 import type { SummaryContentPart } from './content';
 import type { TSkillLearningStamp } from './skills';
 import type { TFile } from './files';
@@ -1278,6 +1279,10 @@ export type Agent = {
   subagents?: AgentSubagentsConfig;
   /** Memory partition: `agent` isolates memories per (user, agent); default shared pool */
   memory_scope?: MemoryScope;
+  /** `read` or `none`; unset leaves it to the entry point. The memory tool adds writing. */
+  memory_access?: MemoryAccess | null;
+  /** In lists only: what the agent runs on, when that is not a model set up here. */
+  runtime?: AgentRuntimeKind;
   /**
    * The knowledge bases each TARS switch reaches (知識庫檢索 / 資料庫查詢 / 產生圖表 /
    * 產生檔案), narrowed per turn to the acting user's chat list.
@@ -1336,7 +1341,10 @@ export type AgentCreateParams = {
   | 'skills_scope'
   | 'subagents'
   | 'memory_scope'
+  | 'memory_access'
   | 'text_only'
+  | 'allow_parameter_overrides'
+  | 'allow_caller_instructions'
   | 'tars_knowledge_bases'
   | 'tars_source_download'
 >;
@@ -1381,7 +1389,10 @@ export type AgentUpdateParams = {
   | 'skills_scope'
   | 'subagents'
   | 'memory_scope'
+  | 'memory_access'
   | 'text_only'
+  | 'allow_parameter_overrides'
+  | 'allow_caller_instructions'
   | 'tars_knowledge_bases'
   | 'tars_source_download'
 >;

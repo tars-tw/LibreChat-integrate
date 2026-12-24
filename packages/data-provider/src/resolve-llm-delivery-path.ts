@@ -170,6 +170,7 @@ const TEXT_RECOVERABLE_MIME_TYPES: RegExp[] = [
   presentationMimeTypes,
   /^application\/msword$/,
   /^application\/vnd\.openxmlformats-officedocument\.wordprocessingml\.document$/,
+  /^application\/vnd\.openxmlformats-officedocument\.presentationml\.presentation$/,
   /^application\/vnd\.oasis\.opendocument\.(text|spreadsheet)$/,
   /* All Excel-like MIME types, including XLSM and XLSB, kept in sync with file-config.ts by
    * importing the shared pattern instead of hand-duplicating the alternation (the
@@ -243,6 +244,7 @@ export function resolveDefaultLLMDeliveryPath(
   useResponsesApi?: boolean,
   sttConfigured?: boolean,
   supportedMimeTypes?: RegexLike[],
+  codeInterpreterEnabled?: boolean,
   supportsFileParts?: boolean,
 ): TDefaultLLMDeliveryPath {
   const wildcard = mimeType.split('/')[0] + '/*';
@@ -396,6 +398,7 @@ export function resolveDefaultUploadLLMDeliveryPath({
     useResponsesApi,
     sttConfigured,
     runsAsOpenAI ? endpointConfig?.supportedMimeTypes : undefined,
+    codeInterpreterEnabled,
     resolveSupportsFileParts({ endpoint, endpointProvider, endpointConfig, fileConfig }),
   );
 }

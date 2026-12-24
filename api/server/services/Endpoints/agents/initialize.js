@@ -81,100 +81,8 @@ const { createRunFileBindings } = require('~/server/services/Files/runFiles');
 const { getAppConfig } = require('~/server/services/Config');
 const resolveWatchTools = require('~/server/services/Events/watch');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
-const { encodeAndFormat } = require('~/server/services/Files/images/encode');
-const { processCodeOutput, runPreviewFinalize } = require('~/server/services/Files/Code/process');
-const { determineFileType } = require('~/server/utils');
-
-const SUBAGENT_GRAPH_LOAD_CONCURRENCY = 4;
-
-/**
- * Creates a tool loader function for the agent.
- * @param {ServerRequest} req - Request-backed tool adapter input
- * @param {ServerResponse} res - Response-backed tool adapter input
- * @param {AbortSignal} signal - The abort signal
- * @param {string | null} [streamId] - The stream ID for resumable mode
- * @param {boolean} [definitionsOnly=false] - When true, returns only serializable
- *   tool definitions without creating full tool instances (for event-driven mode)
- * @param {number} [jobCreatedAt] - The generation epoch that owns emitted tool events
- * @param {boolean} [unattended] - Nobody can follow a sign-in prompt for this run
- */
-function createToolLoader(
-  req,
-  res,
-  signal,
-  streamId = null,
-  definitionsOnly = false,
-  jobCreatedAt,
-  upstreamTokenProvider,
-  upstreamTokenProviderResolver,
-  unattended,
-) {
-  /**
-   * @param {object} params
-   * @param {string} params.agentId
-   * @param {string[]} params.tools
-   * @param {string} params.provider
-   * @param {string} params.model
-   * @param {AgentToolResources} params.tool_resources
-   * @returns {Promise<{
-   *   tools?: StructuredTool[],
-   *   toolContextMap: Record<string, unknown>,
-   *   toolDefinitions?: import('@librechat/agents').LCTool[],
-   *   userMCPAuthMap?: Record<string, Record<string, string>>,
-   *   toolRegistry?: import('@librechat/agents').LCToolRegistry
-   * } | undefined>}
-   */
-  return async function loadTools({
-    tools,
-    model,
-    agentId,
-    provider,
-    tool_options,
-    tool_resources,
-    repositoryInstructions,
-    prefetchRepositoryInstructions,
-    tars_knowledge_bases,
-    requestBody,
-    codeExecutionContext,
-    attachedEnvironmentOptOut,
-    accessibleMcpServerNames,
-  }) {
-    const agent = {
-      id: agentId,
-      tools,
-      provider,
-      model,
-      tool_options,
-      repositoryInstructions,
-      tars_knowledge_bases,
-    };
-    try {
-      return await loadAgentTools({
-        req,
-        res,
-        agent,
-        prefetchRepositoryInstructions,
-        signal,
-        streamId,
-        jobCreatedAt,
-        requestBody,
-        tool_resources,
-        codeExecutionContext,
-        attachedEnvironmentOptOut,
-        definitionsOnly,
-        accessibleMcpServerNames,
-        upstreamTokenProvider,
-        upstreamTokenProviderResolver,
-        ...(unattended === true && { unattended }),
-      });
-    } catch (error) {
-      if (isFatalAgentInitializationError(error, { signal }) || isContentFilterError(error)) {
-        throw error;
-      }
-      logger.error('Error loading tools for agent ' + agentId, error);
-    }
-  };
-}
+const { getRetentionExpiry } = require('~/server/services/Files/retention');
+const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 
 /**
  * Initializes the AgentClient for a given request/response cycle.
@@ -232,6 +140,8 @@ const initializeClientWithProvider = async ({
   const toolInputValidationErrors = new Map();
   const { contentParts, aggregateContent, stepMap } = createContentAggregator();
 
+  /** TARS: also handed to the tool loader, whose pwc_tars tools report their progress on it. */
+  const emitAttachment = createAttachmentEmitter({ streamId, jobCreatedAt });
   const skillDbMethods = getSkillDbMethods();
   /** Each validation, including handoff and subagents, loads only its agent's provider models. */
   const getEndpointModels = (endpoint) => getEndpointModelsConfig(req, endpoint);
@@ -328,6 +238,7 @@ const initializeClientWithProvider = async ({
               streams: GenerationJobManager,
             }),
             ...(runContext?.unattended === true && { unattended: true }),
+            emitAttachment,
           }),
         enrichLoaded: ({ result, ctx }) => enrichLoadedToolsWithAgentContext({ result, req, ctx }),
         getActionObserver: () => req._agentEventActionObserver,
@@ -359,7 +270,7 @@ const initializeClientWithProvider = async ({
               ),
           ),
         },
-        emitAttachment: createAttachmentEmitter({ streamId, jobCreatedAt }),
+        emitAttachment,
         emitPtcProgress: createPtcProgressEmitter({ streamId, jobCreatedAt }),
         skillTools: getSkillToolDeps(),
         primer: {
@@ -454,241 +365,6 @@ const initializeClientWithProvider = async ({
       getTokenConfigStore: () => getLogStores(CacheKeys.TOKEN_CONFIG),
     },
   );
-
-  /**
-   * Agent context store - populated after initialization, accessed by callback via closure.
-   * Maps agentId -> { userMCPAuthMap, agent, tool_resources, toolRegistry, openAIApiKey }
-   * @type {Map<string, {
-   *   userMCPAuthMap?: Record<string, Record<string, string>>,
-   *   agent?: object,
-   *   tool_resources?: object,
-   *   toolRegistry?: import('@librechat/agents').LCToolRegistry,
-   *   requestScopedConnections?: import('@librechat/api').RequestScopedMCPConnectionStore,
-   *   openAIApiKey?: string
-   * }>}
-   */
-  const agentToolContexts = new Map();
-  /** Per-call subagent machine routing; assigned once the request's code inputs are known. */
-  let subagentCodeRouting;
-  const getRoutedToolContext = (agentId, executionContext) =>
-    subagentCodeRouting?.getToolContext(agentId, executionContext);
-  let runFileBindings;
-  const artifactToolEndCallback = createToolEndCallback({
-    req,
-    res,
-    artifactPromises,
-    streamId,
-    jobCreatedAt,
-    queueGeneratedFile: createGeneratedFileQueue({
-      agentToolContexts,
-      resolvePrimaryAgentId: () => primaryConfig?.id,
-      resolveExecutionContext: getRoutedToolContext,
-      resolveSharedContext: (agentId, executionContext) =>
-        runFileBindings.getContext(agentId, executionContext),
-    }),
-  });
-  const resolveMcpServerName = (toolName, agentId) => {
-    if (typeof toolName !== 'string' || typeof agentId !== 'string') {
-      return undefined;
-    }
-    const context = agentToolContexts.get(agentId);
-    const registered = context?.toolRegistry?.get?.(toolName);
-    if (typeof registered?.mcpRawServerName === 'string') {
-      return normalizeServerName(registered.mcpRawServerName);
-    }
-    for (const [serverName, tools] of Object.entries(context?.mcpAvailableTools ?? {})) {
-      if (tools?.[toolName]?.function) {
-        return normalizeServerName(serverName);
-      }
-    }
-    return undefined;
-  };
-  /** Attach only the host-resolved route for the actually executing agent.
-   * Runnable metadata is transport data and may contain caller-controlled
-   * keys, so discard any incoming route context before resolving from the
-   * server-owned per-agent map. This covers both traditional TOOL_END events
-   * and event-driven ON_TOOL_EXECUTE callbacks. */
-  const toolEndCallback = async (data, metadata = {}) => {
-    /** Event-actor action receipt: recorded in graph context at execution time
-     * so fork classification never races the asynchronously populated run-step
-     * collection. Observational only — a recorder failure must not disturb the
-     * tool result path. */
-    if (typeof req._agentEventActionObserver === 'function') {
-      try {
-        req._agentEventActionObserver(data);
-      } catch (observerError) {
-        logger.warn('[toolEndCallback] Event actor action observer failed', observerError);
-      }
-    }
-    /** Policy-withheld outputs exist solely as execution evidence for the
-     * observer above; nothing may flow to artifact processing. */
-    if (data?.outputFiltered === true) {
-      return;
-    }
-    const node = typeof metadata.langgraph_node === 'string' ? metadata.langgraph_node : '';
-    const nodeAgentId = node.startsWith(GraphNodeKeys.TOOLS)
-      ? node.slice(GraphNodeKeys.TOOLS.length)
-      : undefined;
-    const executingAgentId =
-      metadata.executingAgentId ?? metadata.agentId ?? metadata.agent_id ?? nodeAgentId;
-    const soleContext =
-      agentToolContexts.size === 1 ? agentToolContexts.values().next().value : null;
-    const trustedContext =
-      getRoutedToolContext(executingAgentId, metadata.executionContext) ??
-      (typeof executingAgentId === 'string' ? agentToolContexts.get(executingAgentId) : null) ??
-      soleContext;
-    const callbackMetadata = { ...metadata };
-    delete callbackMetadata.codeExecutionContext;
-    if (trustedContext?.codeExecutionContext) {
-      callbackMetadata.codeExecutionContext = trustedContext.codeExecutionContext;
-    }
-    return runFileBindings.deliverToolEnd(artifactToolEndCallback, data, callbackMetadata);
-  };
-  /** @type {Map<string, import('@librechat/api').EndpointTokenConfig | undefined>} */
-  const endpointTokenConfigByAgentId = new Map();
-
-  const invokedSkillIdentities = new Map();
-  const emitAttachment = createAttachmentEmitter({ res, streamId, jobCreatedAt });
-  const toolExecuteOptions = {
-    scheduledMCPExecution: scheduleExecution(getMCPRequestContext(req, res)),
-    runContext,
-    // Keep foreground cancellation owned by this request even when the agents
-    // SDK rebuilds a graph for approval resume. The SDK event's breaker signal
-    // is composed with this authoritative job signal by the handler.
-    runSignal: signal,
-    foregroundRunId,
-    attachedCommandStepIds: new Set(),
-    skillCalls: new Map(),
-    ordinaryToolCancellation: ordinaryToolCancellationEnabled,
-    backgroundCompletionResultMaxChars,
-    loadTools: async (
-      toolNames,
-      agentId,
-      _configurable,
-      callerCapabilityProjection,
-      runSignal,
-      executionContext,
-    ) => {
-      const ctx =
-        getRoutedToolContext(agentId, executionContext) ??
-        runFileBindings.getContext(agentId, executionContext) ??
-        {};
-      logger.debug(`[ON_TOOL_EXECUTE] ctx found: ${!!ctx.userMCPAuthMap}, agent: ${ctx.agent?.id}`);
-      logger.debug(`[ON_TOOL_EXECUTE] toolRegistry size: ${ctx.toolRegistry?.size ?? 'undefined'}`);
-
-      const result = await loadToolsForExecution({
-        req,
-        res,
-        signal: runSignal ?? signal,
-        streamId,
-        conversationId,
-        requestBody: runtimeRequestBody,
-        toolNames,
-        agent: ctx.agent,
-        runFileCodeExecutionContext: runFileBindings.getCodeExecutionContext(
-          agentId,
-          executionContext,
-        ),
-        toolRegistry: ctx.toolRegistry,
-        callerCapabilityProjection,
-        backgroundToolNames: ctx.backgroundToolNames,
-        intentToolNames: ctx.intentToolNames,
-        mcpAvailableTools: ctx.mcpAvailableTools,
-        requestScopedConnections: ctx.requestScopedConnections,
-        userMCPAuthMap: ctx.userMCPAuthMap,
-        upstreamTokenProvider,
-        upstreamTokenProviderResolver,
-        tool_resources: ctx.tool_resources,
-        actionsEnabled: ctx.actionsEnabled,
-        accessibleMcpServerNames: ctx.accessibleMcpServerNames,
-        jobCreatedAt,
-        ...(runContext?.unattended === true && { unattended: true }),
-        emitAttachment,
-      });
-
-      logger.debug(`[ON_TOOL_EXECUTE] loaded ${result.loadedTools?.length ?? 0} tools`);
-      /** Per-agent narrowed flag (admin capability AND agent.tools
-       *  includes execute_code), captured in `agentToolContexts` when
-       *  the agent initialized. Falls back to `false` on any stray
-       *  ctx miss so a skills-only agent never gains sandbox access
-       *  even if capability lookup somehow skips. */
-      return enrichLoadedToolsWithAgentContext({
-        result,
-        req,
-        ctx,
-      });
-    },
-    toolEndCallback,
-    /** Bound later by request.js once the authenticated Event Actor owner and
-     * generation fence are known. Ordinary background calls remain unchanged. */
-    eventActorDetachedAction: {
-      reserve: (input) =>
-        req._agentEventDetachedActionLifecycle?.reserve(input) ??
-        Promise.resolve({ status: 'ignored' }),
-      markRunning: (input) =>
-        req._agentEventDetachedActionLifecycle?.markRunning(input) ?? Promise.resolve(false),
-      settle: (input) =>
-        req._agentEventDetachedActionLifecycle?.settle(input) ?? Promise.resolve(false),
-      wake: (input) => req._agentEventDetachedActionLifecycle?.wake(input) ?? Promise.resolve(),
-    },
-    persistBackgroundCodeResult: createBackgroundCodeResultHandler({
-      req,
-      streamId,
-      jobCreatedAt,
-      updateToolCallResult: db.updateToolCallResult,
-    }),
-    backgroundToolCompletion: {
-      ...(completionWakeupsEnabled ? { preregister: preregisterBackgroundToolCompletion } : {}),
-      /** Deliveries admitted before wake-ups were disabled still drain and still count. */
-      pending: pendingBackgroundToolCompletions,
-      persist: createBackgroundToolResultPersistence({
-        req,
-        updateToolCallResult: db.updateToolCallResult,
-      }),
-      claim: (input) => claimBackgroundToolResult(db, input),
-      recoverDeadClaim: createDeadBackgroundToolClaimRecovery(
-        db.releaseBackgroundToolResultClaims,
-        (conversationId) => GenerationJobManager.getJob(conversationId),
-        ({ userId, conversationId, claimId }) =>
-          GenerationJobManager.fenceGenerationClaimForRecovery(
-            userId,
-            claimId,
-            conversationId,
-            conversationId,
-          ),
-      ),
-    },
-    emitAttachment,
-    emitPtcProgress: createPtcProgressEmitter({ res, streamId, jobCreatedAt }),
-    onSkillResolved: (skill, { agentId }) => {
-      if (agentId === primaryConfig.id) {
-        invokedSkillIdentities.set(skill.id, skill);
-      }
-    },
-    ...getSkillToolDeps(),
-    provisionFiles: createProvisionFilesCallback({
-      req,
-      agentToolContexts,
-      resolvePrimaryAgentId: () => primaryConfig?.id,
-      resolveExecutionContext: getRoutedToolContext,
-    }),
-  };
-
-  const primeAttachments = createWorkspaceAttachmentPrimer({
-    toolContexts: agentToolContexts,
-    getProvisionFiles: () => toolExecuteOptions.provisionFiles,
-    deps: {
-      userId: req.user.id,
-      conversationId,
-      getAuthHeaders: (workerId) => getCodeApiAuthHeaders(req, workerId),
-      digestFile: (file, digestSignal) => digestFile({ req, file, signal: digestSignal }),
-      recordImport: db.recordFileWorkspaceImport,
-      codeApiMaxRetryWaitMs: appConfig?.endpoints?.agents?.codeApiMaxRetryWaitMs,
-      timeoutMs: appConfig?.endpoints?.agents?.workspaceAttachments?.timeoutMs,
-      concurrency: appConfig?.endpoints?.agents?.workspaceAttachments?.concurrency,
-      uploadOrder: isStableContextEnabled(appConfig),
-    },
-  });
 
   const summarizationOptions =
     appConfig?.summarization?.enabled === false ? { enabled: false } : { enabled: true };

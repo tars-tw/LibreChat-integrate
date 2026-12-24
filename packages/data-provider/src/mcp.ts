@@ -143,6 +143,19 @@ const OAuthOptionsBaseSchema = z.object({
    */
   send_resource_parameter: z.boolean().optional(),
   /**
+   * Whether to omit the OIDC `prompt=consent` query parameter that `@modelcontextprotocol/sdk`
+   * appends to `/authorize` whenever `scope` includes `offline_access`.
+   *
+   * Default: `false`. Authorization servers such as Microsoft Entra ID reject forced user
+   * consent (`AADSTS90094`) in tenants where user consent is restricted even after an admin
+   * has already granted consent. Any `prompt` explicitly present on `authorization_url` is
+   * still preserved without duplication.
+   *
+   * This field is only accepted from trusted/admin MCP configuration and is rejected from
+   * user-managed servers.
+   */
+  skip_offline_access_consent_prompt: z.boolean().optional(),
+  /**
    * OIDC issuer the ID Token must come from. Set together with `oidc_jwks_uri`, it makes the
    * flow a validating OIDC client: the authorization request carries a `nonce`, and a sign-in
    * or refresh whose ID Token fails validation stores nothing. Requires pre-configured
@@ -201,6 +214,7 @@ const UserOAuthOptionsSchema = OAuthOptionsBaseSchema.omit({
     audience: z.never().optional(),
     forward_audience_on_refresh: z.never().optional(),
     send_resource_parameter: z.never().optional(),
+    skip_offline_access_consent_prompt: z.never().optional(),
     oidc_issuer: z.never().optional(),
     oidc_jwks_uri: z.never().optional(),
   })

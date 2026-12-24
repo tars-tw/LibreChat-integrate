@@ -134,6 +134,7 @@ import type { WatchesResponse } from './types/watches';
 import type * as mod from './marketplaceModeration';
 import type * as inst from './marketplaceInstall';
 import type { TFileConfig } from './file-config';
+import type * as l from './marketplaceRead';
 import type { TTarsMemory } from './tars';
 import type * as tl from './types/tools';
 import type * as t from './types';
@@ -2206,9 +2207,9 @@ export const getTarsFileSystemSources = (
 export const getTarsFileSystemFiles = (
   id: string,
   fsId: string,
-  folder?: string,
+  filter?: t.TTarsFileListingFilter,
 ): Promise<t.TTarsFileSystemFileListing> => {
-  return request.get(endpoints.tarsKnowledgeBaseFileSystemFiles(id, fsId, folder));
+  return request.get(endpoints.tarsKnowledgeBaseFileSystemFiles(id, fsId, filter));
 };
 
 export const getTarsFileSystemFolder = (

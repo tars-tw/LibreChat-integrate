@@ -2,7 +2,8 @@ import { logger } from '@librechat/data-schemas';
 import { FileSources, mergeFileConfig, hasModelReadableText } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { TokenCountFn } from '~/utils/text';
-import type { ServerRequest } from '~/types';
+import type { TurnCaller } from '~/agents/scope';
+import type { RequestBody } from '~/types';
 import { isPagedReadEnabled, buildBudgetedFileContext, resolveFileTextBudget } from './budget';
 import { processTextWithTokenLimit } from '~/utils/text';
 import { pageableFileIdsOf } from './paged';
@@ -67,7 +68,7 @@ export async function extractFileContext({
   tokenCountFn,
   contextTokens,
 }: {
-  attachments: readonly (Pick<TFile, 'text' | 'filename'> & {
+  attachments: readonly (Pick<TFile, 'text' | 'textFormat' | 'filename'> & {
     file_id?: string;
     source?: string;
     llmDeliveryPath?: string;

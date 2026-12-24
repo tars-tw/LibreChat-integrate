@@ -29,6 +29,8 @@ describe('file decryption hooks', () => {
 
   it('decrypts both skill uploads ahead of their handlers', () => {
     const source = read('routes/skills.js');
-    expect(source.match(/^ {2}decryptTarsSkillUpload,\n {2}\w+Handler,$/gm)).toHaveLength(2);
+    expect(
+      source.match(/^ {2}decryptTarsSkillUpload,\n {2}(\w+Handler,|createImportHandler\()/gm),
+    ).toHaveLength(2);
   });
 });

@@ -10,16 +10,18 @@ import type { Agents, TAttachment, PartMetadata, StoredContentPart } from 'libre
 import type { TOptions } from 'i18next';
 import type { SpanOutcome, SpanSummary } from '../../../core/parts/outcome';
 import type { ToolFriendlyNameKey } from '../../../core/parts/toolLabels';
+import type { ArtifactLineKey } from '../../../core/parts/exhibit';
 import type { ToolCallChrome } from '../../../react/host';
 import {
   getBatchActivityLabelPart,
   getActivityLabelText,
 } from '../../../core/parts/activityLabels';
 import { getToolIconName, getToolMeta, summarizeSpan } from '../../../core/parts/outcome';
-import { CLEANUP_REGEX, INVALID_CITATION_REGEX } from '../../../core/markdown/citations';
+import { withoutArrivingMarkers, withoutMarkers } from '../../../core/markdown/markers';
 import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../../core/pending';
 import { getToolDisplayLabel, parseToolName } from '../../../core/parts/toolLabels';
 import { boundIntentLabel, getToolCallIntent } from '../../../react/parts/intent';
+import { artifactLine, isArtifactWriter } from '../../../core/parts/exhibit';
 import { getSubmittedAskAnswer } from '../../../core/parts/questions';
 import { firstErrorLine } from '../../../core/parts/output';
 import { ASK_USER_QUESTION } from '../../../core/ask';

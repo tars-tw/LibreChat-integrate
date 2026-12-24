@@ -783,6 +783,41 @@ describe('createRemoteUsageSettlement', () => {
     expect(deps.db.spendTokens).not.toHaveBeenCalled();
   });
 
+  it('hands the run’s usage to pwc_tars once, after billing it and also when billing fails', async () => {
+    const reportTarsUsage = jest.fn();
+    const services = Object.assign(createServices(), { reportTarsUsage });
+    const helpers = {
+      getBalanceConfig,
+      getSafeErrorMetadata,
+      getTransactionsConfig,
+      recordFallbackTokenUsage: jest.fn(),
+    };
+    const record = jest.fn(async () => undefined);
+    const step = createStep();
+    await createRemoteUsageSettlement(step, services, deps, {
+      ...helpers,
+      recordCollectedUsage: record,
+    })('completed', usage);
+
+    expect(reportTarsUsage).toHaveBeenCalledTimes(1);
+    expect(reportTarsUsage).toHaveBeenCalledWith({
+      messageId: 'run-1',
+      conversationId: 'conversation-1',
+      model: 'gpt-4',
+      agent: step.agent,
+      collectedUsage: usage,
+    });
+    expect(record.mock.invocationCallOrder[0]).toBeLessThan(
+      reportTarsUsage.mock.invocationCallOrder[0],
+    );
+
+    await createRemoteUsageSettlement(step, services, deps, {
+      ...helpers,
+      recordCollectedUsage: jest.fn(async () => Promise.reject(new Error('database down'))),
+    })('completed', usage);
+    expect(reportTarsUsage).toHaveBeenCalledTimes(2);
+  });
+
   it('does not fail an answered run when its usage cannot be recorded', async () => {
     const settleUsage = settle(jest.fn(async () => Promise.reject(new Error('database down'))));
     await expect(settleUsage('completed', usage)).resolves.toBeUndefined();

@@ -71,7 +71,6 @@
   "com_agents_mcp_name_placeholder": "自定义工具",
   "com_agents_mcp_trust_subtext": "自定义连接器未经 TARS.ai 验证",
   "com_agents_memory_info": "让此智能体在聊天过程中记住关于您的有用信息，并在信息变化时更新或忘记这些内容。",
-  "com_agents_memory_scope": "将此智能体的记忆单独保存",
   "com_agents_memory_scope_info": "此智能体拥有自己的记忆，与您的共享记忆及其他智能体的记忆分开。它无法查看您已保存的记忆。",
   "com_agents_missing_name": "请在创建智能体前输入名称。",
   "com_agents_missing_provider_model": "请在创建智能体前选择提供商和模型",

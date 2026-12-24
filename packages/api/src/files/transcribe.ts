@@ -1,8 +1,8 @@
 import axios from 'axios';
 import { logger } from '@librechat/data-schemas';
 import type { AxiosRequestConfig } from 'axios';
-import { applySSRFSafeAgentIfDirect } from '~/auth/agent';
-import { applyAxiosProxyConfig } from '~/utils/proxy';
+import type { SpeechTransport } from '~/types/files';
+import { applySpeechTransport } from './speech';
 import { splitMp4Audio } from './aac';
 
 const DEFAULT_GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta';
@@ -52,7 +52,8 @@ export interface GeminiTranscriptionInput {
   audio: Buffer;
   mimeType: string;
   /** Section-level SSRF exemptions, as for the other STT providers. */
-  allowedAddresses?: string[];
+  /** How the request is routed, from `getSpeechTransport`. */
+  transport?: SpeechTransport;
 }
 
 interface GeminiPart {
@@ -184,7 +185,7 @@ export async function transcribeWithGemini({
   config,
   audio,
   mimeType,
-  allowedAddresses,
+  transport,
 }: GeminiTranscriptionInput): Promise<string> {
   const base = (config.url || DEFAULT_GEMINI_URL).replace(/\/+$/, '');
   const url = `${base}/models/${encodeURIComponent(config.model)}:generateContent`;
@@ -192,8 +193,7 @@ export async function transcribeWithGemini({
     headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.apiKey },
     timeout: TRANSCRIBE_TIMEOUT_MS,
   };
-  applyAxiosProxyConfig(options, url);
-  applySSRFSafeAgentIfDirect(options, url, allowedAddresses);
+  applySpeechTransport(options, url, transport);
   const request = { url, options };
 
   const segments = config.segmentSeconds ? splitMp4Audio(audio, config.segmentSeconds) : undefined;

@@ -45,6 +45,8 @@ const CLASSIFIED = {
    *  grant resolved by the caller, plus two `recordCapabilityToolNames`
    *  bookkeeping reads that describe what was built. */
   'packages/api/src/agents/initialize.ts': 4,
+  /** TARS LLM gateway: serves a bare agent, and pairs both gates with `resolveToolRoleGrants`. */
+  'packages/api/src/agents/gateway/service.ts': 3,
   /** MCP binary file-transfer gate in `resolveMCPFileTransferContext`, paired
    *  with `PermissionTypes.RUN_CODE` via `checkToolRolePermission` / `checkRunCodePermission`. */
   'packages/api/src/mcp/fileTransfer.ts': 1,

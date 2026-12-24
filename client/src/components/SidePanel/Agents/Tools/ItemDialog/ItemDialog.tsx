@@ -45,7 +45,7 @@ export default function ItemDialog({ item, agentId, onClose }: Props) {
         focusOutline="hidden"
         onOpenAutoFocus={handleOpenAutoFocus}
         className={cn(
-          'w-11/12 gap-0 p-0 md:max-h-[85dvh]',
+          'w-11/12 gap-0 md:max-h-[85dvh]',
           hasInnerPicker ? 'overflow-visible' : 'overflow-hidden',
           isAction && 'max-w-5xl',
           !isAction && (item?.id === 'subagent_graphs' ? 'max-w-3xl' : 'max-w-[35rem]'),
@@ -57,10 +57,13 @@ export default function ItemDialog({ item, agentId, onClose }: Props) {
             <ItemDialogHeader item={item} />
             <div
               className={cn(
-                'px-6 pt-2 pb-6',
+                'pt-2',
                 isAction && 'flex min-h-0 flex-1 flex-col overflow-hidden',
                 /** The knowledge-base picker lists inline; a scrolling body would clip it. */
-                !isAction && (isTarsSwitch ? 'flex-1 overflow-visible' : 'flex-1 overflow-y-auto'),
+                !isAction &&
+                  (isTarsSwitch
+                    ? 'flex-1 overflow-visible'
+                    : '-mx-theme-dialog-x px-theme-dialog-x flex-1 overflow-y-auto'),
               )}
             >
               <AgentPickerPortalContext.Provider value={portalElement}>

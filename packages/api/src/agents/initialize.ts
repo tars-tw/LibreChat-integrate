@@ -87,6 +87,7 @@ import type { TarsMemoryRequest } from '~/tars/memory';
 import type { AgentExecutionContext } from './runtime';
 import type { CodeApiUploadRegistry } from '~/utils';
 import type { TurnUsage } from '~/insights/record';
+import type { ContextAgent } from './systemParts';
 import type { MCPSignIn } from '~/mcp/signin';
 import type { TurnSource } from './scope';
 import {
@@ -149,6 +150,10 @@ import {
   hydrateChatProjectContextResources,
 } from '../projects/context';
 import {
+  CodeInterpreterSpreadsheetUnavailableError,
+  isFatalAgentInitializationError,
+} from './errors';
+import {
   primeTarsMemoryContext,
   addTarsMemoryContext,
   enforceTarsMemoryPolicy,
@@ -162,15 +167,16 @@ import { getPromptTime, isDatedByConversation, isStableContextEnabled } from './
 import { getGoogleInputTokenLimit, getGoogleOutputReserve } from '~/endpoints/google/llm';
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
+import { narrowGrantedTools, omittedSignInServers } from '~/agents/authority/execution';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
 import { registerAgentBuilderTools, resolveAgentBuilderWrites } from './builder';
 import { withReadAttachmentTextTool, notePagedReadWindow } from '~/files/paged';
+import { registerMCPSignInTools, unattendedMCPSignIns } from '~/mcp/signin';
 import { assertModelBoundContent } from '../middleware/modelBoundContent';
 import { createRepositoryInstructionPrefetch } from '~/code/instructions';
 import { resolveAttachedWorkspaceReadFileLines } from '~/code/workspace';
 import { workspaceLifecycleDefinitions } from '~/code/worktree-tools';
-import { getPromptTime, isStableContextEnabled } from './promptCache';
 import { addTarsGeneratedFilesContext } from '~/tars/files/generated';
 import { isValidInstructionsPromptLink } from './instructions/linked';
 import { PARTIAL_RESOLVED_CONVERSATION } from './conversationSymbols';
@@ -351,30 +357,9 @@ function hasTemporalSpecialVars(text: string): boolean {
   return temporalSpecialVarRegex.test(text);
 }
 
-const currentDateInstruction = 'Current date: {{current_date}}';
+/** Dates a prompt that names no date of its own. */
+const CURRENT_DATE_INSTRUCTION = 'Current date: {{current_date}}';
 
-function appendAdditionalInstructions(
-  agent: Agent,
-  text?: string | null,
-  options: { stable?: boolean } = {},
-): void {
-  appendAgentInstructionTail(
-    agent as Agent & { configuredAdditionalInstructions?: string },
-    text,
-    options,
-  );
-}
-
-function appendProjectContextInstructions(
-  agent: Agent,
-  context: ResolvedChatProjectContext | null | undefined,
-): void {
-  const instruction = formatChatProjectInstructions(context);
-  if (instruction === '' || agent.additional_instructions?.includes(instruction)) {
-    return;
-  }
-  appendAdditionalInstructions(agent, instruction);
-}
 function addProjectFilesToFileSearch(
   resources: AgentToolResources | undefined,
   files: readonly TFile[] | undefined,
@@ -2672,9 +2657,10 @@ export async function initializeAgent(
    *  or the registry, so both stay consistent and the provider's per-request
    *  tool limit is never hit by a large `tars_*` / langflow catalog. */
   if (loadToolsResult?.toolDefinitions?.length) {
+    const messageText = runtime.requestBody.text;
     const { toolDefinitions: relevantDefinitions, toolRegistry: relevantRegistry } =
       selectRelevantTools({
-        query: runtime.requestBody.text,
+        query: typeof messageText === 'string' ? messageText : undefined,
         toolDefinitions: loadToolsResult.toolDefinitions,
         toolRegistry: loadToolsResult.toolRegistry,
       });
@@ -3125,13 +3111,21 @@ export async function initializeAgent(
     }
   }
 
-  let temporalInstructions: string | undefined;
+  let temporalInstructions: string | undefined =
+    !instructionsPromptLink && isStableContextEnabled(appConfig)
+      ? getTemporalAgentInstructions(
+          (agent as { dynamicToolContextMap?: Record<string, unknown> }).dynamicToolContextMap,
+        )
+      : undefined;
   /** Without a date the model guesses "today" from its training data, so relative ranges
-   * ("the last month") reach tools as dates a year or more in the past. */
+   * ("the last month") reach tools as dates a year or more in the past. Skipped for an agent
+   * whose instructions already carry one, including from an earlier initialization. */
   const shouldInjectCurrentDate =
     params.injectCurrentDate !== false &&
     appConfig?.endpoints?.agents?.injectCurrentDate === true &&
-    !hasTemporalSpecialVars(agent.instructions ?? '');
+    !hasTemporalSpecialVars(agent.instructions ?? '') &&
+    temporalInstructions == null &&
+    (agent as ContextAgent).contextParts?.[ContextPartKeys.temporal] == null;
 
   if (agent.instructions && agent.instructions !== '') {
     const resolvedInstructions = replaceSpecialVars({
@@ -3174,15 +3168,16 @@ export async function initializeAgent(
   }
 
   if (shouldInjectCurrentDate) {
-    appendAdditionalInstructions(
-      agent,
-      replaceSpecialVars({
-        text: currentDateInstruction,
-        now: getPromptTime(runtime.appConfig, runtime),
-        timezone: runtime.requestBody.timezone,
-      }),
-      { stable: false },
-    );
+    const currentDate = replaceSpecialVars({
+      text: CURRENT_DATE_INSTRUCTION,
+      now: getPromptTime(runtime.appConfig, runtime),
+      timezone: runtime.requestBody.timezone,
+    });
+    if (isDatedByConversation(appConfig, runtime)) {
+      temporalInstructions = currentDate;
+    } else {
+      contributeContext(agent, ContextPartKeys.temporal, currentDate);
+    }
   }
 
   const repositoryInstructionBlock = repositoryInstructionSource
@@ -3503,6 +3498,21 @@ export async function initializeAgent(
       files: [...finalAttachments, ...requestAttachments, ...agentContextAttachments],
     });
   }
+  const currentTurnFileIds = new Set(
+    (authorizedRunFiles ?? sentRequestFiles).map((file) => file.file_id),
+  );
+  if (
+    unextractedCodeSpreadsheets.size > 0 &&
+    requestAttachments.some(
+      (file) =>
+        currentTurnFileIds.has(file.file_id) &&
+        unextractedCodeSpreadsheets.has(file.file_id) &&
+        file.llmDeliveryPath === 'text' &&
+        !hasModelReadableText(file),
+    )
+  ) {
+    throw new CodeInterpreterSpreadsheetUnavailableError();
+  }
   const currentRequestAttachments: TFile[] = (finalRequestAttachments ?? [])
     .filter((file): file is TFile => file != null && currentRequestFileIds.has(file.file_id))
     .map((file) => ({
@@ -3643,6 +3653,7 @@ export async function initializeAgent(
   /** TARS: every tool source has registered by here, and the provider is settled. */
   reduceVertexToolSchemas(initializedAgent);
   prepareQueuedCodeFileContext(initializedAgent, [initializedAgent], user?.id);
+  const queuedSearchContext = prepareQueuedFileSearchContext(initializedAgent);
   /** TARS: the recalled memory under `filters.memories`; a refused one is dropped, not the turn. */
   enforceTarsMemoryPolicy(initializedAgent, (memories) =>
     assertModelBoundContent({ filters: appConfig?.filters, memories }),

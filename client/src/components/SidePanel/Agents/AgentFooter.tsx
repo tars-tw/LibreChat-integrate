@@ -110,7 +110,7 @@ export default function AgentFooter({
     <div
       role="group"
       aria-label={localize('com_ui_agent_actions')}
-      className="flex shrink-0 items-center gap-2"
+      className="flex flex-wrap items-center justify-end gap-2"
     >
       {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canDeleteThisAgent) &&
         !permissionsLoading && (
@@ -131,6 +131,25 @@ export default function AgentFooter({
             hidePublicSharing
           />
         )}
+      {publish.item && (
+        <TooltipAnchor
+          description={publishLabel}
+          side="top"
+          render={
+            <Button
+              ref={publish.item.ref}
+              variant="outline"
+              size="icon-theme"
+              type="button"
+              aria-label={publishLabel}
+              onClick={publish.item.onClick as React.MouseEventHandler<HTMLButtonElement>}
+            >
+              <Store className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          }
+        />
+      )}
+      {publish.dialog}
       {(agent?.author === user?.id || user?.role === SystemRoles.ADMIN || canShareRemoteAgent) &&
         hasAccessToShareRemoteAgents &&
         !remotePermissionsLoading &&
@@ -140,6 +159,7 @@ export default function AgentFooter({
             resourceId={agent_id}
             resourceName={agent?.name ?? ''}
             resourceType={ResourceType.REMOTE_AGENT}
+            extra={<Served agent={agent} />}
             hidePublicSharing
           >
             <TooltipAnchor
@@ -191,6 +211,7 @@ export default function AgentFooter({
           {agent_id && !permissionsLoading && (
             <Menu
               agentId={agent_id}
+              agent={agent}
               canDuplicate={isOwner || canEditThisAgent}
               canDelete={isOwner || canDeleteThisAgent}
               apiAccess={
@@ -233,12 +254,12 @@ export default function AgentFooter({
 
   return (
     <div className="mb-1 flex w-full flex-col gap-2">
-      {showButtons && (
-        <div className={`grid gap-2 ${agent_id ? 'grid-cols-2' : 'grid-cols-1'}`}>{navigation}</div>
-      )}
+      {/* Equal halves while both labels fit, stacked when a translation is too long. */}
+      {showButtons && <div className="flex flex-wrap gap-2">{navigation}</div>}
       {/* One group at the end of the row: equal squares for the icon actions, and Save
-        last at their height. */}
-      <div className="flex items-center justify-end gap-2">
+        last at their height. Like the Parameters footer, the row wraps when the panel
+        cannot hold it, so no action is pushed past its edge. */}
+      <div className="flex flex-wrap items-center justify-end gap-2">
         {/* A new agent has nothing to delete, share or copy yet, so the group would only
             hold the button off the full width. */}
         {!!agent_id && secondary}

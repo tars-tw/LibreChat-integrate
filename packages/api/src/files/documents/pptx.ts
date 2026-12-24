@@ -9,6 +9,13 @@ import { megabyte } from 'librechat-data-provider';
  */
 const PPTX_MAX_ENTRY_SIZE = 50 * megabyte;
 
+/**
+ * Cap on slide XML inflated across one deck. The text path reads a deck of any size
+ * without the `assertSafeZipSize` pre-flight, so the per-entry cap alone would still
+ * allow `PPTX_MAX_SLIDES` entries of 50 MB each.
+ */
+const PPTX_MAX_TOTAL_SLIDE_SIZE = 100 * megabyte;
+
 /** Cap on the number of slides we'll read — pathological decks bail early. The preview
  *  stops there; text extraction refuses the deck rather than drop slides unseen. */
 const PPTX_MAX_SLIDES = 500;
@@ -39,28 +46,28 @@ interface PptxParts {
 }
 
 /**
- * Stream `ppt/slides/slide*.xml` out of a PPTX buffer using yauzl. Mirrors
+ * Stream `ppt/slides/slide*.xml` out of a PPTX using yauzl. Mirrors
  * the anti-zip-bomb pattern used by `extractOdtContentXml` in `crud.ts` —
  * counts real decompressed bytes mid-inflate so a falsified central-directory
  * `uncompressedSize` cannot bypass the cap. Returns slides in slide-number
  * order, plus the two parts that hold the presentation order; ignores
  * everything else in the archive.
  *
- * Uses `yauzl.fromBuffer` (no disk I/O) — the safety pre-flight in
- * `assertSafeZipSize` already proved the buffer is well-formed enough
- * to walk, and fromBuffer keeps the hot path memory-only.
+ * A buffer uses `yauzl.fromBuffer` (no disk I/O). A path reads only these entries
+ * from disk, so the deck's media never reaches memory however large it is.
  */
-function extractPptxParts(buffer: Buffer): Promise<PptxParts> {
+function extractPptxParts(source: Buffer | string): Promise<PptxParts> {
   return new Promise((resolve, reject) => {
-    yauzl.fromBuffer(buffer, { lazyEntries: true }, (err, zipfile) => {
+    const onOpen = (err: Error | null, zipfile?: yauzl.ZipFile) => {
       if (err) {
         return reject(err);
       }
       if (!zipfile) {
-        return reject(new Error('Failed to open PPTX buffer'));
+        return reject(new Error('Failed to open PPTX'));
       }
 
       let settled = false;
+      let deckBytes = 0;
       const parts: PptxParts = { slides: [], truncated: false };
       const finish = (error: Error | null) => {
         if (settled) {
@@ -108,10 +115,19 @@ function extractPptxParts(buffer: Buffer): Promise<PptxParts> {
 
           readStream.on('data', (chunk: Buffer) => {
             totalBytes += chunk.byteLength;
+            deckBytes += chunk.byteLength;
             if (totalBytes > PPTX_MAX_ENTRY_SIZE) {
               readStream.destroy(
                 new Error(
                   `PPTX ${name.slice(name.lastIndexOf('/') + 1)} exceeds the ${PPTX_MAX_ENTRY_SIZE / megabyte}MB decompressed limit`,
+                ),
+              );
+              return;
+            }
+            if (deckBytes > PPTX_MAX_TOTAL_SLIDE_SIZE) {
+              readStream.destroy(
+                new Error(
+                  `PPTX slides exceed the ${PPTX_MAX_TOTAL_SLIDE_SIZE / megabyte}MB decompressed limit`,
                 ),
               );
               return;
@@ -136,7 +152,13 @@ function extractPptxParts(buffer: Buffer): Promise<PptxParts> {
 
       zipfile.on('end', () => finish(null));
       zipfile.on('error', (zipErr: Error) => finish(zipErr));
-    });
+    };
+
+    if (typeof source === 'string') {
+      yauzl.open(source, { lazyEntries: true }, onOpen);
+      return;
+    }
+    yauzl.fromBuffer(source, { lazyEntries: true }, onOpen);
   });
 }
 
@@ -316,8 +338,8 @@ export async function readSlides(buffer: Buffer): Promise<PptxSlide[]> {
  *
  * @throws {Error} if the deck holds more slides than `PPTX_MAX_SLIDES`.
  */
-export async function pptxToText(buffer: Buffer): Promise<string> {
-  const parts = await extractPptxParts(buffer);
+export async function pptxToText(source: Buffer | string): Promise<string> {
+  const parts = await extractPptxParts(source);
   if (parts.truncated) {
     throw new Error(`Presentation exceeds the ${PPTX_MAX_SLIDES} slide document parser limit.`);
   }

@@ -221,7 +221,8 @@ export default function ToolCallGroup({
       if (!tool.name) {
         continue;
       }
-      const label = getToolDisplayLabel(tool.name, localize, mcpServerNames, tarsPluginLabels);
+      const label =
+        tool.label ?? getToolDisplayLabel(tool.name, localize, mcpServerNames, tarsPluginLabels);
       toolLabels.add(label);
     }
 
@@ -327,12 +328,10 @@ export default function ToolCallGroup({
     toolMetadata[0]?.name != null &&
     parseToolName(toolMetadata[0].name, mcpServerNames).friendlyKey === 'com_ui_tool_name_code';
   const singleToolLabel = useMemo(() => {
-    const raw = getToolDisplayLabel(
-      toolMetadata[0]?.name ?? '',
-      localize,
-      mcpServerNames,
-      tarsPluginLabels,
-    );
+    const [tool] = toolMetadata;
+    const raw =
+      tool?.label ??
+      getToolDisplayLabel(tool?.name ?? '', localize, mcpServerNames, tarsPluginLabels);
     return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
   }, [toolMetadata, localize, mcpServerNames, tarsPluginLabels]);
 

@@ -38,6 +38,7 @@ const {
   removeStagedUpload,
   pipeDownload,
   pipeToResponse,
+  getClientFileConfig,
   renderOfficePreview,
   decryptTarsFileInPlaceIfNeeded,
   isTarsFileDecryptionError,

@@ -63,7 +63,7 @@ describe('transcribeWithGemini', () => {
       config: { url: base, apiKey: 'gemini-key', model: 'gemini-3.6-flash' },
       audio: Buffer.from('audio-bytes'),
       mimeType,
-      allowedAddresses: allowed,
+      transport: { allowedAddresses: allowed },
     });
 
   it('sends the audio inline with the transcription prompt and returns the text', async () => {
@@ -136,7 +136,7 @@ describe('transcribeWithGemini', () => {
         config: { url: base, apiKey: 'k', model: 'gemini-3.6-flash', segmentSeconds: 60 },
         audio,
         mimeType,
-        allowedAddresses: allowed,
+        transport: { allowedAddresses: allowed },
       });
     const answerWith = (text: string) => ({
       candidates: [{ finishReason: 'STOP', content: { parts: [{ text }] } }],

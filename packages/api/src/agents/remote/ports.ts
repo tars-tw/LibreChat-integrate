@@ -58,6 +58,7 @@ import type { announceReply } from '~/conversations/announce';
 import type { buildAgentScopedContext } from '../attachments';
 import type { ToolRoleGrants } from '~/tools/rolePermissions';
 import type { CheckAccessParams } from '~/middleware/access';
+import type { reportTarsApiUsage } from '~/tars/usageReport';
 import type { resolveCallerParameters } from './parameters';
 import type { maybePrewarmCodeSandbox } from '../prewarm';
 import type { ProjectGrantDeps } from '~/projects/access';
@@ -93,7 +94,12 @@ export interface RemoteToolDefinitionsParams
   > {
   agent: Pick<
     DefinitionRequest,
-    'tools' | 'model' | 'provider' | 'tool_options' | 'repositoryInstructions'
+    | 'tools'
+    | 'model'
+    | 'provider'
+    | 'tool_options'
+    | 'repositoryInstructions'
+    | 'tars_knowledge_bases'
   > & { id: string };
   agentResourceType: ResourceType.REMOTE_AGENT;
   definitionsOnly: boolean;
@@ -268,6 +274,8 @@ export interface RemoteAgentServices
   /** What the conversation writes of this turn read: the caller, retention and project. */
   readonly turn: ResponseStageInput['request'];
   publish(facts: RemoteTurnFacts): void;
+  /** TARS: hands the run's usage to pwc_tars, which no chat mirror carries for an API run. */
+  reportTarsUsage?(input: Parameters<typeof reportTarsApiUsage>[1]): void;
   /** The generated title of the conversation a Responses turn starts. Nothing when titles are off
    *  or the host generates none: the conversation is then named after its agent. */
   prepareTitle?(params: ResponseTitleParams): ResponseTitle | undefined;

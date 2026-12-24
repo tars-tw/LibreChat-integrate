@@ -46,6 +46,7 @@ import { isTemporaryTurn } from '~/conversations/retention';
 import { loadChatEndpointConfig } from '~/endpoints/config';
 import { prepareResponseTitle } from '../responses/title';
 import { buildAgentScopedContext } from '../attachments';
+import { reportTarsApiUsage } from '~/tars/usageReport';
 import { withRefusedMCP } from '../authority/readiness';
 import { createErrorResponse } from '../openai/service';
 import { checkMCPLoad, resolveMCPStrict } from './mcp';
@@ -279,6 +280,7 @@ function bindServices(
       }),
     getConfigServers: () => wiring.getConfigServers(req),
 
+    reportTarsUsage: (input) => void reportTarsApiUsage(req, input),
     loadToolDefinitions: (params) => wiring.loadToolDefinitions({ ...params, req, res }),
     loadTools: (params) => wiring.loadTools({ ...params, req, res }),
     enrichTools: (params) => wiring.enrichTools({ ...params, req }),

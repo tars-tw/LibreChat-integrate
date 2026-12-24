@@ -51,16 +51,13 @@ export async function processAudioFile({
       size: file.size,
     };
 
-    const [provider, sttSchema, allowedAddresses] = await sttService.getProviderSchema(
-      req,
-      endpoint,
-    );
+    const [provider, sttSchema, transport] = await sttService.getProviderSchema(req, endpoint);
     text = convertSpeechTranscript(
       await sttService.sttRequest(
         provider,
         sttSchema,
-        { audioBuffer, audioFile },
-        allowedAddresses,
+        { audioBuffer, audioFile, user: req.user },
+        transport,
       ),
       req.config?.speech?.stt,
     );

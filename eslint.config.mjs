@@ -836,6 +836,14 @@ export default [
     },
   },
   {
+    // **TARS LLM gateway** (`/api/agents/v1m`): serves a bare model to pwc_tars, with no saved agent,
+    // team or conversation, so it hands both functions to `agents/gateway` instead of the run setup.
+    files: ['api/server/controllers/agents/passthrough.js'],
+    rules: {
+      'no-restricted-syntax': ['error', ...tenantModelRestrictions, ...deprecatedQueryOptions],
+    },
+  },
+  {
     // **Agent runs — one setup, inside packages/api**
     // `discovery.ts` sets up the agents a run hands over to, `remote/setup.ts` hands the function to
     // `prepareAgentRun`. Anything else gets it from its caller.

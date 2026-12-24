@@ -2,9 +2,10 @@ import { createHash } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import { tarsConfigSchema } from 'librechat-data-provider';
 import type { TTarsDocumentParsingConfig } from 'librechat-data-provider';
+import type { RequestBody, ServerRequest } from '~/types';
 import type { PdfReader } from '~/files/documents/crud';
+import type { TurnCaller } from '~/agents/scope';
 import type { TarsTraceUsage } from '../trace';
-import type { ServerRequest } from '~/types';
 import { langflowServiceFetch, resolveLangflowModelName } from '../langflow/client';
 import { parseDocument } from '~/files/documents/crud';
 import { reportTarsUsage } from '../usageReport';
@@ -142,7 +143,9 @@ export function createTarsPdfReader(deps: TarsPdfReaderDeps): PdfReader {
  * off or pwc_tars is not configured. The reading acts as the request's user, runs its model
  * calls through the gateway, and is reported to pwc_tars as that user's `attachment` usage.
  */
-export function tarsPdfReaderOf(req: ServerRequest | undefined): PdfReader | undefined {
+export function tarsPdfReaderOf(
+  req: (TurnCaller & { body?: Pick<RequestBody, 'model' | 'fileTokenLimit'> }) | undefined,
+): PdfReader | undefined {
   const configured = req?.config?.config?.tars?.documentParsing;
   if (!req || !configured?.enabled || !isTarsConfigured()) {
     return undefined;

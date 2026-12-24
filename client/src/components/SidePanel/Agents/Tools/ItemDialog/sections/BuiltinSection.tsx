@@ -1,13 +1,21 @@
 import { useId } from 'react';
-import { Bot, Layers } from 'lucide-react';
 import { Radio, ChoiceCards } from '@librechat/client';
 import { useFormContext, useWatch } from 'react-hook-form';
-import { Tools, MemoryScope, ArtifactModes, AgentCapabilities } from 'librechat-data-provider';
+import { Ban, Bot, Layers, BookOpen, PencilLine } from 'lucide-react';
+import {
+  Tools,
+  MemoryScope,
+  MemoryAccess,
+  ArtifactModes,
+  AgentCapabilities,
+} from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentForm, ExtendedFile } from '~/common';
 import type { MemoryChoice } from '../../items/memory';
 import type { BuiltinId } from '../../items/types';
+import { getMemoryChoice, getMemoryFields } from '../../items/memory';
 import OrchestrationHub from '../../../Advanced/OrchestrationHub';
+import { replaceOtherArtifacts } from '../../items/mutations';
 import { useVerifyAgentToolAuth } from '~/data-provider';
 import { useAgentNativeWebSearch } from '../../hooks';
 import CodeBackground from '../../../Code/Background';

@@ -7,14 +7,15 @@ import {
   presentationMimeTypes,
 } from 'librechat-data-provider';
 import type { SpreadsheetParsing } from 'librechat-data-provider';
-import type { MistralOCRUploadResult, ServerRequest } from '~/types';
+import type { MistralOCRUploadResult } from '~/types';
+import type { TurnCaller } from '~/agents/scope';
 import { spreadsheetToText } from './spreadsheet';
 import { assertSafeZipSize } from './zipSafety';
 import { wordBinaryToText } from './doc';
 import { pdfBufferToText } from './pdf';
 import { contentToText } from './odt';
+import { pptxToText } from './pptx';
 import { docxToText } from './docx';
-import { pptxToText } from './html';
 
 type FileParseFn = (file: Express.Multer.File) => Promise<string>;
 
@@ -37,7 +38,7 @@ export async function parseDocument({
   readPdf,
 }: {
   file: Express.Multer.File;
-  req?: Pick<ServerRequest, 'config'>;
+  req?: Pick<TurnCaller, 'config'>;
   /** Reads a PDF elsewhere first; when it gives no text, the PDF's text layer is read here. */
   readPdf?: PdfReader;
 }): Promise<MistralOCRUploadResult> {
@@ -175,13 +176,6 @@ async function odtToText(file: Express.Multer.File): Promise<string> {
   return contentToText(await extractOdfContentXml(file.buffer ?? file.path));
 }
 
-/** Parses PowerPoint presentation, returns the text on each slide. */
-async function slidesToText(file: Express.Multer.File): Promise<string> {
-  const buffer = await fs.promises.readFile(file.path);
-  await assertSafeZipSize(buffer, { name: file.originalname ?? 'pptx' });
-  return pptxToText(buffer);
-}
-
 /**
  * Parses OpenDocument Presentation (.odp), one block per `<draw:page>` in deck order, matching
  * the `.pptx` output: speaker notes and shape alt text are left out, as are slides without text.
@@ -199,7 +193,7 @@ async function odpToText(file: Express.Multer.File): Promise<string> {
         .replace(/<svg:(title|desc)\b[^>]*>[\s\S]*?<\/svg:\1>/g, ''),
     );
     if (text) {
-      slides.push(`Slide ${number}:\n${text}`);
+      slides.push(`Slide ${number}\n${text}`);
     }
   }
   return slides.join('\n\n');

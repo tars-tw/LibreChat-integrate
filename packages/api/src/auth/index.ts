@@ -1,5 +1,6 @@
 export * from './ban';
 export * from './domain';
+export * from './expiry';
 export * from './authMethod';
 export { hostPortFromUrl } from './allowedAddresses';
 export * from './openid';

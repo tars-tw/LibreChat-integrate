@@ -24,6 +24,7 @@ import type { ValidationResult } from '~/files/validation';
 import type { ReachableAgent } from '~/agents/traversal';
 import type { MissingAttachmentHandler } from './utils';
 import type { TurnCaller } from '~/agents/scope';
+import type { DocumentInputFile } from './input';
 import {
   pdfPages,
   countPdfPages,
@@ -44,13 +45,16 @@ import {
   getConfiguredFileSizeLimit,
 } from './utils';
 import { usesDocumentTextFallback, encodeDocumentsWithTextFallback } from './fallback';
+import { isGeneratedFileContext } from '~/files/upload/routing';
 import { configuredRequestBudget } from '~/utils/timeouts';
 import { someReachableAgent } from '~/agents/traversal';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { DocumentValidationError } from './input';
 import { isBinaryBuffer } from '~/skills/binary';
 import { runGuardedEncode } from './memoryGuard';
 
-export class DocumentValidationError extends Error {}
+export { DocumentValidationError };
+export type { DocumentInputFile };
 
 /** Whether this agent's wire protocol carries document blocks. */
 export function supportsDocumentInput(
@@ -62,21 +66,6 @@ export function supportsDocumentInput(
     (provider === Providers.AZURE && useResponsesApi === true)
   );
 }
-
-export type DocumentInputFile = Pick<
-  IMongoFile,
-  | 'file_id'
-  | 'temp_file_id'
-  | 'filename'
-  | 'filepath'
-  | 'storageKey'
-  | 'source'
-  | 'bytes'
-  | 'type'
-  | 'metadata'
-> & {
-  context?: IMongoFile['context'];
-};
 
 /** Whether this file was produced by code execution or another tool rather than uploaded. */
 function isGeneratedFile(file: DocumentInputFile): boolean {
@@ -744,6 +733,11 @@ export async function encodeAndFormatDocuments(
     /** The other agents that read the same history: chain, handoff and added conversation. */
     recipients?: Iterable<DocumentRecipient>;
     onMissingFile?: MissingAttachmentHandler;
+    /** Request-owned content bypasses storage only for the exact file objects supplied by the caller. */
+    inlineContent?: ReadonlyMap<DocumentInputFile, string>;
+    /** Remote callers need a request error when any recipient cannot receive a submitted document. */
+    requireAll?: boolean;
+    signal?: AbortSignal;
     /** The agent's context window; sizes the text fallback's budget under `fileConfig.longFiles`. */
     contextTokens?: number | null;
   },
@@ -773,12 +767,25 @@ export async function encodeAndFormatDocuments(
   const formats = getReaderFormats(getDocumentFormat(provider, useResponsesApi, model), readers);
   /** Agents on another provider or API read the history too, so no one agent's block serves all. */
   const shared = formats.size > 1;
-  const formatBlock = (mimeType: string, content: string, filename?: string) =>
+  const formatBlock = (
+    mimeType: string,
+    content: string,
+    filename?: string,
+    isGenerated = false,
+  ) =>
     shared
-      ? formatSharedDocumentBlock(mimeType, content, filename)
-      : formatDocumentBlock(provider, mimeType, content, filename, useResponsesApi, model);
+      ? formatSharedDocumentBlock(mimeType, content, filename, isGenerated)
+      : formatDocumentBlock(
+          provider,
+          mimeType,
+          content,
+          filename,
+          useResponsesApi,
+          model,
+          isGenerated,
+        );
   const processableFiles = filterSharedDocumentFiles(
-    filterProviderDocumentFiles(provider, files, model),
+    filterProviderDocumentFiles(provider, files, model, useResponsesApi),
     formats,
   );
 

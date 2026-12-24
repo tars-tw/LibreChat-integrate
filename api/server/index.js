@@ -414,8 +414,14 @@ const startServer = async () => {
     additionalSkills: getDeploymentPluginSkills(),
   });
   initializeGitHubSkillSync(appConfig);
-  startSkillDeletionSweep(appConfig.skillDeletion);
-  startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
+  const skillDeletionSweep = startSkillDeletionSweep(appConfig.skillDeletion);
+  registerShutdownTask('skill deletion sweep', skillDeletionSweep.stop, { phase: 'pre-drain' });
+  const artifactSweep = startArtifactSweep(appConfig);
+  registerShutdownTask('artifact sweep', artifactSweep.stop, { phase: 'pre-drain' });
+  const marketplaceJobs = startMarketplaceJobs(appConfig.config);
+  registerShutdownTask('marketplace jobs', marketplaceJobs.stop, { phase: 'pre-drain' });
+  const expiredFileSweep = startExpiredFileSweep({ appConfig, loadAppConfig: getAppConfig });
+  registerShutdownTask('file sweeps', expiredFileSweep.stop, { phase: 'pre-drain' });
   tarsSharing.start(appConfig);
   /** TARS: resend chat mirrors and usage reports that failed while pwc_tars was unreachable. */
   startTarsOutbox(appConfig);
@@ -534,6 +540,7 @@ const startServer = async () => {
   app.use('/api/agents/chat', agentStartupIngressMiddleware);
   app.use(metricsMiddleware);
   app.use(noIndex);
+  app.use('/share/artifact', publicPageHeaders);
   /** Signed provider deliveries: before every body parser, since the signature covers the raw body. */
   app.use('/api/agents/events/in', routes.ingress);
   /** The LLM gateway relays whole prompts from pwc_tars — a table task's map

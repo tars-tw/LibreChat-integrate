@@ -94,15 +94,13 @@ function TraceDialogPanel({
     if (query.isError) {
       const info = traceErrorInfo(query.error);
       return info.kind === 'message_not_found' ? (
-        <EmptyState icon={FileSearch} description={localize('com_ui_tars_audit_trace_not_found')} />
+        <EmptyState icon={FileSearch} title={localize('com_ui_tars_audit_trace_not_found')} />
       ) : (
         <TraceErrorAlert info={info} context={messageId} onRetry={() => query.refetch()} />
       );
     }
     if (!query.data?.trace?.length) {
-      return (
-        <EmptyState icon={FileSearch} description={localize('com_ui_tars_audit_trace_no_data')} />
-      );
+      return <EmptyState icon={FileSearch} title={localize('com_ui_tars_audit_trace_no_data')} />;
     }
     /** TraceView summarizes the trace before its own boundary renders; this one catches that. */
     return (

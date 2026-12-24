@@ -252,10 +252,17 @@ router.get('/knowledge-bases/:id/file-systems', async (req, res) => {
 
 const folderOf = (req) => (typeof req.query.folder === 'string' ? req.query.folder : '');
 
+/** The update dates a query or body names; pwc_tars checks the format and order. */
+const modifiedRangeOf = ({ modifiedFrom, modifiedTo } = {}) => ({
+  modifiedFrom: typeof modifiedFrom === 'string' ? modifiedFrom : undefined,
+  modifiedTo: typeof modifiedTo === 'string' ? modifiedTo : undefined,
+});
+
 /**
  * @route GET /api/tars/knowledge-bases/:id/file-systems/:fsId/files
  * @desc The files of one folder of the group (`?folder=`), for the import picker;
- *       past MAX_FILES_LIMIT only how many were found.
+ *       past MAX_FILES_LIMIT only how many were found. `?modifiedFrom=&modifiedTo=`
+ *       counts only files updated on those days.
  * @access 知識庫清單 (kb.list) or pwc_tars admin
  */
 router.get('/knowledge-bases/:id/file-systems/:fsId/files', async (req, res) => {
@@ -264,7 +271,7 @@ router.get('/knowledge-bases/:id/file-systems/:fsId/files', async (req, res) => 
       req.user.tarsId,
       req.params.id,
       req.params.fsId,
-      folderOf(req),
+      { folder: folderOf(req), ...modifiedRangeOf(req.query) },
     );
     return res.json(listing);
   } catch (error) {
@@ -339,6 +346,7 @@ router.post('/knowledge-bases/:id/file-systems/:fsId', async (req, res) => {
         typeof existingAssociationId === 'string' ? existingAssociationId : undefined,
       dataSecurityLevelId:
         typeof dataSecurityLevelId === 'string' ? dataSecurityLevelId : undefined,
+      ...modifiedRangeOf(req.body),
     });
     return res.status(201).json({ success: true, background });
   } catch (error) {
@@ -350,7 +358,8 @@ router.post('/knowledge-bases/:id/file-systems/:fsId', async (req, res) => {
 /**
  * @route POST /api/tars/knowledge-bases/:id/file-systems/:fsId/refresh
  * @desc Sync a document group with its file server and report what changed;
- *       `syncAll` switches a selected-files group to sync everything.
+ *       `syncAll` switches a selected-files group to sync everything, and
+ *       `modifiedFrom` / `modifiedTo` change its update dates.
  * @access 知識庫清單 (kb.list) or pwc_tars admin
  */
 router.post('/knowledge-bases/:id/file-systems/:fsId/refresh', async (req, res) => {
@@ -365,6 +374,7 @@ router.post('/knowledge-bases/:id/file-systems/:fsId/refresh', async (req, res) 
         chunkSize: chunkSize != null ? Number(chunkSize) : undefined,
         overlap: overlap != null ? Number(overlap) : undefined,
         syncAll: syncAll === true,
+        ...modifiedRangeOf(req.body),
       },
     );
     return res.json(result);

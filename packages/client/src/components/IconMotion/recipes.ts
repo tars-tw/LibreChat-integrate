@@ -66,63 +66,7 @@ export const recipes: Readonly<Record<string, readonly Part[]>> = {
     pulse(p(2), 'translateY(3px)', undefined, [0, 0.8]),
     pulse(p(1), 'scaleY(0.92)', '10px 22px', [0.24, 1]),
   ],
-  paperclip: [pose(':scope > path', ['none', 'translate(-0.8px, 0.8px) rotate(-12deg)', 'none'])],
-  'chart-no-axes-column-increasing': [
-    pose(p(1), ['scaleY(1)', 'scaleY(0.65)', 'scaleY(1)'], '12px 20px'),
-    pose(p(2), ['scaleY(1)', 'scaleY(0.8)', 'scaleY(1)'], '12px 20px'),
-  ],
-  'chart-column': [
-    pose(p(2), ['scaleY(1)', 'scaleY(0.6)', 'scaleY(1)'], '18px 17px'),
-    pose(p(3), ['scaleY(1)', 'scaleY(0.8)', 'scaleY(1)'], '13px 17px'),
-    pose(p(4), ['scaleY(1)', 'scaleY(1.3)', 'scaleY(1)'], '8px 17px'),
-  ],
-  bookmark: [
-    {
-      selector: ':scope > path',
-      origin: '12px 3px',
-      duration: 720,
-      frames: [
-        { transform: 'scaleY(1)', offset: 0 },
-        { transform: 'scaleY(0.84)', offset: 0.36 },
-        { transform: 'scaleY(1.05)', offset: 0.76 },
-        { transform: 'scaleY(1)', offset: 1 },
-      ],
-    },
-  ],
-  'sliders-horizontal': [
-    pose(p(7), ['none', 'translateX(-3px)', 'none']),
-    pose(p(1), ['scaleX(1)', 'scaleX(1.4286)', 'scaleX(1)'], '21px 4px'),
-    pose(p(2), ['scaleX(1)', 'scaleX(0.5714)', 'scaleX(1)'], '3px 4px'),
-    pose(p(8), ['none', 'translateX(4px)', 'none']),
-    pose(p(3), ['scaleX(1)', 'scaleX(0.5556)', 'scaleX(1)'], '21px 12px'),
-    pose(p(4), ['scaleX(1)', 'scaleX(1.8)', 'scaleX(1)'], '3px 12px'),
-    pose(p(9), ['none', 'translateX(-2px)', 'none']),
-    pose(p(5), ['scaleX(1)', 'scaleX(1.4)', 'scaleX(1)'], '21px 20px'),
-    pose(p(6), ['scaleX(1)', 'scaleX(0.7778)', 'scaleX(1)'], '3px 20px'),
-  ],
-  // One shot: slide out on the owner's spring, then spring back so the icon ends as it rests.
-  folders: [
-    {
-      selector: p(1),
-      duration: 1000,
-      frames: [
-        { transform: 'translate(0px, 0px)', easing: foldersSpring },
-        { transform: 'translate(-2px, 2px)', easing: foldersSpring },
-        { transform: 'translate(0px, 0px)' },
-      ],
-    },
-    {
-      selector: p(2),
-      origin: '10px 14.5px',
-      duration: 1000,
-      frames: [
-        { transform: 'translate(0px, 0px) scale(1)', opacity: 1, easing: foldersSpring },
-        { transform: 'translate(2px, -2px) scale(0.9)', opacity: 0, easing: foldersSpring },
-        { transform: 'translate(0px, 0px) scale(1)', opacity: 1 },
-      ],
-    },
-  ],
-  // A relay: the first node hands off, the connector dims while the signal crosses, the second node takes it.
+  paperclip: [pulse(':scope > path', 'translate(-0.8px, 0.8px) rotate(-12deg)')],
   workflow: [
     pulse(p(1), 'scale(1.25)', '7px 7px', [0, 0.7]),
     pulse(p(3), 'scale(1.25)', '17px 17px', [0.3, 1]),

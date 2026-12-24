@@ -13,13 +13,17 @@ const {
   resolveConfigSecret,
   getValidatedLanguageCode,
   prepareOpenAISTTRequest,
+  getSpeechTransport,
+  applySpeechTransport,
   resolveTarsSchemaApiKey,
   convertSpeechTranscript,
   transcribeWithGemini,
-  applySSRFSafeAgentIfDirect,
   contentFilterBlockResponse,
   contentFilterUninspectableResponse,
   getBlockedUninspectableFileField,
+  getBlockedUninspectableSTTErrorField,
+  handleSTTServiceError,
+  removeStagedUpload,
   decryptTarsFileInPlaceIfNeeded,
   isTarsFileDecryptionError,
 } = require('@librechat/api');
@@ -159,7 +163,11 @@ class STTService {
 
     const [provider, schema] = resolved;
     logger.debug(`[STT] Using provider "${provider}" for endpoint "${endpoint ?? '(none)'}"`);
-    return [provider, await resolveTarsSchemaApiKey(schema), sttSchema.allowedAddresses];
+    return [
+      provider,
+      await resolveTarsSchemaApiKey(schema),
+      getSpeechTransport(appConfig, 'stt', provider),
+    ];
   }
 
   /**
@@ -273,7 +281,7 @@ class STTService {
         config: sttSchema,
         audio: audioBuffer,
         mimeType: audioFile.mimetype,
-        allowedAddresses,
+        transport,
       });
     }
     const strategy = this.providerStrategies[provider];
@@ -368,8 +376,8 @@ class STTService {
           await this.sttRequest(
             provider,
             sttSchema,
-            { audioBuffer, audioFile, language },
-            allowedAddresses,
+            { audioBuffer, audioFile, language, user: req.user },
+            transport,
             configuredRequestBudget(req.config, 'speechMs'),
           ),
           req.config?.speech?.stt,
@@ -404,11 +412,7 @@ class STTService {
         res.status(error.userErrorStatusCode).json({ message: error.message });
         return;
       }
-      logger.error(
-        '[STT] An error occurred while processing the audio:',
-        getSafeErrorMetadata(error),
-      );
-      res.sendStatus(500);
+      handleSTTServiceError(error, res);
     } finally {
       try {
         await removeStagedUpload(req.file.path);

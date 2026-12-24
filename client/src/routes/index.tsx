@@ -97,12 +97,6 @@ const loadEventsRedirect = () =>
     Component: m.EventsRedirect,
   }));
 
-/** The embedded shared view draws the transcript, so it stays off the boot path like the search route. */
-const loadEmbeddedShare = () =>
-  importWithRecovery(() => import('~/components/Share/ShareView')).then((m) => ({
-    Component: () => <m.default embedded />,
-  }));
-
 const loadArtifact = () =>
   importWithRecovery(() => import('./Artifact')).then((m) => ({ Component: m.default }));
 
@@ -111,13 +105,19 @@ const loadLibrary = () =>
     Component: m.default,
   }));
 
+/** The embedded shared view draws the transcript, so it stays off the boot path like the search route. */
+const loadEmbeddedShare = () =>
+  importWithRecovery(() => import('~/components/Share/ShareView')).then((m) => ({
+    Component: () => <m.default embedded />,
+  }));
+
 const loadSearch = () =>
   importWithRecovery(() => import('./Search')).then((m) => ({ Component: m.default }));
 
 /** Chooses between Marketplace v2 and the v1 page by the startup flag, so every
  *  `/workspace/marketplace` address has one owner. */
 const loadMarketplace = () =>
-  importWithRecovery(() => import('./Marketplace')).then((m) => ({ Component: m.default }));
+  importWithRecovery(() => import('./MarketplaceV2')).then((m) => ({ Component: m.default }));
 const loadKnowledgeBasesView = () =>
   import('~/components/Admin/Tars/Knowledge').then((m) => ({
     Component: m.KnowledgeView,
@@ -295,18 +295,18 @@ export const router = createBrowserRouter(
       errorElement: <RouteErrorBoundary />,
     },
     {
-      // Must match TARS_MCP_OAUTH_CALLBACK_PATH in packages/api (the redirect URI pwc_tars allows)
-      path: 'tars/mcp/oauth/callback',
-      lazy: loadTarsMcpOAuthCallback,
-      errorElement: <RouteErrorBoundary />,
-    },
-    {
       /** A public link of an artifact. Outside sign-in, like a shared chat. */
       path: 'share/artifact/:linkId',
       lazy: () =>
         importWithRecovery(() => import('~/components/Exhibit/public/Page')).then((m) => ({
           Component: m.default,
         })),
+      errorElement: <RouteErrorBoundary />,
+    },
+    {
+      // Must match TARS_MCP_OAUTH_CALLBACK_PATH in packages/api (the redirect URI pwc_tars allows)
+      path: 'tars/mcp/oauth/callback',
+      lazy: loadTarsMcpOAuthCallback,
       errorElement: <RouteErrorBoundary />,
     },
     {
@@ -380,6 +380,18 @@ export const router = createBrowserRouter(
             dashboardRoutes,
             codeSetupRoute,
             {
+              /** Fills the window like a shared link, so it sits outside the app's layout. */
+              path: 'workspace/projects/:projectId/chats/:chatId',
+              lazy: loadProjectChat,
+            },
+            {
+              path: 'background-sign-in',
+              lazy: () =>
+                importWithRecovery(() => import('./BackgroundSignInRoute')).then((m) => ({
+                  Component: m.default,
+                })),
+            },
+            {
               path: '/',
               element: <Root />,
               children: [
@@ -396,6 +408,14 @@ export const router = createBrowserRouter(
                   lazy: loadSearch,
                 },
                 {
+                  path: 'a/:artifactId',
+                  lazy: loadArtifact,
+                },
+                {
+                  path: 'workspace/artifacts',
+                  lazy: loadLibrary,
+                },
+                {
                   path: 'workspace/projects',
                   lazy: loadProjectsView,
                 },
@@ -410,6 +430,22 @@ export const router = createBrowserRouter(
                 {
                   path: 'workspace/marketplace',
                   lazy: loadMarketplace,
+                },
+                {
+                  path: 'workspace/marketplace/l/:slug',
+                  lazy: loadMarketplace,
+                },
+                {
+                  path: 'workspace/marketplace/v2',
+                  element: <Moved to="/workspace/marketplace" />,
+                },
+                {
+                  path: 'workspace/marketplace/v2/l/:slug',
+                  element: <Moved to="/workspace/marketplace/l/:slug" />,
+                },
+                {
+                  path: 'workspace/marketplace/v2/review',
+                  element: <Moved to="/workspace/marketplace/review" />,
                 },
                 {
                   path: 'workspace/marketplace/:category',

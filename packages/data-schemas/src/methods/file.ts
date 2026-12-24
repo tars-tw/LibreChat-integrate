@@ -30,10 +30,12 @@ import type {
   DeleteFilesOptions,
   DeleteFilesResult,
 } from '~/types/file';
+import type { IChatProject, IChatProjectDocument, ProjectFileRef } from '~/types';
 import type { FileLibraryFilter, FileLibraryMethods } from './fileLibrary';
 import type { ReleaseResult } from './retentionFiles';
 import { buildCursorPredicate, decodeFileCursor, encodeFileCursor } from './fileCursor';
 import { buildFileLibraryClauses, createFileLibraryMethods } from './fileLibrary';
+import { matchProjectFiles, projectFileRefs } from '~/utils/projectFiles';
 import { fileContentUpdate, writesFileContent } from './fileContent';
 import { tenantSafeBulkWrite } from '~/utils/tenantBulkWrite';
 import { escapeRegExp, matchStoredURL } from '~/utils/string';

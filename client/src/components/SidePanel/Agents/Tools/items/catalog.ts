@@ -38,6 +38,8 @@ export interface BuildCatalogInputs {
     fileSearch: boolean;
     /** `AGENTS.CREATE`, which the Agent Builder card needs on top of its capability. */
     agentBuilder: boolean;
+    /** `ARTIFACTS.USE`, which the artifact library card needs on top of its capability. */
+    artifacts: boolean;
     ragAgent?: boolean;
     sqlAgent?: boolean;
     chartAgent?: boolean;

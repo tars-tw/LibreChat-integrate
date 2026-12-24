@@ -171,7 +171,7 @@ interface UsageHelpers {
  */
 export function createRemoteUsageSettlement(
   { runId, agent, principal, conversationId, setup, logPrefix }: RemoteRunStep,
-  { appConfig }: Pick<RemoteAgentServices, 'appConfig'>,
+  { appConfig, reportTarsUsage }: Pick<RemoteAgentServices, 'appConfig' | 'reportTarsUsage'>,
   { db }: Pick<RemoteAgentDeps, 'db'>,
   helpers: UsageHelpers = {
     getBalanceConfig,
@@ -230,6 +230,15 @@ export function createRemoteUsageSettlement(
       );
     } catch (error) {
       logger.error(`${logPrefix} Error recording usage:`, helpers.getSafeErrorMetadata(error));
+    } finally {
+      /** TARS: pwc_tars meters the run whether or not it could be billed here. */
+      reportTarsUsage?.({
+        messageId: runId,
+        conversationId,
+        model: charge.model,
+        agent,
+        collectedUsage,
+      });
     }
   };
 }

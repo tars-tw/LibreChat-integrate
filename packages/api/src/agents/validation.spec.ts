@@ -1039,6 +1039,25 @@ describe('agent tool-option safety limits', () => {
   });
 });
 
+describe('bindViolationReporter', () => {
+  it('logs a violation against the request and response it was bound to', async () => {
+    const req = {} as Request<unknown, unknown, unknown>;
+    const res = {} as Response;
+    const logViolation = jest.fn().mockResolvedValue(undefined);
+    const report = bindViolationReporter(req, res, logViolation);
+
+    await report('illegal_model_request', { model: 'gpt-5' }, 2);
+
+    expect(logViolation).toHaveBeenCalledWith(
+      req,
+      res,
+      'illegal_model_request',
+      { model: 'gpt-5' },
+      2,
+    );
+  });
+});
+
 describe('agent TARS knowledge-base picks', () => {
   it('keeps the picks per switch on create and update', () => {
     const picks = {

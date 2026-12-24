@@ -16,7 +16,6 @@ import {
   BarChart3,
   FileOutput,
   FolderSearch,
-  WandSparkles,
   SquareChevronRight,
 } from 'lucide-react';
 import {
@@ -27,6 +26,7 @@ import {
   PermissionTypes,
   hasPermissions,
   SkillsScope,
+  resolveAppUrl,
   tarsPluginToolName,
   isEphemeralAgentId,
   defaultAgentCapabilities,
@@ -713,8 +713,6 @@ export default function usePaletteEntries({
           }
           toggleServerSelection?.(server.serverName);
         };
-        /* A ready server keeps its per-user variables editable: the
-           palette row carries the Configure action the replaced menu had. */
         const credentialsStatus = tarsMcpTools?.getCredentialsStatus(server.serverName);
         const credentialsMode: PaletteMode | undefined =
           credentialsStatus == null || tarsMcpTools == null
@@ -743,6 +741,8 @@ export default function usePaletteEntries({
         }));
         const withCredentials = (modes?: PaletteMode[]) =>
           credentialsMode == null ? modes : [...(modes ?? []), credentialsMode];
+        /* Per-user variables stay editable in every settled state: a selected server
+           that rejects its saved credentials can only be deselected by the row itself. */
         const getServerModes = (): PaletteMode[] | undefined => {
           const action = statusProps && getMCPServerAction(statusProps);
           if (action === 'cancel') {
@@ -819,7 +819,7 @@ export default function usePaletteEntries({
             toolCount > 0
               ? localize('com_ui_tars_mcp_enable_hint_count', { count: toolCount })
               : localize('com_ui_tars_mcp_enable_hint'),
-          icon: <MCPIcon className="h-4 w-4" aria-hidden="true" />,
+          icon: <SectionIcons.mcp className="h-4 w-4" aria-hidden="true" />,
           section: 'mcp',
           active: false,
           pinned: false,

@@ -91,9 +91,11 @@ export default function Integrations() {
   const { user } = useAuthContext();
   const { data: startupConfig } = useGetStartupConfig();
   const { agentsConfig, endpointsConfig } = useGetAgentsConfig();
+  /** TARS keeps Langfuse out of the user's settings. */
   const showLangfuse =
-    startupConfig?.langfuseConnectionAccess === true ||
-    startupConfig?.langfusePromptSyncAccess === true;
+    startupConfig?.tarsAuth !== true &&
+    (startupConfig?.langfuseConnectionAccess === true ||
+      startupConfig?.langfusePromptSyncAccess === true);
   const {
     data: langfuse,
     isInitialLoading: loadingLangfuse,

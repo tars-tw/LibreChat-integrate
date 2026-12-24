@@ -41,6 +41,8 @@ const CodeBlock: React.FC<CodeBlockProps> = ({
   const codeBarRef = useRef<HTMLDivElement>(null);
   const [isHovered, setIsHovered] = useState(false);
   const [isCodeBarVisible, setIsCodeBarVisible] = useState(true);
+  const [isWrapped, setIsWrapped] = useState(false);
+  const handleWrap = useCallback(() => setIsWrapped((wrapped) => !wrapped), []);
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
   const [lineCount, setLineCount] = useState(0);
   const bodyId = useId();

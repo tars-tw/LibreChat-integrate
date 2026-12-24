@@ -106,6 +106,7 @@ import { answersWithConfiguredModel } from '../sdk';
 import { collectTurnSkills } from '../skillFiles';
 import { admitRemoteAgentRun } from './admission';
 import { applyContextToAgent } from '../context';
+import { signVertexToolCalls } from '../vertex';
 import { setUpRemoteAgentRun } from './setup';
 import { getModelEndUsage } from '../usage';
 import { buildRunToolSet } from '../tools';
@@ -668,6 +669,7 @@ export async function runRemoteResponse(
         agentDefinitions: primaryConfig.toolDefinitions,
         serverDefinitions: modelBoundAgents.flatMap((runAgent) => runAgent.toolDefinitions ?? []),
         responseId,
+        provider: primaryConfig.provider,
       });
       if (clientTools.error != null) {
         return output.error(400, clientTools.error, 'invalid_request');
@@ -738,6 +740,9 @@ export async function runRemoteResponse(
         appConfig: { ...filterConfig, endpoints: appConfig?.endpoints },
         summarizationConfig: appConfig?.summarization,
       });
+      /** TARS: a replayed tool call on Gemini 3+ on Vertex AI needs a signature the caller cannot
+       *  send. */
+      signVertexToolCalls(formattedMessages, primaryConfig.provider, primaryConfig.model);
 
       const aggregator = isStreaming ? null : helpers.createResponseAggregator();
       responseRuntime.seedAggregator(aggregator);

@@ -382,7 +382,16 @@ export default function ChatRoute() {
       if (specPreset) {
         return specPreset;
       }
-      return withoutSavedAgent(storedSelection, startupConfig?.tarsAuth === true);
+      const stored = withoutSavedAgent(storedSelection, startupConfig?.tarsAuth === true);
+      if (
+        stored?.endpoint &&
+        stored.model &&
+        !stored.spec &&
+        endpointsQuery.data?.[stored.endpoint]?.type === EModelEndpoint.custom
+      ) {
+        return { ...stored, model: undefined, [rememberedModel]: stored.model };
+      }
+      return stored;
     };
 
     if (isNewConvo && endpointsQuery.data) {

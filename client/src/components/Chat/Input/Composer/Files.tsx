@@ -3,7 +3,6 @@ import { useAtom } from 'jotai';
 import { Eye, Search } from 'lucide-react';
 import { getPreviewKind } from '@librechat/chat';
 import { apiBaseUrl, fileOriginOf, isFileOrigin } from 'librechat-data-provider';
-import { Button, IconButton, Spinner, useToastContext } from '@librechat/client';
 import { FilePreview, getFileType, DialogImage } from '@librechat/chat/components';
 import { EmptyState, Button, IconButton, Spinner, useToastContext } from '@librechat/client';
 import type { TFile, FileCatalogView } from 'librechat-data-provider';

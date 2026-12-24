@@ -32,6 +32,10 @@ const {
   resolveDownloadPath,
   renderOfficePreview,
   prepareResultToolCallPreviews,
+  createBaseConfigMiddleware,
+  createSlotLimiter,
+  limiterCache,
+  removePorts,
   listSharedWithMe,
 } = require('@librechat/api');
 const {
@@ -40,7 +44,7 @@ const {
   tenantStorage,
   createChatExpirationDate,
 } = require('@librechat/data-schemas');
-const { PermissionTypes, Permissions } = require('librechat-data-provider');
+const { FileSources, PermissionTypes, Permissions } = require('librechat-data-provider');
 const db = require('~/models');
 const {
   getFiles,
@@ -61,6 +65,7 @@ const {
   getSharedLinksByIds,
   findUsers,
 } = db;
+const { slotHandlers, chatArtifacts, chatArtifactHandlers } = require('~/server/services/Exhibits');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { cleanFileName, getContentDisposition } = require('~/server/utils/files');
 const canAccessSharedLink = require('~/server/middleware/canAccessSharedLink');

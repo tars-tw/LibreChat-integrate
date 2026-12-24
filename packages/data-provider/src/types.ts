@@ -22,11 +22,6 @@ import type {
   CodeWorkspaceOperation,
   CodeWorkspaceSelection,
 } from './code/workspace';
-import type {
-  CodeEnvironmentUserConfigSchema,
-  CodeEnvironmentUserSettings,
-  TAgentsEndpoint,
-} from './config';
 import type { TTarsRagSelection, TTarsReplayMemory } from './types/tars';
 import type { BalanceRefillMode, RefillIntervalUnit } from './balance';
 import type { StatefulCodeEnvironment } from './stateful-code';
@@ -42,6 +37,7 @@ export * from './schemas';
 export * from './types/subagents';
 export * from './types/background';
 export * from './types/pullRequest';
+export * from './types/backgroundSignIn';
 export * from './types/tars';
 export * from './types/notification';
 
@@ -875,6 +871,8 @@ export type TConfig = {
   disableBuilder?: boolean;
   retrievalModels?: string[];
   capabilities?: string[];
+  /** `endpoints.agents.defaultDeferLoading`: added MCP tools start deferred. */
+  defaultDeferLoading?: boolean;
   hiddenTools?: TAgentsEndpoint['hiddenTools'];
   hideInstructionsSource?: TAgentsEndpoint['hideInstructionsSource'];
   statefulCodeSessions?: {
@@ -1798,6 +1796,17 @@ export type TLangfusePromptSyncResult = {
   complete?: boolean;
 };
 
+export type ConversationImportJob = {
+  id: string;
+  state: 'inspecting' | 'ready' | 'importing' | 'cancelling' | 'cancelled' | 'completed' | 'failed';
+  format?: ConversationExportFormat;
+  total: number;
+  imported: number;
+  skipped: number;
+  error?: 'invalid' | 'limit' | 'blocked' | 'expired' | 'failed';
+};
+
+export type ConversationImportAction = 'confirm' | 'cancel' | 'dismiss';
 export type {
   TTarsDecryptAuthType,
   TTarsDecryptCaInfo,

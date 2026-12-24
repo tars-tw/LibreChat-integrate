@@ -2,7 +2,7 @@ import '@testing-library/jest-dom/extend-expect';
 import userEvent from '@testing-library/user-event';
 import { useForm, FormProvider, useWatch } from 'react-hook-form';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { MemoryScope, ArtifactModes } from 'librechat-data-provider';
+import { MemoryScope, MemoryAccess, ArtifactModes } from 'librechat-data-provider';
 import type { TTarsChatKnowledgeBase, TTarsAgentKnowledgeBases } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import type { AgentForm } from '~/common';
@@ -45,10 +45,13 @@ jest.mock('../../../Code/Files', () => ({ __esModule: true, default: () => <div 
 
 function ScopeProbe() {
   const value = useWatch<AgentForm>({ name: 'memory_scope' });
+  const access = useWatch<AgentForm>({ name: 'memory_access' });
+  const tool = useWatch<AgentForm>({ name: 'memory' as never });
   const picks = useWatch<AgentForm>({ name: 'tars_knowledge_bases' });
   return (
     <>
       <span data-testid="scope">{String(value)}</span>
+      <span data-testid="access">{`${String(tool)} ${String(access)}`}</span>
       <span data-testid="picks">{JSON.stringify(picks ?? null)}</span>
     </>
   );

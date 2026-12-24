@@ -119,6 +119,14 @@ const {
   createScheduleDispatch,
   createFixedOccurrenceWriter,
   toEphemeralRun,
+  isTriggered,
+  readTurnKind,
+  isManualFire,
+  readEventBinding,
+  readChatTurnState,
+  updateChatTurnState,
+  isConcurrencyExempt,
+  bindViolationReporter,
 } = require('@librechat/api');
 const { disposeClient } = require('~/server/cleanup');
 const {

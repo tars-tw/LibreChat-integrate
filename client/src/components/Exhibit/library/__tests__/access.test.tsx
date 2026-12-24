@@ -40,6 +40,8 @@ const read = (use: boolean | null) => {
     logout: jest.fn(),
     completeAuthentication: jest.fn(),
     setError: jest.fn(),
+    tarsLicenseStatus: undefined,
+    setTarsLicenseStatus: jest.fn(),
     roles: use === null ? {} : { [SystemRoles.USER]: granted(use) },
   };
   const wrapper = ({ children }: { children: ReactNode }) => (

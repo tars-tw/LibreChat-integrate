@@ -13,6 +13,7 @@ import {
   COLLAPSED_WIDTH,
   PANEL_FORCE_CLOSE_VIEW_IDS,
 } from './constants';
+import { useAskBeforePanelSwitch, leaveGuardAtom } from '~/components/Workspace/Page/guard';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
 import { useActivePanel, resolveActivePanel, DEFAULT_PANEL } from '~/Providers';
 import AgentMarketplaceButton from '~/components/Nav/AgentMarketplaceButton';
@@ -30,6 +31,7 @@ import { withBasePath } from '~/utils/redirect';
 import Logo from '~/components/Brand/Logo';
 import { useLocalize } from '~/hooks';
 import './navigation.css';
+import { MARKETPLACE_PATH, isPagePath } from '~/components/Workspace/paths';
 import { workspacePanel } from '~/components/Workspace/presentation';
 
 const AccountSettings = lazyWithRecovery(() => import('~/components/Nav/AccountSettings'));
@@ -218,6 +220,8 @@ function ExpandedPanel({
   const effectiveActive = resolveActivePanel(active, links);
   const viewId = routeViewId(location.pathname);
   const isForcedClosedView = viewId != null && PANEL_FORCE_CLOSE_VIEW_IDS.has(viewId);
+  /** The marketplace entry marks itself there, so no panel entry is current alongside it. */
+  const isMarketplaceRoute = isPagePath(location.pathname, MARKETPLACE_PATH);
   const hasAgentsLink = links.some((link) => link.id === EModelEndpoint.agents);
   const { coreReady, parametersReady, mcpReady } = useRailReadiness({
     workspace,
@@ -319,15 +323,22 @@ function ExpandedPanel({
       />
       {coreReady ? (
         <>
-          <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-x-hidden overflow-y-auto">
+          {/* A scroll container clips what its rows draw outside themselves, so it reaches into
+              the rail's padding to leave room for their focus rings without moving them. */}
+          <div className="-mx-2 -my-1.5 flex min-h-0 flex-1 scroll-py-1.5 flex-col gap-1 overflow-x-hidden overflow-y-auto px-2 py-1.5">
             <AgentMarketplaceButton layout={showLabels ? 'labels' : 'icon'} />
             {visibleLinks.map((link) => (
               <NavIconButton
                 key={link.id}
                 link={link}
-                /* On a page that claims the whole surface its row is the active one; elsewhere
-                   the open panel's row is, the Insights panel included. */
-                isActive={isForcedClosedView ? link.id === viewId : link.id === selectedPanel}
+                /* On a page that claims the whole surface its row is the active one, and on a
+                   marketplace page none is; elsewhere the open panel's row is, the Insights
+                   panel included. */
+                isActive={
+                  isForcedClosedView
+                    ? link.id === viewId
+                    : !isMarketplaceRoute && link.id === selectedPanel
+                }
                 expanded={expanded ?? true}
                 setActive={setActive}
                 onExpand={onExpand}

@@ -183,10 +183,10 @@ export default function ToolCall({
        *  above, so re-parsing it would classify an MCP function that happens to
        *  share a built-in's name (`read_file`, `set_memory`) as that native
        *  tool and show, and announce, an unrelated label. */
-      isMCPToolCall || clientToolCall
+      title != null || isMCPToolCall || clientToolCall
         ? function_name
         : getToolDisplayLabel(function_name, localize, mcpServerNames, pluginLabels),
-    [function_name, isMCPToolCall, clientToolCall, localize, mcpServerNames, pluginLabels],
+    [function_name, title, isMCPToolCall, clientToolCall, localize, mcpServerNames, pluginLabels],
   );
   const mcpIconUrl = isMCPToolCall ? iconUrlForServer(mcpServerName) : undefined;
 
@@ -430,7 +430,17 @@ export default function ToolCall({
       return localize('com_ui_via_server', { 0: domain });
     }
     return undefined;
-  }, [phase, output, isMCPToolCall, mcpServerName, pluginLabels, domain, localize]);
+  }, [
+    phase,
+    output,
+    title,
+    ownSubtitle,
+    isMCPToolCall,
+    mcpServerName,
+    pluginLabels,
+    domain,
+    localize,
+  ]);
 
   /** Model-authored live label, streamed as the first args key (injected by
    *  the `tool_intents` capability); persists as the settled label.

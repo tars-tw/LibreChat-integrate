@@ -154,8 +154,10 @@ describe('computeToggleAction — pwc_tars builtin', () => {
   });
 });
 
-describe.each(['ask_user_question', 'agent_builder'])('computeToggleAction — %s builtin', (id) => {
-  const item = { kind: 'builtin', id, iconKey: id, name: 'name', description: 'description' };
+describe.each(['ask_user_question', 'agent_builder', 'artifact_tools'])(
+  'computeToggleAction — %s builtin',
+  (id) => {
+    const item = { kind: 'builtin', id, iconKey: id, name: 'name', description: 'description' };
 
     test('toggles agent.tools, never a capability field', () => {
       expect(computeToggleAction(item as never, { selected: false })).toEqual({

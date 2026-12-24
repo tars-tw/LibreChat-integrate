@@ -9,6 +9,7 @@ let mockConversation: Record<string, unknown> | null = null;
 let mockAgentsMap: Record<string, any> | undefined;
 let mockInterfaceConfig: Record<string, unknown> = {};
 let mockModelSpec: Record<string, unknown> | undefined;
+let mockUser: { name?: string } | undefined;
 /** The startup query's state when a test needs it before the config answers or after it fails. */
 let mockStartupQuery: { data?: Record<string, unknown>; isError?: boolean } | undefined;
 let mockDomains: Array<{ id: number; name: string; description?: string | null }> = [];

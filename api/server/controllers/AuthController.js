@@ -214,6 +214,7 @@ const refreshLocalSession = createLocalRefreshHandler({
   getAppConfig,
   userProjection: AUTH_REFRESH_USER_PROJECTION,
   getUserById: withTarsAdminMenuKeys(getUserById),
+  isBanned: accountIsBanned,
   findSession,
   generateToken,
   generateRefreshToken,

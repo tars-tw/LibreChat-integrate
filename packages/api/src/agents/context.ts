@@ -186,7 +186,7 @@ export async function applyContextToAgent({
   agent: AgentWithTools;
   runContext?: AgentRunContext;
   mcpManager: MCPManager;
-  ephemeralAgent?: TEphemeralAgent;
+  ephemeralAgent?: TEphemeralAgent | null;
   agentId?: string;
   logger?: Logger;
   configServers?: Record<string, ParsedServerConfig>;

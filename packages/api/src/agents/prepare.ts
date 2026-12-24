@@ -38,7 +38,12 @@ export interface AgentToolLoad
   signal: AbortSignal;
   agent: Pick<
     LoadToolsInput,
-    'tools' | 'model' | 'provider' | 'tool_options' | 'repositoryInstructions'
+    | 'tools'
+    | 'model'
+    | 'provider'
+    | 'tool_options'
+    | 'repositoryInstructions'
+    | 'tars_knowledge_bases'
   > & { id: string };
 }
 
@@ -139,12 +144,21 @@ export function createToolLoader(
     tool_resources,
     repositoryInstructions,
     prefetchRepositoryInstructions,
+    tars_knowledge_bases,
     requestBody,
     codeExecutionContext,
     attachedEnvironmentOptOut,
     accessibleMcpServerNames,
   }) {
-    const agent = { id: agentId, tools, provider, model, tool_options, repositoryInstructions };
+    const agent = {
+      id: agentId,
+      tools,
+      provider,
+      model,
+      tool_options,
+      repositoryInstructions,
+      tars_knowledge_bases,
+    };
     try {
       return await load({
         agent,

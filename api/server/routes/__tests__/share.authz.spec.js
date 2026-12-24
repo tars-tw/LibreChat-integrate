@@ -92,6 +92,7 @@ const GATED_ROUTES = [
 const OWNER_ROUTES = [
   ['get', '/', '/api/share'],
   ['get', '/link/:conversationId', '/api/share/link/c1'],
+  ['get', '/link/:conversationId/artifacts', '/api/share/link/c1/artifacts'],
   ['get', '/shared-with-me', '/api/share/shared-with-me'],
   ['post', '/:conversationId', '/api/share/c1'],
   ['patch', '/:shareId', '/api/share/s1'],

@@ -2,9 +2,8 @@ import { RecoilRoot } from 'recoil';
 import { flushSync } from 'react-dom';
 import { createStore, Provider } from 'jotai';
 import userEvent from '@testing-library/user-event';
-import * as RadixToast from '@radix-ui/react-toast';
+import { Toaster, ToastProvider } from '@librechat/client';
 import { render, screen, waitFor } from '@testing-library/react';
-import { Toast, ToastProvider, ToastViewport } from '@librechat/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { dataService, FileContext, FileSources, QueryKeys } from 'librechat-data-provider';
 import type { TUser } from 'librechat-data-provider';
@@ -48,13 +47,10 @@ function setup(file: ChatFile) {
     <QueryClientProvider client={queryClient}>
       <Provider store={createStore()}>
         <RecoilRoot initializeState={({ set }) => set(store.user, { id: 'user-1' } as TUser)}>
-          <RadixToast.Provider>
-            <ToastProvider>
-              <FileMenu file={file} onVisit={onVisit} />
-              <Toast />
-              <ToastViewport />
-            </ToastProvider>
-          </RadixToast.Provider>
+          <ToastProvider>
+            <FileMenu file={file} onVisit={onVisit} />
+            <Toaster />
+          </ToastProvider>
         </RecoilRoot>
       </Provider>
     </QueryClientProvider>,

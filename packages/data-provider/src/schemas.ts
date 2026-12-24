@@ -1,7 +1,7 @@
 import { z } from 'zod';
+import type { AgentSubagentGraph, SdkRuntimeBinding } from './types/agents';
 import type { TTarsTraceArtifact, TTarsMemoryRecall } from './types/tars';
 import type { StoredContentPart } from './types/content';
-import type { AgentSubagentGraph } from './types/agents';
 import type { TTarsAgentKnowledgeBases } from './tars';
 import type { SearchResultData } from './types/web';
 import type { FunctionTool } from './types/tools';
@@ -532,6 +532,7 @@ export const defaultAgentFormValues = {
     | undefined,
   /** Memory partition: 'agent' isolates memories per (user, agent); default shared pool */
   memory_scope: undefined as MemoryScope | undefined,
+  memory_access: undefined as MemoryAccess | null | undefined,
   /** The knowledge bases each TARS switch reaches; see `TTarsAgentKnowledgeBases`. */
   tars_knowledge_bases: undefined as TTarsAgentKnowledgeBases | undefined,
   /** Knowledge-search source files are downloadable from the answer; unset is off. */

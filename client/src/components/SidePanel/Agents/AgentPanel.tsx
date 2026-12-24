@@ -41,14 +41,6 @@ import type { AgentParameterConfig } from './parameters';
 import type { AgentForm, StringOption } from '~/common';
 import type { SaveState } from './Page/Status';
 import {
-  createProviderOption,
-  getAvailableAgentSelection,
-  getDefaultAgentFormValues,
-  getInitialAgentSelection,
-  getApiErrorAgentIds,
-  getApiErrorMessage,
-} from '~/utils';
-import {
   useCreateAgentMutation,
   useUpdateAgentMutation,
   useGetAgentByIdQuery,
@@ -302,7 +294,10 @@ export function composeAgentUpdatePayload(
     skill_authoring_enabled,
     skills_scope,
     memory_scope,
+    memory_access,
     text_only,
+    allow_parameter_overrides,
+    allow_caller_instructions,
     tars_knowledge_bases,
     tars_source_download,
     avatar_action: avatarActionState,
@@ -399,9 +394,11 @@ export function composeAgentUpdatePayload(
       skill_authoring_enabled,
       skills_scope,
       text_only,
-      /** A hidden stale 'agent' scope must not survive disabling memory —
-       *  runtime partitioning keys off memory_scope alone. */
-      memory_scope: data.memory === true ? memory_scope : MemoryScope.user,
+      allow_parameter_overrides,
+      allow_caller_instructions,
+      memory_access,
+      /** The builder hides the scope of an agent that never uses memories, so none is kept. */
+      memory_scope: memory_access === MemoryAccess.none ? MemoryScope.user : memory_scope,
       tars_knowledge_bases: resolveTarsKnowledgeBases(tars_knowledge_bases, data.tools, agent_id),
       tars_source_download: resolveTarsSourceDownload(tars_source_download, data.tools),
       ...(shouldResetAvatar ? { avatar: null } : {}),
@@ -1090,7 +1087,9 @@ export default function AgentPanel() {
       const remote = getRemoteChoice(endpointsConfig, data.sdk_runtime);
 
       /** 知識庫檢索 / 資料庫查詢 reach nothing without a pick, so the agent is not saved half set up. */
-      const unpicked = missingTarsKnowledgeSwitches(data.tars_knowledge_bases, data.tools);
+      const unpicked = remote.picked
+        ? []
+        : missingTarsKnowledgeSwitches(data.tars_knowledge_bases, data.tools);
       if (unpicked.length > 0) {
         showToast({
           message: localize('com_agents_tars_kb_required', {
@@ -1165,14 +1164,14 @@ export default function AgentPanel() {
         });
         return 'stopped';
       }
-      if (!tarsAllowedModels) {
+      if (!remote.picked && !tarsAllowedModels) {
         showToast({
           message: localize('com_error_models_not_loaded'),
           status: 'error',
         });
         return 'stopped';
       }
-      if (!(modelsByProvider[provider] ?? []).includes(model)) {
+      if (!remote.picked && !(modelsByProvider[provider] ?? []).includes(model)) {
         showToast({
           message: localize('com_error_model_not_found'),
           status: 'error',
@@ -1210,6 +1209,8 @@ export default function AgentPanel() {
       modelsByProvider,
       tarsAllowedModels,
       selectionReady,
+      setActivePanel,
+      setError,
       update,
       showToast,
       startupConfig,
@@ -1507,6 +1508,7 @@ export default function AgentPanel() {
                   onRetryInstructionsPrompt={retryInstructionsPrompt}
                   channels={channelsSection}
                   events={eventsSection}
+                  remote={remote}
                   profileAction={historyToggle('single')}
                   capabilitiesAction={historyToggle('split')}
                 />
@@ -1646,6 +1648,7 @@ export default function AgentPanel() {
                   onRetryInstructionsPrompt={retryInstructionsPrompt}
                   channels={channelsSection}
                   events={eventsSection}
+                  remote={remote}
                 />
               )}
             {/* Without the editor the builder is not drawn, so a sharer still gets the section here. */}
@@ -1654,7 +1657,9 @@ export default function AgentPanel() {
             {canEditAgent &&
               selectionReady &&
               !agentQuery.isInitialLoading &&
-              activePanel === Panel.advanced && <AdvancedPanel />}
+              activePanel === Panel.advanced && (
+                <AdvancedPanel remote={!showsLocalTools(remote, getValues())} />
+              )}
           </PanelTransition>
         </div>
         {footer}

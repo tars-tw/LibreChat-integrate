@@ -30,6 +30,7 @@ import {
   syncResultToast,
   recordedChunkLabel,
 } from './helpers';
+import { hasDates, rangeLabel, recordedRange } from './dates';
 import FileSystemImportDialog from './FileSystemImportDialog';
 import FileSystemEditDialog from './FileSystemEditDialog';
 import GroupDocumentsDialog from './GroupDocumentsDialog';
@@ -55,8 +56,8 @@ const STICKY_NAME = 'sticky left-10 z-10';
 const STICKY_END = 'sticky right-0 z-10';
 const ROW_BG = 'bg-surface-primary group-hover:bg-surface-hover';
 
-/** A sync toast that lists failures or deferred deletions stays up long enough to read. */
-const SYNC_WARNING_TOAST_MS = 12000;
+/** A sync toast that says more than the counts stays up long enough to read. */
+const SYNC_LONG_TOAST_MS = 12000;
 
 /**
  * The document groups a knowledge base pulls from file servers.
@@ -190,13 +191,10 @@ export default function FileSystemsTab({
    * toast says to refresh later rather than reporting a failure.
    */
   const refreshMutation = useRefreshTarsFileSystemMutation(knowledgeBaseId, {
-    onSuccess: (result, { syncAll }) => {
-      const { message, status } = syncResultToast(result, syncAll === true, localize);
-      showToast({
-        message,
-        status,
-        ...(status === 'warning' ? { duration: SYNC_WARNING_TOAST_MS } : {}),
-      });
+    onSuccess: (result, requested) => {
+      const { message, status } = syncResultToast(result, requested, localize);
+      const isLong = status === 'warning' || message.includes('\n');
+      showToast({ message, status, ...(isLong ? { duration: SYNC_LONG_TOAST_MS } : {}) });
       setSyncing(null);
     },
     onError: (error) => {
@@ -272,7 +270,10 @@ export default function FileSystemsTab({
       }),
   });
 
-  const confirmEdit = (link: TTarsDatasetFileSystemLink, { folder, syncAll, files }: EditValue) => {
+  const confirmEdit = (
+    link: TTarsDatasetFileSystemLink,
+    { folder, dates, syncAll, files }: EditValue,
+  ) => {
     /** The association keeps the chunking it was imported with; each file carries its own. */
     const { chunkSize, overlap } = recordedChunk(link);
     showToast({ message: localize('com_ui_tars_kb_ds_edit_started'), status: 'info' });
@@ -287,10 +288,20 @@ export default function FileSystemsTab({
         uploadOnly: link.is_upload_only === true,
         chunkSize,
         overlap,
+        ...dates,
         selectedFolder: folder,
         files,
       },
     });
+  };
+
+  /** A rebuild reads the source again, so files outside the group's dates do not come back. */
+  const rebuildNote = (link: TTarsDatasetFileSystemLink): string => {
+    const note = localize('com_ui_tars_kb_ds_rebuild_note');
+    const range = recordedRange(link);
+    return hasDates(range)
+      ? `${note}\n${localize('com_ui_tars_kb_ds_rebuild_dated', { 0: rangeLabel(range, localize) })}`
+      : note;
   };
 
   const isBusy =
@@ -594,13 +605,11 @@ export default function FileSystemsTab({
           link={syncing}
           limits={limits}
           isBusy={refreshMutation.isLoading}
-          onConfirm={({ chunkSize, overlap, syncAll }) =>
+          onConfirm={(params) =>
             refreshMutation.mutate({
               fileSystemId: syncing.dataset_file_system_id,
               associationId: syncing.id,
-              chunkSize,
-              overlap,
-              syncAll,
+              ...params,
             })
           }
           onClose={() => setSyncing(null)}
@@ -631,7 +640,7 @@ export default function FileSystemsTab({
           message={localize('com_ui_tars_kb_ds_rebuild_confirm', {
             0: titleOf(rebuilding),
           })}
-          note={localize('com_ui_tars_kb_ds_rebuild_note')}
+          note={rebuildNote(rebuilding)}
           confirmLabel={localize('com_ui_tars_kb_ds_rebuild')}
           destructive
           isBusy={rebuildMutation.isLoading}

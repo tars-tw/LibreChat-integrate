@@ -31,6 +31,7 @@ import { computeToggleAction, replaceOtherArtifacts } from './items/mutations';
 import { useLocalize, useToolFavorites, useAgentCapabilities } from '~/hooks';
 import { setSubagentsEnabled, removeHandoffs } from './items/orchestration';
 import { applyFilter, excludeHiddenItems } from './items/filtering';
+import { useDeferDefault } from '~/hooks/Agents/useMCPToolOptions';
 import { requiresFileManagerRemoval } from './items/capabilities';
 import AddMcpServerDialog from './ItemDialog/AddMcpServerDialog';
 import MarketplaceCatalog from './MarketplaceCatalog';

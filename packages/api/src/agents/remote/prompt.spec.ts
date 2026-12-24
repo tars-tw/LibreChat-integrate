@@ -244,15 +244,11 @@ describe('prepareOpenAIRunPrompt', () => {
       {
         runAgents: [primaryConfig],
         req: {} as never,
-        userId: 'user-1',
-        memoryAvailable: false,
-        getFormattedMemories: jest.fn(),
+        readMemories: async () => ({ contents: [] }),
         mcpManager: {} as never,
       },
       {
-        buildAgentContextAttachmentsByAgentId: jest.fn().mockReturnValue(new Map()),
         buildAgentScopedContext,
-        buildInlineMemoryContext: jest.fn().mockResolvedValue(''),
         applyContextToAgent: jest.fn().mockResolvedValue(undefined),
       },
     );

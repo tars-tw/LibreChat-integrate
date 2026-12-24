@@ -313,7 +313,7 @@ describe('MCP binary file transfer to code interpreter', () => {
       fileTransfers: textTransfers,
     });
     expect(formatted).toContain('Resource Text: class Service {}');
-    expect(artifacts).toBeUndefined();
+    expect(artifacts?.mcp_files).toBeUndefined();
   });
 
   it('enforces maxFiles, maxFileBytes, maxTotalBytes, invalid base64, and MIME allowlist with spoofing protection', async () => {

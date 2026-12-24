@@ -28,13 +28,12 @@ import {
   documentNamesBySource,
   FILE_SYSTEM_DEFAULT_CHUNK,
 } from './helpers';
-import {
-  useImportTarsFileSystemMutation,
-  useTarsFileSystemFilesQuery,
-  useTarsFileSystemSourcesQuery,
-} from '~/data-provider';
+import { useImportTarsFileSystemMutation, useTarsFileSystemSourcesQuery } from '~/data-provider';
+import { ANY_DATE, rangeOf, hasDates, modifiedStamp, modifiedProblem } from './dates';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
+import ModifiedField, { ModifiedMatch } from './Modified';
 import { SameNameTag, SameNameNotice } from './SameName';
+import { useFolderFiles } from './listing';
 import { relayedError } from '../helpers';
 import FolderPicker from './FolderPicker';
 import { LevelSelect } from './Level';
@@ -58,9 +57,11 @@ type ChunkOverride = { chunkSize?: number; overlap?: number };
  * The folder picked here is recorded on the binding: the import and every
  * scheduled sync after it stay inside that folder. It is chosen one level at a
  * time, so a share of any size opens at once. Within it, either every file is
- * taken — later syncs then keep adding new ones — or only the files ticked, which needs the folder listed; a folder
- * holding more than can be ticked reports how many files it found instead.
- * The group's chunking is recorded too, so files a sync finds later get the
+ * taken — later syncs then keep adding new ones — or only the files ticked, which
+ * needs the folder listed; a folder holding more than can be ticked reports how
+ * many files it found instead. Either way only files updated inside the dates set
+ * here come in, and those dates are recorded for later syncs too.
+ * The group's chunking is recorded as well, so files a sync finds later get the
  * same; a listed file can override it for itself. 只儲存不處理 chunks nothing,
  * so it hides every chunking field until it is switched off again.
  */
@@ -95,10 +96,10 @@ export default function FileSystemImportDialog({
   const [filter, setFilter] = useState('');
   /** Written the way pwc_tars writes import paths; `''` binds the group's own path. */
   const [folder, setFolder] = useState('');
-  /** Only set once asked, so choosing a folder does not walk a remote tree. */
-  const [listingId, setListingId] = useState<string | null>(null);
+  const [dates, setDates] = useState(ANY_DATE);
 
-  const filesQuery = useTarsFileSystemFilesQuery(knowledgeBaseId, listingId, folder);
+  const listed = useFolderFiles(knowledgeBaseId, sourceId, folder, dates);
+  const { listing, files: scopedFiles } = listed;
 
   /** A server already linked here stays listed: each folder is its own association. */
   const available = useMemo(() => sourcesQuery.data ?? [], [sourcesQuery.data]);
@@ -109,11 +110,11 @@ export default function FileSystemImportDialog({
     }
   }, [available, sourceId]);
 
-  const listing = listingId === sourceId ? filesQuery.data : undefined;
-  const scopedFiles = useMemo(
-    () => (listing != null && !listing.tooMany ? listing.files : []),
-    [listing],
-  );
+  /** Ticks the dates leave out are kept for when the dates let them back in, but neither counted nor sent. */
+  const ticked = useMemo(() => {
+    const inScope = new Set(scopedFiles);
+    return selected.filter((file) => inScope.has(file));
+  }, [scopedFiles, selected]);
 
   const visibleFiles = useMemo(() => {
     const needle = filter.trim().toLowerCase();
@@ -125,8 +126,8 @@ export default function FileSystemImportDialog({
   /** Files that would sit beside an upload of the same name; only a listed folder can be checked. */
   const { uploaded } = useMemo(() => documentNamesBySource(documents), [documents]);
   const sameNames = useMemo(
-    () => sameNamesIn(syncAll ? scopedFiles : selected, uploaded),
-    [syncAll, scopedFiles, selected, uploaded],
+    () => sameNamesIn(syncAll ? scopedFiles : ticked, uploaded),
+    [syncAll, scopedFiles, ticked, uploaded],
   );
 
   const importMutation = useImportTarsFileSystemMutation(knowledgeBaseId, {
@@ -148,7 +149,7 @@ export default function FileSystemImportDialog({
 
   const changeSource = (value: string) => {
     setSourceId(value);
-    setListingId(null);
+    listed.forget();
     setSelected([]);
     setOverrides({});
     setFolder('');
@@ -157,7 +158,7 @@ export default function FileSystemImportDialog({
   /** A tick outside the new folder would import a file the binding no longer covers. */
   const changeFolder = (value: string) => {
     setFolder(value);
-    setListingId(null);
+    listed.forget();
     setSelected([]);
     setOverrides({});
   };
@@ -191,7 +192,7 @@ export default function FileSystemImportDialog({
    * no file has chunking of its own to send.
    */
   const overridden = uploadOnly ? [] : scopedFiles.filter((file) => overrides[file] != null);
-  const filesToSend = syncAll ? overridden : selected;
+  const filesToSend = syncAll ? overridden : ticked;
 
   /**
    * The hidden values are kept for when 只儲存不處理 is switched off, but neither
@@ -211,11 +212,13 @@ export default function FileSystemImportDialog({
   const trimmedName = name.trim();
   const invalidChunk =
     !uploadOnly && (chunkSettingsInvalid(chunkSize, overlap, limits) || invalidFiles.size > 0);
+  const datesProblem = modifiedProblem(dates);
   const canImport =
     sourceId !== '' &&
     trimmedName !== '' &&
     !invalidChunk &&
-    (syncAll || selected.length > 0) &&
+    datesProblem == null &&
+    (syncAll || ticked.length > 0) &&
     !importMutation.isLoading;
 
   const submit = () => {
@@ -229,6 +232,7 @@ export default function FileSystemImportDialog({
         syncAll,
         uploadOnly,
         ...groupSettings,
+        ...rangeOf(dates),
         selectedFolder: folder,
         files: filesToSend.map((path) => ({ path, ...sentSettingsOf(path) })),
         ...(levelId != null ? { dataSecurityLevelId: levelId } : {}),
@@ -390,7 +394,7 @@ export default function FileSystemImportDialog({
     );
   };
 
-  /** The folder to bind, then how much of it to take. */
+  /** The folder to bind, then which of its files to take. */
   const scope = () => (
     <>
       <div className="space-y-1.5">
@@ -404,6 +408,9 @@ export default function FileSystemImportDialog({
           />
         )}
       </div>
+      <div className="border-border-light border-t pt-3">
+        <ModifiedField value={dates} onChange={setDates} />
+      </div>
       {syncAllSwitch()}
       {fileList()}
     </>
@@ -415,14 +422,14 @@ export default function FileSystemImportDialog({
    * without processing, shows what will be imported.
    */
   const fileList = () => {
-    if (listingId !== sourceId) {
+    if (listed.needsAsking) {
       return (
         <div className="space-y-2 text-center">
           <p className="text-text-secondary text-sm">{localize(listPrompt())}</p>
           <Button
             variant="outline"
-            onClick={() => setListingId(sourceId)}
-            disabled={sourceId === ''}
+            onClick={listed.ask}
+            disabled={sourceId === '' || datesProblem === 'order'}
           >
             <Eye className="size-4" aria-hidden />
             {localize('com_ui_tars_kb_ds_browse')}
@@ -430,7 +437,7 @@ export default function FileSystemImportDialog({
         </div>
       );
     }
-    if (filesQuery.isFetching) {
+    if (listed.isFetching) {
       return (
         <div className="text-text-secondary flex h-24 items-center justify-center gap-2 text-sm">
           <Spinner className="size-4" />
@@ -438,8 +445,8 @@ export default function FileSystemImportDialog({
         </div>
       );
     }
-    if (filesQuery.isError || listing == null) {
-      return <Alert variant="error">{fileListingError(filesQuery.error, localize)}</Alert>;
+    if (listed.isError || listing == null) {
+      return <Alert variant="error">{fileListingError(listed.error, localize)}</Alert>;
     }
     if (listing.tooMany) {
       return (
@@ -450,7 +457,8 @@ export default function FileSystemImportDialog({
     }
     return (
       <>
-        {syncAll && (
+        {hasDates(dates) && <ModifiedMatch dated={listed} />}
+        {syncAll && !hasDates(dates) && (
           <p className="text-text-secondary text-sm">
             {localize('com_ui_tars_kb_ds_sync_all_count', { 0: String(scopedFiles.length) })}
           </p>
@@ -463,7 +471,7 @@ export default function FileSystemImportDialog({
 
   const listPrompt = (): TranslationKeys => {
     if (!syncAll) {
-      return 'com_ui_tars_kb_ds_list_hint';
+      return listed.outdated ? 'com_ui_tars_kb_ds_modified_relist' : 'com_ui_tars_kb_ds_list_hint';
     }
     return uploadOnly
       ? 'com_ui_tars_kb_ds_list_optional_upload_only'
@@ -487,13 +495,19 @@ export default function FileSystemImportDialog({
           aria-label={localize('com_ui_tars_kb_ds_sync_all')}
         />
       </div>
-      <p className="text-text-secondary text-xs">{localize('com_ui_tars_kb_ds_sync_all_hint')}</p>
+      <p className="text-text-secondary text-xs">
+        {localize(
+          hasDates(dates)
+            ? 'com_ui_tars_kb_ds_sync_all_hint_dated'
+            : 'com_ui_tars_kb_ds_sync_all_hint',
+        )}
+      </p>
     </div>
   );
 
   /**
-   * pwc_tars' own file table: each file's folder and chunking, editable per
-   * file. While everything is taken the ticks go, since every file is; stored
+   * pwc_tars' own file table: each file's folder, update time and chunking, the
+   * last editable per file. While everything is taken the ticks go, since every file is; stored
    * without processing the chunking columns go, their values kept.
    */
   const fileTable = () => (
@@ -515,20 +529,24 @@ export default function FileSystemImportDialog({
         <span className="text-text-secondary shrink-0 text-sm">
           {syncAll
             ? `${localize('com_ui_tars_kb_ds_total')}: ${scopedFiles.length}`
-            : localize('com_ui_tars_audit_selected_count', { 0: String(selected.length) })}
+            : localize('com_ui_tars_audit_selected_count', { 0: String(ticked.length) })}
         </span>
       </div>
 
       {visibleFiles.length === 0 ? (
         <p className="text-text-secondary py-8 text-center text-sm">
-          {localize('com_ui_tars_kb_ds_no_remote_files')}
+          {localize(
+            hasDates(dates) && scopedFiles.length === 0
+              ? 'com_ui_tars_kb_ds_modified_no_match'
+              : 'com_ui_tars_kb_ds_no_remote_files',
+          )}
         </p>
       ) : (
         <div className="border-border-light max-h-72 overflow-auto rounded-lg border">
           <table
             className={cn(
               'w-full border-collapse text-sm',
-              uploadOnly ? 'min-w-[32rem]' : 'min-w-[48rem]',
+              uploadOnly ? 'min-w-[40rem]' : 'min-w-[56rem]',
             )}
           >
             <thead className="bg-surface-secondary sticky top-0 z-10">
@@ -546,6 +564,9 @@ export default function FileSystemImportDialog({
                 <th className="px-3 py-2 font-medium">{localize('com_ui_tars_fs_file_name')}</th>
                 <th className="px-3 py-2 font-medium">
                   {localize('com_ui_tars_fs_file_directory')}
+                </th>
+                <th className="w-36 px-3 py-2 font-medium">
+                  {localize('com_ui_tars_kb_ds_modified_at')}
                 </th>
                 {!uploadOnly && (
                   <>
@@ -590,6 +611,9 @@ export default function FileSystemImportDialog({
                       <span className="text-text-secondary block truncate" title={directory}>
                         {directory === '' ? '—' : directory}
                       </span>
+                    </td>
+                    <td className="text-text-secondary px-3 py-1 whitespace-nowrap tabular-nums">
+                      {modifiedStamp(listed.modifiedTimes.get(file))}
                     </td>
                     {!uploadOnly && (
                       <>

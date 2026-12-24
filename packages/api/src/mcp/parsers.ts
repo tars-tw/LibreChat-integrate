@@ -20,6 +20,7 @@ import {
   toResourceFileArtifact,
   toResourceLinkFileArtifact,
 } from './files/artifact';
+import { formatMCPTransferOutcome } from './fileTransfer';
 
 export const DEFAULT_MCP_IMAGE_DATA_MAX_BYTES: number = 10 * 1024 * 1024;
 
@@ -492,6 +493,7 @@ export function formatToolContent(
 
   const imageUrls: t.FormattedContent[] = [];
   const uiResources: UIResource[] = [];
+  const mcpFiles: TFile[] = [];
   /** TARS: files the tool returned, saved as the reply's attachments (see `mcp/files`). */
   const files: t.MCPFileArtifact[] = [];
   let placementMarkerCount = 0;
@@ -523,7 +525,7 @@ export function formatToolContent(
     text: (item: Extract<t.ToolContentPart, { type: 'text' }>) => void;
     image: (item: t.ToolContentPart) => void;
     audio: (item: t.AudioContent) => void;
-    resource: (item: Extract<t.ToolContentPart, { type: 'resource' }>) => void;
+    resource: (item: Extract<t.ToolContentPart, { type: 'resource' }>, index: number) => void;
     resource_link: (item: t.ResourceLink) => void;
   } = {
     text: (item) => {
@@ -550,7 +552,29 @@ export function formatToolContent(
       }
     },
 
-    resource: (item) => {
+    resource: (item, index) => {
+      const transferOutcome = metadata?.fileTransfers?.get(index);
+      if (transferOutcome != null) {
+        if (transferOutcome.status === 'transferred') {
+          mcpFiles.push(transferOutcome.file);
+        }
+        if (isRecognizedProvider) {
+          const lines = formatMCPTransferOutcome(transferOutcome, metadata?.sandboxDirectory);
+          if (item.resource.uri.length) {
+            lines.push(`Resource URI: ${flattenMetadata(item.resource.uri)}`);
+          }
+          const effectiveMimeType =
+            transferOutcome.status === 'transferred'
+              ? transferOutcome.mimeType
+              : item.resource.mimeType;
+          if (effectiveMimeType != null && effectiveMimeType) {
+            lines.push(`Resource MIME Type: ${flattenMetadata(effectiveMimeType)}`);
+          }
+          appendTextBlock(lines.join('\n'));
+        }
+        return;
+      }
+
       const isDeclaredEcho = hasSyntheticApp && item.resource.uri === metadata?.resourceUri;
       const resourceText: string[] = [];
       const inlineText =
@@ -778,6 +802,13 @@ UI Resource Markers Available:
     artifacts = {
       ...artifacts,
       [Tools.ui_resources]: { data: uiResources },
+    };
+  }
+
+  if (mcpFiles.length > 0) {
+    artifacts = {
+      ...artifacts,
+      mcp_files: mcpFiles,
     };
   }
 

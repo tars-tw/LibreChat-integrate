@@ -35,6 +35,11 @@ import {
   CodeHighlightThrottleContext,
   normalizeCodeHighlightThrottleMs,
 } from '~/components/Chat/Messages/Content/Parts/useLazyHighlight';
+import {
+  useProjectChatQuery,
+  useSharedViewConfig,
+  useForkSharedConvoMutation,
+} from '~/data-provider';
 import { cn, DEFAULT_APP_TITLE, getResponseStatus, selectActiveBranchTail } from '~/utils';
 import { siblingIdxFamily, siblingKey } from '~/components/Chat/Messages/Thread/state';
 import AnalyticsConsentToggle from '../Nav/SettingsTabs/Data/AnalyticsConsent';
@@ -43,9 +48,9 @@ import { useDeploymentThemeOverride } from '~/Providers/DeploymentTheme';
 import { useLocalize, useDocumentTitle, useAuthContext } from '~/hooks';
 import { ThemeSelector, LangSelector } from '~/components/Appearance';
 import { ShareMessagesProvider } from './ShareMessagesProvider';
+import ArtifactReader from '~/components/Exhibit/shared/Reader';
+import { formatSharedBy } from '~/components/Projects/format';
 import OpenSidebar from '~/components/Chat/Menus/OpenSidebar';
-import { useForkSharedConvoMutation } from '~/data-provider';
-import { useGetSharedStartupConfig } from '~/data-provider';
 import { ShareArtifactsContainer } from './ShareArtifacts';
 import { projectPath } from '~/components/Projects/links';
 import AnalyticsConsent from '../System/AnalyticsConsent';
@@ -60,9 +65,10 @@ import store from '~/store';
 const SHARED_CONVO_KEY = 'shared-conversation';
 
 /**
- * A shared conversation. Standalone at `/share/:shareId` (the copied link); `embedded`
- * at `/shared/:shareId` inside the app shell, opened from the sidebar's "Shared with me",
- * where the sidebar stays and theme / language come from the app's own settings.
+ * A shared chat, read only: opened by its link, or by a member of the project it is shared with.
+ * Standalone at `/share/:shareId` (the copied link); `embedded` at `/shared/:shareId` inside the
+ * app shell, opened from the sidebar's "Shared with me", where the sidebar stays and theme /
+ * language come from the app's own settings.
  */
 function SharedView({ embedded = false }: { embedded?: boolean }) {
   const localize = useLocalize();
@@ -228,6 +234,21 @@ function SharedView({ embedded = false }: { embedded?: boolean }) {
     [setLangcode],
   );
 
+  const back = projectId ? (
+    <Button asChild variant="ghost" size="sm">
+      <Link to={projectPath(projectId)}>
+        <ChevronLeft className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+        {localize('com_ui_project_chat_back')}
+      </Link>
+    </Button>
+  ) : null;
+  let byline: string | undefined;
+  if (projectId && projectData) {
+    byline = projectData.mine
+      ? localize('com_ui_project_chat_by_you')
+      : formatSharedBy(localize, projectData.author);
+  }
+
   const fullHeight = embedded ? 'h-full' : 'h-screen';
 
   let content: JSX.Element;
@@ -331,17 +352,24 @@ function SharedView({ embedded = false }: { embedded?: boolean }) {
         }}
       >
         <AppChatSurface>
-          <div className={cn('bg-presentation relative flex w-full overflow-hidden', fullHeight)}>
-            <main className="bg-presentation relative flex w-full grow overflow-hidden">
-              {artifactsContainer}
-            </main>
-          </div>
-          <SharedSubagentActivityDialog
-            shareId={shareId}
-            messages={data?.messages}
-            selected={subagentSelection}
-            setSelected={setSubagentSelection}
-          />
+          {/* Around the dialog as well, since what a subagent made can be opened from there. */}
+          <ArtifactReader
+            key={shareId}
+            shareId={shareId ?? ''}
+            app={config?.appTitle || DEFAULT_APP_TITLE}
+          >
+            <div className={cn('bg-presentation relative flex w-full overflow-hidden', fullHeight)}>
+              <main className="bg-presentation relative flex w-full grow overflow-hidden">
+                {artifactsContainer}
+              </main>
+            </div>
+            <SharedSubagentActivityDialog
+              shareId={shareId}
+              messages={data?.messages}
+              selected={subagentSelection}
+              setSelected={setSubagentSelection}
+            />
+          </ArtifactReader>
         </AppChatSurface>
       </ShareContext.Provider>
     </CodeHighlightThrottleContext.Provider>
@@ -353,12 +381,14 @@ export function SharedLinkUnavailable({
   retryLabel,
   isRetrying,
   onRetry,
+  back,
   className = 'h-screen',
 }: {
   message: string;
   retryLabel: string;
   isRetrying: boolean;
   onRetry: () => void;
+  back?: ReactNode;
   className?: string;
 }) {
   return (
@@ -460,6 +490,7 @@ export function ShareHeader({
       <div className="border-border-light bg-surface-secondary relative mx-auto flex w-full max-w-7xl flex-col gap-3 rounded-2xl border px-4 py-4 shadow-xl md:gap-4 md:rounded-3xl md:px-6 md:py-5">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div className="min-w-0 flex-1 space-y-1.5 md:space-y-2">
+            {back && <div className="-ms-3">{back}</div>}
             {embedded && !isDesktop ? (
               <div className="flex min-w-0 items-center gap-2">
                 <OpenSidebar className="size-9 shrink-0" testId="shared-open-sidebar-button" />
@@ -467,6 +498,11 @@ export function ShareHeader({
               </div>
             ) : (
               <ShareTitle title={title} />
+            )}
+            {byline && (
+              <p dir="auto" className="text-text-secondary text-sm wrap-anywhere">
+                {byline}
+              </p>
             )}
             {formattedDate && (
               <div className="text-text-secondary flex items-center gap-2 text-sm">

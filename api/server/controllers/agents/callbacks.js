@@ -47,12 +47,14 @@ const {
   omitReasoningReplayFromDelta,
   stampSkillId,
   writeGuarded,
+  getReplacer,
   saveMCPToolFiles,
 } = require('@librechat/api');
 const { processFileCitations } = require('~/server/services/Files/Citations');
 const { processCodeOutput, runPreviewFinalize } = require('~/server/services/Files/Code/process');
 const { preflightCodeOutputBatch } = require('~/server/services/Files/Code/preflight');
 const { saveBase64Image, saveToolFileBuffer } = require('~/server/services/Files/process');
+const { getRetentionExpiry } = require('~/server/services/Files/retention');
 
 function isHostFileAuthoringArtifact(artifact) {
   return artifact?.[HOST_FILE_AUTHORING_ARTIFACT_KEY] === true;
@@ -1004,6 +1006,22 @@ function createToolEndCallback({
       );
     }
 
+    enqueueMCPFileArtifacts({
+      artifact: output.artifact,
+      metadata,
+      toolCallId: output.tool_call_id,
+      getOwnership: () => getAttachmentOwnership(metadata),
+      artifactPromises,
+      queueGeneratedFile,
+      emit: createMCPStreamAttachmentEmitter({
+        res,
+        streamId,
+        jobCreatedAt,
+        isStreamWritable,
+        writeAttachment,
+      }),
+    });
+
     if (output.artifact[Tools.tars_trace]) {
       artifactPromises.push(
         (async () => {
@@ -1028,14 +1046,14 @@ function createToolEndCallback({
     }
 
     /** TARS: files an MCP tool returned become the reply's attachments; before the image branch, which returns. */
-    if (output.artifact.mcp_files) {
+    if (output.artifact.tars_mcp_files) {
       const persist = (buffer, record) => saveToolFileBuffer({ req, buffer, record });
       const target = {
         messageId: metadata.run_id,
         toolCallId: output.tool_call_id,
         conversationId: metadata.thread_id,
       };
-      for (const saving of saveMCPToolFiles(output.artifact.mcp_files, persist, target)) {
+      for (const saving of saveMCPToolFiles(output.artifact.tars_mcp_files, persist, target)) {
         artifactPromises.push(
           saving.then((file) => {
             if (file && (streamId || res.headersSent)) {
@@ -1426,6 +1444,24 @@ function createResponsesToolEndCallback({
       );
     }
 
+    enqueueMCPFileArtifacts({
+      artifact: output.artifact,
+      metadata,
+      toolCallId: output.tool_call_id,
+      getOwnership: () => getAttachmentOwnership(metadata),
+      artifactPromises,
+      queueGeneratedFile,
+      emit: createMCPResponsesAttachmentEmitter({
+        res,
+        tracker,
+        metadata,
+        toolCallId: output.tool_call_id,
+        isStreamWritable,
+        buildResponsesAttachment: toAttachmentData,
+        writeResponsesAttachment,
+      }),
+    });
+
     if (output.artifact[Tools.tars_trace]) {
       artifactPromises.push(
         (async () => {
@@ -1447,10 +1483,10 @@ function createResponsesToolEndCallback({
     }
 
     /** TARS: files an MCP tool returned become attachments; before the image branch, which returns. */
-    if (output.artifact.mcp_files) {
+    if (output.artifact.tars_mcp_files) {
       const persist = (buffer, record) => saveToolFileBuffer({ req, buffer, record });
       const target = { toolCallId: output.tool_call_id };
-      for (const saving of saveMCPToolFiles(output.artifact.mcp_files, persist, target)) {
+      for (const saving of saveMCPToolFiles(output.artifact.tars_mcp_files, persist, target)) {
         artifactPromises.push(
           saving.then((file) => {
             if (file && res.headersSent && !res.writableEnded) {

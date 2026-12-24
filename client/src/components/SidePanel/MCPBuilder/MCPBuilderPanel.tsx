@@ -186,6 +186,7 @@ export default function MCPBuilderPanel() {
               label={localize('com_ui_filter_mcp_servers')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              resultCount={isLoading ? undefined : filteredServers.length}
             />
           )
         }
@@ -207,7 +208,6 @@ export default function MCPBuilderPanel() {
             servers={filteredServers}
             getServerStatusIconProps={getServerStatusIconProps}
             isFiltered={searchQuery.trim().length > 0}
-            onClearFilter={() => setSearchQuery('')}
             onOpen={workspace ? setOpen : undefined}
           />
         </PanelContent>

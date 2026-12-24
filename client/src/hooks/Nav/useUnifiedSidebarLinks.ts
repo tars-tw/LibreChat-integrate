@@ -1,8 +1,9 @@
 import { useMemo } from 'react';
 import { useAtomValue } from 'jotai';
+import { Shapes, Workflow } from 'lucide-react';
+import { SectionIcons } from '@librechat/client';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { getConfigDefaults } from 'librechat-data-provider';
-import { BarChart3, MessagesSquare, Workflow } from 'lucide-react';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import {
@@ -39,6 +40,7 @@ export default function useUnifiedSidebarLinks() {
   const guard = useAtomValue(leaveGuardAtom);
   const { user } = useAuthContext();
   const { canUse: canUseProjects } = useProjectsAccess();
+  const { canUse: canUseLibrary } = useLibraryAccess();
   const { data: startupConfig, isSuccess: isStartupConfigReady } = useGetStartupConfig();
   const { data: endpointsConfig = {} as TEndpointsConfig } = useGetEndpointsQuery();
 
@@ -152,7 +154,6 @@ export default function useUnifiedSidebarLinks() {
     insightsAccessError,
     sideNavLinks,
     presentation,
-    navigate,
   ]);
 
   return useMemo(() => {

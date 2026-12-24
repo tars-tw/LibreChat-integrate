@@ -343,6 +343,7 @@ type AgentBaseShape = {
   allow_parameter_overrides: z.ZodOptional<z.ZodNullable<z.ZodBoolean>>;
   allow_caller_instructions: z.ZodOptional<z.ZodNullable<z.ZodBoolean>>;
   memory_scope: z.ZodOptional<z.ZodEnum<typeof MemoryScope>>;
+  memory_access: z.ZodOptional<z.ZodNullable<z.ZodEnum<typeof MemoryAccess>>>;
   tars_knowledge_bases: z.ZodOptional<z.ZodNullable<typeof tarsKnowledgeBasesSchema>>;
   tars_source_download: z.ZodOptional<z.ZodBoolean>;
   /** @deprecated Use edges instead */
@@ -387,6 +388,8 @@ export const agentBaseSchema: z.ZodObject<AgentBaseShape> = z.object({
   allow_parameter_overrides: z.boolean().nullable().optional(),
   allow_caller_instructions: z.boolean().nullable().optional(),
   memory_scope: z.nativeEnum(MemoryScope).optional(),
+  /** `null` goes back to what the entry point does. */
+  memory_access: z.nativeEnum(MemoryAccess).nullable().optional(),
   tars_knowledge_bases: tarsKnowledgeBasesSchema.nullable().optional(),
   tars_source_download: z.boolean().optional(),
   /** @deprecated Use edges instead */

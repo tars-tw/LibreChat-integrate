@@ -640,11 +640,8 @@ export class MCPTokenStorage {
          */
         credentialSetId = validTokenCredentialSetId ?? randomUUID();
       }
+      let authorizationId = credentialSetId;
       const idTokenSubject = 'id_token_subject' in tokens ? tokens.id_token_subject : undefined;
-      const tokenMetadata = {
-        credential_set_id: credentialSetId,
-        ...(idTokenSubject && { id_token_subject: idTokenSubject }),
-      };
 
       /**
        * Snapshot every record before the first write. Conditional updates below use these
@@ -722,6 +719,7 @@ export class MCPTokenStorage {
       const tokenMetadata = {
         credential_set_id: credentialSetId,
         authorization_id: authorizationId,
+        ...(idTokenSubject && { id_token_subject: idTokenSubject }),
       };
       const updateIfCurrent = async (
         existingToken: IToken,

@@ -190,7 +190,7 @@ export type Artifacts =
         fileCitations?: boolean;
       };
       [Tools.web_search]?: SearchResultData;
-      mcp_files?: MCPFileArtifact[];
+      tars_mcp_files?: MCPFileArtifact[];
       files?: Array<{ id: string; name: string }>;
       /** Persisted MCP binary resources staged for attachment emission and code execution. */
       mcp_files?: TFile[];

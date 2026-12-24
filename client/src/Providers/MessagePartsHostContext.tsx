@@ -54,6 +54,8 @@ import {
 } from '~/components/Messages/Content/Error/host';
 import { getToolCallAttachments } from '~/components/Chat/Messages/Content/toolCallAttachment';
 import { createTarsToolCallDescriber } from '~/components/Chat/Messages/Content/tars';
+import { useMCPIconMap, useMCPServerNames, useMCPTitleMap } from '~/hooks/MCP';
+import useOffer, { useIsPanelFree } from '~/components/Exhibit/useOffer';
 import { useToolCallPartQuery } from '~/data-provider/Messages/queries';
 import { useAppToolArtifactClaim } from '~/components/Artifacts/state';
 import useSmoothStreaming from '~/hooks/Messages/useSmoothStreaming';
@@ -62,7 +64,6 @@ import useTranscriptAgent from '~/hooks/Agents/useTranscriptAgent';
 import { sandboxStartingByToolCallId } from '~/hooks/SSE/sandbox';
 import { useFileDownload } from '~/data-provider/Files/queries';
 import { useTarsPluginLabels } from './TarsPluginLabelsContext';
-import { useMCPIconMap, useMCPServerNames } from '~/hooks/MCP';
 import useLoadedSkill from '~/hooks/Skills/useLoadedSkill';
 import useBalanceDisplay from '~/hooks/useBalanceDisplay';
 import { chatDirectionAtom } from '~/store/chatDirection';
@@ -195,6 +196,7 @@ function useAppToolCallChrome(): ToolCallChrome {
   const localize = useLocalize();
   const mcpServerNames = useMCPServerNames();
   const mcpIconMap = useMCPIconMap();
+  const mcpTitleMap = useMCPTitleMap();
   const pluginLabels = useTarsPluginLabels();
   return useMemo(
     () => ({
@@ -211,7 +213,7 @@ function useAppToolCallChrome(): ToolCallChrome {
       logError: logToolCallError,
       renderAttachments: (attachments) => getToolCallAttachments()(attachments),
     }),
-    [localize, mcpServerNames, mcpIconMap, pluginLabels],
+    [localize, mcpServerNames, mcpIconMap, mcpTitleMap, pluginLabels],
   );
 }
 

@@ -132,6 +132,7 @@ const loadBaseConfig = async (mode) => {
     },
   );
   scheduleTarsMcpRetry();
+  await stageToolApprovalHooks(appConfig, { mode, basePath: paths.root });
   return appConfig;
 };
 

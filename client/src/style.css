@@ -1081,29 +1081,6 @@ html[data-input-modality='keyboard'] .animate-popover-top-left {
   transition-duration: var(--tw-duration, var(--default-transition-duration));
 }
 
-@keyframes logo-shrink-fade {
-  0% {
-    opacity: 1;
-    transform: scale(1);
-  }
-
-  100% {
-    opacity: 0;
-    transform: scale(0.85);
-  }
-}
-
-.animate-logo-blink {
-  animation: logo-shrink-fade 0.8s ease-out forwards;
-  transform-origin: center;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-logo-blink {
-    animation: none;
-  }
-}
-
 /* Printing (Ctrl/Cmd+P, "Save as PDF"). The thread sits inside fixed-height scroll boxes, which
    reach paper as the one screenful they show, so on paper the page is the thread alone in normal
    flow. `data-print-thread` marks it, and a page without one prints as it always has.

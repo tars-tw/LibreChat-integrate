@@ -1,12 +1,40 @@
 import { useRecoilValue } from 'recoil';
 import { Dropdown, Spinner } from '@librechat/client';
+import type { ReactNode } from 'react';
 import { normalizeLocale } from '~/locales/i18n';
+import Row from '~/components/Nav/Settings/Row';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 import store from '~/store';
 
 type PortalElement = ((element: HTMLElement) => HTMLElement | null) | HTMLElement | null;
 
+/** Settings lays a selector out as one of its rows; other hosts keep the plain label line. */
+function Field({
+  row,
+  labelId,
+  label,
+  children,
+}: {
+  row: boolean;
+  labelId: string;
+  label: string;
+  children: ReactNode;
+}) {
+  if (row) {
+    return (
+      <Row id={labelId} label={label}>
+        {children}
+      </Row>
+    );
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div id={labelId}>{label}</div>
+      {children}
+    </div>
+  );
+}
 /** Languages the picker offers; the full list stays below so re-enabling one is a one-word change. */
 const ENABLED_LANGUAGES = new Set(['zh-Hant', 'en-US']);
 

@@ -5,9 +5,9 @@ import type { TFile } from 'librechat-data-provider';
 import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
 import { OriginSwitch, IntermediateSwitch } from '~/components/Chat/Input/Files/Library';
 import useFileLibrary, { filterFileLibrary } from '~/hooks/Files/useFileLibrary';
+import { ErrorCard, PanelContent, PanelHeader } from '~/components/ui';
 import { useCachedMessages, useGetFiles } from '~/data-provider';
 import { pickChatFiles, toChatFileRefs } from './Chat/files';
-import { PanelContent, PanelHeader } from '~/components/ui';
 import { createColumns } from './PanelColumns';
 import useScope from './Chat/useScope';
 import { useLocalize } from '~/hooks';
@@ -97,14 +97,9 @@ export default function FilesPanel() {
   const renderList = () => {
     if (isError) {
       return (
-        <EmptyState
-          icon={Paperclip}
-          description={localize('com_files_load_error')}
-          action={
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              {localize('com_ui_retry')}
-            </Button>
-          }
+        <ErrorCard
+          message={localize('com_files_load_error')}
+          action={{ label: localize('com_ui_retry'), onClick: () => void refetch() }}
         />
       );
     }
@@ -129,7 +124,7 @@ export default function FilesPanel() {
             onShowAll={showMatches}
           />
         ) : (
-          <EmptyState icon={Paperclip} description={localize('com_files_chat_load_error')} />
+          <EmptyState icon={Paperclip} title={localize('com_files_chat_load_error')} />
         )}
         {intermediateSwitch}
         <ManageFiles />

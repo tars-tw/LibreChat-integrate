@@ -1,9 +1,8 @@
-import { useState, memo, useRef, useCallback } from 'react';
+import { memo, useRef, useState, useCallback } from 'react';
 import { useSetAtom } from 'jotai';
 import * as Menu from '@ariakit/react/menu';
-import { useNavigate } from 'react-router-dom';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
-import { GearIcon, Avatar, Skeleton, TooltipAnchor, useMenuEscape } from '@librechat/client';
+import { GearIcon, Avatar, TooltipAnchor, useMenuEscape } from '@librechat/client';
 import {
   Archive,
   CircleHelp,
@@ -13,13 +12,11 @@ import {
   LogOut,
   Scale,
   ShieldCheck,
-  Plug,
 } from 'lucide-react';
+import { ArchivedChatsModal } from '~/components/Nav/SettingsTabs/General/ArchivedChatsModal';
 import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog';
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import SidebarIcon from '~/components/UnifiedSidebar/icons/Icon';
-import { useEventSetupAccess } from '~/data-provider/Events';
-import { ACTIVITY_PATH } from '~/components/Workspace/paths';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import AdminMenu, { SubmenuGroup } from './Tars/AdminMenu';
 import useSidebarState from '~/hooks/Nav/useSidebarState';
@@ -28,7 +25,7 @@ import { useGetStartupConfig } from '~/data-provider';
 import { useAuthContext } from '~/hooks/AuthContext';
 import { openInNewTab, policyUrls } from '~/utils';
 import { getHelpAndFaqURL } from '~/utils/manual';
-import { settingsOpenAtom } from './Settings';
+import { openSettingsAtom } from './Settings';
 import store from '~/store';
 
 function HelpSubmenu({
@@ -113,29 +110,17 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
   const setShowFiles = useSetAtom(showFilesDialogAtom);
   const setFilesDialogTrigger = useSetAtom(filesDialogTriggerAtom);
   const setShowShortcutsDialog = useSetRecoilState(store.showShortcutsDialog);
-  const [showArchived, setShowArchived] = useState(false);
-  /** Asked once the menu has opened, and only where the deployment has events on. */
-  const [opened, setOpened] = useState(false);
-  const navigate = useNavigate();
-  const eventsEnabled =
-    startupConfig?.agentEventsEnabled === true &&
-    startupConfig.automationsUnavailable !== 'clustered';
-  const events = useEventSetupAccess(opened && eventsEnabled);
-  const setsUpEvents =
-    eventsEnabled &&
-    (events.data?.read === true || events.data?.manage === true || events.data?.use === true);
   const accountSettingsButtonRef = useRef<HTMLButtonElement>(null);
   /** The collapsed rail opens the menu beside it, toward the content. */
   const railSide = inlineSide(useDirection(), 'end');
-  const loadingEvents = events.isInitialLoading;
   const trimmedEmail = user?.email?.trim();
   const accountName = user?.name?.trim() || user?.username?.trim() || localize('com_nav_user');
   const accountEmail = trimmedEmail || localize('com_nav_user');
   const menu = Menu.useMenuStore({
     placement: collapsed ? `${railSide}-end` : 'top-start',
-    setOpen: (open) => open && setOpened(true),
   });
   const handleEscape = useMenuEscape(menu);
+  const [showArchived, setShowArchived] = useState(false);
   const { hasAny: hasTarsMenuAccess } = useTarsAdminAccess();
   const { expanded: sidebarExpanded } = useSidebarState();
   const { setSidebarOpen } = useSidebarToggle();
@@ -190,100 +175,79 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
           translate: collapsed ? `${railSide === 'right' ? 4 : -4}px 0` : '0 -4px',
         }}
       >
-        <TooltipAnchor
-          description={accountEmail}
-          side="top"
-          focusable={false}
-          render={
-            <div
-              dir={trimmedEmail ? 'ltr' : undefined}
-              className="text-text-secondary ms-3 me-2 min-w-0 cursor-default truncate py-2 text-sm rtl:text-right"
-              role="note"
-            >
-              {accountEmail}
-            </div>
-          }
-        />
-        <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
-        <HelpSubmenu
-          helpAndFaqURL={startupConfig?.helpAndFaqURL}
-          termsOfServiceURL={termsOfServiceUrl}
-          privacyPolicyURL={privacyPolicyUrl}
-          onShowShortcuts={() => setShowShortcutsDialog(true)}
-          onNavigate={collapseSidebarIfExpanded}
-        />
-        <Menu.MenuItem
-          onClick={() => {
-            collapseSidebarIfExpanded();
-            setShowArchived(true);
-          }}
-          className="select-item text-sm"
-        >
-          <SidebarIcon icon={Archive} className="icon-md" />
-          {localize('com_nav_archived_chats')}
-        </Menu.MenuItem>
-
-        <Menu.MenuItem
-          onClick={() => {
-            /** The menu is gone by the time the dialog captures focus, so the
-             *  account button has to be named here or focus returns to the
-             *  document body when the dialog closes. */
-            setFilesDialogTrigger(accountSettingsButtonRef);
-            setShowFiles(true);
-          }}
-          className="select-item text-sm"
-          data-testid="nav-files"
-        >
-          <Files className="icon-md" aria-hidden="true" />
-          {localize('com_nav_my_files')}
-        </Menu.MenuItem>
-        {setsUpEvents && (
+        {/* A menu may only hold items and groups of them, so the email names the group. */}
+        <Menu.MenuGroup className="flex min-w-0 shrink-0 flex-col">
+          <TooltipAnchor
+            description={accountEmail}
+            side="top"
+            focusable={false}
+            render={
+              <Menu.MenuGroupLabel
+                dir={trimmedEmail ? 'ltr' : undefined}
+                className="text-text-secondary ms-3 me-2 min-w-0 cursor-default truncate py-2 text-sm rtl:text-right"
+              >
+                {accountEmail}
+              </Menu.MenuGroupLabel>
+            }
+          />
+          <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
+          <HelpSubmenu
+            helpAndFaqURL={startupConfig?.helpAndFaqURL}
+            termsOfServiceURL={termsOfServiceUrl}
+            privacyPolicyURL={privacyPolicyUrl}
+            onShowShortcuts={() => setShowShortcutsDialog(true)}
+            onNavigate={collapseSidebarIfExpanded}
+          />
+          {/* Upstream lists these in the data controls tab, which TARS hides. */}
           <Menu.MenuItem
             onClick={() => {
               collapseSidebarIfExpanded();
-              navigate(ACTIVITY_PATH);
+              setShowArchived(true);
             }}
             className="select-item text-sm"
-            data-testid="nav-event-connections"
           >
-            <Plug className="icon-md" aria-hidden="true" />
-            {localize('com_nav_event_connections')}
+            <SidebarIcon icon={Archive} className="icon-md" />
+            {localize('com_nav_archived_chats')}
           </Menu.MenuItem>
-        )}
-        {!setsUpEvents && loadingEvents && (
-          <div
-            aria-hidden="true"
-            data-testid="nav-event-connections-loading"
-            className="select-item pointer-events-none cursor-default text-sm"
+          <Menu.MenuItem
+            onClick={() => {
+              /** The menu is gone by the time the dialog captures focus, so the
+               *  account button has to be named here or focus returns to the
+               *  document body when the dialog closes. */
+              setFilesDialogTrigger(accountSettingsButtonRef);
+              setShowFiles(true);
+            }}
+            className="select-item text-sm"
+            data-testid="nav-files"
           >
-            <Skeleton className="icon-md shrink-0 rounded" />
-            <Skeleton className="h-5 w-24 rounded" />
-          </div>
-        )}
-        <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
-        {hasTarsMenuAccess && <AdminMenu onNavigate={collapseSidebarIfExpanded} />}
-        <Menu.MenuItem
-          onClick={() => {
-            collapseSidebarIfExpanded();
-            setShowSettings(true);
-          }}
-          className="select-item text-sm"
-          data-testid="nav-settings"
-        >
-          <GearIcon className="icon-md" aria-hidden="true" />
-          {localize('com_nav_settings')}
-        </Menu.MenuItem>
-        <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
-        <Menu.MenuItem
-          onClick={() => {
-            collapseSidebarIfExpanded();
-            logout();
-          }}
-          className="select-item text-sm"
-        >
-          <LogOut className="icon-md" aria-hidden="true" />
-          {localize('com_nav_log_out')}
-        </Menu.MenuItem>
+            <Files className="icon-md" aria-hidden="true" />
+            {localize('com_nav_my_files')}
+          </Menu.MenuItem>
+          <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
+          {hasTarsMenuAccess && <AdminMenu onNavigate={collapseSidebarIfExpanded} />}
+          <Menu.MenuItem
+            onClick={() => {
+              collapseSidebarIfExpanded();
+              openSettings({ trigger: accountSettingsButtonRef.current });
+            }}
+            className="select-item text-sm"
+            data-testid="nav-settings"
+          >
+            <GearIcon className="icon-md" aria-hidden="true" />
+            {localize('com_nav_settings')}
+          </Menu.MenuItem>
+          <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
+          <Menu.MenuItem
+            onClick={() => {
+              collapseSidebarIfExpanded();
+              logout();
+            }}
+            className="select-item text-sm"
+          >
+            <LogOut className="icon-md" aria-hidden="true" />
+            {localize('com_nav_log_out')}
+          </Menu.MenuItem>
+        </Menu.MenuGroup>
       </Menu.Menu>
       {showArchived && (
         <ArchivedChatsModal

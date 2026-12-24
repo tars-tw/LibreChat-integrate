@@ -451,11 +451,6 @@
       "count": 2
     }
   },
-  "client/src/components/Auth/PasskeySignIn.tsx": {
-    "design/disabled-recipe": {
-      "count": 1
-    }
-  },
   "client/src/components/Auth/TarsBrandPanel.tsx": {
     "shadcn/no-raw-colors": {
       "count": 3
@@ -472,11 +467,6 @@
     },
     "shadcn/no-restyle": {
       "count": 5
-    }
-  },
-  "client/src/components/Auth/TwoFactorScreen.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
     }
   },
   "client/src/components/Chat/BackgroundTasks/Button.tsx": {
@@ -696,11 +686,6 @@
       "count": 1
     }
   },
-  "client/src/components/MCP/CustomUserVarsSection.tsx": {
-    "shadcn/no-restyle": {
-      "count": 8
-    }
-  },
   "client/src/components/MCP/MCPPendingServerItem.tsx": {
     "shadcn/no-restyle": {
       "count": 1
@@ -849,11 +834,6 @@
     }
   },
   "client/src/components/Projects/ProjectChatOptions.tsx": {
-    "shadcn/no-restyle": {
-      "count": 1
-    }
-  },
-  "client/src/components/Projects/ProjectCreateDialog.tsx": {
     "shadcn/no-restyle": {
       "count": 1
     }
@@ -1102,11 +1082,6 @@
   "client/src/components/SidePanel/Parameters/Modal.tsx": {
     "shadcn/no-restyle": {
       "count": 8
-    }
-  },
-  "client/src/components/Skills/dialogs/CreateSkillDialog.tsx": {
-    "shadcn/no-restyle": {
-      "count": 9
     }
   },
   "client/src/components/Skills/dialogs/UploadSkillDialog.tsx": {

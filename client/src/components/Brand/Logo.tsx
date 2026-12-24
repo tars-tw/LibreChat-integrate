@@ -52,7 +52,7 @@ export default function Logo({ className, alt, titleFallback = false }: LogoProp
   const dark = useAuthImage(brand.darkUrl);
   const bundled = useAuthImage(DEFAULT_LOGO);
 
-  const title = config?.appTitle?.trim() || DEFAULT_APP_TITLE;
+  const title = brand.title?.trim() || DEFAULT_APP_TITLE;
   const label = alt ?? localize('com_ui_logo', { 0: title });
   const [baseId, base] = light.showImage
     ? (['light', light] as const)

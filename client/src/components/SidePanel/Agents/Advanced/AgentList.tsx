@@ -68,6 +68,8 @@ export function useSelectableAgents({
       .filter((agent) => {
         if (!agent?.id) return false;
         if (agent.id === currentAgentId) return false;
+        const runtime = getRuntime(agent);
+        if (runtime != null && !(a2a && runtime === 'a2a')) return false;
         if (isTarsLangflowAgentId(agent.id)) return false;
         return !excludeSet.has(agent.id);
       })

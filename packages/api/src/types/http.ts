@@ -26,7 +26,7 @@ export type RequestBody = {
   agentId?: string;
   messageId?: string;
   /** The user message this turn answers (chat endpoints only; OpenAI-compatible routes carry `messages`). */
-  text?: string;
+  text?: unknown;
   fileTokenLimit?: number;
   conversationId?: string;
   parentMessageId?: string;
@@ -47,6 +47,9 @@ export type RequestBody = {
   codeApprovalMode?: CodeApprovalMode;
   codeEnvironmentMode?: CodeEnvironmentMode;
   codeWorkspaces?: CodeWorkspaceSelection[];
+  /** On a resume: the pending action it decides, and the generation the browser saw it in. */
+  actionId?: string;
+  generationCreatedAt?: number;
   /** The chat's tool switches; read here for what initialization needs beyond the tool list. */
   ephemeralAgent?: TEphemeralAgent | null;
 };

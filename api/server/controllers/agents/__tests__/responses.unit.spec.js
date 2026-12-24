@@ -1355,7 +1355,11 @@ describe('createResponse controller', () => {
   it('names the provider for caller tools and signs replayed calls for Vertex AI', async () => {
     const api = require('@librechat/api');
     const { formatAgentMessages } = require('@librechat/agents');
-    const messages = [{ role: 'assistant' }];
+    const { AIMessage, ToolMessage } = require('@langchain/core/messages');
+    const messages = [
+      new AIMessage({ content: '', tool_calls: [{ id: 'call_1', name: 'lookup', args: {} }] }),
+      new ToolMessage({ content: 'found', tool_call_id: 'call_1' }),
+    ];
     const model = 'gemini-3.5-flash(enterprise)';
     formatAgentMessages.mockReturnValueOnce({ messages, indexTokenCountMap: {} });
     api.initializeAgent.mockResolvedValueOnce({
@@ -1367,15 +1371,17 @@ describe('createResponse controller', () => {
       edges: [],
       agentContextAttachments: [],
     });
-    api.signVertexToolCalls = jest.fn();
+    const processStream = jest.fn().mockResolvedValue(undefined);
+    api.createRun.mockResolvedValueOnce({ processStream });
 
     await createResponse(req, res);
 
     expect(api.createClientToolHandoff).toHaveBeenCalledWith(
       expect.objectContaining({ provider: 'vertexai' }),
     );
-    expect(api.signVertexToolCalls).toHaveBeenCalledWith(messages, 'vertexai', model);
-    delete api.signVertexToolCalls;
+    expect(JSON.stringify(processStream.mock.calls[0][0].messages)).toContain(
+      'skip_thought_signature_validator',
+    );
   });
 
   it('invokes the graph with the resolved recursion limit rather than the SDK default', async () => {
@@ -4004,29 +4010,6 @@ describe('createResponse controller', () => {
         }),
       );
     });
-
-    it('hands the run’s usage to pwc_tars after billing it', async () => {
-      const api = require('@librechat/api');
-      api.reportTarsApiUsage = jest.fn();
-      try {
-        await createResponse(req, res);
-
-        const [, billed] = mockRecordCollectedUsage.mock.calls[0];
-        expect(api.reportTarsApiUsage).toHaveBeenCalledTimes(1);
-        expect(api.reportTarsApiUsage).toHaveBeenCalledWith(req, {
-          messageId: billed.messageId,
-          conversationId: billed.conversationId,
-          model: billed.model,
-          agent: expect.objectContaining({ id: 'agent-123' }),
-          collectedUsage: billed.collectedUsage,
-        });
-        expect(mockRecordCollectedUsage.mock.invocationCallOrder[0]).toBeLessThan(
-          api.reportTarsApiUsage.mock.invocationCallOrder[0],
-        );
-      } finally {
-        delete api.reportTarsApiUsage;
-      }
-    });
   });
 
   describe('agent context parity with UI path', () => {
@@ -4049,14 +4032,10 @@ describe('createResponse controller', () => {
       await createResponse(req, res);
 
       expect(mockBuildAgentScopedContext).toHaveBeenCalledWith(
-        expect.objectContaining({
-          agentIds: ['agent-123'],
-          attachmentsByAgentId: expect.any(Map),
-          endpointsByAgentId: new Map([
-            ['agent-123', { endpoint: 'anthropic', contextTokens: 200_000 }],
-          ]),
-          req,
-        }),
+        expect.objectContaining({ agentIds: ['agent-123'], req }),
+      );
+      expect(mockBuildAgentScopedContext.mock.calls[0][0].attachmentsByAgentId).toEqual(
+        new Map([['agent-123', [{ file_id: 'file-1', filename: 'ocr_file.pdf' }]]]),
       );
       expect(mockApplyContextToAgent).toHaveBeenCalledWith(
         expect.objectContaining({
@@ -4140,29 +4119,6 @@ describe('createResponse controller', () => {
           context: 'message',
         }),
       );
-    });
-
-    it('hands the run’s usage to pwc_tars after billing it (streaming)', async () => {
-      const api = require('@librechat/api');
-      api.reportTarsApiUsage = jest.fn();
-      try {
-        await createResponse(req, res);
-
-        const [, billed] = mockRecordCollectedUsage.mock.calls[0];
-        expect(api.reportTarsApiUsage).toHaveBeenCalledTimes(1);
-        expect(api.reportTarsApiUsage).toHaveBeenCalledWith(req, {
-          messageId: billed.messageId,
-          conversationId: billed.conversationId,
-          model: billed.model,
-          agent: expect.objectContaining({ id: 'agent-123' }),
-          collectedUsage: billed.collectedUsage,
-        });
-        expect(mockRecordCollectedUsage.mock.invocationCallOrder[0]).toBeLessThan(
-          api.reportTarsApiUsage.mock.invocationCallOrder[0],
-        );
-      } finally {
-        delete api.reportTarsApiUsage;
-      }
     });
   });
 

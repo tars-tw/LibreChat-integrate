@@ -67,7 +67,7 @@ let mockAgentByIdQuery: (id?: string | null) => {
 });
 let mockProcessValidSettings = (_params: Record<string, string>): Record<string, string> => ({});
 let mockStoredSetup: Partial<TConversation> = {};
-const mockRoles = { USER: {} };
+const mockGetRole = jest.fn();
 const mockNewConversation = jest.fn(
   ({ template, preset }: { template?: Partial<TConversation>; preset?: TPreset }) => {
     mockConversation = { ...preset, conversationId: 'new', ...template } as Partial<TConversation>;

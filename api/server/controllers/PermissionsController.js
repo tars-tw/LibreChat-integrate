@@ -13,6 +13,8 @@ const {
   maskAgentInsightsBit,
   sanitizeInsightsPermissionPrincipals,
   validateInsightsPermissionUpdates,
+  runPermissionUpdate,
+  refuseOwnerChange,
   isTarsConfigured,
   searchTarsPrincipals,
   recordTarsAgentAudit,

@@ -195,6 +195,8 @@ const { createOnSearchResults } = require('~/server/services/Tools/search');
 const { reinitMCPServer } = require('~/server/services/Tools/mcp');
 const {
   PENDING_STALE_MS,
+  noteMCPLoadFailure,
+  MCPOAuthDeferredError,
   invalidateTarsSysConfigCache,
   invalidateTarsPluginManifestsCache,
 } = require('@librechat/api');

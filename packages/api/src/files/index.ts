@@ -1,10 +1,13 @@
 export * from './agents';
 export * from './archive';
 export * from './audio';
+export * from './avatar';
 export * from './transcribe';
 export * from './code';
 export * from './citations';
 export * from './context';
+export { getProviderImage, attachProviderImage, getClientFileConfig } from './credentials';
+export type { ProviderImage } from './credentials';
 export * from './budget';
 export * from './paged';
 export * from './windows';

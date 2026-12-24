@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, CopyCheck } from 'lucide';
-import { Share2Icon, AlertCircle } from 'lucide-react';
-import { AccessRoleIds, PrincipalType, ResourceType, SystemRoles } from 'librechat-data-provider';
+import { Share2Icon, Users, UserCheck, AlertCircle } from 'lucide-react';
+import { AccessRoleIds, ResourceType, SystemRoles } from 'librechat-data-provider';
 import {
   Alert,
   Label,
@@ -20,7 +20,6 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TPrincipal, TTarsMcpShareBlock } from 'librechat-data-provider';
-import type { TranslationKeys } from '~/hooks';
 import {
   useResourcePermissionState,
   useCopyToClipboard,
@@ -100,6 +99,7 @@ export default function GenericGrantAccessDialog({
   const isModalOpen = controlled ? open : uncontrolledOpen;
   const [menuContainer, setMenuContainer] = useState<HTMLElement | null>(null);
   const ownerErrorId = React.useId();
+  const peopleSectionId = React.useId();
   const scopes = useShareScopes(scopeType ?? resourceType);
   const canSharePublic = scopes.everyone || sharePublic === true;
   const canEditAgentInsights =
@@ -113,18 +113,6 @@ export default function GenericGrantAccessDialog({
   const canGrant = grantsAnyone ? undefined : scopes.canGrant;
   const typeFilter = grantsAnyone ? null : scopes.filter;
   const canManagePrincipals = grantsAnyone || scopes.types.length > 0;
-  /** Sharing with specific people is off but sharing with everyone is on: say so instead of a dead picker. */
-  const peopleUnavailable = scopes.scoped && !canManagePrincipals;
-  const peopleOff = scopes.scoped && !grantsAnyone && !scopes.canGrant(PrincipalType.USER);
-  const groupsOff =
-    scopes.scoped &&
-    !grantsAnyone &&
-    !scopes.canGrant(PrincipalType.GROUP) &&
-    !scopes.canGrant(PrincipalType.ROLE);
-  const adminName = localize(adminNames[resourceType] ?? 'com_ui_share_admin_agents');
-
-  /** Nothing grantable at all keeps the dialog closed, as before: it would have nothing to do. */
-  const canUseShareDialog = canManagePrincipals || canSharePublic;
 
   const {
     config,
@@ -157,7 +145,7 @@ export default function GenericGrantAccessDialog({
       (knownShares ?? 0) > 0 ||
       currentShares.some((share) => share.accessRoleId !== config?.defaultOwnerRoleId));
   /** Nothing to grant or to take back keeps the dialog closed: it would have nothing to do. */
-  const canUseShareDialog = canSearch || canSharePublic || hasRevocable;
+  const canUseShareDialog = canManagePrincipals || canSharePublic || hasRevocable;
 
   /** State for unified list of all shares (existing + newly added) */
   const [allShares, setAllShares] = useState<TPrincipal[]>([]);
@@ -348,7 +336,12 @@ export default function GenericGrantAccessDialog({
   // Check if there are any changes to save
   const hasPublicChanges = isPublic !== currentIsPublic || publicRole !== currentPublicRole;
   const submitButtonActive = hasDraft || hasPublicChanges;
-  const showPublicSharing = canSharePublic && (!hidePublicSharing || currentIsPublic);
+  const offersPublicSharing = canSharePublic && !hidePublicSharing;
+  const canEndPublicSharing = currentIsPublic && (canSharePublic || hasRevocable);
+  const showPublicSharing = !isLoadingPermissions && (offersPublicSharing || canEndPublicSharing);
+  /** Without anyone to add, the people are still listed while there is someone to take off. */
+  const showPrincipals =
+    canManagePrincipals || allShares.length > 0 || (hasDraft && !hasAtLeastOneOwner);
   /** Taking someone off the list settles their part of the refusal. */
   const visibleShareBlocks = shareBlocks.filter((block) =>
     sharesToSave.some((share) => share.idOnTheSource === block.idOnTheSource),
@@ -434,77 +427,67 @@ export default function GenericGrantAccessDialog({
     0: config?.getShareMessage(resourceName, localize),
   });
 
-  /** The signed-in user's grant stays in the draft but is not listed while it is the draft's only
-   *  ownership path (no other owner grant, no public owner role), so "only you" is the baseline.
-   *  Demoting or removing it then could never be saved, so hiding it loses nothing; any other
-   *  state lists it, so ownership can be handed over, stepped down from and repaired. */
-  const isSelf = (share: TPrincipal) =>
-    share.type === PrincipalType.USER && user?.id != null && share.id === user.id;
-  const isOwner = (share: TPrincipal) => share.accessRoleId === config?.defaultOwnerRoleId;
-  const soleOwner =
-    !(isPublic && publicRole === config?.defaultOwnerRoleId) &&
-    !allShares.some((share) => !isSelf(share) && isOwner(share));
-  const listed = allShares.filter((share) => !(isSelf(share) && isOwner(share) && soleOwner));
-  const showPrincipals = canSearch || listed.length > 0 || (hasChanges && !hasAtLeastOneOwner);
-  /** An email shown as the name needs the wider step to stay readable. */
-  const wide = listed.some((share) =>
-    (share.name?.trim() || share.email?.trim() || '').includes('@'),
-  );
-  let searchPlaceholder = localize('com_ui_search_people_or_groups');
-  if (typeFilter?.length === 1 && typeFilter[0] === PrincipalType.USER) {
-    searchPlaceholder = localize('com_ui_search_people');
-  } else if (typeFilter != null && !typeFilter.includes(PrincipalType.USER)) {
-    searchPlaceholder = localize('com_ui_search_groups');
-  }
-
   const dialog = (
     <OGDialog open={isModalOpen} onOpenChange={handleModalOpenChange} triggerRef={triggerRef} modal>
       {!controlled && <OGDialogTrigger asChild>{TriggerComponent}</OGDialogTrigger>}
       <OGDialogContent
         ref={setMenuContainer}
-        className={cn(
-          'flex max-h-[90dvh] w-11/12 flex-col gap-0 overflow-visible',
-          wide ? 'max-w-xl' : 'max-w-lg',
-        )}
+        className="flex max-h-[90dvh] w-11/12 max-w-5xl flex-col gap-0 overflow-visible p-0"
         onOpenAutoFocus={(event) => {
           /** Without the search, start on the switch rather than the first focusable control. */
-          const toggle = canSearch ? null : document.getElementById('share-everyone-toggle');
+          const toggle = canManagePrincipals
+            ? null
+            : document.getElementById('share-everyone-toggle');
           if (toggle) {
             event.preventDefault();
             toggle.focus();
           }
         }}
       >
-        <OGDialogHeader className="shrink-0 pe-8 pb-4 text-start">
-          <TooltipAnchor
-            description={shareTitle}
-            side="bottom"
-            focusable={false}
-            render={
-              <OGDialogTitle
-                dir="auto"
-                className="cursor-default truncate text-lg leading-7 ltr:text-left rtl:text-right"
-              >
-                {shareTitle}
-              </OGDialogTitle>
-            }
-          />
-          <OGDialogDescription className="sr-only">
-            {localize('com_ui_share_access_description')}
-          </OGDialogDescription>
+        <OGDialogHeader className="shrink-0 py-5 ps-5 pe-14 text-start sm:ps-6">
+          <div className="flex items-start gap-3">
+            <div className="border-border-light bg-surface-secondary text-text-secondary flex size-10 shrink-0 items-center justify-center rounded-xl border">
+              <Users className="size-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <TooltipAnchor
+                description={shareTitle}
+                side="bottom"
+                focusable={false}
+                render={
+                  <OGDialogTitle
+                    dir="auto"
+                    className="cursor-default truncate text-xl leading-7 ltr:text-left rtl:text-right"
+                  >
+                    {shareTitle}
+                  </OGDialogTitle>
+                }
+              />
+              <OGDialogDescription className="sr-only">
+                {localize('com_ui_share_access_description')}
+              </OGDialogDescription>
+            </div>
+          </div>
         </OGDialogHeader>
 
         <div
-          className="min-h-0 flex-1 space-y-4 overflow-y-auto pb-2"
+          className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-3 sm:px-6 sm:py-4"
           aria-busy={isLoadingPermissions}
         >
           {notice}
-          {showPrincipals &&
-            (isLoadingPermissions ? (
-              <div className="space-y-2" aria-live="polite">
-                <span className="sr-only">{localize('com_ui_loading')}</span>
-                <Skeleton className="h-10 w-full rounded-lg" />
-                <Skeleton className="h-10 w-full rounded-lg" />
+          {showPrincipals && (
+            <section aria-labelledby={peopleSectionId} className="w-full min-w-0">
+              <div className="flex items-center justify-between gap-3 px-1 pb-3">
+                <h3
+                  id={peopleSectionId}
+                  className="text-text-primary flex min-w-0 items-center gap-2 text-sm font-semibold tracking-wide uppercase"
+                >
+                  <UserCheck className="text-text-secondary size-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate">{localize('com_ui_user_group_permissions')}</span>
+                </h3>
+                <span className="bg-surface-tertiary text-text-secondary flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-medium">
+                  {allShares.length}
+                </span>
               </div>
 
               <div className="w-full space-y-3">
@@ -532,25 +515,6 @@ export default function GenericGrantAccessDialog({
                         typeFilter={typeFilter}
                         excludeIds={allShares.map((s) => s.idOnTheSource)}
                       />
-                    )}
-
-                    {peopleUnavailable && (
-                      <Alert role="status" variant="info">
-                        <p className="font-medium">{localize('com_ui_share_people_disabled')}</p>
-                        <p className="mt-0.5">
-                          {localize('com_ui_share_people_disabled_hint', { 0: adminName })}
-                        </p>
-                      </Alert>
-                    )}
-                    {canManagePrincipals && peopleOff && (
-                      <Alert role="status" variant="info">
-                        {localize('com_ui_share_people_off_role')}
-                      </Alert>
-                    )}
-                    {canManagePrincipals && groupsOff && (
-                      <Alert role="status" variant="info">
-                        {localize('com_ui_share_groups_off_role')}
-                      </Alert>
                     )}
 
                     {!hasAtLeastOneOwner && hasDraft && (
@@ -600,15 +564,13 @@ export default function GenericGrantAccessDialog({
                     onPublicToggle={handlePublicToggle}
                     onPublicRoleChange={handlePublicRoleChange}
                     resourceType={resourceType}
-                    orgScope={scopes.scoped}
-                    withPeople={canManagePrincipals}
                   />
                 </div>
               )}
             </section>
           )}
 
-          {showPublicSharing && !canManagePrincipals && !peopleUnavailable && (
+          {showPublicSharing && !showPrincipals && (
             <section className="w-full">
               <PublicSharingToggle
                 isPublic={isPublic}
@@ -629,7 +591,7 @@ export default function GenericGrantAccessDialog({
                 <TooltipAnchor
                   description={
                     isCopying
-                      ? config?.getCopyUrlMessage()
+                      ? config?.getCopyUrlMessage(localize)
                       : localize('com_ui_copy_url_to_clipboard')
                   }
                   render={
@@ -652,7 +614,7 @@ export default function GenericGrantAccessDialog({
                         size="var(--theme-icon-size, 1rem)"
                       />
                       {isCopying
-                        ? config?.getCopyUrlMessage()
+                        ? config?.getCopyUrlMessage(localize)
                         : localize('com_ui_copy_url_to_clipboard')}
                     </Button>
                   }
@@ -663,6 +625,7 @@ export default function GenericGrantAccessDialog({
               variant="submit"
               onClick={handleSave}
               disabled={
+                isLoadingPermissions ||
                 updatePermissionsMutation.isLoading ||
                 !submitButtonActive ||
                 (hasDraft && !hasAtLeastOneOwner)

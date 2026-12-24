@@ -195,6 +195,7 @@ function Header({
       </div>
 
       <div className={cn('flex shrink-0 items-center gap-2', hiddenBehindNav)}>
+        {slack && <OpenInSlack channel={slack} compact={isSmallScreen} />}
         {!readOnly && !isSmallScreen && <TokenQuotaBar />}
         {showTemporaryChat && <TemporaryChatIndicator />}
         {!isNewChat && <NewChat className={isSmallScreen ? undefined : 'hidden'} />}

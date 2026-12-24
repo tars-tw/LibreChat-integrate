@@ -19,6 +19,8 @@ export * from './pulls';
 export * from './integrations';
 /* Auth */
 export * from './auth';
+/** Not part of './auth', which the modules it uses import. */
+export * from './auth/background';
 /* pwc_tars integration */
 export * from './tars';
 /* Langflow server integration */
@@ -36,6 +38,8 @@ export * from './mcp/MCPManager';
 export * from './mcp/connection';
 export * from './mcp/toolsChanged';
 export * from './mcp/defer';
+export * from './mcp/signin';
+export * from './mcp/selection';
 export * from './mcp/files';
 export * from './mcp/oauth';
 export * from './mcp/oauth/routes';

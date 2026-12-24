@@ -11,6 +11,7 @@ import {
 } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { AgentForm, StringOption } from '~/common';
+import { webSearchSwitchesCustomEndpoint } from '~/components/SidePanel/Parameters/routing';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
 import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import ParametersFields from '~/components/SidePanel/Parameters/Fields';
@@ -115,18 +116,38 @@ export default function ModelPanel({
         provider: tempProvider,
         startupConfig,
         webSearchAllowed,
+        webSearch: tempModelParameters?.web_search,
         modelReasoning,
       }),
-    [endpointsConfig, tempModel, modelReasoning, tempProvider, startupConfig, webSearchAllowed],
+    [
+      endpointsConfig,
+      tempModel,
+      modelReasoning,
+      tempProvider,
+      startupConfig,
+      webSearchAllowed,
+      tempModelParameters?.web_search,
+    ],
   );
   /** The rendered set omits role-gated controls; `parameterSettings.parameters`
    *  stays complete so the pruning effect below still recognises them. */
   const { visibleParameters: parameters } = parameterSettings;
   const showParameters = !isTarsLocalEndpointName(tempProvider);
-  const webSearchBlocked =
-    !webSearchAllowed &&
-    (tempModelParameters?.web_search === true ||
-      parameterSettings.parameters.some((parameter) => parameter.key === 'web_search'));
+  const webSearchBlocked = !webSearchAllowed && parameterSettings.nativeWebSearchRequested;
+  const webSearchUsesResponsesApi = webSearchSwitchesCustomEndpoint({
+    provider: tempProvider,
+    model: tempModel,
+    endpointsConfig,
+    startupConfig,
+    values: tempModelParameters,
+    webSearchVisible:
+      webSearchAllowed && (parameters ?? []).some((parameter) => parameter.key === 'web_search'),
+  });
+  const webSearchNotice = webSearchUsesResponsesApi ? (
+    <Alert variant="info" role="status">
+      {localize('com_ui_web_search_uses_responses_api')}
+    </Alert>
+  ) : undefined;
 
   /**
    * Prunes `model_parameters` entries that no longer have a visible control (e.g. a
@@ -286,6 +307,7 @@ export default function ModelPanel({
           setOption={setOption as t.TSetOption}
           onReset={handleResetParameters}
           bedrockRegions={bedrockRegions}
+          webSearchNotice={webSearchNotice}
         />
       )}
     </ParametersModal>

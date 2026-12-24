@@ -228,6 +228,12 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
       enum: ['user', 'agent'],
       default: undefined,
     },
+    /** What the agent does with a person's memories: 'read' or 'none'; unset, the entry point decides */
+    memory_access: {
+      type: String,
+      enum: ['read', 'none', null],
+      default: undefined,
+    },
     /**
      * Distinct users of this agent's tenant whose favourites name it, kept in step by the
      * favourites write paths and repaired by `backfillAgentFavoriteCounts`. Only the popular
@@ -247,6 +253,17 @@ const agentSchema: Schema<IAgent> = new Schema<IAgent>(
     favoriteRaisedAt: {
       type: Date,
       select: false,
+    },
+    /** Set on a Marketplace copy; `disabled` is a takedown that chat honors at load. */
+    marketplace: {
+      type: new Schema(
+        {
+          listingId: { type: Schema.Types.ObjectId, required: true },
+          disabled: { type: Boolean, default: false },
+        },
+        { _id: false },
+      ),
+      default: undefined,
     },
     /**
      * The knowledge bases each TARS switch reaches (知識庫檢索 / 資料庫查詢 / 產生圖表 /

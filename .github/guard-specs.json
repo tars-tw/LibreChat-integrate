@@ -99,6 +99,8 @@
     "packages/api/src/channels/deployment.spec.ts": [".env.example"],
     "packages/api/src/code/agent.spec.ts": ["api/", "packages/api/src/"],
     "packages/api/src/code/setup/bridge.spec.ts": ["vendor/code/"],
+    "packages/api/src/exhibit/boundary.spec.ts": ["packages/api/src/exhibit/"],
+    "packages/api/src/exhibit/origin/mount.spec.ts": ["client/public/exhibit/"],
     "packages/api/src/files/documents/crud.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/buffer.spec.ts": ["packages/api/src/files/documents/"],
     "packages/api/src/files/documents/html.spec.ts": ["packages/api/src/files/documents/"],
@@ -109,6 +111,11 @@
     ],
     "packages/api/src/files/preview.spec.ts": ["packages/api/src/files/documents/sample.xlsx"],
     "packages/api/src/mcp/__tests__/sandbox.test.ts": ["client/public/mcp-sandbox.html"],
+    "packages/api/src/projects/gate.spec.ts": [
+      "api/",
+      "packages/api/src/",
+      "packages/data-schemas/src/"
+    ],
     "packages/api/src/search/live.spec.ts": [
       "packages/data-schemas/src/postgres/search.sql",
       "packages/data-schemas/src/postgres/searchOwners.sql"
