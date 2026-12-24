@@ -12,6 +12,8 @@ import {
   getGoogleModels,
   getBedrockModels,
 } from '~/endpoints/models';
+import { getGoogleReverseProxyUrl } from '~/endpoints/google/initialize';
+import { getAppConfigOptionsFromUser } from '~/app/service';
 import { withTarsLiteLLMModels } from '~/tars/litellm';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { isUserProvided } from '~/utils/common';
@@ -126,7 +128,7 @@ export async function loadDefaultEndpointModels(
             configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
             fetch: appConfig.endpoints?.google?.fetch,
             apiKey: env.GOOGLE_KEY,
-            reverseProxyUrl: env.GOOGLE_REVERSE_PROXY,
+            reverseProxyUrl: getGoogleReverseProxyUrl(appConfig.endpoints?.google?.baseURL, env),
             envModels: env.GOOGLE_MODELS,
             fetchModels: loaders.fetchModels ?? fetchModels,
             ...strict,
@@ -159,8 +161,8 @@ export interface DefaultModelsLoaderDeps {
   getAnthropicModels?: typeof getAnthropicModels;
   getGoogleModels?: typeof getGoogleModels;
   getBedrockModels?: typeof getBedrockModels;
-  /** Appends the pwc_tars `(enterprise)` Gemini profiles to the Google list. */
-  withTarsVertexModels?: typeof withTarsVertexModels;
+  /** Lists OpenAI, Anthropic and Google from the LiteLLM gateway on a pwc_tars deployment. */
+  withTarsLiteLLMModels?: typeof withTarsLiteLLMModels;
   mergeHeaders?: typeof mergeHeaders;
   getAppConfigOptionsFromUser?: typeof getAppConfigOptionsFromUser;
 }
@@ -177,6 +179,7 @@ export function createDefaultModelsLoader(deps: DefaultModelsLoaderDeps) {
   const merge = deps.mergeHeaders ?? mergeHeaders;
   const fetch = deps.fetchModels ?? fetchModels;
   const appConfigOptions = deps.getAppConfigOptionsFromUser ?? getAppConfigOptionsFromUser;
+  const viaGateway = deps.withTarsLiteLLMModels ?? withTarsLiteLLMModels;
 
   return async function loadDefaultModels(req: TurnCaller): Promise<TModelsConfig> {
     const env = typeof deps.env === 'function' ? deps.env() : deps.env;
@@ -195,22 +198,32 @@ export function createDefaultModelsLoader(deps: DefaultModelsLoaderDeps) {
       );
 
       const [openAI, anthropic, azureOpenAI, google, bedrock] = await Promise.all([
-        loadOpenAI({
-          user: req.user?.id,
-          headers: openAIHeaders,
-          userObject: req.user,
-          configuredModels: configuredModelList(appConfig, EModelEndpoint.openAI),
-        }).catch((error: unknown) => {
+        viaGateway(
+          EModelEndpoint.openAI,
+          () =>
+            loadOpenAI({
+              user: req.user?.id,
+              headers: openAIHeaders,
+              userObject: req.user,
+              configuredModels: configuredModelList(appConfig, EModelEndpoint.openAI),
+            }),
+          true,
+        ).catch((error: unknown) => {
           logger.error('Error fetching OpenAI models:', error);
           return [];
         }),
-        loadAnthropic({
-          user: req.user?.id,
-          vertexModels: vertexConfig?.modelNames,
-          headers: anthropicHeaders,
-          userObject: req.user,
-          configuredModels: configuredModelList(appConfig, EModelEndpoint.anthropic),
-        }).catch((error: unknown) => {
+        viaGateway(
+          EModelEndpoint.anthropic,
+          () =>
+            loadAnthropic({
+              user: req.user?.id,
+              vertexModels: vertexConfig?.modelNames,
+              headers: anthropicHeaders,
+              userObject: req.user,
+              configuredModels: configuredModelList(appConfig, EModelEndpoint.anthropic),
+            }),
+          true,
+        ).catch((error: unknown) => {
           logger.error('Error fetching Anthropic models:', error);
           return [];
         }),
@@ -218,22 +231,25 @@ export function createDefaultModelsLoader(deps: DefaultModelsLoaderDeps) {
           logger.error('Error fetching Azure OpenAI models:', error);
           return [];
         }),
-        loadGoogle({
-          configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
-          fetch: appConfig?.endpoints?.[EModelEndpoint.google]?.fetch,
-          apiKey: env.GOOGLE_KEY,
-          reverseProxyUrl: getGoogleReverseProxyUrl(
-            appConfig?.endpoints?.[EModelEndpoint.google]?.baseURL,
-            env,
-          ),
-          envModels: env.GOOGLE_MODELS,
-          fetchModels: fetch,
-        })
-          .then((models) => deps.withTarsVertexModels?.(models) ?? models)
-          .catch((error: unknown) => {
-            logger.error('Error getting Google models:', error);
-            return [];
-          }),
+        viaGateway(
+          EModelEndpoint.google,
+          () =>
+            loadGoogle({
+              configuredModels: configuredModelList(appConfig, EModelEndpoint.google),
+              fetch: appConfig?.endpoints?.[EModelEndpoint.google]?.fetch,
+              apiKey: env.GOOGLE_KEY,
+              reverseProxyUrl: getGoogleReverseProxyUrl(
+                appConfig?.endpoints?.[EModelEndpoint.google]?.baseURL,
+                env,
+              ),
+              envModels: env.GOOGLE_MODELS,
+              fetchModels: fetch,
+            }),
+          true,
+        ).catch((error: unknown) => {
+          logger.error('Error getting Google models:', error);
+          return [];
+        }),
         Promise.resolve(loadBedrock()).catch((error: unknown) => {
           logger.error('Error getting Bedrock models:', error);
           return [];

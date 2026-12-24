@@ -98,6 +98,7 @@ import type {
 } from 'librechat-data-provider';
 import type { UseMutationResult, UseMutationOptions } from '@tanstack/react-query';
 import { tarsMcpDirectToolsKey } from './queries';
+import { refreshModelLists } from './refresh';
 
 type DomainResponse = { domain: TTarsDomain };
 type KnowledgeResponse = { knowledgeBase: TTarsKnowledgeBase };
@@ -1694,9 +1695,8 @@ export const useRemoveTarsUserGroupMemberMutation = (
  */
 const invalidateModelProfiles = (queryClient: ReturnType<typeof useQueryClient>) => {
   queryClient.invalidateQueries([QueryKeys.tarsModelProfiles]);
-  queryClient.invalidateQueries([QueryKeys.tarsModels], { refetchType: 'all' });
   queryClient.invalidateQueries([QueryKeys.tarsModelOptions], { refetchType: 'all' });
-  queryClient.invalidateQueries([QueryKeys.models], { refetchType: 'all' });
+  refreshModelLists(queryClient);
   invalidateTarsModelGrants(queryClient);
 };
 

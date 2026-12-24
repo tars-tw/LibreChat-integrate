@@ -6,6 +6,7 @@ import {
   GENERIC_PROVIDER_ERROR,
 } from '../errors';
 import { PreflightError } from '../authority/readiness';
+import { TarsTokenQuotaError } from '~/tars/quota';
 
 /**
  * Provider failure text for the gateway's callers. They read the provider's own words: pwc_tars
@@ -14,6 +15,9 @@ import { PreflightError } from '../authority/readiness';
 export function getUserFacingProviderError(error: unknown, protectionEnabled: boolean): string {
   if (error instanceof AgentModelPolicyError || error instanceof AgentRunBalanceError) {
     return error.message;
+  }
+  if (error instanceof TarsTokenQuotaError) {
+    return error.reason;
   }
   if (error instanceof PreflightError) {
     return MCP_NOT_READY_MESSAGE;

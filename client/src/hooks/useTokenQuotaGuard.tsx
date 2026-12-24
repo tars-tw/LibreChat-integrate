@@ -1,43 +1,32 @@
 import { useEffect, useMemo, useRef } from 'react';
-import { QueryKeys } from 'librechat-data-provider';
 import { useQueryClient } from '@tanstack/react-query';
-import type { TTarsMyTokenQuota } from 'librechat-data-provider';
-import { useTarsMyTokenQuotasQuery } from '~/data-provider';
-
-export const TOKEN_PROVIDER_LABELS: Record<string, string> = {
-  openai: 'OpenAI',
-  gemini: 'Gemini',
-  anthropic: 'Anthropic',
-};
-
-export const resolveTokenProvider = (model: string | null | undefined): string | null => {
-  const name = model?.toLowerCase();
-  if (!name) {
-    return null;
-  }
-  if (name.includes('gemini')) {
-    return 'gemini';
-  }
-  if (name.includes('gpt') || name.includes('openai')) {
-    return 'openai';
-  }
-  if (name.includes('claude') || name.includes('anthropic')) {
-    return 'anthropic';
-  }
-  return null;
-};
+import { QueryKeys, resolveTarsTokenProvider } from 'librechat-data-provider';
+import type {
+  TConversation,
+  TTarsMyTokenQuota,
+  TTarsMeteredProvider,
+} from 'librechat-data-provider';
+import { useTarsMyTokenQuotasQuery, useGetAgentByIdQuery } from '~/data-provider';
 
 export interface TokenQuotaGuard {
-  provider: string | null;
+  provider: TTarsMeteredProvider | null;
   quota: TTarsMyTokenQuota | undefined;
   exceeded: boolean;
 }
 
-export default function useTokenQuotaGuard(model: string | null | undefined): TokenQuotaGuard {
+/** The quota the conversation's next turn spends: a saved agent's own model decides it. */
+export default function useTokenQuotaGuard(
+  conversation: Pick<TConversation, 'model' | 'agent_id'> | null | undefined,
+): TokenQuotaGuard {
   const { data: quotas = [] } = useTarsMyTokenQuotasQuery();
+  const agentId = conversation?.agent_id;
+  const { data: agent } = useGetAgentByIdQuery(agentId, {
+    enabled: !!agentId && agentId.startsWith('agent_'),
+  });
+  const model = agent?.model ?? conversation?.model;
 
   return useMemo(() => {
-    const provider = resolveTokenProvider(model);
+    const provider = resolveTarsTokenProvider(model);
     const quota = provider == null ? undefined : quotas.find((item) => item.provider === provider);
     const exceeded = quota?.quota_exceeded === true && quota.unlimited !== true;
     return { provider, quota, exceeded };

@@ -5,7 +5,7 @@ import { useAtom, useStore, useAtomValue } from 'jotai';
 import { Button, DialogLayer } from '@librechat/client';
 import { isInlineablePastedText } from '@librechat/chat';
 import { useNavigate, useParams } from 'react-router-dom';
-import { PastedTextDialog, composerHintId } from '@librechat/chat/components';
+import { PastedTextDialog, QuoteButton, composerHintId } from '@librechat/chat/components';
 import {
   Constants,
   Permissions,
@@ -20,14 +20,12 @@ import {
   ComposerFieldPlaceholder,
 } from '@librechat/chat/components';
 import {
-  useSteering,
-  SIDE_CHAT_PANE,
-  useComposerItems,
-  replyTargetByConvoId,
-  showStopButtonByIndex,
-  useComposerRestoreHost,
-  pendingRepliesByConvoId,
-} from '@librechat/chat/react';
+  Constants,
+  Permissions,
+  PermissionTypes,
+  isAgentsEndpoint,
+  TARS_TOKEN_PROVIDER_LABELS,
+} from 'librechat-data-provider';
 import type { TChatProject, TMessage, TConversation } from 'librechat-data-provider';
 import type { SubmitComposer } from '@librechat/chat/react';
 import type { QueuedMessageContext } from '@librechat/chat';
@@ -55,10 +53,16 @@ import {
   useFocusChatEffect,
   useCodeWorkspace,
 } from '~/hooks';
-import useTokenQuotaGuard, {
-  useRefreshQuotaAfterReply,
-  TOKEN_PROVIDER_LABELS,
-} from '~/hooks/useTokenQuotaGuard';
+import {
+  cn,
+  getModelSpec,
+  hasIncompleteFiles,
+  getComposerDraftId,
+  getPendingDraftId,
+  clearAllDrafts,
+  getFilesDraftCached,
+  isPastedTextFileMarked,
+} from '~/utils';
 import {
   useChatContext,
   useChatFormContext,
@@ -69,6 +73,7 @@ import {
   PendingToolApprovalButton,
   PendingToolApprovalPanel,
 } from '~/components/Chat/approval/Review';
+import useTokenQuotaGuard, { useRefreshQuotaAfterReply } from '~/hooks/useTokenQuotaGuard';
 import { onGreetingSettled, canClaimWelcomeFocus, isTouchFirst } from '../welcome';
 import { useComposerPreferences } from '~/Providers/ComposerPreferencesContext';
 import { useFileExclusionPending, useGetStartupConfig } from '~/data-provider';
@@ -243,7 +248,7 @@ const ChatForm = memo(function ChatForm({
 
   const chatDirection = useAtomValue(chatDirectionAtom);
   const { isTemporary } = useChatSettings();
-  const quotaGuard = useTokenQuotaGuard(conversation?.model);
+  const quotaGuard = useTokenQuotaGuard(conversation);
   useRefreshQuotaAfterReply(isSubmitting);
 
   const [showStopButton, setShowStopButton] = useAtom(showStopButtonByIndex(index));
@@ -883,7 +888,7 @@ const ChatForm = memo(function ChatForm({
               className="border-border-light text-text-secondary bg-surface-secondary mb-1 flex w-full items-center rounded-xl border px-4 py-3 text-sm"
             >
               {localize('com_ui_tars_quota_exceeded_notice', {
-                0: TOKEN_PROVIDER_LABELS[quotaGuard.provider ?? ''] ?? '',
+                0: quotaGuard.provider ? TARS_TOKEN_PROVIDER_LABELS[quotaGuard.provider] : '',
               })}
             </div>
           )}

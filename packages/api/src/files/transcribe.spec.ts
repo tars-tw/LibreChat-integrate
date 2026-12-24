@@ -174,7 +174,7 @@ describe('transcribeWithGemini', () => {
         },
         audio: buildMp4([0, 1].map((part) => [...SPEECH(57, part), ...PAUSE(1, part)])),
         mimeType: 'video/mp4',
-        allowedAddresses: allowed,
+        transport: { allowedAddresses: allowed },
       });
       expect(customers).toEqual(['tars-7', 'tars-7']);
       expect(captured.key).toBe('shared-key');

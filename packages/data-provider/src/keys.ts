@@ -97,6 +97,7 @@ export enum QueryKeys {
   tarsWebsiteChunks = 'tarsWebsiteChunks',
   tarsModelOptions = 'tarsModelOptions',
   tarsModels = 'tarsModels',
+  tarsModelsVersion = 'tarsModelsVersion',
   tarsModelProfiles = 'tarsModelProfiles',
   tarsLiteLLMMirror = 'tarsLiteLLMMirror',
   /** `[key]` = every model's assignees; `[key, modelProfileId]` = one model's. */

@@ -20,6 +20,7 @@ import { useModelSelectorVisible } from './visibility';
 import { useLocale } from '~/Providers/LocaleContext';
 import { CustomMenu as Menu } from './CustomMenu';
 import DialogManager from './DialogManager';
+import ModelListNotice from './notice';
 import { useLocalize } from '~/hooks';
 import { cn } from '~/utils';
 
@@ -64,6 +65,7 @@ export function ModelSelectorContent({
     agentsMap,
     modelSpecs,
     mappedEndpoints,
+    modelsNotice,
     endpointsConfig,
     // State
     searchValue,
@@ -207,9 +209,11 @@ export function ModelSelectorContent({
         comboboxLabel={localize('com_endpoint_search_models')}
         trigger={trigger}
       >
-        {searchResults ? (
-          renderSearchResults(searchResults, localize, searchValue)
-        ) : (
+        {modelsNotice && <ModelListNotice notice={modelsNotice} />}
+        {!modelsNotice &&
+          searchResults &&
+          renderSearchResults(searchResults, localize, searchValue)}
+        {!modelsNotice && !searchResults && (
           <>
             {/* Render ungrouped modelSpecs (no group field) */}
             {renderModelSpecs(

@@ -28,6 +28,7 @@ import {
   refuseTarsDirectProvider,
   requireTarsLiteLLMRoute,
   resolveTarsLiteLLMRoute,
+  getTarsLiteLLMModelsVersion,
   invalidateTarsLiteLLMModels,
   routeSpeechThroughTarsLiteLLM,
   routeOpenAIConfigThroughTarsLiteLLM,
@@ -94,6 +95,43 @@ afterEach(() => {
   } else {
     process.env.TARS_AUTH_URL = tarsAuthURL;
   }
+});
+
+describe('getTarsLiteLLMModelsVersion', () => {
+  const versionOf = (rows: GatewayRow[] | Error) => {
+    invalidateTarsLiteLLMModels();
+    gatewayModels(rows);
+    return getTarsLiteLLMModelsVersion();
+  };
+  const grok = { name: 'grok', model: 'xai/grok' };
+
+  it('changes with the models, their provider and their limits, not with their order', async () => {
+    const version = await versionOf(['gpt-6-sol', grok]);
+
+    expect(version).toMatch(/^[0-9a-f]{16}$/);
+    await expect(versionOf([grok, 'gpt-6-sol'])).resolves.toBe(version);
+    for (const changed of [
+      ['gpt-6-sol'],
+      ['gpt-6-sol', grok, 'gpt-6-luna'],
+      ['gpt-6-sol', { ...grok, model: 'openai/grok' }],
+      ['gpt-6-sol', { ...grok, info: { max_output_tokens: 4096 } }],
+    ]) {
+      await expect(versionOf(changed)).resolves.not.toBe(version);
+    }
+  });
+
+  it('asks the gateway no more often than its list is cached', async () => {
+    const fetchSpy = gatewayModels(['gpt-6-sol']);
+    await getTarsLiteLLMModelsVersion();
+    await getTarsLiteLLMModelsVersion();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('is null while the gateway cannot be read, and without pwc_tars', async () => {
+    await expect(versionOf(new Error('ECONNREFUSED'))).resolves.toBeNull();
+    delete process.env.TARS_AUTH_URL;
+    await expect(versionOf(['gpt-6-sol'])).resolves.toBeNull();
+  });
 });
 
 describe('resolveTarsLiteLLMRoute', () => {
@@ -680,7 +718,7 @@ describe('routeSpeechThroughTarsLiteLLM', () => {
     const routed = await routeSpeechThroughTarsLiteLLM(
       'openai',
       { apiKey: '${tars:KEY_OPEN_AI_API}', model: 'gpt-4o-mini-transcribe' },
-      ['10.0.0.5:8080'],
+      { allowedAddresses: ['10.0.0.5:8080'], operatorHost: false },
       'tars-7',
     );
     expect(routed).toEqual({
@@ -690,7 +728,7 @@ describe('routeSpeechThroughTarsLiteLLM', () => {
         url: 'http://litellm:4000/v1/audio/transcriptions',
         headers: { 'x-litellm-tags': 'app=librechat', 'x-litellm-customer-id': 'tars-7' },
       },
-      allowedAddresses: ['10.0.0.5:8080', 'litellm:4000'],
+      transport: { allowedAddresses: ['10.0.0.5:8080', 'litellm:4000'], operatorHost: true },
     });
   });
 
@@ -706,7 +744,7 @@ describe('routeSpeechThroughTarsLiteLLM', () => {
       'x-litellm-tags': 'app=librechat',
       'x-tars-reasoning-effort': 'medium',
     });
-    expect(routed?.allowedAddresses).toEqual(['litellm:4000']);
+    expect(routed?.transport).toEqual({ allowedAddresses: ['litellm:4000'], operatorHost: true });
   });
 
   it('leaves providers the gateway does not speak alone', async () => {

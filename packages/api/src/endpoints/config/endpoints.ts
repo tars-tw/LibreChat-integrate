@@ -27,6 +27,7 @@ import { areEventsConfigured } from '~/agents/events/configured';
 import { areSchedulesConfigured } from '~/schedules/configured';
 import { getServingConfig } from '~/agents/a2a/server/config';
 import { getAppConfigOptionsFromUser } from '~/app/service';
+import { listA2AAgents } from '~/agents/a2a/context';
 import { getResponsesApiRouting } from './responses';
 
 type PartialEndpointEntry = Partial<TConfig> & Record<string, unknown>;

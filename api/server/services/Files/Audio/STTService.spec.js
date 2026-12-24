@@ -182,7 +182,11 @@ describe('STTService.getProviderSchema provider detection', () => {
 });
 
 describe('STTService.getProviderSchema through the LiteLLM gateway', () => {
-  const { routeSpeechThroughTarsLiteLLM, resolveTarsSchemaApiKey } = require('@librechat/api');
+  const {
+    getSpeechTransport,
+    resolveTarsSchemaApiKey,
+    routeSpeechThroughTarsLiteLLM,
+  } = require('@librechat/api');
 
   it('uses the gateway schema and exemptions, and skips the provider key', async () => {
     const routedSchema = {
@@ -191,9 +195,11 @@ describe('STTService.getProviderSchema through the LiteLLM gateway', () => {
     };
     routeSpeechThroughTarsLiteLLM.mockResolvedValueOnce({
       schema: routedSchema,
-      allowedAddresses: ['litellm:4000'],
+      transport: { allowedAddresses: ['litellm:4000'], operatorHost: true },
     });
     resolveTarsSchemaApiKey.mockClear();
+    const transport = { allowedAddresses: ['stt:1'], operatorHost: false };
+    getSpeechTransport.mockReturnValueOnce(transport);
     const req = {
       user: { tarsId: 'tars-7' },
       config: {
@@ -206,19 +212,18 @@ describe('STTService.getProviderSchema through the LiteLLM gateway', () => {
     await expect(new STTService().getProviderSchema(req)).resolves.toEqual([
       'openai',
       routedSchema,
-      ['litellm:4000'],
+      { allowedAddresses: ['litellm:4000'], operatorHost: true },
     ]);
     expect(routeSpeechThroughTarsLiteLLM).toHaveBeenCalledWith(
       'openai',
       req.config.speech.stt.openai,
-      undefined,
+      transport,
       'tars-7',
     );
     expect(resolveTarsSchemaApiKey).not.toHaveBeenCalled();
   });
 
   it('sends the gateway headers with an OpenAI transcription request', () => {
-    require('librechat-data-provider').extractEnvVariable.mockImplementationOnce((value) => value);
     const [, , headers] = new STTService().openAIProvider(
       {
         url: 'http://litellm:4000/v1/audio/transcriptions',

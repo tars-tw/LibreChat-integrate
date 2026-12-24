@@ -22,6 +22,8 @@ import { SubmissionRefusedError } from './hooks/refusal';
 import { isNothingToSendError } from './remote/empty';
 import { getProviderStatus } from '~/utils/errors';
 import { getRunRefusal } from '~/stream/admission';
+import { TarsTokenQuotaError } from '~/tars/quota';
+import { SdkAgentRuntimeError } from './sdk';
 import { A2ARunError } from './a2a/errors';
 
 export const AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE = 'AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE';
@@ -152,6 +154,7 @@ export function isFatalAgentInitializationError(
   const code = getErrorCode(error);
   return (
     error instanceof RunGrantPolicyError ||
+    error instanceof TarsTokenQuotaError ||
     // A strict run refused because an MCP server it needs did not load.
     error instanceof PreflightError ||
     // What the agent is bound to was refused, and an answer without it would look like its own.
@@ -521,7 +524,8 @@ export function getAgentErrorMetadata(
   | {
       status?: number;
       code?: string;
-      type?: AgentRunBalanceError['type'];
+      type?: AgentRunBalanceError['type'] | TarsTokenQuotaError['type'];
+      info?: string;
       retryable?: boolean;
     }
   | undefined {
@@ -531,15 +535,8 @@ export function getAgentErrorMetadata(
   if (error instanceof AgentRunBalanceError) {
     return { status: error.status, code: error.code, type: error.type };
   }
-  if (error instanceof ModelNoAnswerError) {
-    return { status: error.status, code: error.code };
-  }
-  if (error instanceof SubmissionRefusedError) {
-    return { status: error.status, code: error.body.code };
-  }
-  // The request left the model nothing to read, which its sender can put right.
-  if (isNothingToSendError(error)) {
-    return { status: 400, code: ErrorTypes.EMPTY_MESSAGES };
+  if (error instanceof TarsTokenQuotaError) {
+    return { status: error.status, code: error.code, type: error.type, info: error.info };
   }
   // Fixed host refusal code; names no submitted content so a content policy keeps it.
   if (error instanceof CodeInterpreterSpreadsheetUnavailableError) {
