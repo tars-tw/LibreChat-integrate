@@ -11,16 +11,24 @@ import {
   Spinner,
   Switch,
 } from '@librechat/client';
-import type { TTarsDatasetFileSystemLink, TTarsDatasetLimits } from 'librechat-data-provider';
+import type {
+  TTarsDocument,
+  TTarsDatasetLimits,
+  TTarsDatasetFileSystemLink,
+} from 'librechat-data-provider';
 import {
+  sameNamesIn,
   recordedChunk,
+  storedFileName,
   bindingFolderOf,
   fileSystemLabel,
   fileListingError,
   fileListingCutShort,
   chunkSettingsInvalid,
+  documentNamesBySource,
 } from './helpers';
 import { useTarsFileSystemFilesQuery, useTarsFileSystemSourcesQuery } from '~/data-provider';
+import { SameNameTag, SameNameNotice } from './SameName';
 import FolderPicker from './FolderPicker';
 import { useLocalize } from '~/hooks';
 
@@ -47,12 +55,14 @@ const fileNameOf = (file: string): string => file.slice(file.lastIndexOf('/') + 
  */
 export default function FileSystemEditDialog({
   knowledgeBaseId,
+  documents,
   link,
   limits,
   onConfirm,
   onClose,
 }: {
   knowledgeBaseId: string;
+  documents: TTarsDocument[];
   link: TTarsDatasetFileSystemLink;
   limits: TTarsDatasetLimits;
   onConfirm: (value: EditValue) => void;
@@ -93,6 +103,13 @@ export default function FileSystemEditDialog({
       ? scopedFiles
       : scopedFiles.filter((file) => file.toLowerCase().includes(needle));
   }, [scopedFiles, filter]);
+
+  /** Files that would sit beside an upload of the same name; only a listed folder can be checked. */
+  const { uploaded } = useMemo(() => documentNamesBySource(documents), [documents]);
+  const sameNames = useMemo(
+    () => sameNamesIn(syncAll ? scopedFiles : selected, uploaded),
+    [syncAll, scopedFiles, selected, uploaded],
+  );
 
   /** A tick outside the new folder would pull in a file the association no longer covers. */
   const changeFolder = (value: string) => {
@@ -263,6 +280,8 @@ export default function FileSystemEditDialog({
           })}
         </p>
 
+        <SameNameNotice messageKey="com_ui_tars_kb_same_name_import_warning" names={sameNames} />
+
         {visibleFiles.length === 0 ? (
           <p className="text-text-secondary py-8 text-center text-sm">
             {localize('com_ui_tars_kb_ds_no_remote_files')}
@@ -312,9 +331,14 @@ export default function FileSystemEditDialog({
                       </td>
                       <td className="text-text-secondary px-2 py-1 tabular-nums">{index + 1}</td>
                       <td className="max-w-[20rem] px-3 py-1">
-                        <span className="text-text-primary block truncate" title={file}>
-                          {fileNameOf(file)}
-                        </span>
+                        <div className="flex items-center gap-2">
+                          <span className="text-text-primary min-w-0 truncate" title={file}>
+                            {fileNameOf(file)}
+                          </span>
+                          {uploaded.has(storedFileName(file)) && (
+                            <SameNameTag hintKey="com_ui_tars_kb_same_name_uploaded_hint" />
+                          )}
+                        </div>
                       </td>
                       <td className="max-w-[16rem] px-3 py-1">
                         <span className="text-text-secondary block truncate" title={directory}>

@@ -118,6 +118,7 @@ const result = (overrides: Partial<TTarsFileSystemSyncResult> = {}): TTarsFileSy
   failed_files: [],
   deleted_count: 1,
   deletion_notices: [],
+  same_name_files: [],
   is_sync_all: false,
   status: 'success',
   ...overrides,
@@ -144,6 +145,19 @@ describe('syncResultToast', () => {
         status: 'warning',
       });
     }
+  });
+
+  it('names the files kept beside an upload of the same name', () => {
+    expect(
+      syncResultToast(result({ same_name_files: ['a.pdf', 'b.pdf'] }), false, localize),
+    ).toEqual({
+      message: 'com_ui_tars_kb_ds_sync_done 2|0|1\ncom_ui_tars_kb_ds_sync_same_name 2|a.pdf, b.pdf',
+      status: 'warning',
+    });
+    const many = Array.from({ length: 6 }, (_, i) => `f${i}.pdf`);
+    expect(
+      syncResultToast(result({ same_name_files: many }), false, localize).message.split('\n')[1],
+    ).toBe('com_ui_tars_kb_ds_sync_same_name 6|f0.pdf, f1.pdf, f2.pdf, f3.pdf, f4.pdf…');
   });
 
   it('lists failures and deferred deletions, then counts what it leaves out', () => {

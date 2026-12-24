@@ -1,7 +1,11 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
 import { act, render, screen } from '@testing-library/react';
-import type { TTarsDatasetLimits, TTarsFileSystemFolder } from 'librechat-data-provider';
+import type {
+  TTarsDocument,
+  TTarsDatasetLimits,
+  TTarsFileSystemFolder,
+} from 'librechat-data-provider';
 import FileSystemImportDialog from '../FileSystemImportDialog';
 
 type MutationOptions = {
@@ -114,10 +118,11 @@ jest.mock('~/hooks', () => ({
 
 const LEVELS = [{ id: '1', name: '高度機密', description: null, order: 1 }];
 
-const renderDialog = () =>
+const renderDialog = (documents: TTarsDocument[] = []) =>
   render(
     <FileSystemImportDialog
       knowledgeBaseId="kb-1"
+      documents={documents}
       levels={LEVELS}
       limits={LIMITS}
       onClose={jest.fn()}
@@ -450,5 +455,39 @@ describe('FileSystemImportDialog', () => {
 
     expect(screen.getByText('com_ui_tars_kb_ds_list_timeout 240')).toBeInTheDocument();
     expect(screen.queryByText(/Failed to list/)).not.toBeInTheDocument();
+  });
+});
+
+describe('FileSystemImportDialog same-named files', () => {
+  const uploaded = (filename: string): TTarsDocument => ({
+    id: filename,
+    filename,
+    file_source: 'MANUAL',
+    status: 2,
+  });
+
+  it('marks files already uploaded under the same name and warns once one is ticked', async () => {
+    const user = userEvent.setup();
+    renderDialog([uploaded('test_ftp.txt')]);
+
+    await listFiles(user);
+    expect(screen.getAllByText('com_ui_tars_kb_same_name')).toHaveLength(1);
+
+    await user.click(tick('demo_ftp.txt'));
+    expect(screen.queryByText(/same_name_import_warning/)).not.toBeInTheDocument();
+
+    await user.click(tick('test/deep/test_ftp.txt'));
+    expect(screen.getByText('com_ui_tars_kb_same_name_import_warning 1')).toBeInTheDocument();
+  });
+
+  it('covers every listed file when everything is taken', async () => {
+    const user = userEvent.setup();
+    renderDialog([uploaded('demo_ftp.txt'), uploaded('test_ftp.txt')]);
+
+    await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
+    expect(screen.queryByText(/same_name_import_warning/)).not.toBeInTheDocument();
+    await listFiles(user);
+
+    expect(screen.getByText('com_ui_tars_kb_same_name_import_warning 2')).toBeInTheDocument();
   });
 });
