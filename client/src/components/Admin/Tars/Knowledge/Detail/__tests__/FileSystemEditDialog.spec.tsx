@@ -1,10 +1,11 @@
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type {
   TTarsDocument,
   TTarsDatasetLimits,
   TTarsFileSystemSource,
+  TTarsFileListingFilter,
   TTarsDatasetFileSystemLink,
 } from 'librechat-data-provider';
 import FileSystemEditDialog from '../FileSystemEditDialog';
@@ -49,12 +50,18 @@ const LINK: TTarsDatasetFileSystemLink = {
   updated_at: null,
 };
 
-const renderDialog = (onConfirm = jest.fn(), documents: TTarsDocument[] = []) => {
+const NO_DATES = { modifiedFrom: '', modifiedTo: '' };
+
+const renderDialog = (
+  onConfirm = jest.fn(),
+  documents: TTarsDocument[] = [],
+  link: Partial<TTarsDatasetFileSystemLink> = {},
+) => {
   render(
     <FileSystemEditDialog
       knowledgeBaseId="kb-1"
       documents={documents}
-      link={LINK}
+      link={{ ...LINK, ...link }}
       limits={LIMITS}
       onConfirm={onConfirm}
       onClose={jest.fn()}
@@ -81,24 +88,29 @@ beforeEach(() => {
   }));
   mockFilesQuery
     .mockReset()
-    .mockImplementation((_kb: string, fileSystemId: string | null, folder: string) =>
-      fileSystemId
-        ? {
-            data: {
-              files: [`${folder}/a.pdf`, `${folder}/b.pdf`],
-              folder,
-              rootFolder: 'reports',
-              tooMany: false,
-              stoppedBy: null,
-              found: 2,
-              limit: 1500,
-              elapsedSeconds: 0,
-            },
-            isSuccess: true,
-            isFetching: false,
-            isError: false,
-          }
-        : { data: undefined, isFetching: false, isError: false },
+    .mockImplementation(
+      (_kb: string, fileSystemId: string | null, { folder }: TTarsFileListingFilter) =>
+        fileSystemId
+          ? {
+              data: {
+                files: [`${folder}/a.pdf`, `${folder}/b.pdf`],
+                modifiedTimes: ['2015-06-01T09:00:00+08:00', '2020-06-01T09:00:00+08:00'],
+                dateFiltered: false,
+                skippedByDate: 0,
+                skippedUnknownTime: 0,
+                folder,
+                rootFolder: 'reports',
+                tooMany: false,
+                stoppedBy: null,
+                found: 2,
+                limit: 1500,
+                elapsedSeconds: 0,
+              },
+              isSuccess: true,
+              isFetching: false,
+              isError: false,
+            }
+          : { data: undefined, isFetching: false, isError: false },
     );
 });
 
@@ -124,12 +136,17 @@ describe('FileSystemEditDialog', () => {
 
     expect(mockFolderQuery).toHaveBeenLastCalledWith('kb-1', 'fs-1', 'reports/2026');
     expect(screen.getByText('com_ui_tars_kb_ds_folder_bound_hint 2026')).toBeInTheDocument();
-    expect(mockFilesQuery).toHaveBeenLastCalledWith('kb-1', null, 'reports/2026');
+    expect(mockFilesQuery).toHaveBeenLastCalledWith('kb-1', null, { folder: 'reports/2026' });
 
     await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
     await user.click(confirmButton());
 
-    expect(onConfirm).toHaveBeenCalledWith({ folder: 'reports/2026', syncAll: true, files: [] });
+    expect(onConfirm).toHaveBeenCalledWith({
+      folder: 'reports/2026',
+      dates: NO_DATES,
+      syncAll: true,
+      files: [],
+    });
   });
 
   it('lists the files only when asked, and keeps the binding’s chunking for the ones ticked', async () => {
@@ -138,7 +155,10 @@ describe('FileSystemEditDialog', () => {
     expect(confirmButton()).toBeDisabled();
 
     await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' }));
-    expect(mockFilesQuery).toHaveBeenLastCalledWith('kb-1', 'fs-1', 'reports/2026');
+    expect(mockFilesQuery).toHaveBeenLastCalledWith('kb-1', 'fs-1', {
+      folder: 'reports/2026',
+      ...NO_DATES,
+    });
     await user.click(
       screen.getByRole('checkbox', { name: 'com_ui_tars_kb_ds_select_item reports/2026/a.pdf' }),
     );
@@ -146,6 +166,7 @@ describe('FileSystemEditDialog', () => {
 
     expect(onConfirm).toHaveBeenCalledWith({
       folder: 'reports/2026',
+      dates: NO_DATES,
       syncAll: false,
       files: [{ path: 'reports/2026/a.pdf', chunkSize: 800, overlap: 80 }],
     });
@@ -160,7 +181,40 @@ describe('FileSystemEditDialog', () => {
     await user.click(screen.getByRole('switch', { name: 'com_ui_tars_kb_ds_sync_all' }));
     await user.click(confirmButton());
 
-    expect(onConfirm).toHaveBeenCalledWith({ folder: '', syncAll: true, files: [] });
+    expect(onConfirm).toHaveBeenCalledWith({
+      folder: '',
+      dates: NO_DATES,
+      syncAll: true,
+      files: [],
+    });
+  });
+
+  it('opens on the dates the group recorded, and sends the ones set instead', async () => {
+    const user = userEvent.setup();
+    const onConfirm = renderDialog(jest.fn(), [], {
+      is_sync_all: true,
+      file_modified_from: '2016-01-01',
+      file_modified_to: null,
+    });
+
+    expect(screen.getByRole('radio', { name: 'com_ui_custom' })).toBeChecked();
+    expect(screen.getByLabelText('com_ui_tars_audit_start_date')).toHaveValue('2016-01-01');
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_browse' }));
+    expect(screen.queryByText('a.pdf')).not.toBeInTheDocument();
+    expect(screen.getByText('2020/06/01 09:00')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('com_ui_tars_audit_end_date'), {
+      target: { value: '2019-12-31' },
+    });
+    expect(screen.getByText('com_ui_tars_kb_ds_modified_no_match')).toBeInTheDocument();
+    await user.click(confirmButton());
+
+    expect(onConfirm).toHaveBeenCalledWith({
+      folder: 'reports/2026',
+      dates: { modifiedFrom: '2016-01-01', modifiedTo: '2019-12-31' },
+      syncAll: true,
+      files: [],
+    });
   });
 
   it('refuses to change a binding whose group cannot be used here', () => {

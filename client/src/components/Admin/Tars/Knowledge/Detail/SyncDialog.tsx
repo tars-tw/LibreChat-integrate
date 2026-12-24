@@ -9,11 +9,22 @@ import {
   Spinner,
   Switch,
 } from '@librechat/client';
-import type { TTarsDatasetFileSystemLink, TTarsDatasetLimits } from 'librechat-data-provider';
+import type {
+  TTarsDatasetLimits,
+  TTarsFileModifiedRange,
+  TTarsDatasetFileSystemLink,
+} from 'librechat-data-provider';
+import { rangeOf, choiceOf, sameRange, recordedRange, modifiedProblem } from './dates';
 import { chunkSettingsInvalid, fileSystemLabel, recordedChunk } from './helpers';
+import ModifiedField from './Modified';
 import { useLocalize } from '~/hooks';
 
-export type SyncParams = { chunkSize: number; overlap: number; syncAll: boolean };
+/** The update dates are given only when changed; left out, the group keeps its own. */
+export type SyncParams = TTarsFileModifiedRange & {
+  chunkSize: number;
+  overlap: number;
+  syncAll: boolean;
+};
 
 /**
  * Confirms a document-group sync. Every sync updates the files the group
@@ -22,10 +33,11 @@ export type SyncParams = { chunkSize: number; overlap: number; syncAll: boolean 
  * says so here and offers to switch to syncing everything, which pwc_tars
  * keeps once the sync succeeds.
  *
- * The chunk size/overlap apply only to files the sync finds new — files
- * pwc_tars already has keep whatever they were chunked with — so they are
- * asked for only when new files can come in. Both start from what the binding
- * recorded at import, which is what its scheduled syncs use.
+ * The chunk size/overlap and the update dates apply only to files the sync finds
+ * new — files pwc_tars already has stay, chunked as they were — so they are asked
+ * for only when new files can come in. All start from what the binding recorded
+ * at import, which is what its scheduled syncs use; dates changed here are
+ * recorded in their place.
  */
 export default function SyncDialog({
   link,
@@ -43,12 +55,15 @@ export default function SyncDialog({
   const localize = useLocalize();
   const [chunkSize, setChunkSize] = useState(() => recordedChunk(link).chunkSize);
   const [overlap, setOverlap] = useState(() => recordedChunk(link).overlap);
+  const [dates, setDates] = useState(() => choiceOf(recordedRange(link)));
   const [switchToAll, setSwitchToAll] = useState(false);
 
   const selectedOnly = link.is_sync_all !== true;
   const syncAll = selectedOnly && switchToAll;
   const takesNewFiles = !selectedOnly || syncAll;
   const invalid = takesNewFiles && chunkSettingsInvalid(chunkSize, overlap, limits);
+  const datesInvalid = takesNewFiles && modifiedProblem(dates) != null;
+  const datesChanged = takesNewFiles && !sameRange(dates, recordedRange(link));
 
   return (
     <OGDialog open={true} onOpenChange={(open) => !open && !isBusy && onClose()}>
@@ -129,6 +144,12 @@ export default function SyncDialog({
                     })}
                   </p>
                 )}
+                <ModifiedField value={dates} onChange={setDates} disabled={isBusy} />
+                {datesChanged && (
+                  <Alert variant="info" role="note">
+                    {localize('com_ui_tars_kb_ds_modified_sync_note')}
+                  </Alert>
+                )}
               </div>
             )}
           </div>
@@ -136,8 +157,15 @@ export default function SyncDialog({
         buttons={
           <Button
             variant="submit"
-            disabled={invalid || isBusy}
-            onClick={() => onConfirm({ chunkSize, overlap, syncAll })}
+            disabled={invalid || datesInvalid || isBusy}
+            onClick={() =>
+              onConfirm({
+                chunkSize,
+                overlap,
+                syncAll,
+                ...(datesChanged ? rangeOf(dates) : {}),
+              })
+            }
           >
             {isBusy ? <Spinner className="size-4" /> : localize('com_ui_tars_kb_ds_sync')}
           </Button>

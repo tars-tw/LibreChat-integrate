@@ -235,6 +235,10 @@ describe('FileSystemsTab sync', () => {
           deletion_notices: [],
           same_name_files: [],
           is_sync_all: true,
+          file_modified_from: null,
+          file_modified_to: null,
+          skipped_by_date: 0,
+          skipped_unknown_time: 0,
           status: 'success',
         },
         { syncAll: true },
@@ -244,8 +248,32 @@ describe('FileSystemsTab sync', () => {
     expect(mockShowToast).toHaveBeenCalledWith({
       message: 'com_ui_tars_kb_ds_sync_done 4\ncom_ui_tars_kb_ds_sync_switched',
       status: 'success',
+      duration: 12000,
     });
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
+  });
+
+  it('passes on update dates changed in the dialog', async () => {
+    const user = userEvent.setup();
+    renderTab(jest.fn(), [
+      { ...link('fs-1', 'FTP_Demo'), is_sync_all: true, file_modified_from: '2016-01-01' },
+    ]);
+
+    await user.click(
+      within(row('FTP_Demo')).getByRole('button', { name: 'com_ui_tars_kb_ds_sync' }),
+    );
+    await user.click(screen.getByRole('radio', { name: 'com_ui_any' }));
+    await user.click(screen.getByRole('button', { name: 'com_ui_tars_kb_ds_sync' }));
+
+    expect(mockRefresh.mutate).toHaveBeenCalledWith({
+      fileSystemId: 'fs-1',
+      associationId: 'link-fs-1',
+      chunkSize: 1000,
+      overlap: 100,
+      syncAll: false,
+      modifiedFrom: '',
+      modifiedTo: '',
+    });
   });
 
   it('closes on a timeout, since the sync carries on in pwc_tars', async () => {
@@ -282,5 +310,22 @@ describe('FileSystemsTab sync', () => {
       status: 'error',
     });
     expect(screen.getByRole('switch')).toBeInTheDocument();
+  });
+});
+
+describe('FileSystemsTab rebuild', () => {
+  it.each([
+    ['2016-01-01', true],
+    [null, false],
+  ])('says which files do not come back when the dates start at %s', async (from, isTold) => {
+    const user = userEvent.setup();
+    renderTab(jest.fn(), [{ ...link('fs-1', 'FTP_Demo'), file_modified_from: from }]);
+
+    await user.click(screen.getByRole('button', { name: 'com_ui_more_options' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'com_ui_tars_kb_ds_rebuild' }));
+
+    const note = screen.getByText(/com_ui_tars_kb_ds_rebuild_note/);
+    const dated = 'com_ui_tars_kb_ds_rebuild_dated com_ui_tars_kb_ds_modified_since 2016/01/01';
+    expect(note.textContent?.includes(dated)).toBe(isTold);
   });
 });

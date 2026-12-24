@@ -39,6 +39,7 @@ import type {
   TTarsDatabasePrompt,
   TTarsFileSystemSource,
   TTarsFileSystemFolder,
+  TTarsFileListingFilter,
   TTarsFileSystemsResponse,
   TTarsFileSystemFileListing,
   TTarsWebsitesResponse,
@@ -454,18 +455,19 @@ const remoteFolderOptions = { refetchOnWindowFocus: false, retry: false } as con
 
 /**
  * The files of one folder of a group, for picking what to import; asked for
- * only once `fileSystemId` is given. Past MAX_FILES_LIMIT it says how many it
- * found instead of listing them.
+ * only once `fileSystemId` is given. Past MAX_FILES_LIMIT, counting only files
+ * inside the filter's update dates, it says how many it found instead of
+ * listing them.
  */
 export const useTarsFileSystemFilesQuery = (
   knowledgeBaseId: string,
   fileSystemId: string | null | undefined,
-  folder: string,
+  filter: TTarsFileListingFilter,
   config?: UseQueryOptions<TTarsFileSystemFileListing>,
 ): QueryObserverResult<TTarsFileSystemFileListing> => {
   return useQuery<TTarsFileSystemFileListing>(
-    [QueryKeys.tarsFileSystemFiles, knowledgeBaseId, fileSystemId, folder],
-    () => dataService.getTarsFileSystemFiles(knowledgeBaseId, fileSystemId ?? '', folder),
+    [QueryKeys.tarsFileSystemFiles, knowledgeBaseId, fileSystemId, filter],
+    () => dataService.getTarsFileSystemFiles(knowledgeBaseId, fileSystemId ?? '', filter),
     { enabled: fileSystemId != null && fileSystemId !== '', ...remoteFolderOptions, ...config },
   );
 };

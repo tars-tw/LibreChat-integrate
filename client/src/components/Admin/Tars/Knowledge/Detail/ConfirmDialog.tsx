@@ -18,7 +18,7 @@ export default function ConfirmDialog({
 }: {
   title: string;
   message: string;
-  /** An extra consequence worth spelling out, shown in a bordered block. */
+  /** An extra consequence worth spelling out, shown in a bordered block; a line break starts another. */
   note?: string;
   confirmLabel: string;
   destructive?: boolean;
@@ -36,7 +36,11 @@ export default function ConfirmDialog({
           <div className="space-y-2">
             <p className="text-text-secondary text-sm break-words">{message}</p>
             {note != null && (
-              <Alert variant={destructive === true ? 'warning' : 'neutral'} role="note">
+              <Alert
+                variant={destructive === true ? 'warning' : 'neutral'}
+                role="note"
+                className="whitespace-pre-line"
+              >
                 {note}
               </Alert>
             )}

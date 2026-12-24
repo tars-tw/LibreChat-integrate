@@ -2108,9 +2108,9 @@ export const getTarsFileSystemSources = (
 export const getTarsFileSystemFiles = (
   id: string,
   fsId: string,
-  folder?: string,
+  filter?: t.TTarsFileListingFilter,
 ): Promise<t.TTarsFileSystemFileListing> => {
-  return request.get(endpoints.tarsKnowledgeBaseFileSystemFiles(id, fsId, folder));
+  return request.get(endpoints.tarsKnowledgeBaseFileSystemFiles(id, fsId, filter));
 };
 
 export const getTarsFileSystemFolder = (
