@@ -472,6 +472,7 @@ export default function FileSystemsTab({
       {showImport && (
         <FileSystemImportDialog
           knowledgeBaseId={knowledgeBaseId}
+          documents={documents}
           levels={levels}
           limits={limits}
           onClose={() => setShowImport(false)}
@@ -650,6 +651,7 @@ export default function FileSystemsTab({
       {editing != null && (
         <FileSystemEditDialog
           knowledgeBaseId={knowledgeBaseId}
+          documents={documents}
           link={editing}
           limits={limits}
           onConfirm={(value) => confirmEdit(editing, value)}
