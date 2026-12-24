@@ -10,9 +10,20 @@ import {
   Switch,
   useToastContext,
 } from '@librechat/client';
-import type { TTarsDatasetLimits, TTarsDataSecurityLevel } from 'librechat-data-provider';
+import type {
+  TTarsDocument,
+  TTarsDatasetLimits,
+  TTarsDataSecurityLevel,
+} from 'librechat-data-provider';
+import {
+  sameNamesIn,
+  storedFileName,
+  clashingUploads,
+  chunkSettingsInvalid,
+  documentNamesBySource,
+} from './helpers';
 import { useUploadTarsDocumentsMutation } from '~/data-provider';
-import { chunkSettingsInvalid } from './helpers';
+import { SameNameTag, SameNameNotice } from './SameName';
 import { relayedError } from '../helpers';
 import { LevelSelect } from './Level';
 import { useLocalize } from '~/hooks';
@@ -32,14 +43,19 @@ interface PerFile {
  * The three ceilings come from pwc_tars' own `sys_config` rows rather than
  * being hard-coded here — an install that raised `MAX_CHUNK_SIZE` should not
  * be blocked by a number baked into the client.
+ *
+ * A re-upload replaces the earlier upload of the same name, but not a document
+ * group's file, so picking a name a group already brought in is warned about first.
  */
 export default function UploadDialog({
   knowledgeBaseId,
+  documents,
   levels,
   limits,
   onClose,
 }: {
   knowledgeBaseId: string;
+  documents: TTarsDocument[];
   levels: TTarsDataSecurityLevel[];
   limits: TTarsDatasetLimits;
   onClose: () => void;
@@ -97,8 +113,24 @@ export default function UploadDialog({
     [files, limits],
   );
 
+  const { grouped } = useMemo(() => documentNamesBySource(documents), [documents]);
+  const sameNames = useMemo(
+    () =>
+      sameNamesIn(
+        files.map((entry) => entry.file.name),
+        grouped,
+      ),
+    [files, grouped],
+  );
+
+  const clashes = useMemo(() => clashingUploads(files.map((entry) => entry.file.name)), [files]);
+
   const canUpload =
-    files.length > 0 && !tooManyFiles && invalidIndexes.size === 0 && !uploadMutation.isLoading;
+    files.length > 0 &&
+    !tooManyFiles &&
+    clashes.length === 0 &&
+    invalidIndexes.size === 0 &&
+    !uploadMutation.isLoading;
 
   const upload = () => {
     const data = new FormData();
@@ -176,6 +208,16 @@ export default function UploadDialog({
               </p>
             </div>
 
+            <SameNameNotice
+              variant="error"
+              messageKey="com_ui_tars_kb_upload_clash"
+              names={clashes.map((group) => group.join(', '))}
+            />
+            <SameNameNotice
+              messageKey="com_ui_tars_kb_same_name_upload_warning"
+              names={sameNames}
+            />
+
             {files.length > 0 && (
               <div className="data-table-scroll border-border-light max-h-64 overflow-auto rounded-lg border">
                 <table className="w-max min-w-full border-collapse text-sm">
@@ -200,9 +242,14 @@ export default function UploadDialog({
                         className="border-border-light border-t"
                       >
                         <td className="max-w-[18rem] px-3 py-1.5">
-                          <span className="block truncate" title={entry.file.name}>
-                            {entry.file.name}
-                          </span>
+                          <div className="flex items-center gap-2">
+                            <span className="min-w-0 truncate" title={entry.file.name}>
+                              {entry.file.name}
+                            </span>
+                            {grouped.has(storedFileName(entry.file.name)) && (
+                              <SameNameTag hintKey="com_ui_tars_kb_same_name_grouped_hint" />
+                            )}
+                          </div>
                         </td>
                         <td className="px-3 py-1.5">
                           <Input
@@ -267,7 +314,9 @@ export default function UploadDialog({
             ) : (
               <Upload className="size-4" aria-hidden />
             )}
-            {localize('com_ui_tars_kb_upload')}
+            {localize(
+              sameNames.length > 0 ? 'com_ui_tars_kb_upload_anyway' : 'com_ui_tars_kb_upload',
+            )}
           </Button>
         }
       />

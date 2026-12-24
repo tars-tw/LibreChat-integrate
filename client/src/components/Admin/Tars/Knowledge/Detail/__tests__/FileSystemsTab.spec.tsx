@@ -233,6 +233,7 @@ describe('FileSystemsTab sync', () => {
           failed_files: [],
           deleted_count: 0,
           deletion_notices: [],
+          same_name_files: [],
           is_sync_all: true,
           status: 'success',
         },

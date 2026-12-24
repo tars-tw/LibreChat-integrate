@@ -12,12 +12,12 @@ import {
   useRetryTarsStuckDocumentMutation,
   useRetryTarsStuckDocumentsMutation,
 } from '~/data-provider';
+import { documentNamesBySource, formatCount, matchesName } from './helpers';
 import DocumentDetailsDialog from './DocumentDetailsDialog';
 import Pagination, { usePagination } from '../Pagination';
 import { useLocalize, useTarsAdminAccess } from '~/hooks';
 import DownloadDialog, { DownloadChip } from './Download';
 import DocumentRowActions from './DocumentRowActions';
-import { formatCount, matchesName } from './helpers';
 import { formatDateTime } from '../../Users/helpers';
 import SourceIcon, { sourceLabel } from './Source';
 import LevelDialog, { LevelChip } from './Level';
@@ -25,9 +25,18 @@ import ConfirmDialog from './ConfirmDialog';
 import RenameDialog from './RenameDialog';
 import UploadDialog from './UploadDialog';
 import { relayedError } from '../helpers';
+import { SameNameTag } from './SameName';
 import DocStatus from './DocStatus';
 import Toolbar from './Toolbar';
+import { cn } from '~/utils';
+
 const ALL_SOURCES = '__all__';
+
+/**
+ * The actions stay in view while the other columns scroll beneath them. Not on a phone,
+ * where the row of icons would cover most of the table.
+ */
+const STICKY_END = 'sm:sticky sm:right-0 sm:z-10';
 
 /** The file datasets of a knowledge base. */
 export default function DocumentsTab({
@@ -81,6 +90,9 @@ export default function DocumentsTab({
       }),
     [documents, search, sourceFilter],
   );
+
+  /** A name both uploaded and brought in by a document group is kept twice. */
+  const names = useMemo(() => documentNamesBySource(documents), [documents]);
 
   /** The filtered list is what gets paged, so a search resets to page one
    *  by way of the clamp rather than by a separate effect. */
@@ -218,12 +230,22 @@ export default function DocumentsTab({
                 <th className="px-3 py-2 font-medium">
                   {localize('com_ui_tars_kb_ds_created_at')}
                 </th>
-                <th className="px-3 py-2 text-right font-medium">{localize('com_ui_actions')}</th>
+                <th
+                  className={cn(
+                    STICKY_END,
+                    'bg-surface-secondary px-3 py-2 text-right font-medium',
+                  )}
+                >
+                  {localize('com_ui_actions')}
+                </th>
               </tr>
             </thead>
             <tbody>
               {paged.rows.map((doc) => (
-                <tr key={doc.id} className="border-border-light hover:bg-surface-hover border-t">
+                <tr
+                  key={doc.id}
+                  className="group border-border-light hover:bg-surface-hover border-t"
+                >
                   <td className="px-3 py-1.5">
                     <Checkbox
                       checked={selected.includes(doc.id)}
@@ -232,9 +254,14 @@ export default function DocumentsTab({
                     />
                   </td>
                   <td className="max-w-0 px-3 py-1.5">
-                    <span className="text-text-primary block truncate" title={doc.filename}>
-                      {doc.filename}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-text-primary min-w-0 truncate" title={doc.filename}>
+                        {doc.filename}
+                      </span>
+                      {names.uploaded.has(doc.filename) && names.grouped.has(doc.filename) && (
+                        <SameNameTag hintKey="com_ui_tars_kb_same_name_both_hint" />
+                      )}
+                    </div>
                   </td>
                   <td className="px-3 py-1.5">
                     <SourceIcon source={doc.file_source} />
@@ -261,7 +288,12 @@ export default function DocumentsTab({
                   <td className="text-text-secondary px-3 py-1.5 whitespace-nowrap">
                     {formatDateTime(doc.created_at, locale)}
                   </td>
-                  <td className="px-3 py-1.5">
+                  <td
+                    className={cn(
+                      STICKY_END,
+                      'bg-surface-primary group-hover:bg-surface-hover px-3 py-1.5',
+                    )}
+                  >
                     <DocumentRowActions
                       doc={doc}
                       isRetryingStuck={retryStuckOneMutation.isLoading}
@@ -289,6 +321,7 @@ export default function DocumentsTab({
       {showUpload && (
         <UploadDialog
           knowledgeBaseId={knowledgeBaseId}
+          documents={documents}
           levels={levels}
           limits={limits}
           onClose={() => setShowUpload(false)}

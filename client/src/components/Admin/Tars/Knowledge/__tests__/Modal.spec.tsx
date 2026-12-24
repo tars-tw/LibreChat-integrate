@@ -168,11 +168,17 @@ const setting = (
   updated_by: null,
 });
 
-/** Opens a picker by its label, toggles one option, and closes it with its own trigger. */
+/**
+ * Opens a picker by its label, toggles one option, and closes it with its own trigger. The
+ * closed list stays mounted for a moment, so this waits until its options are gone.
+ */
 const pick = async (label: string, option: string) => {
   await userEvent.click(screen.getByLabelText(label));
   await userEvent.click(screen.getByRole('option', { name: option }));
   await userEvent.click(screen.getByLabelText(label));
+  await waitFor(() =>
+    expect(screen.queryByRole('option', { name: option, hidden: true })).not.toBeInTheDocument(),
+  );
 };
 
 beforeEach(() => {

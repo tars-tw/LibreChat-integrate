@@ -1,10 +1,14 @@
 import {
   folderTrail,
+  sameNamesIn,
   listingRootOf,
+  storedFileName,
   docFailureNote,
   bindingFolderOf,
   fileListingError,
+  clashingUploads,
   fileListingCutShort,
+  documentNamesBySource,
 } from '../helpers';
 
 /** Spells out every argument, so a message shows the wait it names. */
@@ -46,6 +50,41 @@ describe('fileListingError', () => {
     expect(fileListingError(new Error('Network Error'), localize)).toBe(
       'com_ui_tars_kb_ds_connect_failed',
     );
+  });
+});
+
+describe('same-named files', () => {
+  it('reads a file by the name pwc_tars stores it under', () => {
+    expect(
+      ['a/b/slides.PPTX', 'old.ppt', 'memo.doc', 'memo.docx', 'v1.2 報告.pdf', '.doc'].map(
+        storedFileName,
+      ),
+    ).toEqual(['slides.pdf', 'old.pdf', 'memo.docx', 'memo.docx', 'v1.2 報告.pdf', '.doc']);
+  });
+
+  it('keeps uploads and document groups apart, and leaves out rows that name no source', () => {
+    const names = documentNamesBySource([
+      { filename: 'a.pdf', file_source: 'manual ' },
+      { filename: 'a.pdf', file_source: 'SMB' },
+      { filename: 'b.pdf', file_source: 'NFS' },
+      { filename: 'c.pdf', file_source: null },
+    ]);
+    expect([...names.uploaded]).toEqual(['a.pdf']);
+    expect([...names.grouped]).toEqual(['a.pdf', 'b.pdf']);
+  });
+
+  it('groups the files of one upload that would be stored under one name', () => {
+    expect(
+      clashingUploads(['a.pptx', 'b.pdf', 'a.pdf', 'c.doc', 'c.docx', 'b.md', 'd.txt', 'd.txt']),
+    ).toEqual([
+      ['a.pptx', 'a.pdf'],
+      ['c.doc', 'c.docx'],
+      ['d.txt', 'd.txt'],
+    ]);
+  });
+
+  it('names each clash once, however many folders hold it', () => {
+    expect(sameNamesIn(['x/a.pptx', 'y/a.pdf', 'b.pdf'], new Set(['a.pdf']))).toEqual(['a.pdf']);
   });
 });
 

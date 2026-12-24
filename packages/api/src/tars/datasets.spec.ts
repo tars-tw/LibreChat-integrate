@@ -528,6 +528,7 @@ describe('refreshTarsFileSystemDataset', () => {
         failed_files: [{ file: 'a.pdf', reason: '下載失敗' }],
         deleted_count: 2,
         deletion_notices: ['「b.pdf」：已延後刪除'],
+        same_name_files: ['c.pdf'],
         is_sync_all: true,
         updated_files_info: [{ file_path: '/srv/a.pdf' }],
       }),
@@ -541,6 +542,7 @@ describe('refreshTarsFileSystemDataset', () => {
       failed_files: [{ file: 'a.pdf', reason: '下載失敗' }],
       deleted_count: 2,
       deletion_notices: ['「b.pdf」：已延後刪除'],
+      same_name_files: ['c.pdf'],
       is_sync_all: true,
       status: 'warning',
     });
@@ -553,7 +555,12 @@ describe('refreshTarsFileSystemDataset', () => {
 
     await expect(
       refreshTarsFileSystemDataset('user-1', 'kb-1', 'fs-1', {}, BASE_URL),
-    ).resolves.toMatchObject({ is_sync_all: null, deleted_count: 0, status: 'success' });
+    ).resolves.toMatchObject({
+      is_sync_all: null,
+      deleted_count: 0,
+      same_name_files: [],
+      status: 'success',
+    });
   });
 });
 
