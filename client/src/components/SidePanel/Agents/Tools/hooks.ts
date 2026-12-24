@@ -21,7 +21,7 @@ import { useLocalize, useHasAccess, useHasMemoryAccess } from '~/hooks';
 import { useFileMapContext, useAgentPanelContext } from '~/Providers';
 import { deriveSelectedItems } from './items/selectors';
 import { useAuthContext } from '~/hooks/AuthContext';
-import { getMemoryChoice } from './items/memory';
+import { localizePlugins } from './items/plugins';
 import { buildCatalog } from './items/catalog';
 import { processAgentOption } from '~/utils';
 
@@ -184,6 +184,7 @@ export function useAgentItems({
   skills = NO_SKILLS,
   skillsPermission = false,
 }: UseAgentItemsOptions): AgentItemsResult {
+  const localize = useLocalize();
   const { control } = useFormContext<AgentForm>();
   const { agentsConfig, regularTools, mcpServersMap, actions } = useAgentPanelContext();
   const hasMcpAccess = useHasAccess({
@@ -249,11 +250,16 @@ export function useAgentItems({
     [actions, agentId],
   );
 
+  const plugins = useMemo(
+    () => localizePlugins(regularTools ?? [], localize),
+    [regularTools, localize],
+  );
+
   const catalog = useMemo(
     () =>
       buildCatalog({
         agentsConfig: { capabilities: agentsConfig?.capabilities ?? [] },
-        regularTools: regularTools ?? [],
+        regularTools: plugins,
         mcpServersMap: mcpServersMap ?? new Map(),
         skills,
         actions: agentActions,
@@ -277,7 +283,7 @@ export function useAgentItems({
       }),
     [
       agentsConfig,
-      regularTools,
+      plugins,
       mcpServersMap,
       skills,
       agentActions,

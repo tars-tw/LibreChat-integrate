@@ -45,7 +45,8 @@ export default function useSkillForm({
 
   const values = useMemo(() => (skill ? toValues(skill) : undefined), [skill]);
   const methods = useForm<SkillValues>({
-    defaultValues: values ?? EMPTY_VALUES,
+    /* A new skill starts from an outline in the reader's own language. */
+    defaultValues: values ?? { ...EMPTY_VALUES, body: localize('com_ui_skill_body_template') },
     values,
     resetOptions: { keepDirtyValues: true },
     mode: 'onChange',
