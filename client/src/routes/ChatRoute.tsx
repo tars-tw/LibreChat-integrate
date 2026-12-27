@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useLayoutEffect } from 'react';
-import { useAtom } from 'jotai';
+import { useAtom, useAtomValue } from 'jotai';
 import { useToastContext } from '@librechat/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { submissionByIndex } from '@librechat/chat/react';
@@ -56,6 +56,8 @@ import { hasRetiredSavedSpec, removeConvoFromAllQueries } from '~/utils/convos';
 import useChatTitle from '~/hooks/Conversations/useChatTitle';
 import { rememberedModel } from '~/utils/buildDefaultConvo';
 import { applyDraftApproval } from '~/utils/draftApproval';
+import { awaitsStartModelAtom } from '~/store/startModel';
+import useStartModel from '~/hooks/Tars/useStartModel';
 import useMissingHistory from './useMissingHistory';
 import { ToolCallsMapProvider } from '~/Providers';
 import ChatView from '~/components/Chat/ChatView';
@@ -244,6 +246,22 @@ export default function ChatRoute() {
   const pinnedAgentUnavailable =
     pinnedAgentQuery.isError && isUnavailableAgentError(pinnedAgentQuery.error);
 
+  const isNewConvo = conversationId === Constants.NEW_CONVO;
+  const isDraftNewConvo = conversation?.conversationId === Constants.NEW_CONVO;
+  const draftProjectMismatch = verifiedChatProjectId
+    ? conversation?.chatProjectId !== verifiedChatProjectId
+    : conversation?.chatProjectId != null;
+  const awaitsStartModel = useAtomValue(awaitsStartModelAtom) && isNewConvo;
+  const newConvoNeedsInit =
+    isNewConvo && (!conversation || awaitsStartModel || (isDraftNewConvo && draftProjectMismatch));
+  const startModel = useStartModel(
+    isAuthenticated &&
+      isNewConvo &&
+      (!hasSetConversation.current || newConvoNeedsInit || routeState.pending),
+  );
+  const { state: startState } = startModel;
+  const startTarget = startModel.state === 'found' ? startModel : undefined;
+
   const isTemporaryChat = isTemporaryConversation(conversation);
   const forceTemporaryChat = isForcedTemporaryRetention(startupConfig?.interface?.retentionMode);
 
@@ -261,13 +279,6 @@ export default function ChatRoute() {
    *  Adjusting this may have unintended consequences on the conversation state.
    */
   useEffect(() => {
-    const isNewConvo = conversationId === Constants.NEW_CONVO;
-    const isDraftNewConvo = conversation?.conversationId === Constants.NEW_CONVO;
-    const draftProjectMismatch = verifiedChatProjectId
-      ? conversation?.chatProjectId !== verifiedChatProjectId
-      : conversation?.chatProjectId != null;
-    const newConvoNeedsInit =
-      isNewConvo && (!conversation || (isDraftNewConvo && draftProjectMismatch));
     const shouldSetConvo =
       (startupConfig &&
         // So hasAgentAccess has a definitive value in useNewConvo
@@ -336,6 +347,10 @@ export default function ChatRoute() {
     ) {
       return;
     }
+    /** An admin's default model leads a bare new chat, so it waits until its endpoint is known. */
+    if (bareNewConvo && startState === 'pending') {
+      return;
+    }
     const pinnedAgentsMap: TAgentsMap | undefined = (() => {
       if (!pinnedAgentId) {
         return undefined;
@@ -383,6 +398,14 @@ export default function ChatRoute() {
         return specPreset;
       }
       const stored = withoutSavedAgent(storedSelection, startupConfig?.tarsAuth === true);
+      const keepsStored =
+        !startTarget ||
+        (!stored?.spec &&
+          stored?.endpoint === startTarget.endpoint &&
+          stored.model === startTarget.model);
+      if (!keepsStored) {
+        return { endpoint: startTarget.endpoint as EModelEndpoint, model: startTarget.model };
+      }
       if (
         stored?.endpoint &&
         stored.model &&
@@ -484,6 +507,10 @@ export default function ChatRoute() {
     queryClient,
     conversation?.chatProjectId,
     conversation?.conversationId,
+    awaitsStartModel,
+    startState,
+    startTarget?.endpoint,
+    startTarget?.model,
   ]);
 
   if (!isAuthenticated) {
@@ -530,7 +557,7 @@ export default function ChatRoute() {
         <ChatView
           index={index}
           project={verifiedChatProjectId ? projectQuery.data : undefined}
-          routePending={routeState.pending || conversation == null}
+          routePending={routeState.pending || awaitsStartModel || conversation == null}
           historyReady={
             conversationId === Constants.NEW_CONVO ||
             conversation?.conversationId === conversationId ||

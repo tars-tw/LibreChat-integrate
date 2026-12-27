@@ -548,6 +548,30 @@ describe('getTarsUserModelList', () => {
     });
   });
 
+  it('names the default model, for a linked account and for one without a pwc_tars link', async () => {
+    const rows = [
+      { model_name: 'gpt-4o', is_default: false },
+      { model_name: ' o3 ', is_default: true },
+      { model_name: 'lora-a' },
+    ];
+    jest.spyOn(global, 'fetch').mockImplementation(() => Promise.resolve(buildResponse(200, rows)));
+
+    await expect(getTarsUserModelList('u1')).resolves.toMatchObject({ defaultModel: 'o3' });
+    await expect(getTarsUserModelList(undefined)).resolves.toMatchObject({ defaultModel: 'o3' });
+  });
+
+  it('names no default model while none is set, or once the cached one is dropped', async () => {
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(buildResponse(200, [{ model_name: 'o3', is_default: true }]))
+      .mockResolvedValueOnce(buildResponse(200, [{ model_name: 'o3', is_default: false }]));
+
+    await expect(getTarsUserModelList(undefined)).resolves.toMatchObject({ defaultModel: 'o3' });
+    invalidateTarsModelProfilesCache();
+    expect((await getTarsUserModelList(undefined)).defaultModel).toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it('ignores a display name or model name that is not a string', async () => {
     jest.spyOn(global, 'fetch').mockResolvedValue(
       buildResponse(200, [

@@ -49,6 +49,7 @@ jest.mock('~/data-provider', () => ({
   useListAgentsQuery: () => ({ data: [] }),
   useTarsAllowedModelsQuery: () => ({ data: undefined }),
   useTarsModelLabelsQuery: () => ({ data: undefined }),
+  useTarsModelsQuery: () => ({ data: undefined }),
 }));
 jest.mock('~/hooks/Input/useSelectMention', () => ({
   __esModule: true,

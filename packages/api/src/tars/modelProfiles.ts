@@ -30,6 +30,8 @@ export interface TarsModelProfile {
   description: string | null;
   /** 1 = enabled, 0 = disabled. */
   status: number;
+  /** The model a new chat or agent starts on, at most one; absent on a pwc_tars without the column. */
+  is_default?: boolean;
   /** JSON object text; null or '' means "no settings". */
   config: string | null;
   endpoint: string | null;
@@ -65,6 +67,8 @@ export interface TarsModelProfileInput {
   apiVersion?: string;
   /** Update only: pwc_tars creates every profile enabled. */
   enabled?: boolean;
+  /** Marking a model clears the mark on the previous one; false leaves no default at all. */
+  isDefault?: boolean;
   /**
    * Create only, cloud types: the `sys_config` key whose API key the model uses.
    * pwc_tars refuses a cloud model without one; the modal picks it automatically
@@ -118,6 +122,7 @@ interface TarsModelProfileUpdateBody {
   endpoint?: string;
   api_version?: string;
   status?: number;
+  is_default?: boolean;
 }
 
 const toUpdateBody = (input: TarsModelProfileInput): TarsModelProfileUpdateBody => ({
@@ -130,6 +135,7 @@ const toUpdateBody = (input: TarsModelProfileInput): TarsModelProfileUpdateBody 
   endpoint: input.endpoint?.trim(),
   api_version: input.apiVersion?.trim(),
   status: input.enabled === undefined ? undefined : Number(input.enabled),
+  is_default: input.isDefault,
 });
 
 const CREATE_PATH = '/api/model/create_model_profile';
@@ -207,6 +213,7 @@ export async function createTarsModelProfile(
       description: blankToNull(input.description),
       config: blankToNull(input.config),
       api_version: blankToNull(input.apiVersion),
+      is_default: input.isDefault,
       created_by: tarsId,
       user_id: tarsId,
       /** Sent only when a key was chosen; pwc_tars requires it for every cloud type. */

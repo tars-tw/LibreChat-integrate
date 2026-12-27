@@ -30,7 +30,8 @@ router.use('/model-permissions', requireJwtAuth);
  *       sys_model_permission per user (admins get every model); an account with
  *       no pwc_tars link gets the global list. `models: null` means no
  *       restriction (TARS unconfigured). `labels` maps a model name to the
- *       display name an admin gave it, for the selectors to show.
+ *       display name an admin gave it, for the selectors to show; `defaultModel`
+ *       is the one new chats and agents start on, absent while there is none.
  * @access Authenticated
  */
 router.get('/models', async (req, res) => {

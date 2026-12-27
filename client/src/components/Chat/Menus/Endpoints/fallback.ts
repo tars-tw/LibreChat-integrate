@@ -7,14 +7,16 @@ import type { Endpoint } from '~/common';
 
 /**
  * A TARS new chat can start on an endpoint that has no model to offer: no key, no allowed
- * model, or an empty list. Moves it to the first endpoint that has one, once every endpoint
- * listed ahead of that one has answered. Saved conversations keep their endpoint, and a
- * message being sent is never interrupted, since switching starts the chat over.
+ * model, or an empty list. Moves it to the default model, or without one to the first endpoint
+ * that has a model, once every endpoint listed ahead of that one has answered. Saved
+ * conversations keep their endpoint, and a message being sent is never interrupted, since
+ * switching starts the chat over.
  */
 export default function useEndpointFallback({
   enabled,
   endpoint,
   endpoints,
+  preferred,
   onSelect,
   getConversation,
 }: {
@@ -23,6 +25,8 @@ export default function useEndpointFallback({
   /** The conversation's endpoint, since the picker's `selectedValues` trails it. */
   endpoint?: string | null;
   endpoints: Endpoint[];
+  /** The model an admin made the start of new chats, while an endpoint lists it. */
+  preferred?: { endpoint: Endpoint; model: string };
   onSelect: (endpoint: Endpoint, model: string) => void;
   getConversation: () => TConversation | null;
 }) {
@@ -45,12 +49,13 @@ export default function useEndpointFallback({
     ) {
       return;
     }
-    const fallback = endpoints.find((item) => item.isLoading || item.models?.length);
-    const model = fallback?.models?.[0]?.name;
+    const fallback =
+      preferred?.endpoint ?? endpoints.find((item) => item.isLoading || item.models?.length);
+    const model = preferred?.model ?? fallback?.models?.[0]?.name;
     if (!fallback || fallback.isLoading || !model) {
       return;
     }
     replacedRef.current = endpoint;
     onSelect(fallback, model);
-  }, [enabled, isSubmitting, endpoint, endpoints, onSelect, getConversation]);
+  }, [enabled, isSubmitting, endpoint, endpoints, preferred, onSelect, getConversation]);
 }

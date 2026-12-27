@@ -31,7 +31,7 @@ function DomainSelector() {
     selectDomain,
     isGeneralDomain,
   } = useTarsDomain();
-  const { agentsEndpoint, agentsMap, mappedEndpoints } = useModelSelectorContext();
+  const { agentsEndpoint, agentsMap, defaultTarget, mappedEndpoints } = useModelSelectorContext();
 
   const generalDomain = useMemo(
     () => domains.find((domain) => String(domain.id) === generalDomainId),
@@ -52,12 +52,13 @@ function DomainSelector() {
     : undefined;
 
   /**
-   * Leaving an agent hands the brain a model back — the first whitelisted one, which is
-   * also what the model picker lists first once it reappears.
+   * Leaving an agent hands the brain a model back — the admin's default one, else the first
+   * whitelisted one, which is also what the model picker lists first once it reappears.
    */
   const defaultModelFields = useMemo((): Partial<TConversation> | undefined => {
-    const fallback = mappedEndpoints?.find((endpoint) => endpoint.models?.length);
-    const model = fallback?.models?.[0]?.name;
+    const fallback =
+      defaultTarget?.endpoint ?? mappedEndpoints?.find((endpoint) => endpoint.models?.length);
+    const model = defaultTarget?.model ?? fallback?.models?.[0]?.name;
     if (!fallback || !model) {
       return undefined;
     }
@@ -69,7 +70,7 @@ function DomainSelector() {
       iconURL: null,
       agent_id: undefined,
     };
-  }, [mappedEndpoints]);
+  }, [defaultTarget, mappedEndpoints]);
 
   const handleSelectDomain = useCallback(
     (id: string) => selectDomain(id, selectedAgentId ? defaultModelFields : undefined),

@@ -125,6 +125,8 @@ interface TarsModelListEntry {
   model_name?: string | null;
   /** The admin's screen-only label; absent on a pwc_tars without the column. */
   display_name?: string | null;
+  /** The model new chats start on, at most one; absent on a pwc_tars without the column. */
+  is_default?: boolean | null;
 }
 
 /** Model name → display name, holding only the models an admin gave one. */
@@ -134,6 +136,8 @@ export type TarsModelLabels = Record<string, string>;
 export interface TarsModelList {
   names: string[];
   labels: TarsModelLabels;
+  /** Absent while no default is set, or while pwc_tars leaves it out as unavailable. */
+  defaultModel?: string;
 }
 
 /** One row of pwc_tars `GET /api/model/get_model_profiles`. */
@@ -148,6 +152,7 @@ const USER_MODEL_LIST_PATH = '/api/model/get_user_model_list';
 
 let cachedProfileNames: string[] | null = null;
 let cachedProfileLabels: TarsModelLabels = {};
+let cachedProfileDefault: string | undefined;
 let profileCachedAt = 0;
 let profileInflight: Promise<string[] | null> | null = null;
 
@@ -183,6 +188,7 @@ export function invalidateTarsUserModelsCache(): void {
 export function invalidateTarsModelProfilesCache(): void {
   cachedProfileNames = null;
   cachedProfileLabels = {};
+  cachedProfileDefault = undefined;
   profileCachedAt = 0;
   profileInflight = null;
   cachedProfileEndpoints = null;
@@ -197,8 +203,9 @@ export function invalidateTarsModelProfilesCache(): void {
 const trimmedText = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
 /**
- * Trimmed, deduplicated model names of a pwc_tars model-list reply, and the display
- * name of each model that has one of its own (a label equal to the name says nothing).
+ * Trimmed, deduplicated model names of a pwc_tars model-list reply, the display name of
+ * each model that has one of its own (a label equal to the name says nothing), and the
+ * default model.
  * A malformed row is skipped; a reply that is not a list throws, so each caller keeps
  * its own failure handling instead of reading it as "no models".
  */
@@ -208,6 +215,7 @@ function toModelList(path: string, rows: TarsModelListEntry[] | null | undefined
   }
   const names = new Set<string>();
   const labels: TarsModelLabels = {};
+  let defaultModel: string | undefined;
   for (const row of rows ?? []) {
     const name = trimmedText(row?.model_name);
     if (!name) {
@@ -218,8 +226,11 @@ function toModelList(path: string, rows: TarsModelListEntry[] | null | undefined
     if (label && label !== name) {
       labels[name] = label;
     }
+    if (row.is_default === true) {
+      defaultModel = name;
+    }
   }
-  return { names: [...names], labels };
+  return { names: [...names], labels, defaultModel };
 }
 
 async function refreshProfileNames(): Promise<string[] | null> {
@@ -230,6 +241,7 @@ async function refreshProfileNames(): Promise<string[] | null> {
     const list = toModelList(MODEL_LIST_PATH, rows);
     cachedProfileNames = list.names;
     cachedProfileLabels = list.labels;
+    cachedProfileDefault = list.defaultModel;
   } catch (error) {
     logger.warn(
       `[TarsModelProfiles] Failed to refresh model_profile list; ${
@@ -353,20 +365,21 @@ async function fetchUserModelList(tarsId: string): Promise<TarsModelList> {
  * An account with no pwc_tars link keeps the global list, and null still means "no
  * restriction" when TARS is unconfigured. A failed fetch throws — pwc_tars being down
  * already locks users out of logging in, so there is no stale list to fall back on.
- * `labels` carries the display names of those models, for the selectors to show.
+ * `labels` carries the display names of those models, for the selectors to show, and
+ * `defaultModel` the one an admin made the start of new chats.
  */
 export async function getTarsUserModelList(
   tarsId: string | null | undefined,
-): Promise<{ models: string[] | null; labels: TarsModelLabels }> {
+): Promise<{ models: string[] | null; labels: TarsModelLabels; defaultModel?: string }> {
   if (!isTarsConfigured()) {
     return { models: null, labels: {} };
   }
   if (!tarsId) {
     const models = await getTarsModelProfileNames();
-    return { models, labels: cachedProfileLabels };
+    return { models, labels: cachedProfileLabels, defaultModel: cachedProfileDefault };
   }
-  const { names, labels } = await readUserModelList(tarsId);
-  return { models: names, labels };
+  const { names, labels, defaultModel } = await readUserModelList(tarsId);
+  return { models: names, labels, defaultModel };
 }
 
 function readUserModelList(tarsId: string): Promise<TarsModelList> {

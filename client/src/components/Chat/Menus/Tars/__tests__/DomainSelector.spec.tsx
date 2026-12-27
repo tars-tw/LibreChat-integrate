@@ -14,6 +14,7 @@ let mockAgentsEndpoint:
   | { value: string; label: string; agentNames?: Record<string, string> }
   | undefined;
 let mockMappedEndpoints: Array<{ value: string; models?: Array<{ name: string }> }>;
+let mockDefaultTarget: { endpoint: { value: string }; model: string } | undefined;
 
 jest.mock('../domain', () => ({
   useTarsDomain: () => ({
@@ -32,6 +33,7 @@ jest.mock('../../Endpoints/ModelSelectorContext', () => ({
     agentsEndpoint: mockAgentsEndpoint,
     agentsMap: { agent_1: { name: '簡報高手' } },
     mappedEndpoints: mockMappedEndpoints,
+    defaultTarget: mockDefaultTarget,
   }),
 }));
 
@@ -70,6 +72,7 @@ describe('DomainSelector', () => {
     mockSelectedId = '100';
     mockSelectedAgentId = null;
     mockAgentsEndpoint = { value: 'agents', label: 'My Agents' };
+    mockDefaultTarget = undefined;
     mockMappedEndpoints = [{ value: 'openAI', models: [{ name: 'gpt-4o' }] }];
     mockDomains = [
       { id: 100, name: '通用腦' },
@@ -132,6 +135,19 @@ describe('DomainSelector', () => {
     expect(mockSelectDomain).toHaveBeenCalledWith(
       '100',
       expect.objectContaining({ endpoint: 'openAI', model: 'gpt-4o', agent_id: undefined }),
+    );
+  });
+
+  it('hands the general brain the default model when an agent is left', async () => {
+    mockSelectedAgentId = 'agent_1';
+    mockDefaultTarget = { endpoint: { value: 'vLLM' }, model: 'Qwen3.6-35B-A3B' };
+    render(<DomainSelector />);
+    await openMenu();
+
+    await userEvent.click(screen.getByText('通用腦'));
+    expect(mockSelectDomain).toHaveBeenCalledWith(
+      '100',
+      expect.objectContaining({ endpoint: 'vLLM', model: 'Qwen3.6-35B-A3B', agent_id: undefined }),
     );
   });
 

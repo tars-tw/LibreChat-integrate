@@ -11,6 +11,7 @@ let mockConversation: Record<string, string | undefined>;
 let mockEndpoints: Endpoint[];
 let mockEndpointsConfig: TEndpointsConfig;
 let mockAllowed: { data?: string[] | null; isLoading: boolean };
+let mockDefaultModel: string | undefined;
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
@@ -46,6 +47,7 @@ jest.mock('~/data-provider', () => ({
   useListAgentsQuery: () => ({ data: [] }),
   useTarsAllowedModelsQuery: () => mockAllowed,
   useTarsModelLabelsQuery: () => ({ data: undefined }),
+  useTarsModelsQuery: () => ({ data: { models: null, defaultModel: mockDefaultModel } }),
 }));
 jest.mock('~/hooks/Input/useSelectMention', () => ({
   __esModule: true,
@@ -99,6 +101,7 @@ beforeEach(() => {
     Azure: { order: 2, type: 'custom' },
   } as unknown as TEndpointsConfig;
   mockAllowed = { data: ['my-deployment'], isLoading: false };
+  mockDefaultModel = undefined;
 });
 
 describe('a new chat on an endpoint the picker leaves out', () => {
@@ -220,5 +223,47 @@ describe('a new chat on an endpoint the picker leaves out', () => {
   it('does nothing without TARS', () => {
     render(tree(false));
     expect(mockSelectEndpoint).not.toHaveBeenCalled();
+  });
+});
+
+describe('with a default model', () => {
+  const other: Endpoint = { ...azure, value: 'Other', label: 'Other', models: [{ name: 'house' }] };
+
+  beforeEach(() => {
+    mockEndpoints = [openAI, azure, other];
+    mockEndpointsConfig = {
+      ...mockEndpointsConfig,
+      Other: { order: 3, type: 'custom' },
+    } as unknown as TEndpointsConfig;
+    mockAllowed = { data: ['my-deployment', 'house'], isLoading: false };
+    mockDefaultModel = 'House';
+  });
+
+  it('moves a new chat to it rather than to the first available model', () => {
+    render(tree());
+    expect(mockSelectEndpoint).toHaveBeenCalledTimes(1);
+    expect(mockSelectEndpoint).toHaveBeenCalledWith('Other', { model: 'house' });
+  });
+
+  it('falls back to the first available model while no endpoint lists it', () => {
+    mockEndpoints = [openAI, azure];
+    render(tree());
+    expect(mockSelectEndpoint).toHaveBeenCalledWith('Azure', { model: 'my-deployment' });
+  });
+
+  it('leaves a chat on an allowed model of its own alone', () => {
+    mockConversation = { conversationId: 'new', endpoint: 'Azure', model: 'my-deployment' };
+    render(tree());
+    expect(mockSelectEndpoint).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['a new chat to the default model', 'new', 'Other', 'house'],
+    ['an open chat to the first model of its own endpoint', 'c1', 'Azure', 'my-deployment'],
+  ])('moves %s when its model is no longer allowed', (_name, conversationId, endpoint, model) => {
+    mockConversation = { conversationId, endpoint: 'Azure', model: 'retired' };
+    render(tree());
+    expect(mockSelectEndpoint).toHaveBeenCalledTimes(1);
+    expect(mockSelectEndpoint).toHaveBeenCalledWith(endpoint, { model });
   });
 });

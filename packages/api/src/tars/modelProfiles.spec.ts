@@ -224,6 +224,28 @@ describe('input guard', () => {
   });
 });
 
+describe('default model', () => {
+  it('sends the mark on create and update, false included, and leaves it out when unset', async () => {
+    const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, profile));
+    const bodyOf = (call: number) =>
+      JSON.parse(String((fetchMock.mock.calls[call][1] as RequestInit).body));
+
+    await updateTarsModelProfile('admin-1', 'b1c2', { isDefault: true }, BASE_URL);
+    await updateTarsModelProfile('admin-1', 'b1c2', { isDefault: false }, BASE_URL);
+    await updateTarsModelProfile('admin-1', 'b1c2', { name: 'renamed' }, BASE_URL);
+    await createTarsModelProfile(
+      'admin-1',
+      { name: 'x', type: 'VLLM', endpoint: 'http://h/v1', isDefault: true },
+      BASE_URL,
+    );
+
+    expect(bodyOf(0).is_default).toBe(true);
+    expect(bodyOf(1).is_default).toBe(false);
+    expect(bodyOf(2)).not.toHaveProperty('is_default');
+    expect(bodyOf(3).is_default).toBe(true);
+  });
+});
+
 describe('display name', () => {
   it('maps displayName onto display_name, trimmed, and clears it with an empty string', async () => {
     const fetchMock = jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, profile));

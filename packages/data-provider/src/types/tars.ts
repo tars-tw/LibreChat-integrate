@@ -187,6 +187,8 @@ export type TTarsModelsResponse = {
   models: string[] | null;
   /** Model name → the display name an admin gave it; a model without one is left out. */
   labels?: Record<string, string>;
+  /** The model new chats and agents start on; absent while none is set or it cannot be used. */
+  defaultModel?: string;
 };
 
 /** A pwc_tars `model_profile` row on the model admin page (模型管理). */
@@ -201,6 +203,8 @@ export type TTarsModelProfile = {
   description: string | null;
   /** 1 = enabled, 0 = disabled. */
   status: number;
+  /** The model a new chat or agent starts on, at most one; absent on a pwc_tars without the column. */
+  is_default?: boolean;
   /** JSON object text; null or '' means "no settings". */
   config: string | null;
   endpoint: string | null;
@@ -227,6 +231,8 @@ export type TTarsModelProfileInput = {
   apiVersion?: string;
   /** Update only: pwc_tars creates every profile enabled. */
   enabled?: boolean;
+  /** Marking a model clears the mark on the previous one; false leaves no default at all. */
+  isDefault?: boolean;
   /**
    * Create only, cloud types: the pwc_tars `sys_config` key (`KEY_OPEN_AI_API`, ...) whose
    * API key the model calls the provider with. pwc_tars refuses a cloud model without one.
