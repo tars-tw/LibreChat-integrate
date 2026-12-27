@@ -162,6 +162,13 @@ function setup({
   };
 }
 
+/** The same, narrowed to the files of the open chat. */
+async function setupChatFiles(options?: Setup) {
+  const view = setup(options);
+  await view.user.click(button(/^Only this chat/));
+  return view;
+}
+
 const title = () => screen.getByRole('heading', { level: 2 }).textContent;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 const searchBox = () => screen.getByRole('textbox', { name: 'Filter files...' });
@@ -174,8 +181,16 @@ const names = () =>
     .map((name) => name.textContent);
 
 describe('the files panel on a saved chat', () => {
-  it("lists that chat's own files, uploads and AI-made apart", () => {
+  it('starts from every file, with the way to the ones of the chat beside them', () => {
     setup();
+
+    expect(title()).toBe('All files');
+    expect(names()).toEqual(['plan.txt', 'summary.docx', 'budget.txt', 'budget-forecast.xlsx']);
+    expect(button('Only this chat (2)')).toBeInTheDocument();
+  });
+
+  it("lists that chat's own files on request, uploads and AI-made apart", async () => {
+    await setupChatFiles();
 
     expect(title()).toBe('Files in this chat (2)');
     expect(names()).toEqual(['plan.txt', 'summary.docx']);
@@ -183,15 +198,15 @@ describe('the files panel on a saved chat', () => {
     expect(button(/^Created by AI/)).toHaveTextContent('Created by AI1');
   });
 
-  it('dates a file by when this chat used it, not by its last use anywhere', () => {
+  it('dates a file by when this chat used it, not by its last use anywhere', async () => {
     const sentAt = '2026-11-05T06:00:00.000Z';
-    setup({ history: { 'convo-1': [{ ...messages[0], createdAt: sentAt }] } });
+    await setupChatFiles({ history: { 'convo-1': [{ ...messages[0], createdAt: sentAt }] } });
 
     expect(button(/^plan\.txt/)).toHaveTextContent(`2.0 KB·${formatListDate(sentAt, 'en')}`);
   });
 
   it('attaches a file to the composer when its name is pressed', async () => {
-    const { user } = setup();
+    const { user } = await setupChatFiles();
 
     await user.click(button(/^plan\.txt/));
 
@@ -203,7 +218,7 @@ describe('the files panel on a saved chat', () => {
     const history = {
       'convo-1': [message('question', { files: [{ file_id: 'photo', filename: 'photo.png' }] })],
     };
-    const { user } = setup({ files: [photo], history });
+    const { user } = await setupChatFiles({ files: [photo], history });
 
     await user.click(button('View photo.png in full size'));
 
@@ -212,7 +227,7 @@ describe('the files panel on a saved chat', () => {
   });
 
   it('attaches nothing when the menu of a file is pressed', async () => {
-    const { user } = setup();
+    const { user } = await setupChatFiles();
 
     await user.click(button('Actions: plan.txt'));
 
@@ -220,26 +235,29 @@ describe('the files panel on a saved chat', () => {
     expect(screen.getByRole('status', { name: 'composer' })).toBeEmptyDOMElement();
   });
 
-  it('switches to every file and back, keeping the way back on the same button', async () => {
+  it('switches to the files of the chat and back, keeping the way back on the same button', async () => {
     const { user } = setup();
-    const toggle = button('Show all files');
+    const toggle = button('Only this chat (2)');
+
+    await user.click(toggle);
+    expect(title()).toBe('Files in this chat (2)');
+    expect(toggle).toHaveTextContent('Show all files');
+    expect(toggle).toHaveFocus();
 
     await user.click(toggle);
     expect(title()).toBe('All files');
     expect(names()).toEqual(['plan.txt', 'summary.docx', 'budget.txt', 'budget-forecast.xlsx']);
-    expect(toggle).toHaveTextContent('Only this chat (2)');
-    expect(toggle).toHaveFocus();
-
-    await user.click(toggle);
-    expect(title()).toBe('Files in this chat (2)');
   });
 
-  it("follows the reader to another chat, back on that chat's own files", async () => {
-    const { user, openChat } = setup({ history: { 'convo-1': messages, 'convo-2': [] } });
-    await user.click(button('Show all files'));
+  it('goes back to every file when the reader opens another chat', async () => {
+    const { user, openChat } = await setupChatFiles({
+      history: { 'convo-1': messages, 'convo-2': [] },
+    });
 
     openChat('convo-2');
+    expect(title()).toBe('All files');
 
+    await user.click(button('Only this chat (0)'));
     expect(title()).toBe('Files in this chat');
     expect(screen.getByText('No files in this chat')).toBeInTheDocument();
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
@@ -247,7 +265,7 @@ describe('the files panel on a saved chat', () => {
   });
 
   it('drops a file from the list when the library no longer holds it', async () => {
-    const { queryClient } = setup();
+    const { queryClient } = await setupChatFiles();
 
     queryClient.setQueryData([QueryKeys.files], [summary]);
 
@@ -266,7 +284,7 @@ describe('the files panel on a saved chat', () => {
 
 describe('searching the files of a chat', () => {
   it('narrows the list by name', async () => {
-    const { user } = setup();
+    const { user } = await setupChatFiles();
 
     await user.type(searchBox(), 'SUM');
 
@@ -275,8 +293,7 @@ describe('searching the files of a chat', () => {
 
   it('points to the matches among every file, and shows all of them with the search kept', async () => {
     const { user } = setup();
-    await user.click(button('Show all files'));
-    await user.click(screen.getByRole('radio', { name: 'Uploaded by me' }));
+    await user.click(screen.getByRole('tab', { name: 'Uploaded by me' }));
     await user.click(button('Only this chat (2)'));
 
     await user.type(searchBox(), 'budget');
@@ -286,12 +303,12 @@ describe('searching the files of a chat', () => {
     expect(title()).toBe('All files');
     expect(searchBox()).toHaveValue('budget');
     expect(names()).toEqual(['budget.txt', 'budget-forecast.xlsx']);
-    expect(screen.getByRole('radio', { name: 'All' })).toBeChecked();
+    expect(screen.getByRole('tab', { name: 'All' })).toHaveAttribute('aria-selected', 'true');
     expect(button('Only this chat (2)')).toHaveFocus();
   });
 
   it('offers nothing more when no file anywhere matches', async () => {
-    const { user } = setup();
+    const { user } = await setupChatFiles();
 
     await user.type(searchBox(), 'no such file');
 
@@ -302,7 +319,7 @@ describe('searching the files of a chat', () => {
 
 describe('the scripts and data an AI run leaves behind', () => {
   it('counts the hidden ones of this chat and shows them on request', async () => {
-    const { user } = setup();
+    const { user } = await setupChatFiles();
     expect(screen.getByText('1 intermediate files hidden')).toBeInTheDocument();
 
     await user.click(screen.getByRole('switch', { name: 'Show code and intermediate files' }));
@@ -311,8 +328,8 @@ describe('the scripts and data an AI run leaves behind', () => {
     expect(title()).toBe('Files in this chat (3)');
   });
 
-  it('says nothing about them on a chat that has none', () => {
-    setup({ history: { 'convo-1': [messages[0]] } });
+  it('says nothing about them on a chat that has none', async () => {
+    await setupChatFiles({ history: { 'convo-1': [messages[0]] } });
 
     expect(screen.queryByRole('switch')).not.toBeInTheDocument();
   });
@@ -346,7 +363,7 @@ describe('the files panel on a new chat', () => {
     expect(names()).toEqual(['plan.txt', 'summary.docx', 'budget.txt', 'budget-forecast.xlsx']);
     expect(screen.queryByRole('button', { name: /Only this chat/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('radio', { name: 'Created by AI' }));
+    await user.click(screen.getByRole('tab', { name: 'Created by AI' }));
     expect(names()).toEqual(['summary.docx', 'budget-forecast.xlsx']);
 
     await user.click(screen.getByRole('switch', { name: 'Show code and intermediate files' }));
@@ -365,17 +382,19 @@ describe('while something is missing', () => {
     const { user } = setup({ files: null });
 
     expect(await screen.findByText('Loading...')).toBeInTheDocument();
+    expect(title()).toBe('All files');
+    await user.click(button('Only this chat'));
     expect(title()).toBe('Files in this chat');
     expect(screen.queryByText('No files in this chat')).not.toBeInTheDocument();
-    await user.click(button('Show all files'));
-    expect(button('Only this chat')).toBeInTheDocument();
 
     finish(library);
-    expect(await screen.findByRole('button', { name: 'Only this chat (2)' })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('heading', { name: 'Files in this chat (2)' }),
+    ).toBeInTheDocument();
   });
 
   it('waits for the messages of the chat instead of calling it empty', async () => {
-    const { queryClient } = setup({ history: {} });
+    const { queryClient } = await setupChatFiles({ history: {} });
     expect(await screen.findByText('Loading...')).toBeInTheDocument();
     expect(screen.queryByText('No files in this chat')).not.toBeInTheDocument();
 
@@ -395,13 +414,15 @@ describe('while something is missing', () => {
     expect(await screen.findByText('Your files could not be loaded.')).toBeInTheDocument();
     await user.click(button('Retry'));
 
-    await waitFor(() => expect(names()).toEqual(['plan.txt', 'summary.docx']));
+    await waitFor(() =>
+      expect(names()).toEqual(['plan.txt', 'summary.docx', 'budget.txt', 'budget-forecast.xlsx']),
+    );
     expect(getFiles).toHaveBeenCalledTimes(2);
   });
 
   it('says a chat could not be read, and still offers every file', async () => {
     jest.spyOn(console, 'error').mockImplementation(() => undefined);
-    const { user, queryClient } = setup({ history: {} });
+    const { user, queryClient } = await setupChatFiles({ history: {} });
 
     await queryClient
       .fetchQuery([QueryKeys.messages, 'convo-1'], () => Promise.reject(new Error('offline')))

@@ -1,5 +1,5 @@
-import { Radio } from '@librechat/client';
 import { isFileOrigin } from 'librechat-data-provider';
+import { Tabs, TabsList, TabsTrigger } from '@librechat/client';
 import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
 import { originLabelKeys } from './labels';
 import { useLocalize } from '~/hooks';
@@ -9,29 +9,34 @@ const views: readonly FileOriginView[] = ['all', 'uploaded', 'generated'];
 const isOriginView = (value: string): value is FileOriginView =>
   value === 'all' || isFileOrigin(value);
 
-/** The 全部／我上傳的／AI 產生的 switch every file list opens with. */
+/** The 全部／我上傳的／AI 產生的 switch every file list opens with. The list under it is the
+ *  caller's rather than a tab panel, so the tabs name none. */
 export default function OriginSwitch({
   value,
   onChange,
-  fullWidth = true,
   className,
 }: {
   value: FileOriginView;
   onChange: (value: FileOriginView) => void;
-  fullWidth?: boolean;
   className?: string;
 }) {
   const localize = useLocalize();
-  const options = views.map((view) => ({ value: view, label: localize(originLabelKeys[view]) }));
   return (
-    <Radio
-      options={options}
+    <Tabs
       value={value}
-      onChange={(next) => isOriginView(next) && onChange(next)}
-      size="sm"
-      fullWidth={fullWidth}
+      onValueChange={(next) => isOriginView(next) && onChange(next)}
       className={className}
-      aria-label={localize('com_files_origin')}
-    />
+    >
+      <TabsList variant="underline" aria-label={localize('com_files_origin')}>
+        {/** Closer than the page tabs, so longer labels stay on one line in the sidebar. */}
+        <div className="flex gap-6">
+          {views.map((view) => (
+            <TabsTrigger key={view} value={view} variant="underline" aria-controls={undefined}>
+              {localize(originLabelKeys[view])}
+            </TabsTrigger>
+          ))}
+        </div>
+      </TabsList>
+    </Tabs>
   );
 }
