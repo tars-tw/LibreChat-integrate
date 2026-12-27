@@ -397,3 +397,97 @@ describe('ModelProfileModal config editor', () => {
     expect(mockUpdate).not.toHaveBeenCalled();
   });
 });
+
+describe('ModelProfileModal default model', () => {
+  const defaultSwitch = () => screen.getByRole('switch', { name: 'com_ui_tars_models_default' });
+  const save = (user: ReturnType<typeof userEvent.setup>) =>
+    user.click(screen.getByRole('button', { name: 'com_ui_save' }));
+
+  it('always says that only a model open to everyone can be the default', () => {
+    renderModal(profile);
+    expect(screen.getByText('com_ui_tars_models_default_hint')).toBeInTheDocument();
+    expect(defaultSwitch()).toBeEnabled();
+    expect(defaultSwitch()).not.toBeChecked();
+  });
+
+  it('sends only the mark, naming the model that loses it', async () => {
+    const user = userEvent.setup();
+    const previous = { ...vllmProfile, id: 'p-2', is_default: true };
+    render(
+      <ModelProfileModal
+        profile={profile}
+        profiles={[previous, profile]}
+        onOpenChange={jest.fn()}
+      />,
+    );
+    await user.click(defaultSwitch());
+    expect(screen.getByText('com_ui_tars_models_default_replaces:gemma-4-31B')).toBeInTheDocument();
+    await save(user);
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 'p-1', data: { isDefault: true } });
+  });
+
+  it('lets the current default be cleared, saying that none is left', async () => {
+    const user = userEvent.setup();
+    renderModal({ ...profile, is_default: true });
+    await user.click(defaultSwitch());
+    expect(screen.getByText('com_ui_tars_models_default_none')).toBeInTheDocument();
+    await save(user);
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 'p-1', data: { isDefault: false } });
+  });
+
+  it.each([
+    ['com_ui_tars_models_default_blocked_assigned', profile, true],
+    ['com_ui_tars_models_default_blocked_disabled', { ...profile, status: 0 }, false],
+    [
+      'com_ui_tars_models_default_blocked_not_chat',
+      { ...profile, config: '{"capability": "transcription"}' },
+      false,
+    ],
+  ])('locks the switch and explains why: %s', (reason, target, assigned) => {
+    render(
+      <ModelProfileModal
+        profile={target}
+        profiles={[target]}
+        assigned={assigned}
+        onOpenChange={jest.fn()}
+      />,
+    );
+    expect(defaultSwitch()).toBeDisabled();
+    expect(screen.getByText(reason)).toBeInTheDocument();
+  });
+
+  it('warns, without refusing, when the model cannot be used right now', async () => {
+    const user = userEvent.setup();
+    render(
+      <ModelProfileModal
+        profile={profile}
+        profiles={[profile]}
+        unavailable={true}
+        onOpenChange={jest.fn()}
+      />,
+    );
+    const hint = 'com_ui_tars_models_default_unavailable_hint';
+    expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    await user.click(defaultSwitch());
+    expect(screen.getByText(hint)).toBeInTheDocument();
+    await save(user);
+    expect(mockUpdate).toHaveBeenCalledWith({ id: 'p-1', data: { isDefault: true } });
+  });
+
+  it('can mark a model as the default while creating it', async () => {
+    const user = userEvent.setup();
+    renderModal();
+    await user.type(screen.getByLabelText(/^com_ui_tars_models_name/), 'gemma-4-31B');
+    await user.click(screen.getByRole('combobox', { name: /com_ui_tars_models_type/ }));
+    await user.click(
+      screen.getByRole('option', { name: 'com_ui_tars_models_type_vllm', hidden: true }),
+    );
+    await user.type(
+      screen.getByLabelText(/com_ui_tars_models_endpoint/),
+      'http://10.0.0.5:8000/v1',
+    );
+    await user.click(defaultSwitch());
+    await save(user);
+    expect(mockCreate).toHaveBeenCalledWith(expect.objectContaining({ isDefault: true }));
+  });
+});

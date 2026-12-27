@@ -11,9 +11,9 @@ import {
 } from 'librechat-data-provider';
 import type * as t from 'librechat-data-provider';
 import type { AgentForm, StringOption } from '~/common';
+import { useGetEndpointsQuery, useGetStartupConfig, useTarsModelsQuery } from '~/data-provider';
 import { webSearchSwitchesCustomEndpoint } from '~/components/SidePanel/Parameters/routing';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
-import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import ParametersFields from '~/components/SidePanel/Parameters/Fields';
 import { useModelReasoning } from '~/hooks/Endpoint/useModelReasoning';
 import ParametersModal from '~/components/SidePanel/Parameters/Modal';
@@ -79,6 +79,7 @@ export default function ModelPanel({
     () => modelsByProvider[tempProvider] ?? [],
     [modelsByProvider, tempProvider],
   );
+  const defaultModel = useTarsModelsQuery().data?.defaultModel?.toLowerCase();
 
   useEffect(() => {
     if (!tempProvider) {
@@ -86,9 +87,13 @@ export default function ModelPanel({
     }
 
     if (!tempModel || !models.includes(tempModel)) {
-      setTempModel(models[0] ?? '');
+      /** A provider picked here starts on the default model when it serves it. */
+      const preferred = tempModel
+        ? undefined
+        : models.find((name) => name.toLowerCase() === defaultModel);
+      setTempModel(preferred ?? models[0] ?? '');
     }
-  }, [tempProvider, models, tempModel]);
+  }, [tempProvider, models, tempModel, defaultModel]);
   const { data: endpointsConfig = {} } = useGetEndpointsQuery();
   const { data: startupConfig } = useGetStartupConfig();
   const { modelReasoning } = useModelReasoning(endpointsConfig, tempProvider, tempModel);

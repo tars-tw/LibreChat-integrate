@@ -80,7 +80,7 @@ import Failed from '~/components/Workspace/Page/Failed';
 import { LoadError } from './InstructionsPromptFields';
 import AgentPanelSkeleton from './AgentPanelSkeleton';
 import { agentHistoryOpenAtom } from './Page/state';
-import SecretsPage from '~/components/Secrets/Page';
+import useNewAgentModel from './useNewAgentModel';
 import { PanelTransition } from '~/components/ui';
 import VersionPanel from './Version/VersionPanel';
 import { hasUnsavedEdits } from './Page/unsaved';
@@ -820,6 +820,11 @@ function AgentPanelBody({
     resetField,
     formState: { dirtyFields, errors, isSubmitted },
   } = methods;
+  useNewAgentModel(methods, {
+    isNew: !isPersistedAgent,
+    endpoints: providerEndpoints,
+    tarsAuth: startupConfig?.tarsAuth,
+  });
   const submittedStartersRef = useRef<SubmittedStarters | null>(null);
   const submittedInstructionsRef = useRef<{
     agentId: string;

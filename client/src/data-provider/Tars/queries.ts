@@ -117,7 +117,7 @@ import type {
   TTarsWorkflowSharesResponse,
   TTarsScheduleLimit,
 } from 'librechat-data-provider';
-import type { UseQueryOptions, QueryObserverResult } from '@tanstack/react-query';
+import type { QueryClient, UseQueryOptions, QueryObserverResult } from '@tanstack/react-query';
 import { useGetStartupConfig } from '../Endpoints';
 
 /** pwc_tars document status: 0 uploaded, 1 processing, 2 completed, 4 failed. */
@@ -813,13 +813,37 @@ export const useTarsMcpChatToolsQuery = (
   );
 };
 
-/** Both hooks below observe the one `tarsModels` entry, so they fetch it the same way. */
+/** The hooks below observe the one `tarsModels` entry, so they fetch it the same way. */
 const fetchTarsModels = () => dataService.getTarsModels();
 const tarsModelsQueryOptions = {
   staleTime: 5 * 60 * 1000,
   retry: false,
   ...adminQueryOptions,
 } as const;
+
+/**
+ * Everything `GET /api/tars/models` answers: the whitelist, the display names and the default
+ * model. Reads the same cache entry as {@link useTarsAllowedModelsQuery}.
+ */
+export const useTarsModelsQuery = ({
+  enabled = true,
+}: { enabled?: boolean } = {}): QueryObserverResult<TTarsModelsResponse> => {
+  const tarsEnabled = useTarsEnabled();
+  return useQuery<TTarsModelsResponse>([QueryKeys.tarsModels], fetchTarsModels, {
+    ...tarsModelsQueryOptions,
+    enabled: tarsEnabled && enabled,
+  });
+};
+
+/**
+ * Re-reads the list once it has gone stale. Its observers never refetch on their own, so
+ * without this an open tab would keep starting chats on a default an admin has since changed.
+ */
+export const refreshTarsModels = (queryClient: QueryClient): void => {
+  void queryClient.prefetchQuery([QueryKeys.tarsModels], fetchTarsModels, {
+    staleTime: tarsModelsQueryOptions.staleTime,
+  });
+};
 
 const selectTarsModelLabels = (data: TTarsModelsResponse): Map<string, string> =>
   new Map(Object.entries(data.labels ?? {}).map(([name, label]) => [name.toLowerCase(), label]));

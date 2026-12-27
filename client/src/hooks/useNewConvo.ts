@@ -61,13 +61,20 @@ import {
   failedFileIdsFrom,
   logger,
 } from '~/utils';
-import { useDeleteFilesMutation, useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
+import {
+  refreshTarsModels,
+  useGetStartupConfig,
+  useGetEndpointsQuery,
+  useDeleteFilesMutation,
+} from '~/data-provider';
 import { guardPlaygroundNavigation } from '~/components/Chat/Playground/state';
 import { supersedeNavigation } from './Conversations/useNavigateToConvo';
 import useGetConversation from './Conversations/useGetConversation';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import { clearUploadRecovery } from './Files/useFileHandling';
 import { getCachedVisibleAgentMap } from './Agents/specs';
+import { awaitsStartModelAtom } from '~/store/startModel';
+import { readStartModel } from '~/utils/startModel';
 import { useApplyModelSpecEffects } from './Agents';
 import { usePauseGlobalAudio } from './Audio';
 import { useHasAccess } from '~/hooks';
@@ -444,6 +451,24 @@ const useNewConvo = (index = 0, { routed = true }: { routed?: boolean } = {}) =>
               Object.keys(_template).filter((key) => key !== 'chatProjectId').length === 0);
       if (!preset && startupConfig && shouldApplyModelSpec && defaultModelSpec) {
         preset = getModelSpecPreset(defaultModelSpec);
+      }
+
+      if (routed && index === 0) {
+        /** The admin's default model leads every new chat that names nothing of its own. A template
+         * naming the conversation is a failed first turn returning to the chat it was sent from,
+         * which keeps the model it was on. */
+        const startsBare =
+          !preset && _template.conversationId == null && !hasModelSelection(_template);
+        const start = startsBare
+          ? readStartModel(queryClient, endpointsConfig, startupConfig)
+          : undefined;
+        if (start?.state === 'found') {
+          preset = { endpoint: start.endpoint as EModelEndpoint, model: start.model };
+        }
+        jotaiStore.set(awaitsStartModelAtom, start?.state === 'pending');
+        if (startsBare && startupConfig?.tarsAuth === true) {
+          refreshTarsModels(queryClient);
+        }
       }
 
       conversation = clearInheritedAgentWorkspace(conversation, prevConversation);

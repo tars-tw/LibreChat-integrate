@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Plus,
+  Star,
   User,
   Users,
   Search,
@@ -20,6 +21,7 @@ import {
   Dropdown,
   OGDialog,
   OGDialogTemplate,
+  disabledInkClasses,
 } from '@librechat/client';
 import type {
   TTarsModelProfile,
@@ -29,12 +31,14 @@ import type {
 } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import {
+  useTarsModelsQuery,
   useTarsModelProfilesQuery,
   useTarsModelPermissionsQuery,
   useDeleteTarsModelProfileMutation,
   useUpdateTarsModelProfileMutation,
 } from '~/data-provider';
 import {
+  isUnavailable,
   isProfileEnabled,
   collectModelTypes,
   displayModelType,
@@ -59,7 +63,7 @@ const ALL = 'all';
 const ENABLED = 'enabled';
 const DISABLED = 'disabled';
 
-type SortField = 'name' | 'type' | 'status' | 'updated_at';
+type SortField = 'name' | 'type' | 'status' | 'is_default' | 'updated_at';
 
 const compareText = (a: string | null | undefined, b: string | null | undefined) =>
   (a ?? '').localeCompare(b ?? '', undefined, { sensitivity: 'base' });
@@ -75,6 +79,10 @@ const compareBy = (field: SortField, a: TTarsModelProfile, b: TTarsModelProfile)
       return compareText(a.type, b.type) || compareText(a.name, b.name);
     case 'status':
       return Number(b.status) - Number(a.status) || compareText(a.name, b.name);
+    case 'is_default':
+      return (
+        Number(b.is_default === true) - Number(a.is_default === true) || compareText(a.name, b.name)
+      );
     case 'updated_at':
       return timeOf(a.updated_at ?? a.created_at) - timeOf(b.updated_at ?? b.created_at);
     default:
@@ -155,6 +163,18 @@ export default function ModelProfileManager() {
     isError: permissionsError,
   } = useTarsModelPermissionsQuery();
   const assignees = useMemo(() => assigneesByModel(permissions ?? []), [permissions]);
+
+  /** Read anew on every visit, since a model server can fail or recover at any time. */
+  const {
+    data: chatModels,
+    isFetching: checkingModels,
+    refetch: checkModels,
+  } = useTarsModelsQuery();
+  useEffect(() => {
+    void checkModels();
+  }, [checkModels]);
+  const offered = checkingModels ? undefined : chatModels?.models;
+  const defaultProfile = profiles.find((profile) => profile.is_default === true);
 
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState(ALL);
@@ -270,7 +290,7 @@ export default function ModelProfileManager() {
       <button
         type="button"
         onClick={() => toggleSort(field)}
-        className="hover:text-text-primary flex items-center gap-1"
+        className="hover:text-text-primary flex items-center gap-1 text-left"
       >
         {localize(labelKey)}
         {field === sortField &&
@@ -357,6 +377,12 @@ export default function ModelProfileManager() {
         </div>
       </div>
 
+      {defaultProfile != null && isUnavailable(defaultProfile.name, offered) && (
+        <Alert variant="warning" role="status">
+          {localize('com_ui_tars_models_default_unavailable', { name: defaultProfile.name })}
+        </Alert>
+      )}
+
       {isLoading && (
         <div className="flex h-40 items-center justify-center">
           <Spinner />
@@ -383,16 +409,17 @@ export default function ModelProfileManager() {
                 <tr>
                   {sortableHeader('name', 'com_ui_tars_models_name', 'w-[15%]')}
                   {sortableHeader('type', 'com_ui_tars_models_type', 'w-[9%]')}
-                  <th className="w-[14%] px-3 py-2 font-medium">
+                  <th className="w-[11%] px-3 py-2 font-medium">
                     {localize('com_ui_tars_models_endpoint')}
                   </th>
-                  <th className="w-[14%] px-3 py-2 font-medium">
+                  <th className="w-[11%] px-3 py-2 font-medium">
                     {localize('com_ui_tars_models_description')}
                   </th>
                   <th className="w-[7%] px-3 py-2 font-medium">{localize('com_ui_user')}</th>
                   <th className="w-[7%] px-3 py-2 font-medium">{localize('com_ui_group')}</th>
                   {sortableHeader('status', 'com_ui_tars_users_status', 'w-[11%]')}
-                  {sortableHeader('updated_at', 'com_ui_tars_models_updated_at', 'w-[11%]')}
+                  {sortableHeader('is_default', 'com_ui_tars_models_default', 'w-[7%]')}
+                  {sortableHeader('updated_at', 'com_ui_tars_models_updated_at', 'w-[10%]')}
                   <th className="w-[12%] px-3 py-2 text-right font-medium">
                     {localize('com_ui_actions')}
                   </th>
@@ -401,6 +428,7 @@ export default function ModelProfileManager() {
               <tbody>
                 {rows.map((profile) => {
                   const enabled = isProfileEnabled(profile);
+                  const isDefault = profile.is_default === true;
                   return (
                     <tr
                       key={profile.id}
@@ -444,13 +472,20 @@ export default function ModelProfileManager() {
                       </td>
                       {assigneeCells(profile)}
                       <td className="px-3 py-2">
-                        <div className="flex items-center gap-2">
+                        <div
+                          className="flex items-center gap-2"
+                          title={
+                            isDefault
+                              ? localize('com_ui_tars_models_default_disable_blocked')
+                              : undefined
+                          }
+                        >
                           <Switch
                             aria-label={localize('com_ui_tars_models_toggle', {
                               name: profile.name,
                             })}
                             checked={enabled}
-                            disabled={togglingId === profile.id}
+                            disabled={togglingId === profile.id || (isDefault && enabled)}
                             onCheckedChange={(checked) => handleToggle(profile, checked)}
                           />
                           {togglingId === profile.id ? (
@@ -464,6 +499,15 @@ export default function ModelProfileManager() {
                           )}
                         </div>
                       </td>
+                      <td className="px-3 py-2">
+                        {isDefault && (
+                          <Star
+                            role="img"
+                            className="icon-sm text-status-warning fill-current"
+                            aria-label={localize('com_ui_tars_models_default')}
+                          />
+                        )}
+                      </td>
                       <td className="text-text-secondary px-3 py-2">
                         {formatDateTime(profile.updated_at ?? profile.created_at, i18n.language) ||
                           '—'}
@@ -475,9 +519,17 @@ export default function ModelProfileManager() {
                             aria-label={localize('com_ui_tars_models_assign_title', {
                               name: profile.name,
                             })}
-                            title={localize('com_ui_tars_models_assign')}
+                            title={localize(
+                              isDefault
+                                ? 'com_ui_tars_models_default_assign_blocked'
+                                : 'com_ui_tars_models_assign',
+                            )}
+                            disabled={isDefault}
                             onClick={() => setAssigning(profile)}
-                            className="text-text-secondary hover:text-text-primary rounded p-1.5"
+                            className={cn(
+                              'text-text-secondary hover:text-text-primary disabled:hover:text-text-secondary rounded p-1.5 disabled:cursor-not-allowed disabled:opacity-40',
+                              disabledInkClasses,
+                            )}
                           >
                             <UserPlus className="icon-sm" />
                           </button>
@@ -493,9 +545,17 @@ export default function ModelProfileManager() {
                           <button
                             type="button"
                             aria-label={localize('com_ui_delete')}
-                            title={localize('com_ui_delete')}
+                            title={localize(
+                              isDefault
+                                ? 'com_ui_tars_models_default_delete_blocked'
+                                : 'com_ui_delete',
+                            )}
+                            disabled={isDefault}
                             onClick={() => setDeleting(profile)}
-                            className="text-text-destructive hover:text-text-destructive rounded p-1.5"
+                            className={cn(
+                              'text-text-destructive hover:text-text-destructive rounded p-1.5 disabled:cursor-not-allowed disabled:opacity-40',
+                              disabledInkClasses,
+                            )}
                           >
                             <Trash2 className="icon-sm" />
                           </button>
@@ -556,6 +616,8 @@ export default function ModelProfileManager() {
           key={editing?.id ?? 'create'}
           profile={editing ?? undefined}
           profiles={profiles}
+          assigned={editing != null && assignees.has(editing.id)}
+          unavailable={editing != null && isUnavailable(editing.name, offered)}
           onOpenChange={(open) => {
             if (!open) {
               setCreating(false);
