@@ -42,6 +42,12 @@ const mockUpdate = jest.fn();
 let mockQuery: { data?: TTarsModelProfile[]; isLoading: boolean; isError: boolean };
 let mockUpdateResult: { ok: boolean; payload: unknown };
 let mockPermissions: { data?: TTarsModelPermission[]; isLoading: boolean; isError: boolean };
+const mockCheckModels = jest.fn();
+let mockChatModels: {
+  data?: { models: string[] | null };
+  isFetching: boolean;
+  refetch: () => void;
+};
 
 /** gpt-5.4 is assigned (one group, an active and a disabled user); qwen-local is open to everyone. */
 const permissions: TTarsModelPermission[] = [
@@ -57,6 +63,7 @@ const permissions: TTarsModelPermission[] = [
 
 jest.mock('~/data-provider', () => ({
   useTarsModelProfilesQuery: () => mockQuery,
+  useTarsModelsQuery: () => mockChatModels,
   useTarsModelPermissionsQuery: () => mockPermissions,
   useDeleteTarsModelProfileMutation: () => ({ mutate: jest.fn(), isLoading: false }),
   useUpdateTarsModelProfileMutation: (options: MutationOptions) => ({
@@ -72,6 +79,7 @@ jest.mock('~/data-provider', () => ({
     },
   }),
   useCreateTarsModelProfileMutation: () => ({ mutate: jest.fn(), isLoading: false }),
+  useTarsCloudTypeRulesQuery: () => ({ data: undefined, isError: false }),
 }));
 
 /** Stands in for the assign dialog; its own spec covers what happens inside. */
@@ -107,6 +115,8 @@ describe('ModelProfileManager', () => {
     mockQuery = { data: profiles, isLoading: false, isError: false };
     mockUpdateResult = { ok: true, payload: { profile: profiles[1], sync: null } };
     mockPermissions = { data: permissions, isLoading: false, isError: false };
+    mockChatModels = { data: undefined, isFetching: false, refetch: mockCheckModels };
+    mockCheckModels.mockClear();
   });
 
   it('shows nothing but the loader while the list loads', () => {
@@ -262,6 +272,93 @@ describe('ModelProfileManager', () => {
     expect(mockShowToast).toHaveBeenCalledWith({
       message: 'com_ui_tars_models_no_fallback',
       status: 'error',
+    });
+  });
+
+  describe('default model', () => {
+    const withDefault = (id: string) =>
+      profiles.map((profile) => ({ ...profile, is_default: profile.id === id }));
+    const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
+
+    it('stars only the default model', () => {
+      mockQuery.data = withDefault('p-1');
+      render(<ModelProfileManager />);
+      const star = { name: 'com_ui_tars_models_default' };
+      expect(within(rowOf('gpt-5.4')).getByRole('img', star)).toBeInTheDocument();
+      expect(within(rowOf('qwen-local')).queryByRole('img', star)).not.toBeInTheDocument();
+    });
+
+    it('locks disable, assign and delete on the default, saying why, and leaves edit open', () => {
+      mockQuery.data = withDefault('p-1');
+      render(<ModelProfileManager />);
+      const row = within(rowOf('gpt-5.4'));
+      expect(row.getByRole('switch')).toBeDisabled();
+      expect(row.getByTitle('com_ui_tars_models_default_disable_blocked')).toBeInTheDocument();
+      expect(row.getByTitle('com_ui_tars_models_default_assign_blocked')).toBeDisabled();
+      expect(row.getByTitle('com_ui_tars_models_default_delete_blocked')).toBeDisabled();
+      expect(row.getByRole('button', { name: 'com_ui_edit' })).toBeEnabled();
+
+      const other = within(rowOf('qwen-local'));
+      expect(other.getByRole('switch')).toBeEnabled();
+      expect(other.getByTitle('com_ui_tars_models_assign')).toBeEnabled();
+      expect(other.getByTitle('com_ui_delete')).toBeEnabled();
+    });
+
+    it('brings the default to the top when sorted by it', async () => {
+      const user = userEvent.setup();
+      mockQuery.data = withDefault('p-2');
+      render(<ModelProfileManager />);
+      expect(within(bodyRows()[0]).getByText('gpt-5.4')).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'com_ui_tars_models_default' }));
+      expect(within(bodyRows()[0]).getByText('qwen-local')).toBeInTheDocument();
+    });
+
+    describe('while it cannot be used', () => {
+      const notice = 'com_ui_tars_models_default_unavailable:gpt-5.4';
+
+      beforeEach(() => {
+        mockQuery.data = withDefault('p-1');
+        mockChatModels.data = { models: ['claude-sonnet-4-6'] };
+      });
+
+      it('warns that new chats use another model, checking anew on each visit', () => {
+        render(<ModelProfileManager />);
+        expect(screen.getByRole('status')).toHaveTextContent(notice);
+        expect(mockCheckModels).toHaveBeenCalledTimes(1);
+      });
+
+      it.each([
+        ['the chat lists it, whatever the case', { data: { models: ['GPT-5.4'] } }],
+        ['the list is unrestricted', { data: { models: null } }],
+        ['the list is being read again', { isFetching: true }],
+        ['the list failed to load', { data: undefined }],
+      ])('says nothing when %s', (_name, change) => {
+        Object.assign(mockChatModels, change);
+        render(<ModelProfileManager />);
+        expect(screen.queryByText(notice)).not.toBeInTheDocument();
+      });
+
+      it('says nothing about other models, or while no default is set', () => {
+        mockQuery.data = profiles;
+        render(<ModelProfileManager />);
+        expect(screen.queryByText(/default_unavailable/)).not.toBeInTheDocument();
+      });
+
+      it('repeats it in the edit dialog', async () => {
+        const user = userEvent.setup();
+        mockPermissions.data = [];
+        render(<ModelProfileManager />);
+        await user.click(within(rowOf('gpt-5.4')).getByRole('button', { name: 'com_ui_edit' }));
+        expect(screen.getByText('com_ui_tars_models_default_unavailable_hint')).toBeInTheDocument();
+      });
+    });
+
+    it('tells the edit dialog that the model is assigned', async () => {
+      const user = userEvent.setup();
+      render(<ModelProfileManager />);
+      await user.click(within(rowOf('gpt-5.4')).getByRole('button', { name: 'com_ui_edit' }));
+      expect(screen.getByRole('switch', { name: 'com_ui_tars_models_default' })).toBeDisabled();
+      expect(screen.getByText('com_ui_tars_models_default_blocked_assigned')).toBeInTheDocument();
     });
   });
 });

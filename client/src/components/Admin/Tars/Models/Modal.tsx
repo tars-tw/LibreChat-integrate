@@ -3,6 +3,7 @@ import {
   Input,
   Label,
   Button,
+  Switch,
   Spinner,
   Dropdown,
   Textarea,
@@ -28,7 +29,14 @@ import {
   useCreateTarsModelProfileMutation,
   useUpdateTarsModelProfileMutation,
 } from '~/data-provider';
-import { formatConfig, isValidConfig, joinDescription, splitDescription } from './helpers';
+import {
+  formatConfig,
+  isValidConfig,
+  joinDescription,
+  isProfileEnabled,
+  splitDescription,
+  defaultBlockedReason,
+} from './helpers';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
 import FieldLabel from '~/components/Tars/FieldLabel';
 import useFeedback from './useFeedback';
@@ -63,6 +71,7 @@ type FormState = {
   descriptionZh: string;
   descriptionEn: string;
   config: string;
+  isDefault: boolean;
   /** Create only, cloud types: the `sys_config` key the model's API key lives under. */
   sysConfigKey: string;
   /** Create only: a value to store under that key; blank keeps what is stored. */
@@ -99,12 +108,13 @@ const toFormState = (profile?: TTarsModelProfile): FormState => {
     descriptionZh: description.zh,
     descriptionEn: description.en,
     config: formatConfig(profile?.config ?? ''),
+    isDefault: profile?.is_default === true,
     sysConfigKey: '',
     apiKeyValue: '',
   };
 };
 
-/** The fields saved as typed; the description is handled on its own. */
+/** The fields saved as typed; the description and the default mark are handled on their own. */
 const toFields = (state: FormState) => ({
   name: state.name.trim(),
   displayName: state.displayName.trim(),
@@ -126,12 +136,18 @@ function FieldError({ messageKey }: { messageKey?: TranslationKeys }) {
 export default function ModelProfileModal({
   profile,
   profiles,
+  assigned = false,
+  unavailable = false,
   onOpenChange,
 }: {
   /** Absent when creating. */
   profile?: TTarsModelProfile;
   /** Every profile, for the copy source and the duplicate-name check. */
   profiles: TTarsModelProfile[];
+  /** Whether the model is assigned to anyone in particular, which rules it out as the default. */
+  assigned?: boolean;
+  /** Whether the chat cannot use the model right now, which is worth knowing before making it the default. */
+  unavailable?: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
   const localize = useLocalize();
@@ -185,6 +201,14 @@ export default function ModelProfileModal({
     onError: notifyError,
   });
   const isSaving = createMutation.isLoading || updateMutation.isLoading;
+
+  const blockedReason = defaultBlockedReason({
+    enabled: profile == null || isProfileEnabled(profile),
+    assigned,
+    config: form.config,
+  });
+  /** The model that loses the mark when this one takes it. */
+  const replacedDefault = profiles.find((item) => item.is_default && item.id !== profile?.id);
 
   const sourceOptions = useMemo(
     () => [
@@ -363,6 +387,7 @@ export default function ModelProfileModal({
       createMutation.mutate({
         ...fields,
         description,
+        ...(form.isDefault ? { isDefault: true } : {}),
         ...(isCloudType
           ? { sysConfigKey: effectiveKey, apiKeyValue: form.apiKeyValue.trim() }
           : {}),
@@ -387,6 +412,9 @@ export default function ModelProfileModal({
       form.descriptionEn !== initial.descriptionEn
     ) {
       changes.description = description;
+    }
+    if (form.isDefault !== initial.isDefault) {
+      changes.isDefault = form.isDefault;
     }
     if (Object.keys(changes).length === 0) {
       onOpenChange(false);
@@ -534,6 +562,45 @@ export default function ModelProfileModal({
                 <p className="text-text-secondary mt-1 text-xs">
                   {localize('com_ui_tars_models_api_version_hint')}
                 </p>
+              </div>
+              <div>
+                <div className="flex items-center gap-2">
+                  <Label htmlFor="tars-model-default">
+                    {localize('com_ui_tars_models_default')}
+                  </Label>
+                  <Switch
+                    id="tars-model-default"
+                    aria-label={localize('com_ui_tars_models_default')}
+                    aria-describedby="tars-model-default-hint"
+                    checked={form.isDefault}
+                    disabled={blockedReason != null && !form.isDefault}
+                    onCheckedChange={(checked) => update('isDefault', checked)}
+                  />
+                </div>
+                <div
+                  id="tars-model-default-hint"
+                  className="text-text-secondary mt-1 space-y-1 text-xs"
+                >
+                  <p>{localize('com_ui_tars_models_default_hint')}</p>
+                  {blockedReason != null && (
+                    <p className="text-text-destructive">{localize(blockedReason)}</p>
+                  )}
+                  {form.isDefault && unavailable && (
+                    <p className="text-status-warning">
+                      {localize('com_ui_tars_models_default_unavailable_hint')}
+                    </p>
+                  )}
+                  {form.isDefault && !initial.isDefault && replacedDefault != null && (
+                    <p>
+                      {localize('com_ui_tars_models_default_replaces', {
+                        name: replacedDefault.name,
+                      })}
+                    </p>
+                  )}
+                  {!form.isDefault && initial.isDefault && (
+                    <p>{localize('com_ui_tars_models_default_none')}</p>
+                  )}
+                </div>
               </div>
             </div>
 

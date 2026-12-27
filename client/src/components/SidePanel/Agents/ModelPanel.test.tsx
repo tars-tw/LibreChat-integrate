@@ -20,7 +20,10 @@ const mockEndpoints = jest.fn<Partial<TEndpointsConfig>, []>(() => ({}));
 
 const mockStartupConfig = jest.fn<Partial<TStartupConfig>, []>(() => ({}));
 
+let mockDefaultModel: string | undefined;
+
 jest.mock('@librechat/client', () => ({
+  DialogLayer: ({ children }: { children: React.ReactNode }) => children,
   Alert: ({ children, role = 'alert' }: React.HTMLAttributes<HTMLDivElement>) => (
     <div role={role}>{children}</div>
   ),
@@ -119,6 +122,7 @@ jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: mockEndpoints() }),
   useGetStartupConfig: () => ({ data: mockStartupConfig() }),
   useReasoningCapabilitiesQuery: () => ({ data: undefined }),
+  useTarsModelsQuery: () => ({ data: { models: null, defaultModel: mockDefaultModel } }),
 }));
 
 jest.mock('~/Providers', () => ({
@@ -182,6 +186,7 @@ describe('ModelPanel', () => {
   beforeEach(() => {
     localStorage.clear();
     capturedFormMethods = null;
+    mockDefaultModel = undefined;
     mockEndpoints.mockReturnValue({});
     mockStartupConfig.mockReturnValue({});
     mockWebSearchAllowed.mockReturnValue(true);
@@ -336,11 +341,19 @@ describe('ModelPanel', () => {
   });
 
   it('renders nothing while closed', () => {
-    const { container } = render(
+    const { queryByRole } = render(
       <TestForm open={false} modelsByProvider={{ custom: ['custom-model'] }} />,
     );
 
-    expect(container.firstChild).toBeNull();
+    expect(queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('opens outside the sidebar, which clips whatever is drawn inside it', () => {
+    const { container, getByRole } = render(
+      <TestForm defaultProvider="custom" modelsByProvider={{ custom: ['custom-model'] }} />,
+    );
+
+    expect(container).not.toContainElement(getByRole('dialog'));
   });
 
   it('initializes the dialog from the current form selection', () => {
@@ -377,6 +390,40 @@ describe('ModelPanel', () => {
     expect(capturedFormMethods?.getValues('model')).toBe('original-model');
     expect(localStorage.getItem('lastAgentProvider')).toBeNull();
     expect(localStorage.getItem('lastAgentModel')).toBeNull();
+  });
+
+  it('selects the default model of a newly chosen provider that serves it', () => {
+    mockDefaultModel = 'House-Model';
+    const { getByTestId } = render(
+      <TestForm
+        defaultProvider="original"
+        defaultModel="original-model"
+        modelsByProvider={{
+          original: ['original-model'],
+          alternate: ['first-model', 'house-model'],
+          other: ['other-model'],
+        }}
+        providers={['original', 'alternate', 'other'].map((value) => ({ label: value, value }))}
+      />,
+    );
+
+    fireEvent.click(getByTestId('com_ui_provider-alternate'));
+    expect(getByTestId('com_ui_model-selected')).toHaveTextContent('house-model');
+
+    fireEvent.click(getByTestId('com_ui_provider-other'));
+    expect(getByTestId('com_ui_model-selected')).toHaveTextContent('other-model');
+  });
+
+  it('replaces a retired model with the first one, not with the default', () => {
+    mockDefaultModel = 'house-model';
+    const { getByTestId } = render(
+      <TestForm
+        defaultProvider="custom"
+        defaultModel="retired-model"
+        modelsByProvider={{ custom: ['first-model', 'house-model'] }}
+      />,
+    );
+    expect(getByTestId('com_ui_model-selected')).toHaveTextContent('first-model');
   });
 
   it('commits the selection to the form and storage on confirm', () => {
@@ -472,12 +519,12 @@ describe('ModelPanel', () => {
   });
 
   it('labels the provider and model controls', () => {
-    const { container } = render(
+    const { getByRole } = render(
       <TestForm defaultProvider="custom" modelsByProvider={{ custom: ['custom-model'] }} />,
     );
 
-    expect(container.querySelector('label[for="provider"]')).not.toBeNull();
-    expect(container.querySelector('label[for="model"]')).not.toBeNull();
+    expect(getByRole('dialog').querySelector('label[for="provider"]')).not.toBeNull();
+    expect(getByRole('dialog').querySelector('label[for="model"]')).not.toBeNull();
   });
 
   it('shows the Responses API note when web search switches an OpenAI-compatible custom endpoint', () => {

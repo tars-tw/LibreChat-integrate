@@ -9,6 +9,7 @@ import React, {
 } from 'react';
 import debounce from 'lodash/debounce';
 import {
+  Constants,
   EModelEndpoint,
   PermissionBits,
   isAgentsEndpoint,
@@ -19,6 +20,7 @@ import type { Endpoint, SelectedValues } from '~/common';
 import {
   useGetEndpointsQuery,
   useListAgentsQuery,
+  useTarsModelsQuery,
   useTarsModelLabelsQuery,
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
@@ -34,10 +36,13 @@ import { compareModelNames, isTarsProviderKeyMissing } from '~/utils';
 import { useAgentsMapContext, useLiveAnnouncer } from '~/Providers';
 import useSelectMention from '~/hooks/Input/useSelectMention';
 import { useCatalogReady } from '~/hooks/useCatalogWarmup';
+import { MODEL_ENDPOINT_ORDER } from '~/utils/startModel';
 import { filterItems, getModelName } from './utils';
 import useModelSpecs from '~/hooks/Agents/specs';
 import useEndpointFallback from './fallback';
 import { pickModelNames } from './labels';
+
+export type ModelTarget = { endpoint: Endpoint; model: string };
 
 type ModelSelectorContextType = {
   // State
@@ -48,6 +53,8 @@ type ModelSelectorContextType = {
   // LibreChat
   modelSpecs: t.TModelSpec[];
   mappedEndpoints: Endpoint[];
+  /** The model an admin made the start of new chats, once an endpoint here lists it. */
+  defaultTarget?: ModelTarget;
   agentsEndpoint: Endpoint | undefined;
   agentsMap: t.TAgentsMap | undefined;
   endpointsConfig: t.TEndpointsConfig;
@@ -63,13 +70,6 @@ type ModelSelectorContextType = {
   handleSelectEndpoint: (endpoint: Endpoint) => void;
   handleSelectModel: (endpoint: Endpoint, model: string) => void;
 } & ReturnType<typeof useKeyDialog>;
-
-/** Providers offered by the model picker, in display order. */
-const MODEL_ENDPOINT_ORDER: string[] = [
-  EModelEndpoint.openAI,
-  EModelEndpoint.google,
-  EModelEndpoint.anthropic,
-];
 
 const ORDERED_MODEL_ENDPOINTS = new Set(MODEL_ENDPOINT_ORDER);
 
@@ -125,6 +125,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
 
   const { data: tarsAllowedModels, isLoading: tarsModelsLoading } = useTarsAllowedModelsQuery();
   const { data: tarsModelLabels } = useTarsModelLabelsQuery();
+  const tarsDefaultModel = useTarsModelsQuery().data?.defaultModel?.toLowerCase();
   const tarsAllowedSet = useMemo(() => {
     if (!tarsAllowedModels) {
       return null;
@@ -205,6 +206,19 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     }
     return [...MODEL_ENDPOINT_ORDER.flatMap((value) => byValue.get(value) ?? []), ...custom];
   }, [allowedEndpoints, endpointsConfig, startupConfig?.tarsAuth]);
+
+  const defaultTarget = useMemo((): ModelTarget | undefined => {
+    if (!tarsDefaultModel) {
+      return undefined;
+    }
+    for (const item of mappedEndpoints) {
+      const match = item.models?.find(({ name }) => name.toLowerCase() === tarsDefaultModel);
+      if (match) {
+        return { endpoint: item, model: match.name };
+      }
+    }
+    return undefined;
+  }, [mappedEndpoints, tarsDefaultModel]);
 
   const getModelDisplayName = useCallback(
     (endpoint: Endpoint, model: string): string => {
@@ -366,7 +380,8 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   const replacedLockedRef = useRef<string | null>(null);
 
   /** A stale default/last selection can point at a model the whitelist no longer exposes
-   *  (e.g. from localStorage predating it) — switch to the first remaining one, once. */
+   *  (e.g. from localStorage predating it) — switch to the first remaining one, once. A new
+   *  chat takes the default model instead; an open one stays on its endpoint. */
   useEffect(() => {
     if (!tarsAllowedSet) {
       return;
@@ -379,14 +394,21 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     if (!selectedEndpoint || !isModelLocked(selectedEndpoint, selectedModel)) {
       return;
     }
-    const fallback = selectedEndpoint.models?.[0];
-    const lockedKey = `${getConversation()?.conversationId ?? ''}|${endpointValue}|${selectedModel}`;
+    const conversationId = getConversation()?.conversationId ?? '';
+    const first = selectedEndpoint.models?.[0];
+    const startsNew = conversationId === Constants.NEW_CONVO && !onSelectModel;
+    const fallback =
+      (startsNew ? defaultTarget : undefined) ??
+      (first && { endpoint: selectedEndpoint, model: first.name });
+    const lockedKey = `${conversationId}|${endpointValue}|${selectedModel}`;
     if (!fallback || replacedLockedRef.current === lockedKey) {
       return;
     }
     replacedLockedRef.current = lockedKey;
-    handleSelectModel(selectedEndpoint, fallback.name);
+    handleSelectModel(fallback.endpoint, fallback.model);
   }, [
+    defaultTarget,
+    onSelectModel,
     tarsAllowedSet,
     selectedValues,
     mappedEndpoints,
@@ -399,6 +421,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     enabled: startupConfig?.tarsAuth === true && !onSelectModel && !spec && !tarsModelsLoading,
     endpoint,
     endpoints: mappedEndpoints,
+    preferred: defaultTarget,
     onSelect: handleSelectModel,
     getConversation,
   });
@@ -412,6 +435,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      defaultTarget,
       agentsEndpoint,
       endpointsConfig,
       viewerName,
@@ -432,6 +456,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      defaultTarget,
       agentsEndpoint,
       endpointsConfig,
       viewerName,

@@ -30,11 +30,18 @@ import {
 import { setFileSearchChoice, transferFileSearchChoice } from '~/utils/choices';
 import { supersedeNavigation } from '~/hooks/Conversations/useNavigateToConvo';
 import { clearUploadRecovery } from '~/hooks/Files/useFileHandling';
+import { awaitsStartModelAtom } from '~/store/startModel';
 import { renewNewConversationDraftToken } from '~/utils';
 import { useAutoSave } from '~/hooks/Input/useAutoSave';
 
+let seedQueries: ((client: QueryClient) => void) | undefined;
+
 function QueryWrapper({ children }: { children: React.ReactNode }) {
-  const [client] = React.useState(() => new QueryClient());
+  const [client] = React.useState(() => {
+    const created = new QueryClient();
+    seedQueries?.(created);
+    return created;
+  });
   return React.createElement(QueryClientProvider, { client }, children);
 }
 
@@ -55,6 +62,7 @@ const mockConvertFile = jest.fn(
   async (file: File, _quality?: number, _onProgress?: (progress: number) => void) => file,
 );
 
+const mockRefreshTarsModels = jest.fn();
 let mockSaveDrafts = false;
 let mockPreviousConversation: { conversationId: string; endpoint: EModelEndpoint } | null = null;
 let mockFileList: object[] = [];
@@ -154,6 +162,7 @@ jest.mock('~/utils', () => ({
 }));
 
 jest.mock('~/data-provider', () => ({
+  refreshTarsModels: () => mockRefreshTarsModels(),
   useDeleteFilesMutation: () => ({ mutateAsync: mockDeleteFiles }),
   useGetEndpointsQuery: () => ({
     data: mockSelectionTests
@@ -2130,5 +2139,93 @@ describe('remembered New Chat identity', () => {
       expect(selected.model).toBe('gpt-fast');
       expect(selected.disableParams).not.toBe(true);
     });
+  });
+});
+
+describe('default model on a new chat', () => {
+  const setup = { endpoint: 'openAI', model: 'gpt-last-used' };
+  const seedDefault = (client: QueryClient) => {
+    client.setQueryData([QueryKeys.tarsModels], {
+      models: ['gpt-last-used', 'gpt-house'],
+      defaultModel: 'gpt-house',
+    });
+    client.setQueryData([QueryKeys.models, 'openAI'], { openAI: ['gpt-last-used', 'gpt-house'] });
+  };
+
+  beforeEach(() => {
+    localStorage.clear();
+    localStorage.setItem(`${LocalStorageKeys.LAST_CONVO_SETUP}_0`, JSON.stringify(setup));
+    localStorage.setItem(
+      LocalStorageKeys.LAST_MODEL,
+      JSON.stringify({ [setup.endpoint]: setup.model }),
+    );
+    mockSelectionTests = true;
+    mockRunSwitch = true;
+    mockSetConversation.mockClear();
+    mockRefreshTarsModels.mockClear();
+    mockFiles.clear();
+    mockStartup = { tarsAuth: true } as Partial<TStartupConfig>;
+    seedQueries = seedDefault;
+    getDefaultStore().set(awaitsStartModelAtom, false);
+  });
+  afterEach(() => {
+    mockSelectionTests = false;
+    mockRunSwitch = false;
+    mockStartup = {};
+    seedQueries = undefined;
+    getDefaultStore().set(awaitsStartModelAtom, false);
+    localStorage.clear();
+  });
+
+  async function open(
+    options?: Parameters<ReturnType<typeof useNewConvo>['newConversation']>[0],
+    index = 0,
+  ) {
+    const hook = renderHook(() => useNewConvo(index), { wrapper: QueryWrapper });
+    await act(async () => hook.result.current.newConversation({ disableFocus: true, ...options }));
+    return mockSetConversation.mock.calls.at(-1)?.[0] as TConversation;
+  }
+
+  it('starts every bare new chat on it, whatever the last chat ran on', async () => {
+    expect(await open()).toMatchObject({ endpoint: 'openAI', model: 'gpt-house' });
+    expect(await open({ template: { chatProjectId: 'project-a' } })).toMatchObject({
+      model: 'gpt-house',
+      chatProjectId: 'project-a',
+    });
+    expect(mockRefreshTarsModels).toHaveBeenCalledTimes(2);
+    expect(getDefaultStore().get(awaitsStartModelAtom)).toBe(false);
+  });
+
+  it.each([
+    ['a picked model', { template: { endpoint: EModelEndpoint.openAI, model: 'gpt-picked' } }],
+    ['a preset', { preset: { endpoint: EModelEndpoint.openAI, model: 'gpt-picked' } }],
+  ])('yields to %s', async (_name, options) => {
+    expect((await open(options)).model).toBe('gpt-picked');
+    expect(mockRefreshTarsModels).not.toHaveBeenCalled();
+  });
+
+  it('returns a failed first turn to the model it was sent on', async () => {
+    const template = { conversationId: String(Constants.NEW_CONVO) };
+    expect((await open({ template })).model).toBe('gpt-last-used');
+  });
+
+  it('leaves the added pane alone', async () => {
+    expect((await open(undefined, 1)).model).toBe('gpt-last-used');
+  });
+
+  it('starts as before while no default is set', async () => {
+    seedQueries = (client) =>
+      client.setQueryData([QueryKeys.tarsModels], { models: ['gpt-last-used', 'gpt-house'] });
+    expect((await open()).model).toBe('gpt-last-used');
+    expect(getDefaultStore().get(awaitsStartModelAtom)).toBe(false);
+  });
+
+  it('flags a chat opened before the default can be looked up, until another start', async () => {
+    seedQueries = undefined;
+    await open();
+    expect(getDefaultStore().get(awaitsStartModelAtom)).toBe(true);
+
+    await open({ template: { endpoint: EModelEndpoint.openAI, model: 'gpt-picked' } });
+    expect(getDefaultStore().get(awaitsStartModelAtom)).toBe(false);
   });
 });

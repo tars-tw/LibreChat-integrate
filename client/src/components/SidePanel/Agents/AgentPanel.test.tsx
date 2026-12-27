@@ -9,6 +9,7 @@ import { QueryClient, QueryObserver, QueryClientProvider } from '@tanstack/react
 import type { Agent, TAgentsEndpoint } from 'librechat-data-provider';
 import type { UseFormReturn } from 'react-hook-form';
 import type { InstructionsPromptStatus } from './Instructions';
+import type { StartModel } from '~/utils/startModel';
 import type { AgentForm } from '~/common';
 
 // Mock toast context - define this after all mocks
@@ -16,6 +17,7 @@ let mockShowToast: jest.Mock;
 type MockEndpoint = { value?: string; models?: Array<{ name: string; isGlobal?: boolean }> };
 let mockMappedEndpoints: MockEndpoint[] = [];
 let mockTarsAllowedModels: string[] | undefined;
+let mockStartModel: StartModel = { state: 'none' };
 let mockAgentConfigProps: { modelsByProvider: Record<string, string[]> } | null = null;
 let mockFormDefaults: Partial<AgentForm> = {};
 let mockAgentConfigStatus: InstructionsPromptStatus | undefined;
@@ -141,6 +143,11 @@ jest.mock('~/hooks', () => ({
   useAuthContext: () => ({ user: { id: 'user-123', role: mockUserRole } }),
   useClockFormat: () => true,
   useEndpoints: () => ({ mappedEndpoints: mockMappedEndpoints }),
+}));
+
+jest.mock('~/hooks/Tars/useStartModel', () => ({
+  __esModule: true,
+  default: (enabled: boolean) => (enabled ? mockStartModel : { state: 'none' }),
 }));
 
 jest.mock('~/hooks/useResourcePermissions', () => ({
@@ -422,6 +429,7 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
     mockFormDefaults = {};
     mockMappedEndpoints = [{ value: 'openai', models: [{ name: 'gpt-4' }] }];
     mockTarsAllowedModels = ['gpt-4'];
+    mockStartModel = { state: 'none' };
     mockAgentPanelContext = {
       activePanel: 'builder',
       agentsConfig: { allowedProviders: [], channels: undefined },
@@ -864,14 +872,16 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
     describe('agent creation', () => {
       /** Creation runs off the form's own `id`, and a provider/model the user picked keeps the
        *  saved-defaults reconciliation from rewriting the pair before it reaches submission. */
-      const renderAndSubmitNewAgent = async (provider = 'openai', model = 'gpt-4') => {
+      const renderAndSubmitNewAgent = async (picked: string | null = 'gpt-4') => {
         const Wrapper = createWrapper();
         const { container } = render(<AgentPanel />, { wrapper: Wrapper });
 
-        await act(async () => {
-          capturedFormMethods?.setValue('provider', provider, { shouldDirty: true });
-          capturedFormMethods?.setValue('model', model, { shouldDirty: true });
-        });
+        if (picked) {
+          await act(async () => {
+            capturedFormMethods?.setValue('provider', 'openai', { shouldDirty: true });
+            capturedFormMethods?.setValue('model', picked, { shouldDirty: true });
+          });
+        }
 
         fireEvent.submit(container.querySelector('form')!);
         if (mockFormSubmitHandler) {
@@ -923,6 +933,23 @@ describe('AgentPanel - Update Agent Toast Messages', () => {
         await waitFor(() =>
           expect(dataService.createAgent).toHaveBeenCalledWith(
             expect.objectContaining({ model: 'gpt-4', provider: 'openai' }),
+          ),
+        );
+      });
+
+      it('creates the agent on the default model it was opened with', async () => {
+        const { mockUseGetAgentByIdQuery } = setupMocks();
+        mockAgentQuery(mockUseGetAgentByIdQuery, {});
+        mockMappedEndpoints = [{ value: 'google', models: [{ name: 'gemini-3.8-flash' }] }];
+        mockTarsAllowedModels = ['gemini-3.8-flash'];
+        mockStartModel = { state: 'found', endpoint: 'google', model: 'gemini-3.8-flash' };
+        (dataService.createAgent as jest.Mock).mockResolvedValue(createMockAgent());
+
+        await renderAndSubmitNewAgent(null);
+
+        await waitFor(() =>
+          expect(dataService.createAgent).toHaveBeenCalledWith(
+            expect.objectContaining({ model: 'gemini-3.8-flash', provider: 'google' }),
           ),
         );
       });
@@ -1654,6 +1681,7 @@ describe('AgentPanel - full page', () => {
     mockUserRole = 'USER';
     mockMappedEndpoints = [{ value: 'openai', models: [{ name: 'gpt-4' }] }];
     mockTarsAllowedModels = ['gpt-4'];
+    mockStartModel = { state: 'none' };
     mockAgentPanelContext = {
       activePanel: 'builder',
       agentsConfig: { allowedProviders: [], channels: undefined },

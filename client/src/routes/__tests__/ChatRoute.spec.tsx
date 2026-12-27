@@ -18,10 +18,12 @@ import {
   queuedMessagesByConvoId,
 } from '@librechat/chat/react';
 import type { TConversation, TPreset, TSubmission } from 'librechat-data-provider';
+import type { StartModel } from '~/utils/startModel';
 import type { TAuthContext } from '~/common';
 import { adoptDraftApproval, mergeDraftApproval, pickDraftApproval } from '~/utils/draftApproval';
 import { useRunningConversationsQuery } from '~/data-provider/queries';
 import { navigationGenerationAtom } from '~/store/navigation';
+import { awaitsStartModelAtom } from '~/store/startModel';
 import { SteerHostTestProvider } from 'test/steerHost';
 import { AuthContext } from '~/hooks/AuthContext';
 import { useGetRole } from '~/data-provider';
@@ -67,6 +69,7 @@ let mockAgentByIdQuery: (id?: string | null) => {
 });
 let mockProcessValidSettings = (_params: Record<string, string>): Record<string, string> => ({});
 let mockStoredSetup: Partial<TConversation> = {};
+let mockStartModel: StartModel = { state: 'none' };
 const mockGetRole = jest.fn();
 const mockNewConversation = jest.fn(
   ({ template, preset }: { template?: Partial<TConversation>; preset?: TPreset }) => {
@@ -152,6 +155,10 @@ jest.mock('~/hooks', () => ({
   useNewConvo: () => ({ newConversation: mockNewConversation }),
   useLocalize: () => (key: string) => key,
 }));
+jest.mock('~/hooks/Tars/useStartModel', () => ({
+  __esModule: true,
+  default: (enabled: boolean) => (enabled ? mockStartModel : { state: 'none' }),
+}));
 jest.mock('~/Providers', () => ({
   ToolCallsMapProvider: ({ children }: { children: React.ReactNode }) => children,
   useAgentsMapContext: () => mockConfig,
@@ -188,8 +195,8 @@ jest.mock('~/hooks/Nav/useDrawerViewport', () => ({ __esModule: true, default: (
 jest.mock('~/components/Chat/Menus/OpenSidebar', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/components/Chat/ChatView', () => ({
   __esModule: true,
-  default: ({ historyReady }: { historyReady: boolean }) => (
-    <div data-testid="composer" data-history-ready={historyReady}>
+  default: ({ historyReady, routePending }: { historyReady: boolean; routePending: boolean }) => (
+    <div data-testid="composer" data-history-ready={historyReady} data-route-pending={routePending}>
       {mockConversation?.conversationId}
       <input aria-label="Draft" />
       <button type="button" onClick={() => mockSend(mockConversation)}>
@@ -257,10 +264,12 @@ beforeEach(() => {
   mockAgentByIdQuery = () => ({ isFetched: true, isError: false });
   mockProcessValidSettings = () => ({});
   mockStoredSetup = {};
+  mockStartModel = { state: 'none' };
   mockConversation = { conversationId: 'chat-a' };
   mockHasSetConversation.current = true;
   mockFetchConversation.mockImplementation(async (id: string) => ({ conversationId: id }));
   getDefaultStore().set(submissionByIndex(0), null);
+  getDefaultStore().set(awaitsStartModelAtom, false);
 });
 
 it('reconciles Back and Forward with each route, including new chat', async () => {
@@ -1155,5 +1164,100 @@ describe('stored selection on a new chat', () => {
     expect(mockNewConversation).toHaveBeenCalledWith(
       expect.objectContaining({ preset: agentSetup }),
     );
+  });
+});
+
+describe('default model on a new chat', () => {
+  const found: StartModel = { state: 'found', endpoint: 'google', model: 'gemini-3.8-flash' };
+  const started = { endpoint: 'google', model: 'gemini-3.8-flash' };
+
+  beforeEach(() => {
+    mockNewConversation.mockClear();
+    mockHasSetConversation.current = false;
+    mockConversation = null;
+    mockStoredSetup = { endpoint: 'openAI', model: 'gpt-4o' } as Partial<TConversation>;
+    mockStartupQuery = { data: { tarsAuth: true }, isError: false, refetch: mockRefetchStartup };
+  });
+
+  it('starts on it rather than on the model last chatted with', async () => {
+    mockStartModel = found;
+    setup(['/c/new']);
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(expect.objectContaining({ preset: started }));
+  });
+
+  it('keeps the settings last used with that same model', async () => {
+    mockStartModel = found;
+    mockStoredSetup = { ...started, temperature: 0.2 } as Partial<TConversation>;
+    setup(['/c/new']);
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ preset: mockStoredSetup }),
+    );
+  });
+
+  it('waits until its endpoint is known', async () => {
+    mockStartModel = { state: 'pending' };
+    setup(['/c/new']);
+    await act(async () => undefined);
+    expect(mockNewConversation).not.toHaveBeenCalled();
+    expect(screen.getByTestId('composer')).toHaveAttribute('data-route-pending', 'true');
+
+    mockStartModel = found;
+    await act(async () => mockSetConversation());
+    expect(mockNewConversation).toHaveBeenCalledTimes(1);
+    expect(mockNewConversation).toHaveBeenCalledWith(expect.objectContaining({ preset: started }));
+  });
+
+  it('lets a URL that names its own model start on that one, without waiting', async () => {
+    mockStartModel = { state: 'pending' };
+    mockProcessValidSettings = (params) => params;
+    setup(['/c/new?endpoint=openAI&model=gpt-4o']);
+    await waitFor(() => expect(mockNewConversation).toHaveBeenCalledTimes(1));
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preset: expect.objectContaining({ endpoint: 'openAI', model: 'gpt-4o' }),
+      }),
+    );
+  });
+
+  it('starts over a new chat that opened before the default could be looked up', async () => {
+    mockHasSetConversation.current = true;
+    mockConversation = {
+      conversationId: 'new',
+      endpoint: EModelEndpoint.openAI,
+      model: 'gpt-4o',
+    };
+    getDefaultStore().set(awaitsStartModelAtom, true);
+    mockStartModel = { state: 'pending' };
+    setup(['/c/new']);
+    await act(async () => undefined);
+    expect(mockNewConversation).not.toHaveBeenCalled();
+    expect(screen.getByTestId('composer')).toHaveAttribute('data-route-pending', 'true');
+
+    mockNewConversation.mockImplementationOnce(({ preset }) => {
+      mockConversation = { conversationId: 'new', ...preset } as Partial<TConversation>;
+      getDefaultStore().set(awaitsStartModelAtom, false);
+    });
+    mockStartModel = found;
+    await act(async () => mockSetConversation());
+    expect(mockNewConversation).toHaveBeenCalledTimes(1);
+    expect(mockNewConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ keepComposerState: true, preset: started }),
+    );
+    expect(screen.getByTestId('composer')).toHaveAttribute('data-route-pending', 'false');
+  });
+
+  it('leaves a new chat already under way on the model it is on', async () => {
+    mockHasSetConversation.current = true;
+    mockConversation = {
+      conversationId: 'new',
+      endpoint: EModelEndpoint.openAI,
+      model: 'gpt-4o',
+    };
+    mockStartModel = found;
+    setup(['/c/new']);
+    await act(async () => undefined);
+    expect(mockNewConversation).not.toHaveBeenCalled();
   });
 });

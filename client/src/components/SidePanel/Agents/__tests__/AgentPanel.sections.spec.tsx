@@ -70,6 +70,8 @@ jest.mock('~/data-provider/Endpoints/models', () => ({
   useModelCatalog: () => ({ data: {}, endpointQueries: {} }),
 }));
 
+jest.mock('../useNewAgentModel', () => ({ __esModule: true, default: () => undefined }));
+
 jest.mock('../AgentConfig', () => ({
   __esModule: true,
   default: function Config() {
