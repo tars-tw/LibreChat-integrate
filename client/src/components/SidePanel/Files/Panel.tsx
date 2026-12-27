@@ -38,7 +38,7 @@ const skeleton = (
 );
 
 /**
- * The files to attach from: the open chat's own by default, or the whole library. Either way
+ * The files to attach from: the whole library by default, or the open chat's own. Either way
  * they are the same library records, so whatever the chat lists is in the full list as well.
  */
 export default function FilesPanel() {
