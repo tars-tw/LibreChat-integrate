@@ -275,6 +275,15 @@ export async function getTarsModelProfileNames(): Promise<string[] | null> {
   return cachedProfileNames;
 }
 
+/**
+ * Whether pwc_tars's own model list names `model`. The list is LiteLLM's models plus the LoRA
+ * adapters pwc_tars deployed, so a listed model the gateway does not serve is an adapter. False
+ * while the list cannot be read.
+ */
+export async function isTarsListedModel(model: string): Promise<boolean> {
+  return (await getTarsModelProfileNames())?.includes(model) === true;
+}
+
 async function refreshProfileEndpoints(): Promise<void> {
   const startedAt = Date.now();
   const generation = endpointsGeneration;
@@ -361,7 +370,7 @@ async function fetchUserModelList(tarsId: string): Promise<TarsModelList> {
       `[TarsModelProfiles] Failed to refresh the models of user ${tarsId}; serving the last list`,
       error,
     );
-    list = { names: held.names, labels: held.labels };
+    list = { names: held.names, labels: held.labels, defaultModel: held.defaultModel };
   }
   if (generation === userProfileGeneration) {
     userProfileCache.set(tarsId, { ...list, at: Date.now() });
@@ -377,7 +386,8 @@ async function fetchUserModelList(tarsId: string): Promise<TarsModelList> {
  * An account with no pwc_tars link keeps the global list, and null still means "no
  * restriction" when TARS is unconfigured. A slow or failed fetch serves the user's last list,
  * which a permission change made here drops, and a failed one throws when there is none.
- * `labels` carries the display names of those models, for the selectors to show.
+ * `labels` carries the display names of those models, for the selectors to show, and
+ * `defaultModel` the one an admin made the start of new chats.
  */
 export async function getTarsUserModelList(
   tarsId: string | null | undefined,

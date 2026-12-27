@@ -7,12 +7,15 @@ jest.mock('@librechat/data-schemas', () => ({
   },
 }));
 
+import { EModelEndpoint } from 'librechat-data-provider';
 import {
   fetchTarsSysConfigs,
   updateTarsSysConfig,
   getTarsSysConfigValue,
   resolveTarsConfigValue,
   resolveTarsSchemaApiKey,
+  isTarsManagedKey,
+  refusesPersonalKey,
   invalidateTarsSysConfigCache,
 } from './sysconfig';
 import type { TarsSysConfig } from './sysconfig';
@@ -217,6 +220,43 @@ describe('getTarsSysConfigValue', () => {
     fetchMock.mockRejectedValueOnce(new Error('down'));
     await expect(getTarsSysConfigValue('KEY_OPEN_AI_API')).resolves.toBe('sk-live');
     expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('isTarsManagedKey', () => {
+  it.each([
+    [EModelEndpoint.openAI, true],
+    [EModelEndpoint.anthropic, true],
+    [EModelEndpoint.google, true],
+    [EModelEndpoint.azureOpenAI, false],
+    [EModelEndpoint.bedrock, false],
+    ['vLLM', false],
+    ['toString', false],
+  ])('%s: %s', (endpoint, managed) => {
+    expect(isTarsManagedKey(endpoint)).toBe(managed);
+  });
+
+  it('manages nothing without TARS', () => {
+    delete process.env.TARS_AUTH_URL;
+    expect(isTarsManagedKey(EModelEndpoint.openAI)).toBe(false);
+  });
+});
+
+describe('refusesPersonalKey', () => {
+  it.each([
+    [EModelEndpoint.openAI, true],
+    ['assistants', true],
+    ['azureAssistants', false],
+    [EModelEndpoint.azureOpenAI, false],
+    ['vLLM', false],
+  ])('%s: %s', (name, refused) => {
+    expect(refusesPersonalKey(name)).toBe(refused);
+  });
+
+  it('refuses nothing without TARS', () => {
+    delete process.env.TARS_AUTH_URL;
+    expect(refusesPersonalKey('assistants')).toBe(false);
+    expect(refusesPersonalKey(EModelEndpoint.openAI)).toBe(false);
   });
 });
 

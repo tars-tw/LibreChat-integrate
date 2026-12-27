@@ -62,3 +62,26 @@ describe('description', () => {
     expect(displayDescription('[GPT] 綜合能力最強', 'en-US')).toBe('綜合能力最強');
   });
 });
+
+describe('defaultBlockedReason', () => {
+  const open = { enabled: true, restricted: false, config: null };
+
+  it('takes an enabled chat model open to everyone, with or without a stated capability', () => {
+    expect(defaultBlockedReason(open)).toBeNull();
+    expect(defaultBlockedReason({ ...open, config: '{"capability": "chat"}' })).toBeNull();
+    expect(defaultBlockedReason({ ...open, config: '{"capability": null}' })).toBeNull();
+    expect(defaultBlockedReason({ ...open, config: 'not json' })).toBeNull();
+  });
+
+  it('names what rules a model out', () => {
+    expect(defaultBlockedReason({ ...open, enabled: false })).toBe(
+      'com_ui_tars_models_default_blocked_disabled',
+    );
+    expect(defaultBlockedReason({ ...open, restricted: true })).toBe(
+      'com_ui_tars_models_default_blocked_assigned',
+    );
+    expect(defaultBlockedReason({ ...open, config: '{"capability": "transcription"}' })).toBe(
+      'com_ui_tars_models_default_blocked_not_chat',
+    );
+  });
+});

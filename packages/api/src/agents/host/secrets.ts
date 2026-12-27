@@ -36,8 +36,8 @@ export const WEB_SECRETS = [
   'CODEAPI_JWT_PRIVATE_JWK_JSON',
   'RAG_JWT_SECRET',
   'CODE_BRIDGE_ADMIN_TOKEN',
-  /** TARS: only the web process answers pwc_tars on the LLM gateway. */
-  'LLM_GATEWAY_SERVICE_KEY',
+  /** TARS: only the web process signs LiteLLM's Admin UI in. */
+  'TARS_LITELLM_SSO_SECRET',
 ] as const;
 
 const isSet = (value: string | undefined): value is string => Boolean(value?.trim());

@@ -261,7 +261,10 @@ const loadTools = async ({
         (await loadTarsToolAuthValues('image_gen_oai', {
           model: createOpenAIImageTools.getOpenAIImageModel(),
           tarsId: options.req?.user?.tarsId,
-        })) ?? (await loadAuthValues({ userId: user, authFields: getAuthFields('image_gen_oai') }));
+        })) ??
+        (await credentials.load('image_gen_oai', authFields, () =>
+          loadAuthValues({ userId: user, authFields }),
+        ));
       const imageFiles = options.tool_resources?.[EToolResources.image_edit]?.files ?? [];
       const toolContext = buildImageToolContext({
         imageFiles,
@@ -291,11 +294,9 @@ const loadTools = async ({
           model: createGeminiImageTool.getGeminiImageModel(),
           tarsId: options.req?.user?.tarsId,
         })) ??
-        (await loadAuthValues({
-          userId: user,
-          authFields: getAuthFields('gemini_image_gen'),
-          throwError: false,
-        }));
+        (await credentials.load('gemini_image_gen', authFields, () =>
+          loadAuthValues({ userId: user, authFields, throwError: false }),
+        ));
       const imageFiles = options.tool_resources?.[EToolResources.image_edit]?.files ?? [];
       const toolContext = buildImageToolContext({
         imageFiles,

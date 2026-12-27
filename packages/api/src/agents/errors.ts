@@ -23,7 +23,6 @@ import { isNothingToSendError } from './remote/empty';
 import { getProviderStatus } from '~/utils/errors';
 import { getRunRefusal } from '~/stream/admission';
 import { TarsTokenQuotaError } from '~/tars/quota';
-import { SdkAgentRuntimeError } from './sdk';
 import { A2ARunError } from './a2a/errors';
 
 export const AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE = 'AGENT_EXPECTED_MCP_TOOLS_UNAVAILABLE';
@@ -537,6 +536,16 @@ export function getAgentErrorMetadata(
   }
   if (error instanceof TarsTokenQuotaError) {
     return { status: error.status, code: error.code, type: error.type, info: error.info };
+  }
+  if (error instanceof ModelNoAnswerError) {
+    return { status: error.status, code: error.code };
+  }
+  if (error instanceof SubmissionRefusedError) {
+    return { status: error.status, code: error.body.code };
+  }
+  // The request left the model nothing to read, which its sender can put right.
+  if (isNothingToSendError(error)) {
+    return { status: 400, code: ErrorTypes.EMPTY_MESSAGES };
   }
   // Fixed host refusal code; names no submitted content so a content policy keeps it.
   if (error instanceof CodeInterpreterSpreadsheetUnavailableError) {

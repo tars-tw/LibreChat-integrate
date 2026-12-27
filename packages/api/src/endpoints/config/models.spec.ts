@@ -23,12 +23,15 @@ jest.mock('~/tars/models', () => ({
   // Inline literal — jest.mock() factory may not reference imports.
   isTarsLocalEndpoint: (val?: string | null) => val?.trim() === 'tars://local',
   getTarsLocalModelNames: (...args: unknown[]) => mockGetTarsLocalModelNames(...args),
+  isTarsListedModel: jest.fn(),
 }));
 
 const mockGetTarsLiteLLMProviderModels = jest.fn();
+const mockListTarsLocalChatModels = jest.fn();
 jest.mock('~/tars/litellm', () => ({
   tarsLiteLLMEndpointProviders: jest.requireActual('~/tars/litellm').tarsLiteLLMEndpointProviders,
   getTarsLiteLLMProviderModels: (...args: unknown[]) => mockGetTarsLiteLLMProviderModels(...args),
+  listTarsLocalChatModels: (...args: unknown[]) => mockListTarsLocalChatModels(...args),
 }));
 
 import { SCOPED_TOKEN_CONFIG_KEY_PREFIX } from '../keys';
@@ -897,6 +900,26 @@ describe('createLoadConfigModels – pwc_tars local endpoint (tars://local)', ()
   beforeEach(() => {
     fetchModels.mockReset().mockResolvedValue([]);
     mockGetTarsLocalModelNames.mockReset();
+    mockListTarsLocalChatModels.mockReset().mockImplementation(async (loaded: string[]) => loaded);
+  });
+
+  it('lists only the loaded models a chat can run on', async () => {
+    mockGetTarsLocalModelNames.mockResolvedValue(['gemma-4-31B', 'unregistered', 'whisper']);
+    mockListTarsLocalChatModels.mockResolvedValue(['gemma-4-31B']);
+
+    const loadConfigModels = createLoadConfigModels({
+      getAppConfig: jest.fn().mockResolvedValue(buildAppConfig()),
+      getUserKeyValues: jest.fn(),
+      fetchModels,
+    });
+
+    const result = await loadConfigModels(req);
+
+    expect(mockListTarsLocalChatModels).toHaveBeenCalledWith(
+      ['gemma-4-31B', 'unregistered', 'whisper'],
+      expect.any(Function),
+    );
+    expect(result['vLLM']).toEqual(['gemma-4-31B']);
   });
 
   it('sources the model list from pwc_tars discovery and never does a per-baseURL fetch', async () => {

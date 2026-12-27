@@ -1,6 +1,7 @@
 const express = require('express');
 const { logger } = require('@librechat/data-schemas');
 const {
+  setTarsDefaultModel,
   fetchTarsModelProfiles,
   fetchTarsLiteLLMMirror,
   getTarsUserModelList,
@@ -100,6 +101,25 @@ router.post('/model-profiles/litellm', requireModelMenu, configMiddleware, async
   } catch (error) {
     logger.error('[POST /api/tars/model-profiles/litellm] Failed', error);
     return relayTarsError(res, error, 'Failed to mirror the TARS-LLM models');
+  }
+});
+
+/**
+ * @route PUT /api/tars/model-profiles/:id/default
+ * @desc Mark, or unmark, the model new chats and agents start on (at most one).
+ * @access Menu grant (admin.model_management)
+ */
+router.put('/model-profiles/:id/default', requireModelMenu, async (req, res) => {
+  try {
+    const profile = await setTarsDefaultModel(
+      req.user.tarsId,
+      req.params.id,
+      req.body?.isDefault === true,
+    );
+    return res.json({ profile });
+  } catch (error) {
+    logger.error('[PUT /api/tars/model-profiles/:id/default] Failed', error);
+    return relayTarsError(res, error, 'Failed to set the pwc_tars default model');
   }
 });
 

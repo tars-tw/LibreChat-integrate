@@ -15,14 +15,16 @@ import type {
   ProviderInitializeParams,
 } from '~/types';
 import {
-  resolveTarsLiteLLMRoute,
-  requireTarsLiteLLMRoute,
-  tarsLiteLLMEndpointProviders,
+  resolveTarsCustomLiteLLMRoute,
   routeOpenAIConfigThroughTarsLiteLLM,
   routeAnthropicConfigThroughTarsLiteLLM,
 } from '~/tars/litellm';
+import {
+  isTarsListedModel,
+  isTarsLocalEndpoint,
+  resolveTarsLocalModelBaseURL,
+} from '~/tars/models';
 import { assertStoredAddress, getEndpointURLs, isStoredEndpoint } from '~/endpoints/address';
-import { isTarsLocalEndpoint, resolveTarsLocalModelBaseURL } from '~/tars/models';
 import { getLLMConfig as getAnthropicLLMConfig } from '~/endpoints/anthropic/llm';
 import { parseTarsConfigRef, resolveTarsConfigValue } from '~/tars/sysconfig';
 import { resolveModelTransportTimeouts } from '~/agents/config';
@@ -262,11 +264,12 @@ export async function initializeCustom(
 
   const requestedModel = (model_parameters?.model as string | undefined) ?? '';
   const isAnthropicProvider = configuredEndpoint.provider === EModelEndpoint.anthropic;
-  /** pwc_tars profile models (its vLLM and Azure deployments) go through the LiteLLM gateway;
-   *  a `tars://litellm/<provider>` endpoint has no other way to reach its models. */
-  const liteLLMRoute = tarsLiteLLMEndpointProviders(configuredEndpoint.baseURL)
-    ? await requireTarsLiteLLMRoute(requestedModel)
-    : await resolveTarsLiteLLMRoute(requestedModel);
+  /** On a pwc_tars deployment every model goes through the LiteLLM gateway. Only an adapter
+   *  pwc_tars deployed on its own vLLM hosts, which LiteLLM does not serve, is called directly. */
+  const liteLLMRoute = await resolveTarsCustomLiteLLMRoute(
+    requestedModel,
+    isTarsLocalEndpoint(configuredEndpoint.baseURL) ? isTarsListedModel : undefined,
+  );
   let CUSTOM_API_KEY = liteLLMRoute
     ? liteLLMRoute.apiKey
     : await resolveTarsConfigValue(configuredEndpoint.apiKey ?? '');

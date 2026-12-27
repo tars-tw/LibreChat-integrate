@@ -21,14 +21,15 @@ import type { GetAppConfigOptions } from '~/app/service';
 import type { TurnCaller } from '~/agents/scope';
 import { loadCustomEndpointsConfig as defaultLoadCustomEndpoints } from '~/endpoints/custom';
 import { ARTIFACT_TOOLS_MARKER, isArtifactToolsConfigured } from '~/exhibit/tools/register';
-import { isTarsManagedKey, getTarsProviderApiKey } from '~/tars/sysconfig';
 import { isCodeEnvironmentSelectionEnabled } from '~/code/protocol';
 import { areEventsConfigured } from '~/agents/events/configured';
 import { areSchedulesConfigured } from '~/schedules/configured';
 import { getServingConfig } from '~/agents/a2a/server/config';
 import { getAppConfigOptionsFromUser } from '~/app/service';
+import { followLimits } from '~/agents/events/settings';
 import { listA2AAgents } from '~/agents/a2a/context';
 import { getResponsesApiRouting } from './responses';
+import { isTarsManagedKey } from '~/tars/sysconfig';
 
 type PartialEndpointEntry = Partial<TConfig> & Record<string, unknown>;
 type DefaultEndpointsResult = Record<string, PartialEndpointEntry | false | null>;
@@ -280,6 +281,23 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
         userProvideSessionToken: process.env.BEDROCK_AWS_SESSION_TOKEN === AuthType.USER_PROVIDED,
         userProvideBearerToken: process.env.BEDROCK_AWS_BEARER_TOKEN === AuthType.USER_PROVIDED,
       };
+    }
+
+    /**
+     * With TARS the LiteLLM gateway holds these providers' credentials, so
+     * `withTarsGatewayEndpoints` already reports `userProvide: false`; `adminManagedKey`
+     * tells the client that no user can add a key of their own either.
+     */
+    const tarsKeyedProviders = [
+      EModelEndpoint.openAI,
+      EModelEndpoint.anthropic,
+      EModelEndpoint.google,
+    ] as const;
+    for (const provider of tarsKeyedProviders) {
+      const entry = mergedConfig[provider];
+      if (entry && isTarsManagedKey(provider)) {
+        mergedConfig[provider] = { ...entry, adminManagedKey: true };
+      }
     }
 
     return orderEndpointsConfig(mergedConfig as TEndpointsConfig);

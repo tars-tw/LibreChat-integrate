@@ -27,6 +27,7 @@ jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: { openAI: {} } }),
   useListAgentsQuery: () => ({ data: [] }),
   useTarsModelLabelsQuery: () => ({ data: undefined }),
+  useTarsModelsQuery: () => ({ data: undefined }),
   useTarsAllowedModelsQuery: () => ({ data: ['gpt-6-astra', 'gpt-5.5'] }),
 }));
 

@@ -38,6 +38,7 @@ const getTarsDesignerDeps = () => {
   const remoteAgentPorts = require('~/server/controllers/agents/remote');
   const agentsController = require('~/server/controllers/agents/v1');
   const { getModelsConfig } = require('~/server/controllers/ModelController');
+  const { getEndpointsConfig } = require('~/server/services/Config');
   const { hasCapability } = require('~/server/middleware/roles/capabilities');
   const {
     checkPermission,
@@ -70,7 +71,10 @@ const getTarsDesignerDeps = () => {
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     listKnowledgeBases: (tarsId) => fetchTarsChatKnowledgeBases(tarsId),
     runBuiltin: runTarsBuiltinTool,
-    listModels: (req) => getModelsConfig(req).then(toDesignerModels),
+    listModels: (req) =>
+      Promise.all([getModelsConfig(req), getEndpointsConfig(req)]).then(([models, endpoints]) =>
+        toDesignerModels(models, endpoints),
+      ),
     listTools: createDesignerToolLister({
       listMcpTools: (req) => {
         const { res, sent } = captureJson();

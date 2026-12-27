@@ -943,6 +943,7 @@ export const tarsTicket = (id: string) => `${BASE_URL}/api/tars/tickets/${encode
 export const tarsTicketComments = (id: string) => `${tarsTicket(id)}/comments`;
 export const tarsReleaseNotes = () => `${BASE_URL}/api/tars/home`;
 
+export const tarsLiteLLMAuthorize = () => `${BASE_URL}/api/tars/litellm/authorize`;
 export const tarsWorkflowTicket = () => `${BASE_URL}/api/tars/workflow/ticket`;
 export const tarsWorkflowAccounts = () => `${BASE_URL}/api/tars/workflow/accounts`;
 export const tarsWorkflowProjectShares = (projectId: string) =>
@@ -974,6 +975,9 @@ export const tarsModelsVersion = () => `${tarsModels()}/version`;
 export const tarsModelProfiles = () => `${BASE_URL}/api/tars/model-profiles`;
 /** GET previews pwc_tars's next copy of LiteLLM's model list, POST makes it now. */
 export const tarsLiteLLMMirror = () => `${BASE_URL}/api/tars/model-profiles/litellm`;
+/** PUT marks, or unmarks, the model new chats and agents start on. */
+export const tarsModelProfileDefault = (modelProfileId: string) =>
+  `${tarsModelProfiles()}/${encodeURIComponent(modelProfileId)}/default`;
 /** Every model's direct assignees (`sys_model_permission`). */
 export const tarsModelPermissions = () => `${BASE_URL}/api/tars/model-permissions`;
 /** One model's assignees: GET reads them, PUT overwrites them. */

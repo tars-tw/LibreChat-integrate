@@ -1,6 +1,7 @@
 const mockSysConfig = jest.fn();
 
 jest.mock('~/tars/sysconfig', () => ({
+  ...jest.requireActual('~/tars/sysconfig'),
   getTarsSysConfigValue: (key: string) => mockSysConfig(key),
 }));
 

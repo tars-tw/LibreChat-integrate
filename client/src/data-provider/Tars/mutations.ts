@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type {
   TTarsTicket,
   TTarsLiteLLMMirror,
+  TTarsModelProfile,
   TTarsDomain,
   TTarsPrompt,
   TTarsDocument,
@@ -93,6 +94,8 @@ import type {
   TTarsTokenQuotaBatchDeleteResult,
   TTarsWorkflowTicket,
   TTarsWorkflowActAs,
+  TTarsLiteLLMAuthorizeRequest,
+  TTarsLiteLLMAuthorizeResponse,
   TTarsWorkflowSharesResponse,
   TTarsWorkflowSharesSaveRequest,
 } from 'librechat-data-provider';
@@ -1715,6 +1718,27 @@ export const useRunTarsLiteLLMMirrorMutation = (
   });
 };
 
+type DefaultModelChange = { modelProfileId: string; isDefault: boolean };
+type DefaultModelResponse = { profile: TTarsModelProfile };
+
+/** Admin: mark, or unmark, the model new chats and agents start on. */
+export const useSetTarsDefaultModelMutation = (
+  options?: UseMutationOptions<DefaultModelResponse, unknown, DefaultModelChange>,
+): UseMutationResult<DefaultModelResponse, unknown, DefaultModelChange> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    ({ modelProfileId, isDefault }: DefaultModelChange) =>
+      dataService.setTarsDefaultModel(modelProfileId, isDefault),
+    {
+      ...options,
+      onSuccess: (...args) => {
+        invalidateModelProfiles(queryClient);
+        options?.onSuccess?.(...args);
+      },
+    },
+  );
+};
+
 type ModelPermissionSave = { modelProfileId: string; data: TTarsModelAccessSavePayload };
 type ModelPermissionSaveResponse = { result: TTarsModelPermissionSaveResult };
 
@@ -2477,6 +2501,19 @@ export const useDeleteTarsWebsiteSourceMutation = (
       }
       return { success: true };
     },
+    options,
+  );
+
+/** Each call mints a new one-time code, so this is a mutation rather than a cached query. */
+export const useTarsLiteLLMAuthorizeMutation = (
+  options?: UseMutationOptions<
+    TTarsLiteLLMAuthorizeResponse,
+    unknown,
+    TTarsLiteLLMAuthorizeRequest
+  >,
+): UseMutationResult<TTarsLiteLLMAuthorizeResponse, unknown, TTarsLiteLLMAuthorizeRequest> =>
+  useMutation(
+    (body: TTarsLiteLLMAuthorizeRequest) => dataService.authorizeTarsLiteLLM(body),
     options,
   );
 

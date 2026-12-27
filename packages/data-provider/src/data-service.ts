@@ -1986,6 +1986,13 @@ export const createTarsWorkflowTicket = (
   return request.post(endpoints.tarsWorkflowTicket(), actAs ? { actAs } : {});
 };
 
+/** A one-time code that signs the caller in to the TARS-LLM (LiteLLM) Admin UI, as its callback address. */
+export const authorizeTarsLiteLLM = (
+  body: t.TTarsLiteLLMAuthorizeRequest,
+): Promise<t.TTarsLiteLLMAuthorizeResponse> => {
+  return request.post(endpoints.tarsLiteLLMAuthorize(), body);
+};
+
 /** Admin: the workspaces they can switch into (everyone who has entered Workflow but them). */
 export const getTarsWorkflowAccounts = (): Promise<t.TTarsWorkflowAccountsResponse> => {
   return request.get(endpoints.tarsWorkflowAccounts());
@@ -2603,6 +2610,13 @@ export const getTarsLiteLLMMirror = (): Promise<t.TTarsLiteLLMMirror> => {
 
 export const runTarsLiteLLMMirror = (): Promise<t.TTarsLiteLLMMirror> => {
   return request.post(endpoints.tarsLiteLLMMirror(), {});
+};
+
+export const setTarsDefaultModel = (
+  modelProfileId: string,
+  isDefault: boolean,
+): Promise<{ profile: t.TTarsModelProfile }> => {
+  return request.put(endpoints.tarsModelProfileDefault(modelProfileId), { isDefault });
 };
 
 export const getTarsModelPermissions = (): Promise<t.TTarsModelPermissionsResponse> => {

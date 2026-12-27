@@ -1,6 +1,8 @@
 import { Constants } from 'librechat-data-provider';
 import type { TPlugin } from 'librechat-data-provider';
+import type { RequestHandler } from 'express';
 import { isTarsLiteLLMConfigured, tarsLiteLLMToolAuthValues } from './litellm';
+import { TARS_MANAGED_KEY_ERROR } from './sysconfig';
 import { isTarsConfigured } from './client';
 
 /** A manifest tool that calls a model, which on a pwc_tars deployment is a LiteLLM model. */

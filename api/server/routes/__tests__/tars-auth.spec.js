@@ -38,6 +38,9 @@ jest.mock('@librechat/api', () => {
     }),
     createTarsSourceFileHandler: () => (req, res) => res.sendStatus(204),
     createTarsSourceAccessHandler: () => (req, res) => res.json({ allowed: [] }),
+    createGatewayAuthorizeHandler: () => (req, res) => res.json({ redirect: 'stub' }),
+    createGatewayTokenHandler: () => (req, res) => res.sendStatus(401),
+    createGatewayUserInfoHandler: () => (req, res) => res.sendStatus(401),
   };
   return new Proxy(stubs, {
     get: (target, key) => {
@@ -106,7 +109,10 @@ const api = require('@librechat/api');
 const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
 const tarsRouter = require('../tars');
 
-/** Reachable without a JWT on purpose: the MCP gateway checks its own key, the rest serve the login page. */
+/**
+ * Reachable without a JWT on purpose: the MCP gateway checks its own key, LiteLLM's sign-in
+ * calls carry a client secret or an access token, the rest serve the login page.
+ */
 const PUBLIC_ROUTES = new Set([
   'POST /mcp',
   'GET /mcp',
@@ -114,6 +120,8 @@ const PUBLIC_ROUTES = new Set([
   'POST /mcp/:serverId',
   'GET /mcp/:serverId',
   'DELETE /mcp/:serverId',
+  'POST /litellm/token',
+  'GET /litellm/userinfo',
   'GET /settings/logo',
   'GET /settings/license-status',
   'POST /settings/license',

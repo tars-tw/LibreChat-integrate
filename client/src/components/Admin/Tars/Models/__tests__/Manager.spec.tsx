@@ -44,6 +44,13 @@ const profiles: TTarsModelProfile[] = [
 const mockShowToast = jest.fn();
 let mockQuery: { data?: TTarsModelProfile[]; isLoading: boolean; isError: boolean };
 let mockPermissions: { data?: TTarsModelPermission[]; isLoading: boolean; isError: boolean };
+const mockCheckModels = jest.fn();
+let mockChatModels: {
+  data?: { models: string[] | null };
+  isFetching: boolean;
+  refetch: () => void;
+};
+const mockSetDefault = jest.fn();
 let mockMirror: { data?: TTarsLiteLLMMirror };
 const mockSync = jest.fn();
 
@@ -81,6 +88,7 @@ jest.mock('~/data-provider', () => ({
   useTarsModelsQuery: () => mockChatModels,
   useTarsModelPermissionsQuery: () => mockPermissions,
   useTarsLiteLLMMirrorQuery: () => mockMirror,
+  useSetTarsDefaultModelMutation: () => ({ mutate: mockSetDefault, isLoading: false }),
   useRunTarsLiteLLMMirrorMutation: (options: MutationOptions) => ({
     isLoading: false,
     mutate: () => {
@@ -121,6 +129,9 @@ describe('ModelProfileManager', () => {
     mockShowToast.mockClear();
     mockQuery = { data: profiles, isLoading: false, isError: false };
     mockPermissions = { data: permissions, isLoading: false, isError: false };
+    mockChatModels = { data: undefined, isFetching: false, refetch: mockCheckModels };
+    mockCheckModels.mockClear();
+    mockSetDefault.mockClear();
     mockMirror = { data: { managed: false, applied: false, adminUrl: null, result: null } };
     mockSync.mockClear();
   });
@@ -317,28 +328,53 @@ describe('ModelProfileManager', () => {
       profiles.map((profile) => ({ ...profile, is_default: profile.id === id }));
     const rowOf = (name: string) => screen.getByText(name).closest('tr') as HTMLElement;
 
+    const starOf = (name: string, action: 'set' | 'clear') =>
+      within(rowOf(name)).queryByRole('button', {
+        name: `com_ui_tars_models_default_${action}:${name}`,
+      });
+
     it('stars only the default model', () => {
-      mockQuery.data = withDefault('p-1');
+      mockQuery.data = withDefault('p-2');
       render(<ModelProfileManager />);
-      const star = { name: 'com_ui_tars_models_default' };
-      expect(within(rowOf('gpt-5.4')).getByRole('img', star)).toBeInTheDocument();
-      expect(within(rowOf('qwen-local')).queryByRole('img', star)).not.toBeInTheDocument();
+      expect(starOf('qwen-local', 'clear')).toHaveAttribute('aria-pressed', 'true');
+      expect(starOf('gpt-5.4', 'set')).toHaveAttribute('aria-pressed', 'false');
     });
 
-    it('locks disable, assign and delete on the default, saying why, and leaves edit open', () => {
+    it('marks an enabled model open to everyone, and unmarks the default', async () => {
+      const user = userEvent.setup();
+      mockQuery.data = profiles.map((profile) => ({ ...profile, status: 1 }));
+      const { unmount } = render(<ModelProfileManager />);
+      await user.click(starOf('qwen-local', 'set') as HTMLElement);
+      expect(mockSetDefault).toHaveBeenLastCalledWith({ modelProfileId: 'p-2', isDefault: true });
+      unmount();
+
+      mockQuery.data = withDefault('p-2');
+      render(<ModelProfileManager />);
+      await user.click(starOf('qwen-local', 'clear') as HTMLElement);
+      expect(mockSetDefault).toHaveBeenLastCalledWith({ modelProfileId: 'p-2', isDefault: false });
+    });
+
+    it('refuses a model that is disabled or not open to everyone, saying why', () => {
+      render(<ModelProfileManager />);
+      expect(starOf('qwen-local', 'set')).toBeDisabled();
+      expect(starOf('qwen-local', 'set')).toHaveAttribute(
+        'title',
+        'com_ui_tars_models_default_blocked_disabled',
+      );
+      expect(starOf('gpt-5.4', 'set')).toBeDisabled();
+      expect(starOf('gpt-5.4', 'set')).toHaveAttribute(
+        'title',
+        'com_ui_tars_models_default_blocked_assigned',
+      );
+    });
+
+    it('locks assign on the default, saying why', () => {
       mockQuery.data = withDefault('p-1');
       render(<ModelProfileManager />);
-      const row = within(rowOf('gpt-5.4'));
-      expect(row.getByRole('switch')).toBeDisabled();
-      expect(row.getByTitle('com_ui_tars_models_default_disable_blocked')).toBeInTheDocument();
-      expect(row.getByTitle('com_ui_tars_models_default_assign_blocked')).toBeDisabled();
-      expect(row.getByTitle('com_ui_tars_models_default_delete_blocked')).toBeDisabled();
-      expect(row.getByRole('button', { name: 'com_ui_edit' })).toBeEnabled();
-
-      const other = within(rowOf('qwen-local'));
-      expect(other.getByRole('switch')).toBeEnabled();
-      expect(other.getByTitle('com_ui_tars_models_assign')).toBeEnabled();
-      expect(other.getByTitle('com_ui_delete')).toBeEnabled();
+      expect(
+        within(rowOf('gpt-5.4')).getByTitle('com_ui_tars_models_default_assign_blocked'),
+      ).toBeDisabled();
+      expect(within(rowOf('qwen-local')).getByTitle('com_ui_tars_models_assign')).toBeEnabled();
     });
 
     it('brings the default to the top when sorted by it', async () => {
@@ -380,22 +416,6 @@ describe('ModelProfileManager', () => {
         render(<ModelProfileManager />);
         expect(screen.queryByText(/default_unavailable/)).not.toBeInTheDocument();
       });
-
-      it('repeats it in the edit dialog', async () => {
-        const user = userEvent.setup();
-        mockPermissions.data = [];
-        render(<ModelProfileManager />);
-        await user.click(within(rowOf('gpt-5.4')).getByRole('button', { name: 'com_ui_edit' }));
-        expect(screen.getByText('com_ui_tars_models_default_unavailable_hint')).toBeInTheDocument();
-      });
-    });
-
-    it('tells the edit dialog that the model is assigned', async () => {
-      const user = userEvent.setup();
-      render(<ModelProfileManager />);
-      await user.click(within(rowOf('gpt-5.4')).getByRole('button', { name: 'com_ui_edit' }));
-      expect(screen.getByRole('switch', { name: 'com_ui_tars_models_default' })).toBeDisabled();
-      expect(screen.getByText('com_ui_tars_models_default_blocked_assigned')).toBeInTheDocument();
     });
   });
 });

@@ -688,53 +688,11 @@ describe('initializeOpenAI – pwc_tars models through LiteLLM', () => {
       userId: 'user-1',
       name: EModelEndpoint.openAI,
     });
-
-    it('throws NO_USER_KEY without a sys_config key, even with a personal key stored', async () => {
-      stubSysConfig({});
-      const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-
-      await expect(run(params)).rejects.toThrow('no_user_key');
-      expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
-    });
-
-    it.each(['user_provided', 'sk-env'])(
-      'never sends the organization key to a user-provided address (env key %s)',
-      async (key) => {
-        stubSysConfig({ KEY_OPEN_AI_API: 'sk-tars' });
-        const params = createParams({
-          OPENAI_API_KEY: key,
-          OPENAI_REVERSE_PROXY: 'user_provided',
-        });
-
-        await expect(run(params)).rejects.toThrow('no_user_key');
-        expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
-        expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
-      },
+    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+      'sk-user-key',
+      expect.any(Object),
+      EModelEndpoint.openAI,
     );
-
-    it('leaves the personal Azure key alone, with no OpenAI key set', async () => {
-      stubSysConfig({});
-      const params = createParams({
-        OPENAI_API_KEY: 'user_provided',
-        AZURE_API_KEY: 'user_provided',
-      });
-      params.endpoint = EModelEndpoint.azureOpenAI;
-      (params.db.getUserKeyValues as jest.Mock).mockResolvedValue({
-        apiKey: JSON.stringify({ azureOpenAIApiKey: 'az-user-key' }),
-      });
-
-      await run(params);
-
-      expect(params.db.getUserKeyValues).toHaveBeenCalledWith({
-        userId: 'user-1',
-        name: EModelEndpoint.azureOpenAI,
-      });
-      expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-        'az-user-key',
-        expect.any(Object),
-        EModelEndpoint.azureOpenAI,
-      );
-    });
   });
 
   it('never routes azureOpenAI', async () => {

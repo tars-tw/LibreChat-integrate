@@ -26,7 +26,7 @@ export default function WorkflowSignIn() {
   const [params] = useSearchParams();
   const next = params.get('next') ?? undefined;
   const { mutate, isError, error } = useTarsWorkflowTicketMutation({
-    onSuccess: ({ ticket }) => openLangflow(langflowSignInUrl(ticket, next)),
+    onSuccess: ({ ticket }) => openLangflow(langflowSignInUrl(ticket, { next })),
   });
 
   const signIn = useCallback(() => mutate(SYSTEM_FOR_ADMIN), [mutate]);

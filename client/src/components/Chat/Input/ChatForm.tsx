@@ -5,14 +5,7 @@ import { useAtom, useStore, useAtomValue } from 'jotai';
 import { Button, DialogLayer } from '@librechat/client';
 import { isInlineablePastedText } from '@librechat/chat';
 import { useNavigate, useParams } from 'react-router-dom';
-import { PastedTextDialog, QuoteButton, composerHintId } from '@librechat/chat/components';
-import {
-  Constants,
-  Permissions,
-  PermissionTypes,
-  isAgentsEndpoint,
-  isRetiredEndpoint,
-} from 'librechat-data-provider';
+import { PastedTextDialog, composerHintId } from '@librechat/chat/components';
 import {
   submitFromComposer,
   composerClearance,
@@ -24,8 +17,18 @@ import {
   Permissions,
   PermissionTypes,
   isAgentsEndpoint,
+  isRetiredEndpoint,
   TARS_TOKEN_PROVIDER_LABELS,
 } from 'librechat-data-provider';
+import {
+  useSteering,
+  SIDE_CHAT_PANE,
+  useComposerItems,
+  replyTargetByConvoId,
+  showStopButtonByIndex,
+  useComposerRestoreHost,
+  pendingRepliesByConvoId,
+} from '@librechat/chat/react';
 import type { TChatProject, TMessage, TConversation } from 'librechat-data-provider';
 import type { SubmitComposer } from '@librechat/chat/react';
 import type { QueuedMessageContext } from '@librechat/chat';
@@ -53,16 +56,6 @@ import {
   useFocusChatEffect,
   useCodeWorkspace,
 } from '~/hooks';
-import {
-  cn,
-  getModelSpec,
-  hasIncompleteFiles,
-  getComposerDraftId,
-  getPendingDraftId,
-  clearAllDrafts,
-  getFilesDraftCached,
-  isPastedTextFileMarked,
-} from '~/utils';
 import {
   useChatContext,
   useChatFormContext,

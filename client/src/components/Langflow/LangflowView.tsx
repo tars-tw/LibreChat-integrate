@@ -35,7 +35,8 @@ export default function LangflowView() {
   const appearance = useWorkflowAppearance();
   const postAppearance = useWorkflowAppearanceSync(frameRef, langflowOrigin(), appearance);
   const { mutate, isError, error } = useTarsWorkflowTicketMutation({
-    onSuccess: ({ ticket }) => setSrc(langflowSignInUrl(ticket, appearance, nextRef.current)),
+    onSuccess: ({ ticket }) =>
+      setSrc(langflowSignInUrl(ticket, { appearance, next: nextRef.current })),
   });
 
   const signIn = useCallback(

@@ -18,23 +18,34 @@ export interface LangflowAppearance {
   language: string;
 }
 
+/** What a Workflow sign-in carries besides its ticket. */
+export interface LangflowSignIn {
+  /** Shown from the first paint when Langflow is embedded here; a whole-page Langflow keeps its own. */
+  appearance?: LangflowAppearance;
+  /** The path inside Langflow to land on; Langflow checks it again. */
+  next?: string;
+}
+
 /**
- * Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app, to
- * `next` when that is a path inside Langflow (Langflow checks it again). The appearance goes in
- * the fragment, which the browser carries over the redirect, so Langflow has it before its first
- * paint.
+ * Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app. The
+ * appearance goes in the fragment, which the browser carries over the redirect, so Langflow has
+ * it before its first paint.
  */
 export function langflowSignInUrl(
   ticket: string,
-  { theme, language }: LangflowAppearance,
-  next?: string,
+  { appearance, next }: LangflowSignIn = {},
 ): string {
   const url = langflowEndpoint('api/v1/tars/sso');
   url.searchParams.set('ticket', ticket);
   if (next?.startsWith('/') && !next.startsWith('//')) {
     url.searchParams.set('next', next);
   }
-  url.hash = new URLSearchParams({ tars_theme: theme, tars_lang: language }).toString();
+  if (appearance) {
+    url.hash = new URLSearchParams({
+      tars_theme: appearance.theme,
+      tars_lang: appearance.language,
+    }).toString();
+  }
   return url.toString();
 }
 

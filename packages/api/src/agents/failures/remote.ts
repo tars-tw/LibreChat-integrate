@@ -27,6 +27,7 @@ import { SubmissionRefusedError } from '../hooks/refusal';
 import { PreflightError } from '../authority/readiness';
 import { isOutputTruncationError } from '../truncation';
 import { TarsTokenQuotaError } from '~/tars/quota';
+import { getRunFailureReason } from './reason';
 import { SdkAgentRuntimeError } from '../sdk';
 import { getHostErrorMessage } from './host';
 import { A2ARunError } from '../a2a/errors';

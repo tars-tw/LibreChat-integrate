@@ -10,6 +10,7 @@ const domains = require('./domains');
 const extensions = require('./extensions');
 const groups = require('./groups');
 const knowledge = require('./knowledge');
+const litellm = require('./litellm');
 const mcp = require('./mcp');
 const memory = require('./memory');
 const models = require('./models');
@@ -49,6 +50,8 @@ router.use('/', domains);
 router.use('/', extensions);
 router.use('/', groups);
 router.use('/', knowledge);
+/** Only `/litellm/authorize` takes a session: LiteLLM itself calls the token and userinfo routes. */
+router.use('/', litellm);
 router.use('/', memory);
 router.use('/', models);
 router.use('/', notifications);

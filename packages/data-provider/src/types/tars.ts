@@ -3164,6 +3164,21 @@ export type TTarsWorkflowTicket = {
   ticket: string;
 };
 
+/** The authorization request LiteLLM's sign-in redirect carries, passed on as received. */
+export type TTarsLiteLLMAuthorizeRequest = {
+  client_id: string;
+  redirect_uri: string;
+  response_type?: string;
+  state?: string;
+  code_challenge?: string;
+  code_challenge_method?: string;
+};
+
+export type TTarsLiteLLMAuthorizeResponse = {
+  /** LiteLLM's callback, with the code and the state it sent. */
+  redirect: string;
+};
+
 /**
  * Whose workspace a pwc_tars admin enters instead of their own. `system-for-admin` leaves the
  * choice to the server: the system account for a pwc_tars admin, their own for anyone else.

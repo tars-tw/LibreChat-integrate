@@ -1,8 +1,16 @@
 import { useMemo, useState, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { tarsModelCapabilityOf } from 'librechat-data-provider';
-import { Input, Button, Spinner, Dropdown } from '@librechat/client';
-import { User, Users, Search, UserPlus, ChevronUp, ChevronDown } from 'lucide-react';
+import { Star, User, Users, Search, UserPlus, ChevronUp, ChevronDown } from 'lucide-react';
+import {
+  Alert,
+  Input,
+  Button,
+  Spinner,
+  Dropdown,
+  useToastContext,
+  disabledInkClasses,
+} from '@librechat/client';
 import type {
   TTarsModelProfile,
   TTarsPrincipalInfo,
@@ -11,6 +19,9 @@ import type {
 } from 'librechat-data-provider';
 import type { TranslationKeys } from '~/hooks';
 import {
+  isUnavailable,
+  errorMessage,
+  defaultBlockedReason,
   isProfileEnabled,
   collectModelTypes,
   displayModelType,
@@ -18,9 +29,11 @@ import {
   modelTypeBadgeClass,
 } from './helpers';
 import {
+  useTarsModelsQuery,
   useTarsModelProfilesQuery,
   useTarsLiteLLMMirrorQuery,
   useTarsModelPermissionsQuery,
+  useSetTarsDefaultModelMutation,
 } from '~/data-provider';
 import { TYPE_ICON_COLOR } from '~/components/McpSettings/McpPermissionPrincipals';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
@@ -133,6 +146,7 @@ const assigneesByModel = (permissions: TTarsModelPermission[]) => {
 
 export default function ModelProfileManager() {
   const localize = useLocalize();
+  const { showToast } = useToastContext();
   const dropdownSearch = useTarsDropdownSearch();
   const { i18n } = useTranslation();
 
@@ -167,6 +181,16 @@ export default function ModelProfileManager() {
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
 
   const [assigning, setAssigning] = useState<TTarsModelProfile | null>(null);
+
+  /** Written to the model in LiteLLM (`tars.default`), so its Admin UI sets it just as well. */
+  const setDefault = useSetTarsDefaultModelMutation({
+    onSuccess: () => showToast({ message: localize('com_ui_tars_models_default_saved') }),
+    onError: (error) =>
+      showToast({
+        message: errorMessage(error) ?? localize('com_ui_tars_models_default_failed'),
+        status: 'error',
+      }),
+  });
 
   const types = useMemo(() => collectModelTypes(profiles), [profiles]);
   const typeOptions = useMemo(
@@ -286,6 +310,39 @@ export default function ModelProfileManager() {
         />
       </td>
     ));
+  };
+
+  /** A star that marks the default model, or says why this one cannot be it. */
+  const defaultCell = (profile: TTarsModelProfile) => {
+    const isDefault = profile.is_default === true;
+    const blocked = isDefault
+      ? null
+      : defaultBlockedReason({
+          enabled: isProfileEnabled(profile),
+          restricted: permissions != null && assignees.get(profile.id)?.everyone !== true,
+          config: profile.config,
+        });
+    const label = localize(
+      isDefault ? 'com_ui_tars_models_default_clear' : 'com_ui_tars_models_default_set',
+      { name: profile.name },
+    );
+    return (
+      <button
+        type="button"
+        aria-pressed={isDefault}
+        aria-label={label}
+        title={blocked ? localize(blocked) : label}
+        disabled={blocked != null || setDefault.isLoading}
+        onClick={() => setDefault.mutate({ modelProfileId: profile.id, isDefault: !isDefault })}
+        className={cn(
+          'hover:text-text-primary rounded p-1.5 disabled:cursor-not-allowed disabled:opacity-40',
+          isDefault ? 'text-status-warning' : 'text-text-secondary',
+          disabledInkClasses,
+        )}
+      >
+        <Star className={cn('icon-sm', isDefault && 'fill-current')} aria-hidden="true" />
+      </button>
+    );
   };
 
   const capabilityLabel = (profile: TTarsModelProfile) => {
@@ -442,15 +499,7 @@ export default function ModelProfileManager() {
                             : localize('com_ui_tars_users_disabled')}
                         </span>
                       </td>
-                      <td className="px-3 py-2">
-                        {isDefault && (
-                          <Star
-                            role="img"
-                            className="icon-sm text-status-warning fill-current"
-                            aria-label={localize('com_ui_tars_models_default')}
-                          />
-                        )}
-                      </td>
+                      <td className="px-1.5 py-1">{defaultCell(profile)}</td>
                       <td className="text-text-secondary px-3 py-2">
                         {formatDateTime(profile.updated_at ?? profile.created_at, i18n.language) ||
                           '—'}

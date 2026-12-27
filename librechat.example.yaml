@@ -159,11 +159,27 @@ projects:
 #     intervalMs: 60000        # how often the due writes are resent (5000-3600000 ms)
 #     batchSize: 50            # writes per round; a round stops while pwc_tars does not answer (1-1000)
 #     maxAgeMs: 604800000      # how long a write is retried before it is given up (60000 ms-30 days)
+#   # Tool recommendation and personal SOPs for saved agents. Set these in 系統參數設定 > 工具推薦設定:
+#   # pwc_tars's migration writes every value there, and those win over the ones here.
+#   toolMemory:
+#     enabled: false
+#     shadowMode: false             # true records what would be recommended but defers no tool
+#     recommendTimeoutMs: 1200      # how long the first turn waits for a recommendation (300-5000 ms)
+#     toolCountThreshold: 20        # tools are deferred only for an agent with more than this (5-100)
+#     maxInitialTools: 12           # tools loaded on the first turn, below the threshold (3-30)
+#     maxInitialSchemaTokens: 4500  # schema tokens those tools may take (1000-20000)
+#     loadAllAfterSearches: 2       # consecutive empty searches before every tool is loaded (1-5)
 #   # Models and provider keys are managed in LiteLLM's
 #   # Admin UI; 模型管理 links there and only assigns who may use each model.
 #   litellm:
 #     adminUrl: 'https://litellm.example.com/ui'   # as an admin's browser reaches it
 #     modelRefreshMs: 60000    # how often an open page checks for new models (0-3600000 ms, 0 = off)
+#     # Signing in to LiteLLM's Admin UI with the LibreChat account (on while .env sets
+#     # TARS_LITELLM_SSO_SECRET). LiteLLM side: GENERIC_CLIENT_ID / GENERIC_CLIENT_SECRET and
+#     # the three GENERIC_*_ENDPOINT addresses (litellm deploy/tars README).
+#     signIn:
+#       clientId: 'tars-llm'     # LiteLLM's GENERIC_CLIENT_ID
+#       redirectUri: 'https://litellm.example.com/sso/callback'   # default: /sso/callback on adminUrl's origin
 
 # Langfuse connections are managed through Settings > Langfuse when available.
 # That flow verifies the credentials and stores the secret key encrypted; do not

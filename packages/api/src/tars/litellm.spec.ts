@@ -28,6 +28,8 @@ import {
   refuseTarsDirectProvider,
   requireTarsLiteLLMRoute,
   resolveTarsLiteLLMRoute,
+  listTarsLocalChatModels,
+  resolveTarsCustomLiteLLMRoute,
   getTarsLiteLLMModelsVersion,
   invalidateTarsLiteLLMModels,
   routeSpeechThroughTarsLiteLLM,
@@ -193,6 +195,76 @@ describe('requireTarsLiteLLMRoute', () => {
     delete process.env.TARS_AUTH_URL;
     mockSysConfig.mockImplementation(async () => undefined);
     await expect(requireTarsLiteLLMRoute('gpt-4o')).resolves.toBeNull();
+  });
+});
+
+describe('resolveTarsCustomLiteLLMRoute', () => {
+  const adapter = jest.fn(async (model: string) => model === 'lora-adapter');
+
+  beforeEach(() => adapter.mockClear());
+
+  it('routes a model the gateway serves without asking whether it is an adapter', async () => {
+    gatewayModels(['Qwen']);
+    await expect(resolveTarsCustomLiteLLMRoute('Qwen', adapter)).resolves.toEqual(ROUTE);
+    expect(adapter).not.toHaveBeenCalled();
+  });
+
+  it('leaves only an adapter pwc_tars deployed to the endpoint itself', async () => {
+    gatewayModels(['Qwen']);
+    await expect(resolveTarsCustomLiteLLMRoute('lora-adapter', adapter)).resolves.toBeNull();
+    await expect(resolveTarsCustomLiteLLMRoute('unregistered', adapter)).rejects.toThrow(
+      'Model "unregistered" is not available: models are served through TARS-LLM',
+    );
+  });
+
+  it('refuses a model the gateway does not serve on an endpoint that hosts no adapters', async () => {
+    gatewayModels(['Qwen']);
+    await expect(resolveTarsCustomLiteLLMRoute('lora-adapter')).rejects.toThrow('is not available');
+  });
+
+  it('refuses every model, an adapter included, while the gateway cannot answer or is not named', async () => {
+    gatewayModels(new Error('ECONNREFUSED'));
+    await expect(resolveTarsCustomLiteLLMRoute('Qwen', adapter)).rejects.toThrow(
+      'is not available',
+    );
+    await expect(resolveTarsCustomLiteLLMRoute('lora-adapter', adapter)).rejects.toThrow(
+      'is not available',
+    );
+    mockSysConfig.mockImplementation(async () => undefined);
+    await expect(resolveTarsCustomLiteLLMRoute('lora-adapter', adapter)).rejects.toThrow(
+      'is not available',
+    );
+    expect(adapter).not.toHaveBeenCalled();
+  });
+
+  it('leaves the endpoint its own path on a deployment without pwc_tars', async () => {
+    delete process.env.TARS_AUTH_URL;
+    const fetchSpy = gatewayModels(['Qwen']);
+    await expect(resolveTarsCustomLiteLLMRoute('anything')).resolves.toBeNull();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('listTarsLocalChatModels', () => {
+  const adapter = async (model: string) => model === 'lora-adapter';
+  const loaded = ['Qwen', 'lora-adapter', 'unregistered', 'whisper'];
+
+  it("keeps the gateway's chat models and the deployed adapters, in the order given", async () => {
+    gatewayModels([
+      { name: 'Qwen', model: 'hosted_vllm/Qwen' },
+      { name: 'whisper', model: 'hosted_vllm/whisper', mode: 'audio_transcription' },
+    ]);
+    await expect(listTarsLocalChatModels(loaded, adapter)).resolves.toEqual([
+      'Qwen',
+      'lora-adapter',
+    ]);
+  });
+
+  it('lists nothing while the gateway cannot answer, and without pwc_tars', async () => {
+    gatewayModels(new Error('ECONNREFUSED'));
+    await expect(listTarsLocalChatModels(loaded, adapter)).resolves.toEqual([]);
+    delete process.env.TARS_AUTH_URL;
+    await expect(listTarsLocalChatModels(loaded, adapter)).resolves.toEqual([]);
   });
 });
 

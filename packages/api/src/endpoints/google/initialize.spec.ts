@@ -42,7 +42,6 @@ jest.mock('~/agents/vertex', () => ({
 }));
 
 import { initializeGoogle, resolveGoogleBaseURL, getGoogleReverseProxyUrl } from './initialize';
-import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
 import { resolveConfigHeaders } from '~/utils/headers';
 
 function createDb(): EndpointDbMethods {

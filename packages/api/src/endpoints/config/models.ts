@@ -13,10 +13,14 @@ import type { GetUserKeyValuesFunction, UserKeyValues } from '~/types';
 import type { ServedCustomEndpoint } from '~/endpoints/custom/config';
 import type { GetAppConfigOptions } from '~/app/service';
 import type { TurnCaller } from '~/agents/scope';
+import {
+  listTarsLocalChatModels,
+  getTarsLiteLLMProviderModels,
+  tarsLiteLLMEndpointProviders,
+} from '~/tars/litellm';
 import { fetchModels as defaultFetchModels, resolveModelFetchTimeout } from '~/endpoints/models';
 import { isServedCustomEndpoint, resolveServedCustomEndpoints } from '~/endpoints/custom/config';
-import { getTarsLiteLLMProviderModels, tarsLiteLLMEndpointProviders } from '~/tars/litellm';
-import { isTarsLocalEndpoint, getTarsLocalModelNames } from '~/tars/models';
+import { isTarsListedModel, isTarsLocalEndpoint, getTarsLocalModelNames } from '~/tars/models';
 import { getTokenConfigKey } from '~/endpoints/custom/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { isStoredEndpoint } from '~/endpoints/address';
@@ -172,7 +176,10 @@ export function createLoadConfigModels(deps: LoadConfigModelsDeps) {
        *  per-baseURL fetch below entirely. The list is availability-gated: an
        *  empty result (nothing loaded / pwc_tars down) hides the endpoint. */
       if (isTarsLocalEndpoint(baseURL)) {
-        modelsConfig[name] = await getTarsLocalModelNames();
+        modelsConfig[name] = await listTarsLocalChatModels(
+          await getTarsLocalModelNames(),
+          isTarsListedModel,
+        );
         continue;
       }
 

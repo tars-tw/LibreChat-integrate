@@ -34,6 +34,7 @@ import {
 } from '~/tars/litellm';
 import { getAzureModelConfig, getOpenAIEndpointParameters } from './parameters';
 import { resolveModelTransportTimeouts } from '~/agents/config';
+import { isTarsManagedKey } from '~/tars/sysconfig';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
 import { getOpenAIConfig } from './config';
@@ -164,26 +165,30 @@ export async function initializeOpenAI(
   const usesUserRecord =
     (userProvidesKey || userProvidesURL) && !mappedAzureConfig && !liteLLMRoute;
 
-  if (usesUserRecord && expiresAt) {
-    checkUserKeyExpiry(expiresAt, endpoint);
-  }
-
   let userValues: UserKeyValues | null = null;
   if (usesUserRecord) {
+    /** With TARS the gateway serves this endpoint, so nothing gets here; were it to, the record
+     *  holding a user's own key and address is still not read. */
+    if (isTarsManagedKey(endpoint)) {
+      throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
+    }
+    if (expiresAt) {
+      checkUserKeyExpiry(expiresAt, endpoint);
+    }
     userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
+    if (!userValues?.apiKey) {
+      throw new Error(
+        JSON.stringify({
+          type: ErrorTypes.NO_USER_KEY,
+        }),
+      );
+    }
   }
 
   const providerKey = usesUserRecord
     ? userValues?.apiKey
     : credentials[endpoint as keyof typeof credentials];
   let apiKey = liteLLMRoute?.apiKey ?? providerKey;
-  if (usesUserRecord && !apiKey) {
-    throw new Error(
-      JSON.stringify({
-        type: ErrorTypes.NO_USER_KEY,
-      }),
-    );
-  }
   let baseURL = configuredBaseURL;
   if (mappedAzureConfig) {
     baseURL = mappedAzureConfig.baseURL ?? getSharedAzureBaseURL();

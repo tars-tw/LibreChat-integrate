@@ -57,6 +57,8 @@ type ModelSelectorContextType = {
   // LibreChat
   modelSpecs: t.TModelSpec[];
   mappedEndpoints: Endpoint[];
+  /** The model an admin made the start of new chats, once an endpoint here lists it. */
+  defaultTarget?: ModelTarget;
   /** Set while the models this user may pick are unknown: no model is offered then. */
   modelsNotice: ModelsNotice;
   agentsEndpoint: Endpoint | undefined;
@@ -382,14 +384,14 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
   );
 
   /** A stale default/last selection can point at a model the whitelist no longer exposes
-   *  (e.g. from localStorage predating it, or a `?model=` link) — swap in the first remaining
-   *  one on the current conversation. Not through `handleSelectModel`: starting a new
-   *  conversation navigates, and the route then re-applies the remembered (stale) setup, which
-   *  traded the two models back and forth until React aborted the render. Once per stale
-   *  selection, so nothing that restores it can loop. A host keeps its own selection, so it is
-   *  left to the host. */
+   *  (e.g. from localStorage predating it, or a `?model=` link). A new chat takes the default
+   *  model; otherwise the first remaining one is swapped in on the current conversation, not
+   *  through `handleSelectModel`: starting a new conversation navigates, and the route then
+   *  re-applies the remembered (stale) setup, which traded the two models back and forth until
+   *  React aborted the render. Once per stale selection, so nothing that restores it can loop.
+   *  A host keeps its own selection, so it is left to the host. */
   const setConversation = useSetRecoilState(store.conversationByIndex(0));
-  const replacedSelection = useRef<string | null>(null);
+  const replacedLockedRef = useRef<string | null>(null);
   useEffect(() => {
     if (!tarsAllowedSet || onSelectModel) {
       return;
@@ -402,25 +404,34 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
     if (!selectedEndpoint || !isModelLocked(selectedEndpoint, selectedModel)) {
       return;
     }
+    const conversationId = getConversation()?.conversationId ?? '';
+    const preferred = conversationId === Constants.NEW_CONVO ? defaultTarget : undefined;
     const fallback = selectedEndpoint.models?.[0]?.name;
-    const selection = `${endpointValue}\u0000${selectedModel}`;
-    if (!fallback || replacedSelection.current === selection) {
+    const lockedKey = `${conversationId}|${endpointValue}|${selectedModel}`;
+    if ((!preferred && !fallback) || replacedLockedRef.current === lockedKey) {
       return;
     }
-    replacedSelection.current = selection;
+    replacedLockedRef.current = lockedKey;
+    if (preferred) {
+      handleSelectModel(preferred.endpoint, preferred.model);
+      return;
+    }
     setConversation((prev) =>
       prev?.endpoint === endpointValue && prev.model === selectedModel
         ? { ...prev, model: fallback }
         : prev,
     );
-    setSelectedValues({ endpoint: endpointValue, model: fallback, modelSpec: '' });
+    setSelectedValues({ endpoint: endpointValue, model: fallback ?? '', modelSpec: '' });
   }, [
-    tarsAllowedSet,
+    defaultTarget,
     onSelectModel,
+    tarsAllowedSet,
     selectedValues,
     mappedEndpoints,
     isModelLocked,
+    getConversation,
     setConversation,
+    handleSelectModel,
   ]);
 
   useEndpointFallback({
@@ -441,6 +452,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      defaultTarget,
       modelsNotice,
       agentsEndpoint,
       endpointsConfig,
@@ -462,6 +474,7 @@ export function ModelSelectorProvider({ children, startupConfig }: ModelSelector
       agentsMap,
       modelSpecs,
       mappedEndpoints,
+      defaultTarget,
       modelsNotice,
       agentsEndpoint,
       endpointsConfig,

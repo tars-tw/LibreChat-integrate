@@ -89,6 +89,29 @@ export async function fetchTarsLiteLLMMirror(
   };
 }
 
+/**
+ * Marks the model new chats and agents start on, or unmarks it (`isDefault: false` leaves no
+ * default at all). The mark lives in LiteLLM (`model_info.tars.default`), where its Admin UI can
+ * set it as well: pwc_tars writes it there and copies it back before answering. pwc_tars
+ * refuses a model that is disabled, cannot chat or is not open to everyone.
+ */
+export async function setTarsDefaultModel(
+  tarsId: string,
+  modelProfileId: string,
+  isDefault: boolean,
+  baseUrl?: string,
+): Promise<TarsModelProfile | undefined> {
+  const profile = await tarsFetch<TarsModelProfile>('/api/model/set_default_model', {
+    method: 'PUT',
+    body: { id: modelProfileId, is_default: isDefault, user_id: tarsId },
+    baseUrl,
+  });
+  invalidateModelCaches();
+  invalidateTarsUserModelsCache();
+  invalidateTarsLiteLLMModels();
+  return profile;
+}
+
 /** pwc_tars `/api/model/permission*` answers `{success, message, data}`; a failure is a 4xx/5xx. */
 interface TarsModelPermissionEnvelope<T> {
   success: boolean;

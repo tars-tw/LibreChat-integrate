@@ -46,9 +46,11 @@ jest.mock('~/app/config', () => ({
 }));
 
 const mockResolveTarsLocalModelBaseURL = jest.fn();
+const mockIsTarsListedModel = jest.fn();
 jest.mock('~/tars/models', () => ({
   ...jest.requireActual('~/tars/models'),
   resolveTarsLocalModelBaseURL: (...args: unknown[]) => mockResolveTarsLocalModelBaseURL(...args),
+  isTarsListedModel: (...args: unknown[]) => mockIsTarsListedModel(...args),
 }));
 
 import { getTokenConfigKey, initializeCustom, toFreeTokenConfig } from './initialize';
@@ -1314,20 +1316,49 @@ describe('initializeCustom – prompt cache key opt-in', () => {
   });
 });
 
-describe('initializeCustom – pwc_tars sys_config apiKey reference', () => {
-  const { invalidateTarsSysConfigCache } = jest.requireActual('~/tars/sysconfig');
+/**
+ * pwc_tars's sys_config names the gateway and holds `rows`; the gateway serves `served`, or
+ * cannot be read when handed an error.
+ */
+function tarsServices(served: string[] | Error, rows: Record<string, string> = {}) {
+  const sysConfig = {
+    KEY_LITELLM_BASE_URL: 'http://litellm.test:4000',
+    KEY_LITELLM_API_KEY: 'sk-shared',
+    ...rows,
+  };
+  return jest.spyOn(global, 'fetch').mockImplementation(async (input) => {
+    if (!String(input).endsWith('/model/info')) {
+      const body = Object.entries(sysConfig).map(([key, value]) => ({
+        key,
+        value,
+        status: 'active',
+      }));
+      return new Response(JSON.stringify(body), { status: 200 });
+    }
+    if (served instanceof Error) {
+      throw served;
+    }
+    const data = served.map((name) => ({
+      model_name: name,
+      litellm_params: { model: `hosted_vllm/${name}` },
+      model_info: { mode: 'chat' },
+    }));
+    return new Response(JSON.stringify({ data }), { status: 200 });
+  });
+}
 
-  const sysConfig = (value: string) =>
-    jest.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => [{ key: 'KEY_OPEN_AI_API', value, status: 'active' }],
-    } as Response);
+describe('initializeCustom – an endpoint with its own base URL on a pwc_tars deployment', () => {
+  const { invalidateTarsSysConfigCache } = jest.requireActual('~/tars/sysconfig');
+  const { invalidateTarsLiteLLMModels } = jest.requireActual('~/tars/litellm');
+
+  const ownParams = () => createParams({ apiKey: '${tars:KEY_OPEN_AI_API}' });
 
   beforeEach(() => {
     jest.clearAllMocks();
     process.env.TARS_AUTH_URL = 'http://tars.test';
     invalidateTarsSysConfigCache();
+    invalidateTarsLiteLLMModels();
+    mockIsTarsListedModel.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -1335,34 +1366,33 @@ describe('initializeCustom – pwc_tars sys_config apiKey reference', () => {
     delete process.env.TARS_AUTH_URL;
   });
 
-  it('calls the endpoint with the current sys_config key', async () => {
-    sysConfig('azure-secret');
-    await initializeCustom(createParams({ apiKey: '${tars:KEY_OPEN_AI_API}' }));
+  it('calls a model the gateway serves on the gateway, not on its own base URL', async () => {
+    tarsServices(['gpt-4'], { KEY_OPEN_AI_API: 'provider-secret' });
+    await initializeCustom(ownParams());
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'azure-secret',
-      expect.any(Object),
+      'sk-shared',
+      expect.objectContaining({ reverseProxyUrl: 'http://litellm.test:4000/v1' }),
       'test-custom',
     );
   });
 
-  it('rejects as a missing key when sys_config has no usable value', async () => {
-    sysConfig('DEFAULT');
-    await expect(
-      initializeCustom(createParams({ apiKey: '${tars:KEY_OPEN_AI_API}' })),
-    ).rejects.toThrow('Missing API Key for test-custom.');
+  it('refuses a model the gateway does not serve rather than calling the provider with its key', async () => {
+    tarsServices(['gpt-5'], { KEY_OPEN_AI_API: 'provider-secret' });
+    await expect(initializeCustom(ownParams())).rejects.toThrow('is not available');
+    expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
+    expect(mockIsTarsListedModel).not.toHaveBeenCalled();
+  });
+
+  it('refuses every model while the gateway cannot be read', async () => {
+    tarsServices(new Error('ECONNREFUSED'), { KEY_OPEN_AI_API: 'provider-secret' });
+    await expect(initializeCustom(ownParams())).rejects.toThrow('is not available');
     expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
   });
 });
 
-describe('initializeCustom – pwc_tars local (vLLM) apiKey', () => {
+describe('initializeCustom – pwc_tars local (vLLM) models', () => {
   const { invalidateTarsSysConfigCache } = jest.requireActual('~/tars/sysconfig');
-
-  const sysConfig = (value: string) =>
-    jest.spyOn(global, 'fetch').mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: async () => [{ key: 'VLLM_API_KEY', value, status: 'active' }],
-    } as Response);
+  const { invalidateTarsLiteLLMModels } = jest.requireActual('~/tars/litellm');
 
   const localParams = () =>
     createParams({ apiKey: '${tars:VLLM_API_KEY}', baseURL: 'tars://local' });
@@ -1371,7 +1401,9 @@ describe('initializeCustom – pwc_tars local (vLLM) apiKey', () => {
     jest.clearAllMocks();
     process.env.TARS_AUTH_URL = 'http://tars.test';
     invalidateTarsSysConfigCache();
+    invalidateTarsLiteLLMModels();
     mockResolveTarsLocalModelBaseURL.mockResolvedValue('http://vllm.test:8001/v1');
+    mockIsTarsListedModel.mockResolvedValue(true);
   });
 
   afterEach(() => {
@@ -1379,20 +1411,46 @@ describe('initializeCustom – pwc_tars local (vLLM) apiKey', () => {
     delete process.env.TARS_AUTH_URL;
   });
 
-  it('sends the sys_config vLLM key when one is configured', async () => {
-    sysConfig('vllm-secret');
+  it('calls a model the gateway serves on the gateway', async () => {
+    tarsServices(['gpt-4'], { VLLM_API_KEY: 'vllm-secret' });
     await initializeCustom(localParams());
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+      'sk-shared',
+      expect.objectContaining({ reverseProxyUrl: 'http://litellm.test:4000/v1' }),
+      'test-custom',
+    );
+    expect(mockResolveTarsLocalModelBaseURL).not.toHaveBeenCalled();
+  });
+
+  it('calls an adapter pwc_tars deployed on its own host with the sys_config vLLM key', async () => {
+    tarsServices(['Qwen'], { VLLM_API_KEY: 'vllm-secret' });
+    await initializeCustom(localParams());
+    expect(mockIsTarsListedModel).toHaveBeenCalledWith('gpt-4');
+    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
       'vllm-secret',
-      expect.any(Object),
+      expect.objectContaining({ reverseProxyUrl: 'http://vllm.test:8001/v1' }),
       'test-custom',
     );
   });
 
   it('falls back to the placeholder key when the vLLM key is unset', async () => {
-    sysConfig('DEFAULT');
+    tarsServices(['Qwen'], { VLLM_API_KEY: 'DEFAULT' });
     await initializeCustom(localParams());
     expect(mockGetOpenAIConfig).toHaveBeenCalledWith('EMPTY', expect.any(Object), 'test-custom');
+  });
+
+  it('refuses a model loaded on a host that neither the gateway nor pwc_tars lists', async () => {
+    tarsServices(['Qwen'], { VLLM_API_KEY: 'vllm-secret' });
+    mockIsTarsListedModel.mockResolvedValue(false);
+    await expect(initializeCustom(localParams())).rejects.toThrow('is not available');
+    expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
+  });
+
+  it('refuses every model while the gateway cannot be read, a gateway model included', async () => {
+    tarsServices(new Error('ECONNREFUSED'), { VLLM_API_KEY: 'vllm-secret' });
+    await expect(initializeCustom(localParams())).rejects.toThrow('is not available');
+    expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
+    expect(mockResolveTarsLocalModelBaseURL).not.toHaveBeenCalled();
   });
 });
 

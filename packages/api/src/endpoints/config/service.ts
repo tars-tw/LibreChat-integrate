@@ -15,6 +15,7 @@ import type { ServerRequest } from '~/types';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { createEndpointsConfigService } from './endpoints';
 import { withTarsGatewayEndpoints } from '~/tars/litellm';
+import { stampSettingsRevision } from '~/app/revision';
 import { loadDefaultEndpointModels } from './defaults';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { isTarsConfigured } from '~/tars/client';

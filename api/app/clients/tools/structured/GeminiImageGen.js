@@ -71,30 +71,9 @@ function replaceUnwantedChars(inputString) {
 }
 
 /**
- * Convert image buffer to target format if needed
- * @param {Buffer} inputBuffer - The input image buffer
- * @param {string} targetFormat - The target format (png, jpeg, webp)
- * @returns {Promise<{buffer: Buffer, format: string}>} - Converted buffer and format
+ * The image model the tool calls, which also decides whether the LiteLLM gateway serves it.
+ * @returns {string}
  */
-async function convertImageFormat(inputBuffer, targetFormat) {
-  const metadata = await sharp(inputBuffer).metadata();
-  const currentFormat = metadata.format;
-
-  // Normalize format names (jpg -> jpeg)
-  const normalizedTarget = targetFormat === 'jpg' ? 'jpeg' : targetFormat.toLowerCase();
-  const normalizedCurrent = currentFormat === 'jpg' ? 'jpeg' : currentFormat;
-
-  // If already in target format, return as-is
-  if (normalizedCurrent === normalizedTarget) {
-    return { buffer: inputBuffer, format: normalizedTarget };
-  }
-
-  // Convert to target format
-  const convertedBuffer = await sharp(inputBuffer).toFormat(normalizedTarget).toBuffer();
-  return { buffer: convertedBuffer, format: normalizedTarget };
-}
-
-/** The image model the tool calls, which also decides whether the LiteLLM gateway serves it. */
 const getGeminiImageModel = () => process.env.GEMINI_IMAGE_MODEL || 'gemini-2.5-flash-image';
 
 /**

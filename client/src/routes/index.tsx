@@ -12,6 +12,7 @@ import {
 import { OAuthSuccess, OAuthError } from '~/components/OAuth';
 import AdminPlaceholder from '~/components/Admin/Placeholder';
 import LangflowView from '~/components/Langflow/LangflowView';
+import GatewaySignIn from '~/components/Tars/Gateway/SignIn';
 import WorkflowSignIn from '~/components/Langflow/SignIn';
 import { AuthContextProvider } from '~/hooks/AuthContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
@@ -474,6 +475,11 @@ export const router = createBrowserRouter(
                   /** Langflow opened at its own address signs its visitor in here (TARS sign-in). */
                   path: 'workflow/sign-in',
                   element: <WorkflowSignIn />,
+                },
+                {
+                  /** Where the TARS-LLM (LiteLLM) Admin UI sends its visitor to sign in with this account. */
+                  path: 'litellm/sign-in',
+                  element: <GatewaySignIn />,
                 },
                 {
                   /** Pre-rename address, kept so bookmarks land on the Workflow view. */

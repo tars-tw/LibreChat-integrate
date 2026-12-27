@@ -1072,6 +1072,9 @@ export function isTarsEmbeddingRangeTooLong({ start_date, end_date }: TTarsToken
 }
 
 /** pwc_tars integration levers, `tars` in librechat.yaml. */
+/** LiteLLM's `GENERIC_CLIENT_ID` unless `tars.litellm.signIn.clientId` names another. */
+export const TARS_LITELLM_SIGN_IN_CLIENT_ID = 'tars-llm';
+
 export const tarsConfigSchema = z.object({
   /** Newest charts and files TARS tools generated earlier in a conversation that every turn
    *  re-lists for the model, outside the summarizable history. `0` lists none. */
@@ -1246,6 +1249,17 @@ export const tarsConfigSchema = z.object({
       /** How often an open page asks whether the gateway's models changed, to show a new model
        *  without a reload. `0` turns it off. */
       modelRefreshMs: z.number().int().min(0).max(3600000).default(60000),
+      /** Signing in to LiteLLM's Admin UI with the LibreChat account (LibreChat as its OpenID
+       *  provider). On while `TARS_LITELLM_SSO_SECRET` is set; these name the one client. */
+      signIn: z
+        .object({
+          /** LiteLLM's `GENERIC_CLIENT_ID`. */
+          clientId: z.string().min(1).default(TARS_LITELLM_SIGN_IN_CLIENT_ID),
+          /** LiteLLM's callback (`<PROXY_BASE_URL>/sso/callback`), the only address a code is
+           *  sent to. Unset, it is `/sso/callback` on `adminUrl`'s origin. */
+          redirectUri: z.string().url().optional(),
+        })
+        .prefault({}),
     })
     .prefault({}),
   /** pwc_tars's personal memory (Memory Assist): recalled before each turn, updated after it. */

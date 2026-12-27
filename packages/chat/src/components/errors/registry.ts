@@ -37,6 +37,8 @@ function errorRenderers(): Record<string, ErrorRenderer> {
     [ErrorTypes.ENDPOINT_MODELS_NOT_LOADED]: ModelError,
     [ErrorTypes.UPSTREAM_MODEL_ERROR]: ModelError,
     [ErrorTypes.CODE_WORKSPACE_UNAVAILABLE]: ModelError,
+    [ErrorTypes.REASONING_TOOLS_REFUSED]: ReasoningError,
+    [ErrorTypes.MCP_SIGN_IN_REFUSED]: ServerSignInError,
     [ErrorTypes.TARS_TOKEN_QUOTA]: ModelError,
     [ViolationTypes.ILLEGAL_MODEL_REQUEST]: ModelError,
     [ErrorTypes.REFUSAL]: ProviderError,

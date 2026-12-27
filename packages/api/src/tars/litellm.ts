@@ -362,9 +362,9 @@ export function invalidateTarsLiteLLMModels(): void {
 /**
  * The gateway to call ``model`` through, or null when it does not serve the model.
  *
- * LiteLLM is where pwc_tars models and their provider keys are managed. A name it does
- * not list takes the endpoint's own path: only the custom endpoints (a LoRA adapter on
- * vLLM) may do that; the provider endpoints use {@link requireTarsLiteLLMRoute}.
+ * LiteLLM is where pwc_tars models and their provider keys are managed. Null says only that
+ * the gateway is not the way to this model: an endpoint decides what follows with
+ * {@link requireTarsLiteLLMRoute} or {@link resolveTarsCustomLiteLLMRoute}.
  */
 export async function resolveTarsLiteLLMRoute(
   model: string | undefined,
@@ -380,6 +380,11 @@ export async function resolveTarsLiteLLMRoute(
   return models?.has(model) ? route : null;
 }
 
+const unavailableModel = (model: string | undefined): Error =>
+  new Error(
+    `Model "${model ?? ''}" is not available: models are served through TARS-LLM (add it in TARS-LLM's Admin UI)`,
+  );
+
 /**
  * The gateway route for a model of an endpoint whose provider is reached only through
  * LiteLLM on a pwc_tars deployment (OpenAI, Anthropic, Google, speech). A model the gateway
@@ -394,9 +399,58 @@ export async function requireTarsLiteLLMRoute(
   if (route || !isTarsConfigured()) {
     return route;
   }
-  throw new Error(
-    `Model "${model ?? ''}" is not available: models are served through TARS-LLM (add it in TARS-LLM's Admin UI)`,
+  throw unavailableModel(model);
+}
+
+/** Asked of a model the gateway does not serve: whether pwc_tars deployed it on its own vLLM hosts. */
+export type TarsAdapterCheck = (model: string) => Promise<boolean>;
+
+/**
+ * The gateway route for a model of a custom endpoint, or null when the endpoint may call its own
+ * host. On a pwc_tars deployment that is only a LoRA adapter on pwc_tars's vLLM hosts, which
+ * LiteLLM does not serve: `isAdapter` says so, and only an endpoint on those hosts passes one.
+ * Any other model the gateway does not serve, and every model while the gateway cannot be read
+ * (a gateway model cannot be told from an adapter then), is refused rather than sent to the
+ * endpoint's own base URL with its own key. Without pwc_tars the endpoint keeps its own path.
+ */
+export async function resolveTarsCustomLiteLLMRoute(
+  model: string | undefined,
+  isAdapter?: TarsAdapterCheck,
+): Promise<TarsLiteLLMRoute | null> {
+  if (!isTarsConfigured()) {
+    return null;
+  }
+  const route = await resolveTarsLiteLLMGateway();
+  const models = route ? await getGatewayModels(route) : null;
+  if (route && model && models?.has(model)) {
+    return route;
+  }
+  if (models && model && (await isAdapter?.(model))) {
+    return null;
+  }
+  throw unavailableModel(model);
+}
+
+/**
+ * The models loaded on pwc_tars's vLLM hosts that a chat can run on: the gateway's chat models
+ * among them, and the adapters pwc_tars deployed. Nothing while the gateway cannot be read,
+ * since {@link resolveTarsCustomLiteLLMRoute} refuses every one of them then.
+ */
+export async function listTarsLocalChatModels(
+  loaded: readonly string[],
+  isAdapter: TarsAdapterCheck,
+): Promise<string[]> {
+  const models = await readGatewayModels();
+  if (!models) {
+    return [];
+  }
+  const usable = await Promise.all(
+    loaded.map((name) => {
+      const served = models.get(name);
+      return served ? served.chat : isAdapter(name);
+    }),
   );
+  return loaded.filter((_name, index) => usable[index]);
 }
 
 /**

@@ -1,7 +1,6 @@
 import { EModelEndpoint } from 'librechat-data-provider';
 import type { AnthropicClientOptions } from '@librechat/agents';
 import type { BaseInitializeParams, ServerRequest } from '~/types';
-import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
 import { FINE_GRAINED_TOOL_STREAMING_BETA } from './helpers';
 
 const mockRequireTarsLiteLLMRoute = jest.fn().mockResolvedValue(null);

@@ -167,7 +167,6 @@ async function runProbe<Req>(
       inputs,
       context: contextOf(probe.kind, baseId),
       tarsUserId: context.user.tarsId,
-      librechatUserId: context.user.id,
     });
     return {
       ...shared,

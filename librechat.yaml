@@ -138,25 +138,6 @@ endpoints:
       # supports `stream_options.include_usage`, which this re-enables.
       addParams:
         streamUsage: true
-    # DeepSeek's cloud API, on the key in pwc_tars sys_config KEY_DEEPSEEK_API (模型金鑰管理).
-    #   - Keep `name: 'deepseek'` as is (case-sensitive): pwc_tars routes gateway calls here as
-    #     `deepseek/<model>`, and it is the provider id that turns on DeepSeek's
-    #     reasoning_content replay on tool turns.
-    #   - Each model id is the pwc_tars model_profile.name; the chat picker shows only the
-    #     ones pwc_tars lists for the user.
-    #   - tokenConfig: the built-in table gives `deepseek-flash` 128k; pwc_tars records 1M.
-    #     Rates are 0 because pwc_tars meters usage, not LibreChat.
-    - name: 'deepseek'
-      apiKey: '${tars:KEY_DEEPSEEK_API}'
-      baseURL: 'https://api.deepseek.com/v1'
-      models:
-        default: ['deepseek-flash', 'deepseek-v4-pro']
-      tokenConfig:
-        deepseek-flash: { prompt: 0, completion: 0, context: 1048576 }
-        deepseek-v4-pro: { prompt: 0, completion: 0, context: 1048576 }
-      titleConvo: true
-      titleModel: 'current_model'
-      modelDisplayLabel: 'DeepSeek'
     # Azure OpenAI deployments, beside OpenAI itself. Uncomment for a customer that
     # has one. The key is pwc_tars sys_config KEY_AZURE_OPENAI_API (模型金鑰管理 →
     # Azure OpenAI), read live, so native OpenAI keeps KEY_OPEN_AI_API and both work.
@@ -410,6 +391,9 @@ tars:
   replayFiles:
     retentionDays: 7         # days until a copy is removed (1-365), even while a chat still names it
     maxTotalBytes: 104857600 # largest combined size one replay copies (100MB)
+  litellm:
+    adminUrl: 'http://localhost:4000'
+    #adminUrl: 'https://litellm.pwctars.com'   # demosite url example
   memoryAssist:
     enabled: true            # false also turns off the panel and /api/tars/memory
     contextTimeoutMs: 6000   # how long a turn waits for the recall (500-30000 ms)

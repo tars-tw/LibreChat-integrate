@@ -1,3 +1,4 @@
+import type { TEndpointsConfig, TModelsConfig } from 'librechat-data-provider';
 import type { AgentAccessRecord, AuthorizedAgent } from '~/agents/access';
 import type { DesignerAgentInput, DesignerSaveResult } from './types';
 
@@ -66,13 +67,20 @@ export function createDesignerAgentWriter<Req, A extends AgentAccessRecord>(
 
 const NOT_AGENT_PROVIDERS = new Set(['agents', 'assistants', 'azureAssistants']);
 
-/** The endpoints an agent can run on, with their models, from the app's models config. */
+/**
+ * The endpoints an agent can run on, with their models, from the app's models config. Only the
+ * endpoints the app has turned on count: the models config also lists the defaults of endpoints
+ * that are off, and an agent designed on one of those could never run.
+ */
 export function toDesignerModels(
-  modelsConfig: Record<string, string[] | undefined> | null | undefined,
+  modelsConfig: TModelsConfig | null | undefined,
+  endpointsConfig: TEndpointsConfig | null | undefined,
 ): Record<string, string[]> {
   return Object.fromEntries(
     Object.entries(modelsConfig ?? {}).flatMap(([endpoint, models]) =>
-      NOT_AGENT_PROVIDERS.has(endpoint) || !models?.length ? [] : [[endpoint, models]],
+      NOT_AGENT_PROVIDERS.has(endpoint) || !endpointsConfig?.[endpoint] || !models?.length
+        ? []
+        : [[endpoint, models]],
     ),
   );
 }

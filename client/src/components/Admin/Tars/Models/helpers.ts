@@ -1,5 +1,6 @@
 import { TARS_MODEL_TYPES } from 'librechat-data-provider';
 import type { TTarsModelProfile } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
 
 const ZH = 'zh-TW';
 const EN = 'en-US';
@@ -65,6 +66,42 @@ export const displayDescription = (raw: string | null | undefined, language: str
   const preferred = language.toLowerCase().startsWith('zh') ? [ZH, EN] : [EN, ZH];
   return preferred.map((key) => textOf(parsed[key])).find(Boolean) ?? '';
 };
+
+/** Whether the model can answer a chat; one that sets no `capability` can, as pwc_tars reads it. */
+const isChatModel = (config: string | null | undefined): boolean => {
+  const capability = parseObject(config)?.capability;
+  return !capability || capability === 'chat';
+};
+
+/**
+ * Why a model cannot be the default one, or null when it can: pwc_tars only takes an
+ * enabled chat model that is open to everyone, so everyone can start on it.
+ */
+export const defaultBlockedReason = ({
+  enabled,
+  restricted,
+  config,
+}: {
+  enabled: boolean;
+  /** Not open to everyone: assigned to particular users or groups, or to nobody. */
+  restricted: boolean;
+  config: string | null | undefined;
+}): TranslationKeys | null => {
+  if (!enabled) {
+    return 'com_ui_tars_models_default_blocked_disabled';
+  }
+  if (restricted) {
+    return 'com_ui_tars_models_default_blocked_assigned';
+  }
+  return isChatModel(config) ? null : 'com_ui_tars_models_default_blocked_not_chat';
+};
+
+/**
+ * Whether an enabled model open to everyone is missing from the chat's list: pwc_tars leaves it
+ * out while its server does not answer or its key is unusable. A list not loaded tells nothing.
+ */
+export const isUnavailable = (name: string, offered: string[] | null | undefined): boolean =>
+  offered != null && !offered.some((item) => item.toLowerCase() === name.trim().toLowerCase());
 
 export const errorMessage = (error: unknown): string | undefined =>
   (error as { response?: { data?: { error?: string } } })?.response?.data?.error;

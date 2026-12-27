@@ -1211,3 +1211,49 @@ describe('defaultAgentCapabilities', () => {
     expect(defaultAgentCapabilities).toContain(AgentCapabilities.skills);
   });
 });
+
+describe('getEndpointsConfig – keys only an admin manages', () => {
+  afterEach(() => {
+    delete process.env.TARS_AUTH_URL;
+    jest.clearAllMocks();
+  });
+
+  it('marks OpenAI, Anthropic and Google under TARS and leaves the rest alone', async () => {
+    process.env.TARS_AUTH_URL = 'http://tars.test';
+    const deps = createMockDeps({
+      loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+        [EModelEndpoint.openAI]: { userProvide: false, order: 0 },
+        [EModelEndpoint.anthropic]: { userProvide: false, order: 1 },
+        [EModelEndpoint.google]: { userProvide: false, order: 2 },
+        [EModelEndpoint.bedrock]: { userProvide: true, order: 3 },
+      }),
+    });
+
+    const { getEndpointsConfig } = createEndpointsConfigService(deps);
+    const result = await getEndpointsConfig(fakeReq());
+
+    for (const provider of [
+      EModelEndpoint.openAI,
+      EModelEndpoint.anthropic,
+      EModelEndpoint.google,
+    ]) {
+      expect(result?.[provider]).toMatchObject({ userProvide: false, adminManagedKey: true });
+    }
+    expect(result?.[EModelEndpoint.bedrock]).not.toHaveProperty('adminManagedKey');
+  });
+
+  it('marks nothing without TARS', async () => {
+    const deps = createMockDeps({
+      loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+        [EModelEndpoint.openAI]: { userProvide: true, order: 0 },
+        [EModelEndpoint.google]: false,
+      }),
+    });
+
+    const { getEndpointsConfig } = createEndpointsConfigService(deps);
+    const result = await getEndpointsConfig(fakeReq());
+
+    expect(result?.[EModelEndpoint.openAI]).toMatchObject({ userProvide: true });
+    expect(result?.[EModelEndpoint.openAI]).not.toHaveProperty('adminManagedKey');
+  });
+});

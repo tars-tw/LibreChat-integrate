@@ -456,6 +456,35 @@ const startServer = async () => {
   app.use('/share/artifact', publicPageHeaders);
   /** Signed provider deliveries: before every body parser, since the signature covers the raw body. */
   app.use('/api/agents/events/in', routes.ingress);
+  app.use(
+    '/api/agents/host',
+    createRunQueueRouter({
+      signingSecret,
+      settings: () => readHostSettings(appConfig),
+      service: { enqueue: enqueueAgentTrigger, expediteCompletionWakeups },
+      signIn: require('./services/Agents/signin'),
+      secrets: require('./services/Agents/secrets'),
+      approvals: require('./services/Agents/secrets'),
+      owners: require('./services/Agents/secrets'),
+      bindings: require('./services/Agents/secrets'),
+      servers: require('./services/Agents/servers'),
+      events: {
+        takeAnswer: (...run) => require('./services/Events/subject').takeAnswer(...run),
+        locate: (...asked) => require('./services/Events/watch').locate(...asked),
+      },
+      automations: {
+        automate: createAutomationCaller({
+          app,
+          getAppConfig,
+          getRoleByName,
+          schedules: () => require('./services/Schedules/write').scheduleTools,
+          subscriptions: () => require('./services/Events/subscribe'),
+        }),
+      },
+      charges: require('./services/Agents/secrets'),
+      violations: require('./services/Agents/secrets'),
+    }),
+  );
   app.use(excludeRumBodyParser(express.json({ limit: '3mb' })));
   app.use(excludeRumBodyParser(express.urlencoded({ extended: true, limit: '3mb' })));
   app.use(handleJsonParseError);

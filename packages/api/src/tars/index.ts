@@ -52,6 +52,7 @@ export * from './roles';
 export * from './schedules';
 export * from './scope';
 export * from './settings';
+export * from './signin';
 export * from './shadow';
 export * from './sql';
 export * from './sources';

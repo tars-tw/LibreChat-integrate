@@ -16,6 +16,7 @@ import { getGoogleReverseProxyUrl } from '~/endpoints/google/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { withTarsLiteLLMModels } from '~/tars/litellm';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { isTarsManagedKey } from '~/tars/sysconfig';
 import { isUserProvided } from '~/utils/common';
 import { mergeHeaders } from '~/utils/headers';
 import { configuredModelList } from './models';

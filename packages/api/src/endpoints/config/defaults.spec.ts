@@ -62,7 +62,7 @@ describe('scoped default model discovery', () => {
     ['openAI', 'getOpenAIModels', 'getUserConnection'],
     ['anthropic', 'getAnthropicModels', 'getUserApiKey'],
   ] as const)(
-    'offers %s discovery the stored personal key, except under TARS',
+    'offers %s discovery the stored personal key, and under TARS never runs it',
     async (endpoint, source, reader) => {
       const options = {
         strictDiscovery: true,
@@ -72,10 +72,13 @@ describe('scoped default model discovery', () => {
       await loadDefaultEndpointModels(req, config, endpoint, options, deps);
       expect(deps[source].mock.calls[0][0]).toHaveProperty(reader);
 
+      /** The gateway lists these endpoints, so provider discovery has no key to be handed. */
       process.env.TARS_AUTH_URL = 'http://tars.test';
       try {
         await loadDefaultEndpointModels(req, config, endpoint, options, deps);
-        expect(deps[source].mock.calls[1][0]).not.toHaveProperty(reader);
+        expect(deps[source]).toHaveBeenCalledTimes(1);
+        expect(options.credentials.getUserKey).not.toHaveBeenCalled();
+        expect(options.credentials.getUserKeyValues).not.toHaveBeenCalled();
       } finally {
         delete process.env.TARS_AUTH_URL;
       }

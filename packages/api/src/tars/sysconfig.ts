@@ -1,5 +1,5 @@
 import { logger } from '@librechat/data-schemas';
-import { extractEnvVariable } from 'librechat-data-provider';
+import { EModelEndpoint, extractEnvVariable } from 'librechat-data-provider';
 import { tarsFetch, isTarsConfigured } from './client';
 import { isUserProvided } from '~/utils';
 
@@ -27,6 +27,37 @@ export interface TarsSysConfigUpdate {
   value?: string;
   description?: string;
   status?: string;
+}
+
+/** Providers whose credentials belong to the admins alone: with TARS the LiteLLM gateway holds them. */
+export type TarsKeyedProvider =
+  | EModelEndpoint.openAI
+  | EModelEndpoint.anthropic
+  | EModelEndpoint.google;
+
+const TARS_KEYED_PROVIDERS: ReadonlySet<string> = new Set([
+  EModelEndpoint.openAI,
+  EModelEndpoint.anthropic,
+  EModelEndpoint.google,
+]);
+
+/** What a refused attempt to save a personal key answers with. */
+export const TARS_MANAGED_KEY_ERROR = 'The API key for this provider is set by an administrator.';
+
+/**
+ * Whether an endpoint's API key belongs to the admins alone: users can neither save a key of
+ * their own for it nor have one saved earlier used. Without TARS nothing is managed.
+ */
+export function isTarsManagedKey(endpoint: string): endpoint is TarsKeyedProvider {
+  return isTarsConfigured() && TARS_KEYED_PROVIDERS.has(endpoint);
+}
+
+/** The retired Assistants API, whose saved key is an OpenAI one: it downloads its stored files. */
+const ASSISTANTS_KEY_NAME = 'assistants';
+
+/** Whether `PUT /api/keys` refuses a key under this name, so no form may ask for one. */
+export function refusesPersonalKey(name: string): boolean {
+  return isTarsManagedKey(name) || (isTarsConfigured() && name === ASSISTANTS_KEY_NAME);
 }
 
 /**

@@ -14,7 +14,6 @@ import type { AgentForm, StringOption } from '~/common';
 import { useGetEndpointsQuery, useGetStartupConfig, useTarsModelsQuery } from '~/data-provider';
 import { webSearchSwitchesCustomEndpoint } from '~/components/SidePanel/Parameters/routing';
 import { pruneAgentModelParameters, resolveAgentParameterSettings } from './parameters';
-import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import { useModelOutputLimit } from '~/hooks/Endpoint/useModelOutputLimit';
 import ParametersFields from '~/components/SidePanel/Parameters/Fields';
 import { useModelReasoning } from '~/hooks/Endpoint/useModelReasoning';

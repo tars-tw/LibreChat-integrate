@@ -11,6 +11,7 @@ let mockConversation: Record<string, string | undefined>;
 let mockEndpoints: Endpoint[];
 let mockEndpointsConfig: TEndpointsConfig;
 let mockAllowed: { data?: string[] | null; isLoading: boolean; isError?: boolean };
+let mockDefaultModel: string | undefined;
 
 jest.mock('recoil', () => ({
   ...jest.requireActual('recoil'),
@@ -262,13 +263,17 @@ describe('with a default model', () => {
     expect(mockSelectEndpoint).not.toHaveBeenCalled();
   });
 
-  it.each([
-    ['a new chat to the default model', 'new', 'Other', 'house'],
-    ['an open chat to the first model of its own endpoint', 'c1', 'Azure', 'my-deployment'],
-  ])('moves %s when its model is no longer allowed', (_name, conversationId, endpoint, model) => {
-    mockConversation = { conversationId, endpoint: 'Azure', model: 'retired' };
+  it('moves a new chat to it when its model is no longer allowed', () => {
+    mockConversation = { conversationId: 'new', endpoint: 'Azure', model: 'retired' };
     render(tree());
     expect(mockSelectEndpoint).toHaveBeenCalledTimes(1);
-    expect(mockSelectEndpoint).toHaveBeenCalledWith(endpoint, { model });
+    expect(mockSelectEndpoint).toHaveBeenCalledWith('Other', { model: 'house' });
+  });
+
+  /** Its model is swapped in place (`staleModel.test.tsx`): a new conversation would navigate. */
+  it('starts no new conversation for an open chat whose model is no longer allowed', () => {
+    mockConversation = { conversationId: 'c1', endpoint: 'Azure', model: 'retired' };
+    render(tree());
+    expect(mockSelectEndpoint).not.toHaveBeenCalled();
   });
 });

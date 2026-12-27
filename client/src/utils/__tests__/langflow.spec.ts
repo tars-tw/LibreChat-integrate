@@ -5,22 +5,28 @@ const replaceFetch = (impl: jest.Mock) =>
 
 describe('Langflow addresses', () => {
   it('builds the sign-in address with the ticket encoded and the appearance in the fragment', () => {
-    expect(langflowSignInUrl('a.b+c/d', { theme: 'dark', language: 'zh-Hant' })).toBe(
+    const appearance = { theme: 'dark', language: 'zh-Hant' } as const;
+    expect(langflowSignInUrl('a.b+c/d', { appearance })).toBe(
       'http://localhost:7860/api/v1/tars/sso?ticket=a.b%2Bc%2Fd#tars_theme=dark&tars_lang=zh-Hant',
     );
   });
 
   it('brings Langflow back to a path inside it, and to nothing else', () => {
-    const appearance = { theme: 'light', language: 'en' } as const;
-    const fragment = '#tars_theme=light&tars_lang=en';
-    expect(langflowSignInUrl('t', appearance, '/flow/abc?x=1')).toBe(
-      `http://localhost:7860/api/v1/tars/sso?ticket=t&next=%2Fflow%2Fabc%3Fx%3D1${fragment}`,
+    expect(langflowSignInUrl('t', { next: '/flow/abc?x=1' })).toBe(
+      'http://localhost:7860/api/v1/tars/sso?ticket=t&next=%2Fflow%2Fabc%3Fx%3D1',
     );
     for (const next of ['https://evil.test', '//evil.test', 'flows', '']) {
-      expect(langflowSignInUrl('t', appearance, next)).toBe(
-        `http://localhost:7860/api/v1/tars/sso?ticket=t${fragment}`,
+      expect(langflowSignInUrl('t', { next })).toBe(
+        'http://localhost:7860/api/v1/tars/sso?ticket=t',
       );
     }
+  });
+
+  it('keeps the path ahead of the appearance when a sign-in carries both', () => {
+    const appearance = { theme: 'light', language: 'en' } as const;
+    expect(langflowSignInUrl('t', { appearance, next: '/flow/abc' })).toBe(
+      'http://localhost:7860/api/v1/tars/sso?ticket=t&next=%2Fflow%2Fabc#tars_theme=light&tars_lang=en',
+    );
   });
 
   describe('signOutOfLangflow', () => {
