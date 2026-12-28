@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { SectionIcons } from '@librechat/client';
-import { Brain, Paperclip, CircuitBoard, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import { Permissions, EModelEndpoint, PermissionTypes } from 'librechat-data-provider';
+import { Brain, Paperclip, CircuitBoard, CalendarClock, ArrowRightToLine } from 'lucide-react';
 import type { TInterfaceConfig, TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import { useAgentCapabilities, useGetAgentsConfig, useHasAccess } from '~/hooks';

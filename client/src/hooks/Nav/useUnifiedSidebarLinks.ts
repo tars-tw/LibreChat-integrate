@@ -7,22 +7,22 @@ import { getConfigDefaults } from 'librechat-data-provider';
 import type { TEndpointsConfig } from 'librechat-data-provider';
 import type { NavLink } from '~/common';
 import {
-  sidebarPresentationAtom,
-  resolveSidebarPresentation,
-  resolveConfiguredSidebarPresentation,
-} from '~/store/sidebarPresentation';
-import {
   useTarsDomainsQuery,
   useGetStartupConfig,
   useTarsEdaAgentsQuery,
   useGetEndpointsQuery,
   useInsightsAccessQuery,
 } from '~/data-provider';
+import {
+  sidebarPresentationAtom,
+  resolveSidebarPresentation,
+  resolveConfiguredSidebarPresentation,
+} from '~/store/sidebarPresentation';
 import useLibraryAccess, { LIBRARY_PATH } from '~/components/Exhibit/library/access';
 import ConversationsSection from '~/components/UnifiedSidebar/ConversationsSection';
 import { insightsAvailable } from '~/components/Insights/available';
-import { tarsEdaOwners } from '~/components/SidePanel/Eda/owners';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
+import { tarsEdaOwners } from '~/components/SidePanel/Eda/owners';
 import { toPanelLinks, toWorkspaceLinks } from './workspaceLinks';
 import { useAuthContext, useProjectsAccess } from '~/hooks';
 import useSideNavLinks from '~/hooks/Nav/useSideNavLinks';
