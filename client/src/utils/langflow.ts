@@ -12,10 +12,21 @@ const langflowEndpoint = (path: string): URL => new URL(path, LANGFLOW_BASE);
 /** The origin the Workflow iframe runs on, the only one whose messages this page acts on. */
 export const langflowOrigin = (): string => LANGFLOW_BASE.origin;
 
-/** Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app. */
-export function langflowSignInUrl(ticket: string): string {
+/** The theme and language Langflow shows while it is embedded here. */
+export interface LangflowAppearance {
+  theme: 'light' | 'dark';
+  language: string;
+}
+
+/**
+ * Langflow's sign-in address for a one-time Workflow ticket; it redirects into the app. The
+ * appearance goes in the fragment, which the browser carries over the redirect, so Langflow has
+ * it before its first paint.
+ */
+export function langflowSignInUrl(ticket: string, { theme, language }: LangflowAppearance): string {
   const url = langflowEndpoint('api/v1/tars/sso');
   url.searchParams.set('ticket', ticket);
+  url.hash = new URLSearchParams({ tars_theme: theme, tars_lang: language }).toString();
   return url.toString();
 }
 

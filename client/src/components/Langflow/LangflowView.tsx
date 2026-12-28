@@ -5,6 +5,7 @@ import type { Workspace } from './WorkspaceSwitcher';
 import type { WorkflowShareRequest } from './Share';
 import type { TranslationKeys } from '~/hooks';
 import WorkspaceSwitcher, { OWN_WORKSPACE, actAsOf } from './WorkspaceSwitcher';
+import { useWorkflowAppearance, useWorkflowAppearanceSync } from './appearance';
 import { WorkflowShareDialog, useWorkflowShareRequests } from './Share';
 import { langflowOrigin, langflowSignInUrl } from '~/utils/langflow';
 import { useTarsWorkflowTicketMutation } from '~/data-provider';
@@ -33,7 +34,8 @@ const failureOf = (error: unknown): { message: TranslationKeys; canRetry: boolea
  * a fresh one-time ticket and loads Langflow through its sign-in address, which trades the
  * ticket for a Langflow session and continues into the app — no second login. An admin can
  * switch the iframe into the system account or another user's workspace. A project's 分享 in
- * the iframe opens the Workflow share dialog here, where pwc_tars's users and groups are.
+ * the iframe opens the Workflow share dialog here, where pwc_tars's users and groups are. The
+ * iframe shows this page's theme and language, and follows them when they change.
  */
 export default function LangflowView() {
   const localize = useLocalize();
@@ -44,8 +46,10 @@ export default function LangflowView() {
   const frameRef = useRef<HTMLIFrameElement>(null);
   const [shareRequest, setShareRequest] = useState<WorkflowShareRequest | null>(null);
   useWorkflowShareRequests(frameRef, langflowOrigin(), setShareRequest);
+  const appearance = useWorkflowAppearance();
+  const postAppearance = useWorkflowAppearanceSync(frameRef, langflowOrigin(), appearance);
   const { mutate, isError, error } = useTarsWorkflowTicketMutation({
-    onSuccess: ({ ticket }) => setSrc(langflowSignInUrl(ticket)),
+    onSuccess: ({ ticket }) => setSrc(langflowSignInUrl(ticket, appearance)),
   });
 
   const signIn = useCallback(
@@ -96,6 +100,7 @@ export default function LangflowView() {
       <iframe
         ref={frameRef}
         src={src}
+        onLoad={postAppearance}
         title={localize('com_ui_langflow')}
         className="h-full w-full border-0"
         allow="clipboard-read; clipboard-write"
