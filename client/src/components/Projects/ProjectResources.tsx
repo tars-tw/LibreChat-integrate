@@ -41,6 +41,8 @@ import {
   Permissions,
   mbToBytes,
   inferMimeType,
+  mergeFileConfig,
+  inferUploadMimeType,
   convertStringsToRegex,
   canToolResourceConsume,
   getFileSearchAccept,
@@ -52,10 +54,12 @@ import type {
   TFileUpload,
   TChatProjectFile,
   TChatProjectsConfig,
+  TFileExtensionRules,
 } from 'librechat-data-provider';
 import type { RefObject } from 'react';
 import {
   useAddProjectFileMutation,
+  useGetFileConfig,
   useGetStartupConfig,
   useProjectAvailableFilesInfiniteQuery,
   useProjectFilesQuery,
@@ -113,11 +117,12 @@ const getFileLimitMessage = (
   limits: ProjectFileLimits | undefined,
   supportedMimeTypes: RegexLike[] | undefined,
   localize: LocalizeFunction,
+  extensionRules?: TFileExtensionRules,
 ): string | undefined => {
   if (limits?.fileSizeLimit != null && file.size > mbToBytes(limits.fileSizeLimit)) {
     return localize('com_ui_project_file_too_large', { size: limits.fileSizeLimit });
   }
-  const mimeType = inferMimeType(file.name, file.type);
+  const mimeType = inferUploadMimeType(file.name, file.type, extensionRules);
   const baseMimeType = mimeType.split(';', 1)[0].trim().toLowerCase();
   if (!canToolResourceConsume(EToolResources.file_search, baseMimeType)) {
     return localize('com_ui_project_file_type_unsupported');
@@ -221,6 +226,9 @@ export default function ProjectResources({
     [fileLimits?.supportedMimeTypes],
   );
   const fileAccept = useMemo(() => getFileSearchAccept(supportedMimeTypes), [supportedMimeTypes]);
+  const { data: extensionRules } = useGetFileConfig({
+    select: (data) => mergeFileConfig(data).extensions,
+  });
   const canUseFileSearch = useHasAccess({
     permissionType: PermissionTypes.FILE_SEARCH,
     permission: Permissions.USE,
@@ -466,7 +474,13 @@ export default function ProjectResources({
     const refused: UploadState[] = [];
     const valid: File[] = [];
     for (const file of selected) {
-      const errorMessage = getFileLimitMessage(file, fileLimits, supportedMimeTypes, localize);
+      const errorMessage = getFileLimitMessage(
+        file,
+        fileLimits,
+        supportedMimeTypes,
+        localize,
+        extensionRules,
+      );
       if (errorMessage) {
         refused.push({
           id: v4(),
@@ -530,7 +544,8 @@ export default function ProjectResources({
     }
     if (
       !item.fileId &&
-      getFileLimitMessage(item.file, fileLimits, supportedMimeTypes, localize) != null
+      getFileLimitMessage(item.file, fileLimits, supportedMimeTypes, localize, extensionRules) !=
+        null
     ) {
       return;
     }

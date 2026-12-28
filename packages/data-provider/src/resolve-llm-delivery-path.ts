@@ -23,6 +23,7 @@ import {
   isMediaSupportedProvider,
   isDocumentSupportedProvider,
 } from './schemas';
+import { isCustomFileType } from './extensions';
 import { normalizeEndpointName } from './utils';
 import { EToolResources } from './types/tools';
 import { getCodeEnvRefs } from './codeEnvRef';
@@ -383,6 +384,10 @@ export function resolveDefaultUploadLLMDeliveryPath({
   sttConfigured?: boolean;
   codeInterpreterEnabled?: boolean;
 }): TDefaultLLMDeliveryPath {
+  /* No provider takes an admin-defined format; text read from it is a turn's decision. */
+  if (isCustomFileType(mimeType)) {
+    return 'none';
+  }
   if (endpointConfig?.legacyFileUploadUX === true) {
     return 'provider';
   }
@@ -462,7 +467,7 @@ export function canToolResourceConsume(toolResource: string, mimeType: string): 
     );
   }
   if (toolResource === EToolResources.execute_code) {
-    return matchesMimeList(mimeType, codeInterpreterMimeTypes);
+    return isCustomFileType(mimeType) || matchesMimeList(mimeType, codeInterpreterMimeTypes);
   }
   return true;
 }
@@ -688,6 +693,9 @@ export function resolveTurnLLMDeliveryPath(
   const { endpointConfig } = routing;
   /* Conversion changes the stored type, so use the type routing originally saw. */
   const mimeType = file.metadata?.routingMimeType ?? file.type ?? '';
+  if (isCustomFileType(mimeType)) {
+    return hasPlainTextContent(file) ? 'text' : 'none';
+  }
   /* Text-only records have no backing object for the code sandbox to mount, so keep their
    * stored text instead of routing them to Code Interpreter. */
   const codeInterpreterEnabled =

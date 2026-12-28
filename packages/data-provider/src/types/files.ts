@@ -1,6 +1,7 @@
 import type { TDefaultLLMDeliveryPathConfig } from '../file-config';
 import type { FileOrigin, FileTypeGroup } from '../file-library';
 import type { CodeEnvRef, CodeEnvRefMap } from '../codeEnvRef';
+import type { TFileExtensionRules } from '../extensions';
 import { EToolResources } from './tools';
 
 export enum FileSources {
@@ -121,6 +122,10 @@ export type FileConfig = {
   /** Maximum aggregate extracted-text characters admitted into one agent turn. */
   fileContextCharLimit?: number;
   longFiles?: LongFilesConfig;
+  /** Upload formats an admin added, by extension (lowercase, no dot). */
+  extensions?: TFileExtensionRules;
+  /** Opening excerpt, in tokens, of such a file on a turn whose code execution can read it. */
+  extensionPreviewTokens?: number;
   serverFileSizeLimit?: number;
   avatarSizeLimit?: number;
   clientImageResize?: {

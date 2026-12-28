@@ -38,6 +38,22 @@ const baseCtx = (over: Partial<UploadOptionContext> = {}): UploadOptionContext =
 const file = (type: string, name: string) => new File(['x'], name, { type });
 
 describe('getViableUploadOptions', () => {
+  describe('formats an admin added', () => {
+    const ctx = baseCtx({
+      fileConfig: { ...fileConfig, extensions: { s2p: { parse: true }, dat2: { parse: false } } },
+    });
+
+    it('offers code, and text only for a format that is read first', () => {
+      expect(getViableUploadOptions([file('', 'filter.s2p')], ctx)).toEqual([
+        EToolResources.execute_code,
+        EToolResources.context,
+      ]);
+      expect(getViableUploadOptions([file('', 'capture.dat2')], ctx)).toEqual([
+        EToolResources.execute_code,
+      ]);
+    });
+  });
+
   it('returns empty for no files', () => {
     expect(getViableUploadOptions([], baseCtx())).toEqual([]);
   });

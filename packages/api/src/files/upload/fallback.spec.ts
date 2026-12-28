@@ -1,6 +1,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
+import { getCustomFileType } from 'librechat-data-provider';
 import type { FiltersConfig } from 'librechat-data-provider';
 import type { UploadFallbackTextExtractors } from './fallback';
 import type { ServerRequest } from '~/types';
@@ -57,6 +58,31 @@ describe('getUploadFallbackTextPlan', () => {
 
   it('runs nothing for a destination the user chose, which no turn re-resolves', () => {
     expect(getUploadFallbackTextPlan({ ...csvRoute, destinationChosen: true })).toBeNull();
+  });
+
+  describe('an admin-defined format', () => {
+    const route = {
+      ...csvRoute,
+      endpointConfig: undefined,
+      mimeType: getCustomFileType('s2p'),
+      extensionRules: { s2p: { parse: true }, dwg: { parse: false } },
+    };
+
+    it('tries to read it by its rule, whatever the endpoint fallback says', () => {
+      expect(getUploadFallbackTextPlan(route)).toBe(UPLOAD_FALLBACK_TEXT_PLANS.sniffedText);
+    });
+
+    it('reads nothing with reading off or without a rule', () => {
+      expect(
+        getUploadFallbackTextPlan({ ...route, mimeType: getCustomFileType('dwg') }),
+      ).toBeNull();
+      expect(getUploadFallbackTextPlan({ ...route, extensionRules: undefined })).toBeNull();
+    });
+
+    it('still leaves a chosen destination and an agent file alone', () => {
+      expect(getUploadFallbackTextPlan({ ...route, destinationChosen: true })).toBeNull();
+      expect(getUploadFallbackTextPlan({ ...route, isMessageAttachment: false })).toBeNull();
+    });
   });
 
   it('runs nothing for a file kept on an agent, which no turn delivers as text', () => {
@@ -127,6 +153,27 @@ describe('resolveUploadFallbackText', () => {
     const upload = { ...route, file, fileId: 'legacy' };
     await expect(resolveUploadFallbackText(upload)).resolves.toBe('name,total\nCafé,4');
     await expect(resolveUploadFallbackText({ ...upload, req })).resolves.toBeUndefined();
+  });
+
+  it('stores the text of an admin-defined format, and nothing for a binary one', async () => {
+    const custom = {
+      ...route,
+      endpointConfig: undefined,
+      extensionRules: { s2p: { parse: true } },
+    };
+    const text = csvUpload('filter.s2p', '# GHZ S MA R 50\n1.0 0.9 -12.5');
+    text.mimetype = getCustomFileType('s2p');
+    await expect(
+      resolveUploadFallbackText({ ...custom, file: text, fileId: 'file-s2p' }),
+    ).resolves.toBe('# GHZ S MA R 50\n1.0 0.9 -12.5');
+
+    const binary = csvUpload('binary.s2p', 'AC\u0000\u0001');
+    binary.mimetype = getCustomFileType('s2p');
+    const onWarning = jest.fn();
+    await expect(
+      resolveUploadFallbackText({ ...custom, file: binary, fileId: 'file-bin', onWarning }),
+    ).resolves.toBeUndefined();
+    expect(onWarning).not.toHaveBeenCalled();
   });
 
   it('uses the request parser policy for best-effort spreadsheet fallback', async () => {

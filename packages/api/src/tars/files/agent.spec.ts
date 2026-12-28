@@ -16,12 +16,14 @@ import {
   Permissions,
   EModelEndpoint,
   PermissionTypes,
+  getCustomFileType,
 } from 'librechat-data-provider';
-import type { Agent } from 'librechat-data-provider';
+import type { Agent, TFile } from 'librechat-data-provider';
 import type { InitializeAgentDbMethods } from '~/agents/initialize';
 import type { ServerRequest } from '~/types';
 import { initializeAgent } from '~/agents/initialize';
 import { READ_ATTACHMENT_TEXT_TOOL_NAME } from '~/files/paged';
+import { primeResources } from '~/agents/resources';
 import * as paged from '~/files/paged';
 
 const REPORT = '/api/tars/static/generate_output/kb/report.xlsx?sig=a';
@@ -52,13 +54,14 @@ async function initialize(
     thread?: object[];
     db?: Partial<InitializeAgentDbMethods>;
     loadTools?: jest.Mock;
+    tools?: string[];
   } = {},
 ) {
   const agent = {
     id: 'agent-1',
     provider: 'openAI',
     model: 'gpt-5.4-mini',
-    tools: [],
+    tools: overrides.tools ?? [],
     model_parameters: { model: 'gpt-5.4-mini' },
   } as unknown as Agent;
   const req = {
@@ -91,6 +94,7 @@ async function initialize(
       endpointOption: { endpoint: EModelEndpoint.agents },
       allowedProviders: new Set(['openAI']),
       isInitialAgent: true,
+      codeEnvAvailable: true,
     },
     db,
   );
@@ -128,6 +132,28 @@ describe('generated links reaching the agent', () => {
     expect(result.dynamicToolContextMap?.tars_generated_files).toContain(
       `- file: [report.xlsx](${REPORT})`,
     );
+  });
+});
+
+describe('file format instructions reaching the agent', () => {
+  const config = {
+    fileConfig: { extensions: { s2p: { parse: false, instructions: 'Use scikit-rf' } } },
+  };
+  const file = { file_id: 'f1', filename: 'amp.s2p', type: getCustomFileType('s2p') } as TFile;
+
+  it.each([
+    [[Tools.execute_code], expect.stringContaining('.s2p:\nUse scikit-rf')],
+    [[], undefined],
+  ])('gives them to an agent whose tools are %j', async (tools, expected) => {
+    jest.mocked(primeResources).mockResolvedValueOnce({
+      attachments: [],
+      tool_resources: { execute_code: { files: [file] } },
+    } as unknown as Awaited<ReturnType<typeof primeResources>>);
+    const result = await initialize(
+      { toolDefinitions: tools.map((name) => ({ name })) },
+      { config, tools },
+    );
+    expect(result.dynamicToolContextMap?.code_file_formats).toEqual(expected);
   });
 });
 

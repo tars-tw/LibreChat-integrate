@@ -6,6 +6,7 @@ import type { TurnCaller } from '~/agents/scope';
 import type { RequestBody } from '~/types';
 import { isPagedReadEnabled, buildBudgetedFileContext, resolveFileTextBudget } from './budget';
 import { processTextWithTokenLimit } from '~/utils/text';
+import { excerptPreviewedFiles } from './excerpt';
 import { pageableFileIdsOf } from './paged';
 
 /** The body may lower the configured limit on file text tokens, never raise it. */
@@ -36,6 +37,27 @@ export function getAttachmentTitleText(files?: TFile[] | null): string {
 }
 
 /**
+ * The pageable files less those sent as an excerpt: `read_attachment_text` reads the stored text,
+ * and a cut inside an excerpt would name an offset that is not a position in it.
+ */
+function withoutExcerpts<T extends { file_id?: string }>(
+  pageable: ReadonlySet<string> | undefined,
+  stored: readonly T[],
+  sent: readonly T[],
+): ReadonlySet<string> | undefined {
+  if (pageable == null || stored === sent) {
+    return pageable;
+  }
+  const kept = new Set(pageable);
+  sent.forEach((file, index) => {
+    if (file !== stored[index] && file.file_id != null) {
+      kept.delete(file.file_id);
+    }
+  });
+  return kept;
+}
+
+/**
  * The file token limit for one request. A conversation may ask for less than the configured
  * limit, never more: the configured limit is the upper bound. Without a usable value from the
  * request, the configured limit applies.
@@ -63,7 +85,7 @@ export function resolveFileTokenLimit(
  * @returns The formatted file context text, or undefined if no text found
  */
 export async function extractFileContext({
-  attachments,
+  attachments: turnAttachments,
   req,
   tokenCountFn,
   contextTokens,
@@ -72,12 +94,13 @@ export async function extractFileContext({
     file_id?: string;
     source?: string;
     llmDeliveryPath?: string;
+    previewTokens?: number;
   })[];
   req?: TextCaller;
   tokenCountFn: TokenCountFn;
   contextTokens?: number | null;
 }): Promise<string | undefined> {
-  if (!attachments || attachments.length === 0) {
+  if (!turnAttachments || turnAttachments.length === 0) {
     return undefined;
   }
 
@@ -92,6 +115,7 @@ export async function extractFileContext({
     return undefined;
   }
 
+  const attachments = await excerptPreviewedFiles(turnAttachments, tokenCountFn);
   const budget = resolveFileTextBudget({ fileConfig, tokenLimit: fileTokenLimit, contextTokens });
   if (budget) {
     return buildBudgetedFileContext({
@@ -99,7 +123,11 @@ export async function extractFileContext({
       budget: {
         ...budget,
         pagedRead: isPagedReadEnabled(fileConfig),
-        pageableFileIds: pageableFileIdsOf(req, fileConfig),
+        pageableFileIds: withoutExcerpts(
+          pageableFileIdsOf(req, fileConfig),
+          turnAttachments,
+          attachments,
+        ),
       },
       tokenCountFn,
       filters: req?.config?.filters,

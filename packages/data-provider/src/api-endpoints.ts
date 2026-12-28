@@ -823,6 +823,9 @@ export const tarsPrompt = (id: string, query?: { domainId?: string; knowledgeBas
   return qs ? `${BASE_URL}/api/tars/prompts/${id}?${qs}` : `${BASE_URL}/api/tars/prompts/${id}`;
 };
 export const tarsSysConfigs = () => `${BASE_URL}/api/tars/sys-configs`;
+export const tarsFileExtensions = (extension?: string) =>
+  `${BASE_URL}/api/tars/file-extensions${extension ? `/${encodeURIComponent(extension)}` : ''}`;
+
 const tarsFileDecryption = (path = '') => `${BASE_URL}/api/tars/file-decryption${path}`;
 export const tarsFileDecryptionConfig = () => tarsFileDecryption('/config');
 export const tarsFileDecryptionPolicy = () => tarsFileDecryption('/policy');

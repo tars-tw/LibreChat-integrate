@@ -18,6 +18,11 @@ jest.mock('@librechat/api', () => {
     generateCheckAccess: () => (req, res, next) => next(),
     createTarsMemoryHandlers: () =>
       new Proxy({}, { get: () => (req, res) => res.json({ memories: [] }) }),
+    createTarsFileExtensionHandlers: () => ({
+      list: (req, res) => res.json({ extensions: [] }),
+      save: (req, res) => res.json({ extensions: [] }),
+      remove: (req, res) => res.json({ extensions: [] }),
+    }),
     TARS_NOTIFICATION_ROUTES: [],
     createWorkflowSharesReadHandler: () => (req, res) => res.json({}),
     createWorkflowSharesSaveHandler: () => (req, res) => res.json({}),
@@ -186,6 +191,9 @@ describe('/api/tars auth gates', () => {
     ['get', '/data-sources/databases'],
     ['get', '/data-sources/file-systems'],
     ['get', '/data-sources/websites'],
+    ['get', '/file-extensions'],
+    ['put', '/file-extensions'],
+    ['delete', '/file-extensions/s2p'],
     ['get', '/sys-configs'],
     ['get', '/token/configs'],
     ['get', '/usage/openai'],

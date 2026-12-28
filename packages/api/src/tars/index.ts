@@ -12,6 +12,7 @@ export * from './duplicate';
 export * from './replay';
 export * from './directory';
 export * from './embedding';
+export * from './extensions';
 export * from './feedback';
 export * from './failure';
 export * from './files';

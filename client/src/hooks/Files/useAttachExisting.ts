@@ -10,7 +10,7 @@ import {
   isEphemeralAgentId,
   getEndpointFileConfig,
   defaultAgentCapabilities,
-  fileConfig as defaultFileConfig,
+  acceptsFileType,
 } from 'librechat-data-provider';
 import type {
   TFile,
@@ -128,7 +128,9 @@ export default function useAttachExisting(context: AttachExistingContext): (file
         return;
       }
 
-      if (!defaultFileConfig.checkType(file.type, endpointFileConfig.supportedMimeTypes ?? [])) {
+      if (
+        !acceptsFileType(file.type, endpointFileConfig, endpointFileConfig.supportedMimeTypes ?? [])
+      ) {
         showToast({
           message: `${localize('com_ui_attach_error_type')} ${file.type} (${endpoint})`,
           status: 'error',
