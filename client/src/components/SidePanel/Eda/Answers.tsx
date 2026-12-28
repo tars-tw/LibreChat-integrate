@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { ClipboardCheck } from 'lucide-react';
-import { Button, Dropdown, EmptyState, useToastContext } from '@librechat/client';
+import { Dropdown, EmptyState, useToastContext } from '@librechat/client';
 import type { TTarsEdaAnswer, TTarsEdaAnswers, TTarsEdaDocument } from 'librechat-data-provider';
 import { useTarsEdaRuleMutation, useTarsEdaRuleQuery } from '~/data-provider';
 import { failureMessage, formatDateTime } from './shared';
-import { PanelContent } from '~/components/ui';
+import { ErrorCard, PanelContent } from '~/components/ui';
 import ConfirmDelete from './ConfirmDelete';
 import { useLocalize } from '~/hooks';
 import ListSkeleton from './Skeleton';
@@ -61,16 +61,21 @@ export default function Answers({ ownerId }: { ownerId: string }) {
 
   if (isError) {
     return (
-      <EmptyState
-        icon={ClipboardCheck}
-        title={localize('com_ui_tars_eda_error_load_title')}
-        description={localize('com_ui_tars_eda_error_load')}
-        action={
-          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => refetch()}>
-            {localize('com_ui_retry')}
-          </Button>
-        }
-      />
+      <div className="p-3">
+        <ErrorCard
+          message={
+            <>
+              <strong>{localize('com_ui_tars_eda_error_load_title')}</strong>
+              <p>{localize('com_ui_tars_eda_error_load')}</p>
+            </>
+          }
+          action={{
+            label: localize('com_ui_retry'),
+            disabled: isFetching,
+            onClick: () => refetch(),
+          }}
+        />
+      </div>
     );
   }
 

@@ -12,7 +12,7 @@ import type { TTarsEdaRule, TTarsEdaRuleCatalog } from 'librechat-data-provider'
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import { useTarsEdaRuleMutation, useTarsEdaRuleQuery } from '~/data-provider';
 import { groupRules, matchesRule, ruleName } from './catalog';
-import { PanelContent } from '~/components/ui';
+import { ErrorCard, PanelContent } from '~/components/ui';
 import { failureMessage } from './shared';
 import { useLocalize } from '~/hooks';
 import ListSkeleton from './Skeleton';
@@ -137,16 +137,21 @@ export default function Rules({ ownerId }: { ownerId: string }) {
 
   if (isError) {
     return (
-      <EmptyState
-        icon={SlidersHorizontal}
-        title={localize('com_ui_tars_eda_error_load_title')}
-        description={localize('com_ui_tars_eda_error_load')}
-        action={
-          <Button size="sm" variant="outline" disabled={isFetching} onClick={() => refetch()}>
-            {localize('com_ui_retry')}
-          </Button>
-        }
-      />
+      <div className="p-3">
+        <ErrorCard
+          message={
+            <>
+              <strong>{localize('com_ui_tars_eda_error_load_title')}</strong>
+              <p>{localize('com_ui_tars_eda_error_load')}</p>
+            </>
+          }
+          action={{
+            label: localize('com_ui_retry'),
+            disabled: isFetching,
+            onClick: () => refetch(),
+          }}
+        />
+      </div>
     );
   }
 
@@ -175,10 +180,7 @@ export default function Rules({ ownerId }: { ownerId: string }) {
         skeleton={<ListSkeleton />}
         isEmpty={groups.length === 0}
         empty={
-          <EmptyState
-            icon={SlidersHorizontal}
-            description={localize('com_ui_tars_eda_rule_none')}
-          />
+          <EmptyState icon={SlidersHorizontal} title={localize('com_ui_tars_eda_rule_none')} />
         }
         className="px-3 pb-3"
       >

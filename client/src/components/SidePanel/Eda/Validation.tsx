@@ -1,15 +1,7 @@
 import { useMemo, useState } from 'react';
 import { dataService } from 'librechat-data-provider';
-import { Download, History, ListChecks, ShieldCheck } from 'lucide-react';
-import {
-  Input,
-  Button,
-  Switch,
-  Dropdown,
-  EmptyState,
-  TooltipAnchor,
-  useToastContext,
-} from '@librechat/client';
+import { Download, History, ListChecks } from 'lucide-react';
+import { Input, Button, Switch, Dropdown, TooltipAnchor, useToastContext } from '@librechat/client';
 import type {
   TTarsEdaFile,
   TTarsEdaTruth,
@@ -25,7 +17,7 @@ import {
   useTarsEdaRuleMutation,
 } from '~/data-provider';
 import { failureMessage, formatDateTime, isJobFinished, saveBlob } from './shared';
-import { PanelContent } from '~/components/ui';
+import { ErrorCard, PanelContent } from '~/components/ui';
 import ConfirmDelete from './ConfirmDelete';
 import { parsePageList } from './catalog';
 import { useLocalize } from '~/hooks';
@@ -392,23 +384,23 @@ export default function Validation({ ownerId }: { ownerId: string }) {
 
   if (truths.isError || corpus.isError) {
     return (
-      <EmptyState
-        icon={ShieldCheck}
-        title={localize('com_ui_tars_eda_error_load_title')}
-        description={localize('com_ui_tars_eda_error_load')}
-        action={
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
+      <div className="p-3">
+        <ErrorCard
+          message={
+            <>
+              <strong>{localize('com_ui_tars_eda_error_load_title')}</strong>
+              <p>{localize('com_ui_tars_eda_error_load')}</p>
+            </>
+          }
+          action={{
+            label: localize('com_ui_retry'),
+            onClick: () => {
               truths.refetch();
               corpus.refetch();
-            }}
-          >
-            {localize('com_ui_retry')}
-          </Button>
-        }
-      />
+            },
+          }}
+        />
+      </div>
     );
   }
 

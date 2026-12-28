@@ -12,6 +12,9 @@ let mockConfig: Record<string, unknown> = {};
 let mockAccessStatus: number | null = null;
 jest.mock('~/data-provider', () => ({
   useGetEndpointsQuery: () => ({ data: {} }),
+  /** The schematic (EDA) panel is off in these specs; its lookups return nothing. */
+  useTarsEdaAgentsQuery: () => ({ data: undefined }),
+  useTarsDomainsQuery: () => ({ data: undefined }),
   /** The server grants whoever the client asks for, so the link shows what the client asks. */
   useInsightsAccessQuery: (_userId: string, config?: { enabled?: boolean }) =>
     mockAccessStatus != null
