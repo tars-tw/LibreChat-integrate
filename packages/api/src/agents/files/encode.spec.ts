@@ -1,4 +1,4 @@
-import { FileContext, FileSources, ImageDetail } from 'librechat-data-provider';
+import { FileContext, FileSources, ImageDetail, getCustomFileType } from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { RunFileEncodingAgent, RunFileMessageEncoderDeps } from './encode';
 import type { ServerRequest } from '~/types';
@@ -219,6 +219,39 @@ describe('createRunFileMessageEncoder', () => {
     );
     expect(harness.encodeDocuments).not.toHaveBeenCalled();
     expect(csv.llmDeliveryPath).toBe('none');
+  });
+
+  it('sends a child that runs code only the opening of an admin-defined format', async () => {
+    const rows = Array.from({ length: 500 }, (_, i) => `${i}.0 0.9 -12.5`).join('\n');
+    const s2p: TFile = {
+      ...pdf,
+      file_id: 'input-s2p',
+      filename: 'filter.s2p',
+      filepath: '/files/filter.s2p',
+      type: getCustomFileType('s2p'),
+      text: rows,
+      llmDeliveryPath: 'none',
+      metadata: { destinationChosen: false },
+    };
+    const harness = setup({
+      agents: {
+        runsCode: { provider: 'openAI', fileConsumers: { executeCode: true, fileSearch: false } },
+        noReader: { provider: 'openAI', fileConsumers: { executeCode: false, fileSearch: false } },
+      },
+      fileConfig: { extensions: { s2p: { parse: true } }, extensionPreviewTokens: 200 },
+    });
+
+    const [runsCode, noReader] = await Promise.all([
+      harness.encode([s2p], 'runsCode'),
+      harness.encode([s2p], 'noReader'),
+    ]);
+
+    const excerpt = JSON.stringify(runsCode[0].content);
+    expect(excerpt).toContain('[Excerpt: only the first');
+    expect(excerpt).not.toContain('499.0 0.9');
+    const whole = JSON.stringify(noReader[0].content);
+    expect(whole).not.toContain('[Excerpt:');
+    expect(whole).toContain('499.0 0.9');
   });
 
   it('honors an explicit tool destination even when the receiving endpoint supports native files', async () => {

@@ -78,6 +78,7 @@ const mockProcessFileForUpload = jest.fn(
   async (_file: File, _quality?: number, _onProgress?: (progress: number) => void) => _file,
 );
 const mockResizeImageIfNeeded = jest.fn(async (file: File) => ({ file, resized: false }));
+const mockFetchQuery = jest.fn();
 const mockWaitForConfig = jest.fn((): Promise<void> => Promise.resolve());
 const mockLocalize = jest.fn((key: string) => key);
 
@@ -142,6 +143,7 @@ jest.mock('@tanstack/react-query', () => ({
   useQueryClient: jest.fn(() => ({
     getQueryData: jest.fn(),
     refetchQueries: jest.fn(),
+    fetchQuery: mockFetchQuery,
   })),
 }));
 
@@ -275,6 +277,7 @@ describe('useFileHandling', () => {
     mockProcessFileForUpload.mockImplementation(async (file: File) => file);
     mockResizeImageIfNeeded.mockImplementation(async (file: File) => ({ file, resized: false }));
     mockWaitForConfig.mockResolvedValue(undefined);
+    mockFetchQuery.mockReset().mockRejectedValue(new Error('offline'));
     mockConversation = {};
     mockAgentsMap = {};
     mockEndpointsConfig = undefined;
@@ -867,6 +870,56 @@ describe('useFileHandling', () => {
       } finally {
         jest.useRealTimers();
       }
+    });
+
+    describe('with a format an admin added', () => {
+      const fileConfigWith = (extensions: Record<string, { parse: boolean }>) => ({
+        endpoints: { default: { supportedMimeTypes: ['^text/plain$'] } },
+        extensions,
+      });
+      const upload = async (...names: string[]) => {
+        mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+        const useFileHandling = await loadHook();
+        const { result } = renderHook(() => useFileHandling());
+        await act(async () => {
+          await result.current.handleFiles(names.map((name) => makeSizedFile(name, '', 1024)));
+        });
+      };
+
+      it('uploads it without asking the server again when this page knows the rule', async () => {
+        mockFileConfig = mergeFileConfig(fileConfigWith({ s2p: { parse: true } }));
+        await upload('filter.s2p');
+
+        expect(mockMutate).toHaveBeenCalledTimes(1);
+        expect(mockFetchQuery).not.toHaveBeenCalled();
+      });
+
+      it('looks an unknown format up once, so a rule added after the page opened applies', async () => {
+        mockFileConfig = mergeFileConfig(fileConfigWith({}));
+        mockFetchQuery.mockResolvedValue(fileConfigWith({ s2p: { parse: true } }));
+        await upload('filter.s2p', 'amplifier.s2p');
+
+        expect(mockMutate).toHaveBeenCalledTimes(2);
+        expect(mockFetchQuery).toHaveBeenCalledTimes(1);
+      });
+
+      it('refuses it when the server has no rule either, or cannot answer', async () => {
+        mockFileConfig = mergeFileConfig(fileConfigWith({}));
+        mockFetchQuery.mockResolvedValueOnce(fileConfigWith({}));
+        await upload('filter.s2p');
+        await upload('filter.s2p');
+
+        expect(mockFetchQuery).toHaveBeenCalledTimes(2);
+        expect(mockMutate).not.toHaveBeenCalled();
+      });
+
+      it('never looks up a format no rule could allow', async () => {
+        mockFileConfig = mergeFileConfig(fileConfigWith({}));
+        await upload('setup.exe');
+
+        expect(mockFetchQuery).not.toHaveBeenCalled();
+        expect(mockMutate).not.toHaveBeenCalled();
+      });
     });
 
     it('rejects the whole batch when nothing in it has a supported type', async () => {

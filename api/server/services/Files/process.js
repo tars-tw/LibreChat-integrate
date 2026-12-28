@@ -9,6 +9,8 @@ const {
   EToolResources,
   mergeCodeEnvRef,
   mergeFileConfig,
+  acceptsFileType,
+  isCustomFileType,
   AgentCapabilities,
   checkOpenAIStorage,
   removeNullishValues,
@@ -38,6 +40,7 @@ const {
   getFileExtractionLogDetails,
   getUploadExtractedTextPlan,
   resolveUploadFallback,
+  requireSniffedText,
   UPLOAD_EXTRACTED_TEXT_PLANS,
   MAX_STORED_EXTRACTED_TEXT_BYTES,
   inspectContent,
@@ -797,6 +800,15 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       sendUploadSuccess(res, sseStream, 'Agent file uploaded and processed successfully', result);
     };
 
+    if (isCustomFileType(file.mimetype)) {
+      const { extensions } = mergeFileConfig(appConfig.fileConfig);
+      const { text } = await extractInspectableFileText({
+        filters: appConfig?.filters,
+        extract: () => requireSniffedText(file, extensions),
+      });
+      return await createTextFile({ text });
+    }
+
     const fileConfig = mergeFileConfig(appConfig.fileConfig);
     const extractedTextPlan = getUploadExtractedTextPlan({
       endpoint: metadata.endpoint,
@@ -927,6 +939,7 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
     destinationChosen: uploadChoiceMetadata.destinationChosen,
     isMessageAttachment: messageAttachment,
     endpointConfig,
+    extensionRules: fileConfig.extensions,
     filters: appConfig?.filters,
   });
 
@@ -1319,12 +1332,7 @@ function filterFile({ req, image, isAvatar, endpoint: endpointOverride }) {
     );
   }
 
-  const isSupportedMimeType = fileConfig.checkType(
-    file.mimetype,
-    endpointFileConfig.supportedMimeTypes,
-  );
-
-  if (!isSupportedMimeType) {
+  if (!acceptsFileType(file.mimetype, endpointFileConfig)) {
     throw new Error('Unsupported file type');
   }
 

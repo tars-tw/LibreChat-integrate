@@ -2361,6 +2361,23 @@ endpoints:
 # fileConfig:
 #   # Responses file_url requires an exact public HTTPS origin. Omit to disable downloads.
 #   # remoteDocumentOrigins: [https://documents.example.org]
+#   # Upload formats beyond the built-in ones, by extension (lowercase, no dot). Every endpoint
+#   # that takes files accepts them, and code execution always gets the original file.
+#   # parse: true also tries to read the file as text for the model; false never does.
+#   # Admins can add, change and remove these while the server runs, on the
+#   # File Formats tab of /system-config.
+#   # instructions tell the model how code should read the format, while code execution is on.
+#   # Descriptions and instructions are readable by every signed-in user's browser.
+#   extensions:
+#     s2p:
+#       parse: true
+#       description: 'Touchstone 2-port S-parameters'
+#       instructions: 'Read it with scikit-rf: n = skrf.Network(path); n.s_db[:, 1, 0] is S21 in dB.'
+#     s4p:
+#       parse: true
+#       description: 'Touchstone 4-port S-parameters'
+#   # With code execution on, how much of each such file the model reads directly (default: 2000).
+#   extensionPreviewTokens: 2000
 #   skills:
 #     # Bound parallel storage deletes after a failed archive import (default: 8).
 #     # Set to 1 for serial cleanup on storage backends that require it.

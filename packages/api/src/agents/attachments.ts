@@ -15,6 +15,7 @@ import { filterFilesByEndpointRuntimeConfig } from '~/files/filter';
 import { AGENT_ATTACHMENT_LIMIT_EXCEEDED } from './errors';
 import { AttachmentSizeError } from '~/files/encode/utils';
 import { readChatTurnState } from '~/agents/chat/state';
+import { countTurnTextChars } from '~/files/excerpt';
 import { isLongFilesEnabled } from '~/files/budget';
 import { countTokens } from '~/utils/tokenizer';
 import { extractFileContext } from '~/files';
@@ -32,6 +33,7 @@ type AttachmentTelemetryFile = FileWithId & {
   context?: string | null;
   embedded?: boolean | null;
   llmDeliveryPath?: string | null;
+  previewTokens?: number;
   metadata?: (IMongoFile['metadata'] & { pageCount?: number | null }) | null;
 };
 
@@ -276,8 +278,7 @@ export function collectAgentAttachmentStats(
     if (!file) {
       continue;
     }
-    const extractedTextChars =
-      hasModelReadableText(file) && typeof file.text === 'string' ? file.text.length : 0;
+    const extractedTextChars = hasModelReadableText(file) ? countTurnTextChars(file) : 0;
     if (file.file_id && seenFileIds.has(file.file_id)) {
       if (options.countRepeatedExtractedText === true) {
         stats.extractedTextChars += extractedTextChars;

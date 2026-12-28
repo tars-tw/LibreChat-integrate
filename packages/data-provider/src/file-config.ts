@@ -1,6 +1,18 @@
 import { z } from 'zod';
 import type { EndpointFileConfig, FileConfig, RegexLike } from './types/files';
+import type { TFileExtensionRules } from './extensions';
 import type { ResponsesApiRouting } from './types';
+import {
+  isCustomFileType,
+  isValidExtension,
+  getExtensionRule,
+  getFileExtension,
+  getCustomFileType,
+  BLOCKED_EXTENSIONS,
+  fileExtensionRuleSchema,
+  NATIVE_MEDIA_EXTENSIONS,
+  DEFAULT_EXTENSION_PREVIEW_TOKENS,
+} from './extensions';
 import {
   EModelEndpoint,
   isAgentsEndpoint,
@@ -650,6 +662,60 @@ export function inferMimeType(fileName: string, currentType: string): string {
   );
 }
 
+/** Whether an extension already has a type the default upload list accepts. */
+export function isBuiltInExtension(extension: string): boolean {
+  if (NATIVE_MEDIA_EXTENSIONS.has(extension)) {
+    return true;
+  }
+  const type = lookupOwn(codeTypeMapping, extension) ?? lookupOwn(imageTypeMapping, extension);
+  return type != null && supportedMimeTypes.some((pattern) => pattern.test(type));
+}
+
+export type FileExtensionProblem = 'invalid' | 'blocked' | 'builtin';
+
+/** Why an extension cannot have a rule; `null` when it can. Expects a normalized extension. */
+export function getFileExtensionProblem(extension: string): FileExtensionProblem | null {
+  if (!isValidExtension(extension)) {
+    return 'invalid';
+  }
+  if (BLOCKED_EXTENSIONS.has(extension)) {
+    return 'blocked';
+  }
+  return isBuiltInExtension(extension) ? 'builtin' : null;
+}
+
+/**
+ * The type a new upload is judged and stored by: an admin's rule for the extension decides over
+ * whatever was reported. A reported custom type is never taken at its word, since only a rule can
+ * grant one. Without rules this is {@link inferMimeType}.
+ */
+export function inferUploadMimeType(
+  fileName: string,
+  reportedType: string,
+  rules?: TFileExtensionRules,
+): string {
+  const extension = getFileExtension(fileName);
+  if (getExtensionRule(rules, extension)) {
+    return getCustomFileType(extension);
+  }
+  return inferMimeType(fileName, isCustomFileType(reportedType) ? '' : reportedType);
+}
+
+/**
+ * Whether an endpoint takes this type. A custom type is accepted wherever uploads are on: it was
+ * granted by a rule at upload, so files stored before the rule was removed keep working.
+ */
+export function acceptsFileType(
+  type: string,
+  endpointConfig: Pick<EndpointFileConfig, 'disabled' | 'supportedMimeTypes'> | undefined,
+  supportedTypes: RegexLike[] | undefined = endpointConfig?.supportedMimeTypes,
+): boolean {
+  if (isCustomFileType(type)) {
+    return endpointConfig?.disabled !== true;
+  }
+  return (supportedTypes ?? supportedMimeTypes).some((pattern) => pattern.test(type));
+}
+
 export const retrievalMimeTypes = [
   /^(text\/(x-c|x-c\+\+|x-h|html|x-java|markdown|x-php|x-python|x-script\.python|x-ruby|x-tex|plain|vtt|xml))$/,
   /^(application\/(json|pdf|vnd\.openxmlformats-officedocument\.(wordprocessingml\.document|presentationml\.(presentation|template))))$/,
@@ -738,6 +804,7 @@ export const fileConfig = {
     pageChars: DEFAULT_LONG_FILES_PAGE_CHARS,
     searchTimeoutMs: DEFAULT_LONG_FILES_SEARCH_TIMEOUT_MS,
   },
+  extensionPreviewTokens: DEFAULT_EXTENSION_PREVIEW_TOKENS,
   clientImageResize: {
     enabled: false,
     maxWidth: 1900,
@@ -968,6 +1035,22 @@ export const longFilesConfigSchema = z.object({
   searchTimeoutMs: z.number().int().min(100).max(30_000).optional(),
 });
 
+/** Upload formats an admin adds, keyed by extension: lowercase, without the dot. */
+export const fileExtensionRulesSchema = z
+  .record(z.string(), fileExtensionRuleSchema)
+  .superRefine((rules, context) => {
+    for (const extension in rules) {
+      const problem = getFileExtensionProblem(extension);
+      if (problem) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [extension],
+          message: `Extension cannot have a rule: ${problem}`,
+        });
+      }
+    }
+  });
+
 export const fileConfigSchema = z.object({
   /** Deployment-owned HTTPS origins from which the Responses API may read document bodies. */
   remoteDocumentOrigins: z
@@ -1005,6 +1088,9 @@ export const fileConfigSchema = z.object({
   fileContextSizeLimit: z.number().min(0).optional(),
   fileContextCharLimit: z.number().min(0).optional(),
   longFiles: longFilesConfigSchema.optional(),
+  extensions: fileExtensionRulesSchema.optional(),
+  /** Opening excerpt, in tokens, the model gets of such a file while code execution reads it. */
+  extensionPreviewTokens: z.number().int().positive().optional(),
   codeEnvLivenessSafeWindowMs: z.number().min(0).optional(),
   legacySearchProbeTimeoutMs: z.number().min(1).optional(),
   imageGeneration: imageGenerationConfigSchema.optional(),
@@ -1595,6 +1681,18 @@ export function mergeFileConfig(dynamic: DynamicFileConfig | undefined): FileCon
   return merged;
 }
 
+/** Stored overrides are merged without validation, so a rule that is malformed, would hijack a
+ *  built-in format or would let a blocked one in is dropped here as well. */
+function pickUsableExtensionRules(rules: TFileExtensionRules): TFileExtensionRules {
+  return Object.fromEntries(
+    Object.entries(rules).filter(
+      ([extension, rule]) =>
+        getFileExtensionProblem(extension) == null &&
+        fileExtensionRuleSchema.safeParse(rule).success,
+    ),
+  );
+}
+
 function buildMergedFileConfig(dynamic: DynamicFileConfig | undefined): FileConfig {
   const mergedConfig: FileConfig = {
     ...fileConfig,
@@ -1677,6 +1775,14 @@ function buildMergedFileConfig(dynamic: DynamicFileConfig | undefined): FileConf
 
   if (dynamic.longFiles !== undefined) {
     mergedConfig.longFiles = { ...mergedConfig.longFiles, ...dynamic.longFiles };
+  }
+
+  if (dynamic.extensions != null) {
+    mergedConfig.extensions = pickUsableExtensionRules(dynamic.extensions);
+  }
+
+  if (dynamic.extensionPreviewTokens != null && dynamic.extensionPreviewTokens > 0) {
+    mergedConfig.extensionPreviewTokens = dynamic.extensionPreviewTokens;
   }
 
   if (dynamic.skills?.importCleanupConcurrency !== undefined) {

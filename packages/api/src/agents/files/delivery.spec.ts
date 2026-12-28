@@ -1,3 +1,4 @@
+import { getCustomFileType } from 'librechat-data-provider';
 import type { TurnFileConsumers, TurnDeliveryFile } from 'librechat-data-provider';
 import {
   applyTurnDelivery as materializeTurnDelivery,
@@ -429,6 +430,27 @@ describe('resolveScopedTurnAttachments', () => {
         sharedRunAttachmentIds: new Set(),
       }).get('handoff'),
     ).toEqual([]);
+  });
+
+  it('excerpts an admin-defined format only for a receiver that runs code', () => {
+    const custom = { ...file, file_id: 's2p', type: getCustomFileType('s2p') };
+    const previewed = resolveTurnDeliveryRouting({
+      agent: { provider: 'openAI' },
+      config: { fileConfig: { ...config.fileConfig, extensionPreviewTokens: 50 } },
+    });
+    const scoped = resolveScopedTurnAttachments({
+      agents: [
+        { agentId: 'code', agent: { deliveryRouting: previewed, fileConsumers: runsCode } },
+        { agentId: 'plain', agent: { deliveryRouting: previewed, fileConsumers: noReader } },
+      ],
+      sharedConversationAgentIds: ['code', 'plain'],
+      messages: [],
+      requestAttachments: [custom],
+      sharedRunAttachmentIds: new Set(),
+    });
+
+    expect(scoped.get('code')).toEqual([{ ...custom, llmDeliveryPath: 'text', previewTokens: 50 }]);
+    expect(scoped.get('plain')).toEqual([{ ...custom, llmDeliveryPath: 'text' }]);
   });
 
   describe('a file the conversation leaves out', () => {

@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { useLocalize, useHasTarsRouteAccess } from '~/hooks';
-import SysConfigManager from './Manager';
+import SysConfigTabs from './Tabs';
 import TarsPage from '../Page';
 
 /** Full-page pwc_tars system parameter administration (系統參數設定). */
@@ -16,7 +16,7 @@ export default function SysConfigView() {
 
   return (
     <TarsPage title={localize('com_ui_tars_sys_config')}>
-      <SysConfigManager />
+      <SysConfigTabs />
     </TarsPage>
   );
 }

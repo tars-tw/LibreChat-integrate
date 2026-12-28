@@ -188,6 +188,7 @@ import { applyIntentLabels, sanitizeIntentLabels } from './intent';
 import { prepareQueuedCodeFileContext } from '~/files/code/queued';
 import { ContextPartKeys, contributeContext } from './systemParts';
 import { registerArtifactTools } from '~/exhibit/tools/register';
+import { addFileFormatInstructions } from '~/files/code/formats';
 import { ContentFilterError } from '../middleware/contentFilter';
 import { resolveToolRoleGrants } from '~/tools/rolePermissions';
 import { dropDisabledTarsDirectTools } from '~/tars/mcp/access';
@@ -3654,6 +3655,7 @@ export async function initializeAgent(
   reduceVertexToolSchemas(initializedAgent);
   prepareQueuedCodeFileContext(initializedAgent, [initializedAgent], user?.id);
   const queuedSearchContext = prepareQueuedFileSearchContext(initializedAgent);
+  addFileFormatInstructions(initializedAgent);
   /** TARS: the recalled memory under `filters.memories`; a refused one is dropped, not the turn. */
   enforceTarsMemoryPolicy(initializedAgent, (memories) =>
     assertModelBoundContent({ filters: appConfig?.filters, memories }),

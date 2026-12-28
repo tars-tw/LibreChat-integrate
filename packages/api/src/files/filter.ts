@@ -1,8 +1,8 @@
 import {
   FileSources,
   getEndpointFileConfig,
+  acceptsFileType,
   mergeFileConfig,
-  fileConfig,
 } from 'librechat-data-provider';
 import type { RegexLike, TFile } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
@@ -17,7 +17,7 @@ function isMimeTypeSupported(mimeType: string, supportedMimeTypes?: RegexLike[])
   if (!supportedMimeTypes || supportedMimeTypes.length === 0) {
     return true;
   }
-  return fileConfig.checkType(mimeType, supportedMimeTypes);
+  return acceptsFileType(mimeType, { supportedMimeTypes });
 }
 
 type EndpointPolicyFile = Pick<TFile, 'bytes' | 'type'> & {

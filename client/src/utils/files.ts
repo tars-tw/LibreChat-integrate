@@ -6,13 +6,18 @@ import {
   megabyte,
   Providers,
   QueryKeys,
-  inferMimeType,
+  acceptsFileType,
+  getExtensionRule,
+  isCustomFileType,
   EToolResources,
   EModelEndpoint,
   retrievalMimeTypes,
+  inferUploadMimeType,
   isEphemeralAgentId,
   isBedrockDocumentType,
   isExplicitMimeConfig,
+  canToolResourceConsume,
+  getCustomFileExtension,
   codeInterpreterMimeTypes,
   isDocumentSupportedProvider,
   fileConfig as defaultFileConfig,
@@ -243,6 +248,26 @@ const getMimeTypesToCheck = ({
   return supportedMimeTypes;
 };
 
+/** Whether an upload of this type may go where it is headed. An admin-defined format is on no
+ * allowlist: the endpoint takes it unless its files are off, and a chosen tool must read it. */
+const acceptsUploadType = (
+  type: string,
+  {
+    toolResource,
+    mimeTypesToCheck,
+    endpointFileConfig,
+  }: {
+    toolResource?: string;
+    mimeTypesToCheck?: RegexLike[];
+    endpointFileConfig: EndpointFileConfig;
+  },
+): boolean => {
+  if (isCustomFileType(type) && toolResource && !canToolResourceConsume(toolResource, type)) {
+    return false;
+  }
+  return acceptsFileType(type, endpointFileConfig, mimeTypesToCheck);
+};
+
 export const validateFileSizes = ({
   files,
   fileList,
@@ -352,8 +377,11 @@ export const partitionUploads = ({
 
   for (let i = 0; i < fileList.length; i++) {
     const file = fileList[i];
-    const fileType = inferMimeType(file.name, file.type);
-    if (!fileType || !checkType(fileType, mimeTypesToCheck)) {
+    const fileType = inferUploadMimeType(file.name, file.type, fileConfig?.extensions);
+    if (
+      !fileType ||
+      !acceptsUploadType(fileType, { toolResource, mimeTypesToCheck, endpointFileConfig })
+    ) {
       skipped.push({ index: i, file, reason: 'unsupportedType' });
       continue;
     }
@@ -456,7 +484,11 @@ export const validateFiles = ({
 
   for (let i = 0; i < fileList.length; i++) {
     let originalFile = fileList[i];
-    const fileType = inferMimeType(originalFile.name, originalFile.type);
+    const fileType = inferUploadMimeType(
+      originalFile.name,
+      originalFile.type,
+      fileConfig?.extensions,
+    );
 
     // Check if the file type is still empty after the extension check
     if (!fileType) {
@@ -471,7 +503,9 @@ export const validateFiles = ({
       fileList[i] = newFile;
     }
 
-    if (!checkType(originalFile.type, mimeTypesToCheck)) {
+    if (
+      !acceptsUploadType(originalFile.type, { toolResource, mimeTypesToCheck, endpointFileConfig })
+    ) {
       setError('com_error_files_unsupported_type', { 0: originalFile.type });
       return false;
     }
@@ -506,6 +540,9 @@ export type UploadOptionContext = {
 };
 
 const isProviderAttachType = (type: string, ctx: UploadOptionContext): boolean => {
+  if (isCustomFileType(type)) {
+    return false;
+  }
   let currentProvider = (ctx.provider || ctx.endpoint) ?? '';
   if (currentProvider.toLowerCase() === Providers.OPENROUTER) {
     currentProvider = Providers.OPENROUTER;
@@ -545,12 +582,16 @@ const isProviderAttachType = (type: string, ctx: UploadOptionContext): boolean =
   return type.startsWith('image/');
 };
 
-const isContextType = (type: string, fileConfig: FileConfig | null): boolean =>
-  checkType(type, [
+const isContextType = (type: string, fileConfig: FileConfig | null): boolean => {
+  if (isCustomFileType(type)) {
+    return getExtensionRule(fileConfig?.extensions, getCustomFileExtension(type))?.parse === true;
+  }
+  return checkType(type, [
     ...(fileConfig?.text?.supportedMimeTypes || []),
     ...(fileConfig?.ocr?.supportedMimeTypes || []),
     ...(fileConfig?.stt?.supportedMimeTypes || []),
   ]);
+};
 
 /**
  * Which tool destinations an upload may be routed to, before the files
@@ -606,7 +647,9 @@ export const getViableUploadOptions = (
   if (fileList.length === 0) {
     return [];
   }
-  const types = fileList.map((file) => inferMimeType(file.name, file.type));
+  const types = fileList.map((file) =>
+    inferUploadMimeType(file.name, file.type, ctx.fileConfig?.extensions),
+  );
   if (types.some((type) => !type)) {
     return [];
   }
@@ -627,7 +670,7 @@ export const getViableUploadOptions = (
   if (
     ctx.codeEnabled &&
     ctx.codeAllowedByAgent &&
-    every((type) => checkType(type, codeInterpreterMimeTypes))
+    every((type) => isCustomFileType(type) || checkType(type, codeInterpreterMimeTypes))
   ) {
     options.push(EToolResources.execute_code);
   }
