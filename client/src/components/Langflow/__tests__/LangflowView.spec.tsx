@@ -1,7 +1,10 @@
 import React from 'react';
+import { RecoilRoot } from 'recoil';
+import { ThemeContext } from '@librechat/client';
 import userEvent from '@testing-library/user-event';
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import LangflowView from '../LangflowView';
+import store from '~/store';
 
 type MockOption = { value?: string; label?: string; divider?: boolean };
 
@@ -72,8 +75,27 @@ jest.mock('@librechat/client', () => {
   };
 });
 
-const signInUrl = (ticket: string) =>
-  `http://localhost:7860/api/v1/tars/sso?ticket=${encodeURIComponent(ticket)}`;
+const LANGFLOW = 'http://localhost:7860';
+
+const signInUrl = (ticket: string, theme = 'light', language = 'zh-Hant') =>
+  `${LANGFLOW}/api/v1/tars/sso?ticket=${encodeURIComponent(ticket)}#tars_theme=${theme}&tars_lang=${language}`;
+
+/** The view on a page showing `theme`, its language seeded as LibreChat's own setting would be. */
+const viewIn = (theme: 'light' | 'dark') => (
+  <ThemeContext.Provider value={{ resolvedMode: theme } as React.ContextType<typeof ThemeContext>}>
+    <LangflowView />
+  </ThemeContext.Provider>
+);
+
+const renderView = ({
+  theme = 'light',
+  lang = 'zh-TW',
+}: { theme?: 'light' | 'dark'; lang?: string } = {}) =>
+  render(viewIn(theme), {
+    wrapper: ({ children }: { children: React.ReactNode }) => (
+      <RecoilRoot initializeState={({ set }) => set(store.lang, lang)}>{children}</RecoilRoot>
+    ),
+  });
 
 describe('LangflowView', () => {
   beforeEach(() => {
@@ -85,7 +107,7 @@ describe('LangflowView', () => {
   it('loads Langflow through its sign-in address with a fresh ticket', () => {
     mockOutcomes = [{ ticket: 'ticket-1' }];
 
-    render(<LangflowView />);
+    renderView();
 
     expect(screen.getByTitle('com_ui_langflow')).toHaveAttribute('src', signInUrl('ticket-1'));
     expect(mockMutate).toHaveBeenCalledWith(undefined);
@@ -94,7 +116,7 @@ describe('LangflowView', () => {
   it('offers no workspace switcher to anyone but an admin', () => {
     mockOutcomes = [{ ticket: 'ticket-1' }];
 
-    render(<LangflowView />);
+    renderView();
 
     expect(screen.queryByLabelText('workspace')).not.toBeInTheDocument();
   });
@@ -103,7 +125,7 @@ describe('LangflowView', () => {
     mockUser = { role: 'ADMIN' };
     mockOutcomes = [{ ticket: 'own' }, { ticket: 'system' }, { ticket: 'own-again' }];
 
-    render(<LangflowView />);
+    renderView();
     const switcher = screen.getByLabelText('workspace');
 
     await userEvent.selectOptions(switcher, 'system');
@@ -119,7 +141,7 @@ describe('LangflowView', () => {
     mockUser = { role: 'ADMIN' };
     mockOutcomes = [{ ticket: 'own' }, { status: 404 }];
 
-    render(<LangflowView />);
+    renderView();
     await userEvent.selectOptions(screen.getByLabelText('workspace'), 'user:u-42');
 
     expect(mockMutate).toHaveBeenLastCalledWith({ type: 'user', tarsId: 'u-42' });
@@ -131,7 +153,7 @@ describe('LangflowView', () => {
   it('explains a missing Workflow grant without offering a retry', () => {
     mockOutcomes = [{ status: 403 }];
 
-    render(<LangflowView />);
+    renderView();
 
     expect(screen.getByRole('alert')).toHaveTextContent('com_ui_langflow_no_access');
     expect(screen.queryByRole('button', { name: 'com_ui_retry' })).not.toBeInTheDocument();
@@ -141,7 +163,7 @@ describe('LangflowView', () => {
   it('points at the administrator while sign-in is not configured', () => {
     mockOutcomes = [{ status: 503 }];
 
-    render(<LangflowView />);
+    renderView();
 
     expect(screen.getByRole('alert')).toHaveTextContent('com_ui_langflow_not_configured');
     expect(screen.queryByRole('button', { name: 'com_ui_retry' })).not.toBeInTheDocument();
@@ -150,7 +172,7 @@ describe('LangflowView', () => {
   it('asks for a new ticket for the same workspace on retry after a transient failure', async () => {
     mockOutcomes = [{ status: 502 }, { ticket: 'ticket-2' }];
 
-    render(<LangflowView />);
+    renderView();
     expect(screen.getByRole('alert')).toHaveTextContent('com_ui_langflow_signin_failed');
 
     await userEvent.click(screen.getByRole('button', { name: 'com_ui_retry' }));
@@ -161,7 +183,7 @@ describe('LangflowView', () => {
 
   it('opens the share dialog when the Workflow iframe asks, and only then', () => {
     mockOutcomes = [{ ticket: 'ticket-1' }];
-    render(<LangflowView />);
+    renderView();
     const frame = screen.getByTitle('com_ui_langflow') as HTMLIFrameElement;
     const projectId = '36caa181-5172-4d37-9eb9-3aced42e82c1';
     const data = { source: 'tars-workflow', type: 'share-project', projectId, projectName: 'P' };
@@ -176,5 +198,39 @@ describe('LangflowView', () => {
 
     post(frame.contentWindow);
     expect(screen.getByTestId('share-dialog')).toHaveTextContent(`${projectId} P`);
+  });
+
+  it("opens Langflow in this page's theme and language", () => {
+    mockOutcomes = [{ ticket: 'ticket-1' }];
+
+    renderView({ theme: 'dark', lang: 'en-US' });
+
+    expect(screen.getByTitle('com_ui_langflow')).toHaveAttribute(
+      'src',
+      signInUrl('ticket-1', 'dark', 'en'),
+    );
+  });
+
+  it('tells the iframe about a change instead of reloading it', () => {
+    mockOutcomes = [{ ticket: 'ticket-1' }];
+    const { rerender } = renderView();
+    const frame = screen.getByTitle('com_ui_langflow') as HTMLIFrameElement;
+    const post = jest.spyOn(frame.contentWindow as Window, 'postMessage').mockImplementation();
+    const message = {
+      source: 'tars-librechat',
+      type: 'appearance',
+      theme: 'dark',
+      language: 'zh-Hant',
+    };
+
+    rerender(viewIn('dark'));
+    expect(post.mock.calls).toEqual([[message, LANGFLOW]]);
+    expect(frame).toHaveAttribute('src', signInUrl('ticket-1'));
+    expect(mockMutate).toHaveBeenCalledTimes(1);
+
+    /** A change made while the iframe was still loading reaches it once it has loaded. */
+    fireEvent.load(frame);
+    expect(post).toHaveBeenLastCalledWith(message, LANGFLOW);
+    expect(post).toHaveBeenCalledTimes(2);
   });
 });

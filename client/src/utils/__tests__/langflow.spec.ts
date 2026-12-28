@@ -4,9 +4,9 @@ const replaceFetch = (impl: jest.Mock) =>
   Object.defineProperty(global, 'fetch', { value: impl, writable: true, configurable: true });
 
 describe('Langflow addresses', () => {
-  it('builds the sign-in address with the ticket encoded', () => {
-    expect(langflowSignInUrl('a.b+c/d')).toBe(
-      'http://localhost:7860/api/v1/tars/sso?ticket=a.b%2Bc%2Fd',
+  it('builds the sign-in address with the ticket encoded and the appearance in the fragment', () => {
+    expect(langflowSignInUrl('a.b+c/d', { theme: 'dark', language: 'zh-Hant' })).toBe(
+      'http://localhost:7860/api/v1/tars/sso?ticket=a.b%2Bc%2Fd#tars_theme=dark&tars_lang=zh-Hant',
     );
   });
 
