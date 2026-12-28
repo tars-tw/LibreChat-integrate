@@ -128,6 +128,7 @@ import type {
   DeadLetterParams,
   DeadLetterPage,
 } from './types/dead';
+import type { TFileExtensionList, TSaveFileExtensionsRequest } from './extensions';
 import type { CodeSetupAttempt, CodeSetupApprovalRequest } from './codeSetup';
 import type { PlaygroundChange, PlaygroundState } from './playground';
 import type { RunGrantView, ConfirmRunGrant } from './types/runGrant';
@@ -2629,6 +2630,16 @@ export const updateTarsSysConfig = (
 ): Promise<{ success: boolean }> => {
   return request.put(endpoints.tarsSysConfigs(), data);
 };
+
+export const getTarsFileExtensions = (): Promise<TFileExtensionList> =>
+  request.get(endpoints.tarsFileExtensions());
+
+export const saveTarsFileExtensions = (
+  data: TSaveFileExtensionsRequest,
+): Promise<TFileExtensionList> => request.put(endpoints.tarsFileExtensions(), data);
+
+export const deleteTarsFileExtension = (extension: string): Promise<TFileExtensionList> =>
+  request.delete(endpoints.tarsFileExtensions(extension));
 
 export const getTarsFileDecryptionConfig = (): Promise<{ data: t.TTarsDecryptSettings }> =>
   request.get(endpoints.tarsFileDecryptionConfig());

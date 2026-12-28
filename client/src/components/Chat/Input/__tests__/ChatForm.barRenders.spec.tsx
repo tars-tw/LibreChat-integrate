@@ -8,20 +8,27 @@ import { useForm } from 'react-hook-form';
 import userEvent from '@testing-library/user-event';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import { BrowserRouter as Router } from 'react-router-dom';
-import { QueryKeys, EModelEndpoint } from 'librechat-data-provider';
 import { act, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import type { TFile, TMessage, TConversation } from 'librechat-data-provider';
+import {
+  QueryKeys,
+  Permissions,
+  SystemRoles,
+  EModelEndpoint,
+  PermissionTypes,
+  getCustomFileType,
+} from 'librechat-data-provider';
+import type { TFile, TRole, TUser, TMessage, TConversation } from 'librechat-data-provider';
 import type { TOptions } from 'i18next';
 import type { TranslationKeys } from '~/hooks/useLocalize';
 import type BarComponent from '../Composer/Bar';
 import type { ChatFormValues } from '~/common';
+import { AuthContext, AuthContextProvider, useAuthContext } from '~/hooks/AuthContext';
 import { createMessageCache } from '~/Providers/ChatHostContext';
 import { ChatContext, ChatFormProvider } from '~/Providers';
 import { startupConfig, stubRequests } from 'test/requests';
 import { replayAtom } from '~/components/Tars/Replay/state';
 import { TargetContext } from '~/Providers/TargetContext';
-import { AuthContextProvider } from '~/hooks/AuthContext';
 import { SteerHostTestProvider } from 'test/steerHost';
 import { startupConfigKey } from '~/data-provider';
 import ChatForm from '../ChatForm';
@@ -199,10 +206,35 @@ function Harness({ conversationId }: { conversationId: string }) {
   );
 }
 
+/** The provider holds no session here, so a test that depends on the user's role supplies one. */
+function WithCodeRole({ children }: { children: React.ReactNode }) {
+  const auth = useAuthContext();
+  const value = useMemo(
+    () => ({
+      ...auth,
+      isAuthenticated: true,
+      user: { role: SystemRoles.USER } as TUser,
+      roles: {
+        [SystemRoles.USER]: {
+          name: SystemRoles.USER,
+          permissions: { [PermissionTypes.RUN_CODE]: { [Permissions.USE]: true } },
+        } as TRole,
+      },
+    }),
+    [auth],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
 function renderComposer({
   conversationId = 'new',
   submitting = false,
-}: { conversationId?: string; submitting?: boolean } = {}) {
+  Session = React.Fragment,
+}: {
+  conversationId?: string;
+  submitting?: boolean;
+  Session?: React.ComponentType<{ children: React.ReactNode }> | typeof React.Fragment;
+} = {}) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false, staleTime: Infinity }, mutations: { retry: false } },
   });
@@ -221,7 +253,9 @@ function renderComposer({
             <AuthContextProvider authConfig={{ loginRedirect: '', test: true }}>
               <DndProvider backend={HTML5Backend}>
                 <main>
-                  <Harness conversationId={conversationId} />
+                  <Session>
+                    <Harness conversationId={conversationId} />
+                  </Session>
                 </main>
               </DndProvider>
             </AuthContextProvider>
@@ -333,6 +367,32 @@ describe('ChatForm action bar', () => {
     expect(screen.queryByTestId('during-run-send-button')).not.toBeInTheDocument();
   }, 20000);
 });
+
+/** Losing the mount leaves a format only code execution can read attached without a word. */
+test('mounts the notice for formats an admin added above the composer', async () => {
+  renderComposer({ Session: WithCodeRole });
+  await screen.findByTestId('text-input');
+  const file_id = 'touchstone';
+  act(() =>
+    getDefaultStore().set(
+      filesFamily(0),
+      new Map([
+        [
+          file_id,
+          {
+            file_id,
+            size: 10,
+            progress: 1,
+            filename: 'filter.s2p',
+            type: getCustomFileType('s2p'),
+            file: new File(['binary'], 'filter.s2p'),
+          },
+        ],
+      ]),
+    ),
+  );
+  expect(await screen.findByText('The model needs it to read filter.s2p.')).toBeInTheDocument();
+}, 20000);
 
 /** Losing the mount drops a replayed turn's switches, files and picks without any error. */
 test('mounts the TARS replay notice above the composer', async () => {

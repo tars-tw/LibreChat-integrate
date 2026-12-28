@@ -107,6 +107,7 @@ import useDictation from '~/hooks/Input/useDictation';
 import useHandsFree from '~/hooks/Input/useHandsFree';
 import { lazyWithRecovery } from '~/lib/assets/lazy';
 import { TarsPromptsButton } from './TarsPrompts';
+import ExtensionNotice from './Files/Extensions';
 import PlaygroundChip from '../Playground/Bar';
 import TextareaHeader from './TextareaHeader';
 import { composerTextareaId } from '~/common';
@@ -881,6 +882,11 @@ const ChatForm = memo(function ChatForm({
               sending={isSubmitting}
             />
           )}
+          <ExtensionNotice
+            files={files}
+            agentId={conversation?.agent_id}
+            conversationId={conversationId}
+          />
           {quotaGuard.exceeded && (
             <div
               role="status"

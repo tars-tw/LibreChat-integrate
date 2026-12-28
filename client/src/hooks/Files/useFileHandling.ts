@@ -9,7 +9,7 @@ import {
   QueryKeys,
   Constants,
   FileSources,
-  inferMimeType,
+  inferUploadMimeType,
   isSvgMimeType,
   EToolResources,
   mergeFileConfig,
@@ -54,6 +54,7 @@ import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import { useDelayedUploadToast } from './useDelayedUploadToast';
 import { useChatContext } from '~/Providers/ChatContext';
 import { importWithRecovery } from '~/lib/assets/lazy';
+import { resolveUploadFileConfig } from './extensions';
 import { captureComposerDraft } from '~/utils/drafts';
 import { isTarsEncryptedImage } from './encrypted';
 import { ephemeralAgentByConvoId } from '~/store';
@@ -1157,7 +1158,11 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
             if (sizesValid) {
               const unsupported = batch.skipped.find(({ reason }) => reason === 'unsupportedType');
               if (unsupported) {
-                const fileType = inferMimeType(unsupported.file.name, unsupported.file.type);
+                const fileType = inferUploadMimeType(
+                  unsupported.file.name,
+                  unsupported.file.type,
+                  currentFileConfig?.extensions,
+                );
                 if (fileType) {
                   setError('com_error_files_unsupported_type', { 0: fileType });
                 } else {
@@ -1296,6 +1301,11 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     try {
       await previousProcessing;
       await configReady;
+      fileConfigRef.current = await resolveUploadFileConfig(
+        queryClient,
+        fileList,
+        fileConfigRef.current,
+      );
       if (lifecycle?.shouldCommit?.() === false) {
         releaseAssignedRecovery();
         setFilesLoading(false);

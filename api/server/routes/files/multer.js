@@ -10,10 +10,10 @@ const {
 const { logger } = require('@librechat/data-schemas');
 const {
   mergeFileConfig,
-  inferMimeType,
+  acceptsFileType,
+  inferUploadMimeType,
   isAgentsEndpoint,
   getEndpointFileConfig,
-  fileConfig: defaultFileConfig,
 } = require('librechat-data-provider');
 const { getAppConfig } = require('~/server/services/Config');
 
@@ -76,8 +76,10 @@ const collectSupportedMimeTypes = (customFileConfig, endpointFileConfig) => {
   return merged;
 };
 
-const normalizeUploadMimeType = (file) => {
-  const mimeType = inferMimeType(file.originalname || '', file.mimetype || '');
+/** Admin-defined formats are read per request, so a rule saved while the server runs applies. */
+const normalizeUploadMimeType = (req, file) => {
+  const { extensions } = mergeFileConfig(req.config?.fileConfig);
+  const mimeType = inferUploadMimeType(file.originalname || '', file.mimetype || '', extensions);
   if (mimeType && file.mimetype !== mimeType) {
     file.mimetype = mimeType;
   }
@@ -99,7 +101,7 @@ const createFileFilter = (customFileConfig, resolveEndpoint) => {
       return cb(createCustomError(400, 'No file provided'), false);
     }
 
-    const mimeType = normalizeUploadMimeType(file);
+    const mimeType = normalizeUploadMimeType(req, file);
 
     if (req.originalUrl.endsWith('/speech/stt') && mimeType.startsWith('audio/')) {
       return cb(null, true);
@@ -123,7 +125,7 @@ const createFileFilter = (customFileConfig, resolveEndpoint) => {
       ? collectSupportedMimeTypes(customFileConfig, endpointFileConfig)
       : endpointFileConfig.supportedMimeTypes;
 
-    if (!defaultFileConfig.checkType(mimeType, supportedMimeTypes)) {
+    if (!acceptsFileType(mimeType, endpointFileConfig, supportedMimeTypes)) {
       return cb(
         createCustomError(415, 'Unsupported file type: ' + (file.mimetype || mimeType)),
         false,

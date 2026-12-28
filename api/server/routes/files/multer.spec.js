@@ -337,6 +337,42 @@ describe('Multer Configuration', () => {
       fileFilter(mockReq, zipFile, cb);
     });
 
+    describe('admin-defined formats', () => {
+      const { mergeFileConfig, getCustomFileType } = require('librechat-data-provider');
+      const s2p = () => ({
+        ...mockFile,
+        originalname: encodeURIComponent('濾波器 v2.S2P'),
+        mimetype: 'application/octet-stream',
+      });
+
+      /** The filter is built once at boot, from a config that knows none of the rules. */
+      const filterWith = (requestFileConfig, file, bootFileConfig = mergeFileConfig()) => {
+        mockReq.config.fileConfig = requestFileConfig;
+        const cb = jest.fn();
+        createFileFilter(bootFileConfig)(mockReq, file, cb);
+        return cb.mock.calls[0];
+      };
+
+      it('accepts one by the rules of the request, under its own type', () => {
+        const file = s2p();
+        expect(filterWith({ extensions: { s2p: { parse: true } } }, file)).toEqual([null, true]);
+        expect(file.mimetype).toBe(getCustomFileType('s2p'));
+      });
+
+      it('refuses it without a rule, even when the browser claims the custom type', () => {
+        expect(filterWith(undefined, s2p())[0]).toMatchObject({ statusCode: 415 });
+        const forged = { ...s2p(), mimetype: getCustomFileType('s2p') };
+        expect(filterWith(undefined, forged)[0]).toMatchObject({ statusCode: 415 });
+      });
+
+      it('refuses it where the endpoint takes no files', () => {
+        mockReq.body.endpoint = 'openAI';
+        const disabled = mergeFileConfig({ endpoints: { openAI: { disabled: true } } });
+        const [error] = filterWith({ extensions: { s2p: { parse: true } } }, s2p(), disabled);
+        expect(error).toMatchObject({ statusCode: 415 });
+      });
+    });
+
     it('uses a server-selected endpoint before multipart fields are parsed', (done) => {
       const { mergeFileConfig } = require('librechat-data-provider');
       const fileFilter = createFileFilter(

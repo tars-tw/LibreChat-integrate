@@ -161,6 +161,23 @@ describe('agent attachment helpers', () => {
     ).toThrow(expect.objectContaining({ limitType: 'bytes' }));
   });
 
+  it('counts an excerpted file by the excerpt, not by its whole text', () => {
+    const file = {
+      ...makeTextFile('s2p', 'filter.s2p', '1.0 0.9 '.repeat(5000)),
+      previewTokens: 10,
+    };
+    const { extractedTextChars } = collectAgentAttachmentStats([file]);
+
+    expect(extractedTextChars).toBeGreaterThan(0);
+    expect(extractedTextChars).toBeLessThan(1000);
+    expect(() =>
+      assertAgentAttachmentLimits({
+        attachments: [file],
+        fileConfig: { fileContextCharLimit: 1000 },
+      }),
+    ).not.toThrow();
+  });
+
   it('counts a transcribed recording by its transcript, not by the original', () => {
     const recording = {
       file_id: 'recording',

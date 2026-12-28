@@ -1,6 +1,11 @@
 /* eslint jest/expect-expect: ["warn", { "assertFunctionNames": ["expect", "refused"] }] */
 import { renderHook } from '@testing-library/react';
-import { FileSources, EModelEndpoint, mergeFileConfig } from 'librechat-data-provider';
+import {
+  FileSources,
+  EModelEndpoint,
+  mergeFileConfig,
+  getCustomFileType,
+} from 'librechat-data-provider';
 import type { TFile } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import useAttachExisting from '../useAttachExisting';
@@ -230,6 +235,11 @@ describe('useAttachExisting', () => {
       const zip = file({ type: 'application/zip' });
       attach(zip);
       refused('com_ui_attach_error_type');
+    });
+
+    it('accepts a format an admin added, which is on no list of types', () => {
+      attach(file({ filename: 'filter.s2p', type: getCustomFileType('s2p') }));
+      expect(mockAddFile).toHaveBeenCalled();
     });
 
     it('refuses when it would put the staged files over the total', () => {

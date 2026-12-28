@@ -1,8 +1,15 @@
 import { logger } from '@librechat/data-schemas';
-import { isNativelyReadableText, documentParserMimeTypes } from 'librechat-data-provider';
+import {
+  isCustomFileType,
+  getExtensionRule,
+  getCustomFileExtension,
+  isNativelyReadableText,
+  documentParserMimeTypes,
+} from 'librechat-data-provider';
 import type {
   FiltersConfig,
   EndpointFileConfig,
+  TFileExtensionRules,
   TDefaultLLMDeliveryPath,
 } from 'librechat-data-provider';
 import type { DecodeTextOptions } from '~/files/decode';
@@ -18,12 +25,14 @@ import { extractFileContent } from '~/protection/adapters/submissions';
 import { SpreadsheetLimitError } from '~/files/documents/workbook';
 import { inspectLargeContent } from '~/protection/runtime';
 import { parseDocument } from '~/files/documents/crud';
-import { EmptyExtractedTextError } from './errors';
+import { inspectContent } from '~/protection/runtime';
+import { readSniffedText } from '~/files/sniff';
 import { parseTextNative } from '~/files/text';
 
 export const UPLOAD_FALLBACK_TEXT_PLANS = {
   documentParser: 'document_parser',
   nativeText: 'native_text',
+  sniffedText: 'sniffed_text',
 } as const;
 
 export type UploadFallbackTextPlan =
@@ -39,6 +48,8 @@ export interface UploadFallbackTextRoute {
   mimeType: string;
   /** The upload endpoint's file config, which opts in through `textFallbackWithoutTools`. */
   endpointConfig?: Pick<EndpointFileConfig, 'textFallbackWithoutTools'>;
+  /** Admin-defined formats (`fileConfig.extensions`), whose `parse` decides for a custom type. */
+  extensionRules?: TFileExtensionRules;
 }
 
 interface ExtractedText {
@@ -55,9 +66,14 @@ export interface UploadFallbackTextExtractors {
     file: Express.Multer.File,
     options?: DecodeTextOptions,
   ) => Promise<ExtractedText>;
+  readSniffedText?: (file: Express.Multer.File) => Promise<ExtractedText>;
 }
 
-const builtInExtractors: UploadFallbackTextExtractors = { parseDocument, parseTextNative };
+const builtInExtractors: UploadFallbackTextExtractors = {
+  parseDocument,
+  parseTextNative,
+  readSniffedText,
+};
 
 /**
  * Which built-in extractor stores text for an upload left to tools, or `null` when none runs.
@@ -69,16 +85,21 @@ const builtInExtractors: UploadFallbackTextExtractors = { parseDocument, parseTe
  * under a tool that reads it still gets text, because a later turn may run without that tool: a
  * handoff agent, or the same agent after its tools or grants change. Only built-in extractors
  * run, so a file meant for a tool never costs a RAG or OCR call.
+ *
+ * An admin-defined format follows its own rule instead of that endpoint setting: with `parse` on,
+ * whatever text the file turns out to hold is stored, and every turn delivers it.
  */
 export function getUploadFallbackTextPlan(
   route: UploadFallbackTextRoute,
 ): UploadFallbackTextPlan | null {
-  if (
-    route.endpointConfig?.textFallbackWithoutTools !== true ||
-    route.deliveryPath !== 'none' ||
-    route.destinationChosen ||
-    !route.isMessageAttachment
-  ) {
+  if (route.deliveryPath !== 'none' || route.destinationChosen || !route.isMessageAttachment) {
+    return null;
+  }
+  if (isCustomFileType(route.mimeType)) {
+    const rule = getExtensionRule(route.extensionRules, getCustomFileExtension(route.mimeType));
+    return rule?.parse === true ? UPLOAD_FALLBACK_TEXT_PLANS.sniffedText : null;
+  }
+  if (route.endpointConfig?.textFallbackWithoutTools !== true) {
     return null;
   }
   const normalizedMime = route.mimeType.split(';', 1)[0].trim().toLowerCase();
@@ -140,6 +161,21 @@ export type ResolveUploadFallbackParams = Omit<UploadFallbackTextRoute, 'mimeTyp
   signal?: AbortSignal;
 };
 
+function runFallbackPlan(
+  plan: UploadFallbackTextPlan,
+  file: Express.Multer.File,
+  req: Pick<TurnCaller, 'config'> | undefined,
+  extractors: UploadFallbackTextExtractors,
+  decodeOptions: DecodeTextOptions,
+): Promise<ExtractedText> {
+  if (plan === UPLOAD_FALLBACK_TEXT_PLANS.sniffedText) {
+    return (extractors.readSniffedText ?? readSniffedText)(file);
+  }
+  return plan === UPLOAD_FALLBACK_TEXT_PLANS.documentParser
+    ? extractors.parseDocument({ file, req })
+    : extractors.parseTextNative(file, decodeOptions);
+}
+
 /**
  * Text a turn without a reading tool can fall back to for this upload, plus a safe warning key
  * when fallback extraction applies but produces no usable text.
@@ -174,6 +210,10 @@ export async function resolveUploadFallback({
       `[resolveUploadFallbackText] No fallback text for ${fileLabel}: ${reason}`,
       errorMetadata,
     );
+    /* An admin-defined format may be binary by design, not a scan that failed to read. */
+    if (plan === UPLOAD_FALLBACK_TEXT_PLANS.sniffedText && reason === 'empty') {
+      return {};
+    }
     return { warning: resolveFallbackWarning(reason, error) };
   };
   try {
@@ -182,10 +222,7 @@ export async function resolveUploadFallback({
     };
     const result = await extractInspectableFileText({
       filters,
-      extract: () =>
-        plan === UPLOAD_FALLBACK_TEXT_PLANS.documentParser
-          ? extractors.parseDocument({ file, req })
-          : extractors.parseTextNative(file, decodeOptions),
+      extract: () => runFallbackPlan(plan, file, req, extractors, decodeOptions),
     });
     const text = result?.text;
     if (!hasUsableExtractedText(text)) {

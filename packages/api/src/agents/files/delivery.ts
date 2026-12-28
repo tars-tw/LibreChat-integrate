@@ -3,6 +3,7 @@ import {
   ContentTypes,
   mergeFileConfig,
   hasModelReadableText,
+  isCustomFileType,
   getEndpointFileConfig,
   resolveUseResponsesApi,
   getCustomEndpointProvider,
@@ -10,11 +11,13 @@ import {
   resolveTurnLLMDeliveryPath,
   hasInferredLLMDeliveryPath,
   resolveUploadLLMDeliveryPath,
+  DEFAULT_EXTENSION_PREVIEW_TOKENS,
 } from 'librechat-data-provider';
 import type {
   TurnDeliveryRouting,
   TurnDeliveryFile,
   TurnFileConsumers,
+  TDefaultLLMDeliveryPath,
 } from 'librechat-data-provider';
 import type { AppConfig } from '@librechat/data-schemas';
 import { collectModelBoundHistoricalFileIdState } from '~/middleware/modelBoundContent';
@@ -61,8 +64,54 @@ export function resolveTurnDeliveryRouting({
   });
 }
 
+/** A record as one turn reads it: `previewTokens` is materialized with the route, never stored. */
+type PreviewedTurnFile = TurnDeliveryFile & { previewTokens?: number };
+
+/**
+ * How much of an admin-defined format the model reads directly. Its text goes to every turn, and a
+ * measurement file can hold millions of tokens, so a turn whose code execution has the complete
+ * file sends the opening alone. Undefined sends the text whole, fitted like any long attachment.
+ */
+function resolvePreviewTokens(
+  file: TurnDeliveryFile,
+  path: TDefaultLLMDeliveryPath | undefined,
+  routing: TurnDeliveryRouting | undefined,
+  consumers: TurnFileConsumers | undefined,
+): number | undefined {
+  if (
+    path !== 'text' ||
+    consumers?.executeCode !== true ||
+    !isCustomFileType(file.metadata?.routingMimeType ?? file.type)
+  ) {
+    return undefined;
+  }
+  return routing?.fileConfig?.extensionPreviewTokens ?? DEFAULT_EXTENSION_PREVIEW_TOKENS;
+}
+
+/** One attachment as an agent's turn receives it: its route, and how much of its text is sent. */
+export function resolveTurnFile<T extends PreviewedTurnFile>(
+  file: T,
+  routing: TurnDeliveryRouting | undefined,
+  consumers: TurnFileConsumers | undefined,
+): T {
+  if (routing == null || !hasInferredLLMDeliveryPath(file)) {
+    return file;
+  }
+  const path = resolveTurnLLMDeliveryPath(routing, file, consumers);
+  const previewTokens = resolvePreviewTokens(file, path, routing, consumers);
+  const sameRoute = path == null || path === file.llmDeliveryPath;
+  if (sameRoute && previewTokens === file.previewTokens) {
+    return file;
+  }
+  return {
+    ...file,
+    ...(!sameRoute && { llmDeliveryPath: path }),
+    ...(previewTokens !== file.previewTokens && { previewTokens }),
+  };
+}
+
 /** A stored record the turn may have received from a user's message rather than from a tool. */
-export type AttachableTurnFile = TurnDeliveryFile & {
+export type AttachableTurnFile = PreviewedTurnFile & {
   file_id?: string;
   context?: string | null;
 };
@@ -113,16 +162,9 @@ export function applyTurnDelivery<T extends AttachableTurnFile>(
   let changed = false;
   const result = files.map((file) => {
     const attached = routeAttachedCodeOutput(file, routing, attachedFileIds);
-    changed ||= attached !== file;
-    if (routing == null || !hasInferredLLMDeliveryPath(attached)) {
-      return attached;
-    }
-    const llmDeliveryPath = resolveTurnLLMDeliveryPath(routing, attached, consumers);
-    if (llmDeliveryPath == null || llmDeliveryPath === attached.llmDeliveryPath) {
-      return attached;
-    }
-    changed = true;
-    return { ...attached, llmDeliveryPath };
+    const resolved = resolveTurnFile(attached, routing, consumers);
+    changed ||= resolved !== file;
+    return resolved;
   });
   return changed ? result : files;
 }
@@ -169,15 +211,25 @@ export function collectAttachedFileIds(
  * A referenced inferred tool file carrying extracted text may have been delivered as fallback.
  * Charge that text conservatively even if fallback was since disabled. Explicit destinations
  * and records predating routing keep their existing accounting; no stored record is changed.
+ * An admin-defined format is charged as the excerpt: text long enough for the difference to
+ * refuse the resume was admitted only because the turn sent no more than that.
  */
-export function applyCheckpointDelivery<T extends TurnDeliveryFile>(files: T[]): T[] {
-  return files.map((file) =>
-    hasInferredLLMDeliveryPath(file) &&
-    file.llmDeliveryPath === 'none' &&
-    hasModelReadableText(file)
-      ? { ...file, llmDeliveryPath: 'text' }
-      : file,
-  );
+export function applyCheckpointDelivery<T extends PreviewedTurnFile>(files: T[]): T[] {
+  return files.map((file) => {
+    if (
+      !hasInferredLLMDeliveryPath(file) ||
+      file.llmDeliveryPath !== 'none' ||
+      !hasModelReadableText(file)
+    ) {
+      return file;
+    }
+    const isCustom = isCustomFileType(file.metadata?.routingMimeType ?? file.type);
+    return {
+      ...file,
+      llmDeliveryPath: 'text',
+      ...(isCustom && { previewTokens: DEFAULT_EXTENSION_PREVIEW_TOKENS }),
+    };
+  });
 }
 
 /**
@@ -190,7 +242,7 @@ export function applyCheckpointDelivery<T extends TurnDeliveryFile>(files: T[]):
  * said here: left out of the replay, it is no longer among the shared prompt files, which is
  * the only other thing that keeps a file from being offered to a receiver as text.
  */
-export function resolveScopedTurnAttachments<T extends TurnDeliveryFile & { file_id: string }>({
+export function resolveScopedTurnAttachments<T extends PreviewedTurnFile & { file_id: string }>({
   agents,
   sharedConversationAgentIds,
   resendFiles,
@@ -241,9 +293,9 @@ export function resolveScopedTurnAttachments<T extends TurnDeliveryFile & { file
     const files = new Map(scoped.map((file) => [file.file_id, file]));
     for (const [fileId, file] of sharedAgents.has(agentId) ? candidates : []) {
       if (files.has(fileId)) continue;
-      const path = resolveTurnLLMDeliveryPath(agent.deliveryRouting, file, agent.fileConsumers);
-      if (path === 'text' && hasModelReadableText(file)) {
-        files.set(fileId, { ...file, llmDeliveryPath: path });
+      const resolved = resolveTurnFile(file, agent.deliveryRouting, agent.fileConsumers);
+      if (resolved.llmDeliveryPath === 'text' && hasModelReadableText(resolved)) {
+        files.set(fileId, resolved);
       }
     }
     result.set(agentId, [...files.values()]);

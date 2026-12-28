@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { Providers } from '@librechat/agents';
-import { EModelEndpoint, FileSources } from 'librechat-data-provider';
+import { EModelEndpoint, FileSources, getCustomFileType } from 'librechat-data-provider';
 import type { IMongoFile } from '@librechat/data-schemas';
 import type { AppConfig } from '@librechat/data-schemas';
 import type { ServerRequest } from '~/types';
@@ -45,6 +45,17 @@ describe('filterFilesByEndpointRuntimeConfig', () => {
 
     expect(delivery).toHaveLength(1);
     expect(deferred).toHaveLength(0);
+  });
+
+  it('keeps an admin-defined format, rule or no rule, unless files are disabled', () => {
+    const file = { ...sizedFile('filter.s2p', 1000), type: getCustomFileType('s2p') } as IMongoFile;
+    const filter = (endpointConfig: object) =>
+      filterFilesByEndpointRuntimeConfig(
+        { fileConfig: { endpoints: { default: endpointConfig } } } as unknown as AppConfig,
+        { files: [file], endpoint: 'default' },
+      );
+    expect(filter({ supportedMimeTypes: ['^image/png$'] })).toEqual([file]);
+    expect(filter({ disabled: true })).toEqual([]);
   });
 
   it('still admits a second set that fits in the remaining allowance', () => {

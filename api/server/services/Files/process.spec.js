@@ -152,6 +152,7 @@ jest.mock('@librechat/api', () => {
     parseText: jest.fn().mockResolvedValue({ text: 'parsed text', bytes: 11 }),
     /** Stores no fallback text unless a test opts in; its own rules are covered in packages/api. */
     resolveUploadFallback: jest.fn(async () => ({})),
+    requireSniffedText: jest.fn(async () => ({ text: 'sniffed text' })),
     MAX_STORED_EXTRACTED_TEXT_BYTES: 15 * 1024 * 1024,
     processAudioFile: jest.fn(),
     extractInspectableFileText: jest.fn(async ({ extract }) => extract()),
@@ -4079,6 +4080,104 @@ describe('fallback text for uploads left to tools', () => {
 
     const successPayload = mockRes.json.mock.calls[0][0];
     expect(successPayload.warning).toBeUndefined();
+  });
+});
+
+describe('admin-defined formats', () => {
+  const { getCustomFileType } = jest.requireActual('librechat-data-provider');
+  const extensions = { s2p: { parse: true } };
+  const mimetype = getCustomFileType('s2p');
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockRes.status.mockReturnThis();
+    mockRes.json.mockReturnValue({});
+    mergeFileConfig.mockReturnValue({ ...makeFileConfig(), extensions });
+    setupStoredFileUpload();
+  });
+
+  const upload = (metadata) => {
+    const req = makeReq({ mimetype, ocrConfig: null });
+    req.body.endpoint = EModelEndpoint.agents;
+    return processAgentFileUpload({ req, res: mockRes, metadata });
+  };
+
+  test('hands a message attachment its rules, to be read by them', async () => {
+    const { createFile } = require('~/models');
+    const { resolveUploadFallback } = require('@librechat/api');
+    resolveUploadFallback.mockResolvedValueOnce({ text: '# GHZ S MA R 50' });
+
+    await upload({ agent_id: 'agent-abc', message_file: 'true', file_id: 'file-uuid-s2p' });
+
+    expect(resolveUploadFallback).toHaveBeenCalledWith(
+      expect.objectContaining({ extensionRules: extensions, deliveryPath: 'none' }),
+    );
+    expect(createFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: mimetype,
+        text: '# GHZ S MA R 50',
+        llmDeliveryPath: 'none',
+      }),
+      true,
+    );
+  });
+
+  test('reads the bytes themselves when saved to an agent as text', async () => {
+    const { createFile } = require('~/models');
+    const { parseText, requireSniffedText } = require('@librechat/api');
+
+    await upload({
+      agent_id: 'agent-abc',
+      tool_resource: EToolResources.context,
+      file_id: 'file-uuid-s2p',
+    });
+
+    expect(requireSniffedText).toHaveBeenCalledWith(
+      expect.objectContaining({ mimetype }),
+      extensions,
+    );
+    expect(parseText).not.toHaveBeenCalled();
+    expect(createFile).toHaveBeenCalledWith(
+      expect.objectContaining({ type: mimetype, text: 'sniffed text', llmDeliveryPath: 'text' }),
+      true,
+    );
+  });
+
+  test('stores nothing when a file saved to an agent as text cannot be read', async () => {
+    const { createFile } = require('~/models');
+    const { requireSniffedText } = require('@librechat/api');
+    requireSniffedText.mockRejectedValueOnce(new Error('Unable to extract text from "a.s2p".'));
+
+    await expect(
+      upload({
+        agent_id: 'agent-abc',
+        tool_resource: EToolResources.context,
+        file_id: 'file-uuid-s2p',
+      }),
+    ).rejects.toThrow('Unable to extract text from "a.s2p".');
+    expect(createFile).not.toHaveBeenCalled();
+  });
+
+  test('passes the endpoint check whatever its allowlist holds', () => {
+    mergeFileConfig.mockReturnValue({
+      ...makeFileConfig(),
+      extensions,
+      endpoints: {
+        default: {
+          fileSizeLimit: 1_000,
+          totalSizeLimit: 1_000,
+          supportedMimeTypes: [/^image\/png$/],
+        },
+      },
+    });
+    const req = {
+      body: { endpoint: EModelEndpoint.agents, file_id: '00000000-0000-4000-8000-000000000000' },
+      config: {},
+    };
+    const check = (type) => () =>
+      filterFile({ req: { ...req, file: { size: 10, mimetype: type, originalname: 'a.s2p' } } });
+    expect(check(mimetype)).not.toThrow();
+    expect(check('application/x-unknown')).toThrow('Unsupported file type');
   });
 });
 

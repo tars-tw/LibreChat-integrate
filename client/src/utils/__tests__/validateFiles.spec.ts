@@ -1,4 +1,9 @@
-import { megabyte, EToolResources, fileConfig as defaultFileConfig } from 'librechat-data-provider';
+import {
+  megabyte,
+  EToolResources,
+  mergeFileConfig,
+  fileConfig as defaultFileConfig,
+} from 'librechat-data-provider';
 import type { EndpointFileConfig, FileConfig } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import { validateFiles, validateFileSizes, partitionUploads } from '../files';
@@ -699,5 +704,58 @@ describe('partitionUploads', () => {
 
     expect(keptIndices).toEqual([0]);
     expect(skipped).toEqual([]);
+  });
+});
+
+describe('formats an admin added', () => {
+  const fileConfig = mergeFileConfig({
+    extensions: { s2p: { parse: true }, s4p: { parse: false } },
+  });
+  const touchstone = () => [makeSizedFile('filter.s2p', '', 1024)];
+  const partition = (
+    fileList: File[],
+    toolResource?: string,
+    overrides: Partial<EndpointFileConfig> = {},
+  ) =>
+    partitionUploads({
+      files: new Map(),
+      fileList,
+      endpointFileConfig: makeEndpointConfig({
+        supportedMimeTypes: [/^image\/png$/],
+        ...overrides,
+      }),
+      fileConfig,
+      toolResource,
+    });
+
+  it.each([undefined, EToolResources.execute_code, EToolResources.context])(
+    'accepts one whatever the endpoint allows, uploaded to %s',
+    (toolResource) => {
+      expect(partition(touchstone(), toolResource).skipped).toEqual([]);
+    },
+  );
+
+  it('refuses one for file search, which cannot index it', () => {
+    expect(partition(touchstone(), EToolResources.file_search).skipped).toEqual([
+      expect.objectContaining({ index: 0, reason: 'unsupportedType' }),
+    ]);
+  });
+
+  it('refuses an extension without a rule', () => {
+    expect(partition([makeSizedFile('filter.s3p', '', 1024)]).keptIndices).toEqual([]);
+  });
+
+  it('passes the full check too, unless the endpoint takes no files', () => {
+    const validate = (disabled: boolean) =>
+      validateFiles({
+        files: new Map(),
+        fileList: touchstone(),
+        setError: jest.fn(),
+        endpointFileConfig: makeEndpointConfig({ disabled }),
+        fileConfig,
+      });
+
+    expect(validate(false)).toBe(true);
+    expect(validate(true)).toBe(false);
   });
 });
