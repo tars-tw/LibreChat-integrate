@@ -5508,6 +5508,7 @@
   "com_ui_tars_domain_status": "Enabled",
   "com_ui_tars_field_help": "About {{field}}",
   "com_ui_tars_file_agent": "File Generator",
+  "com_ui_tars_footer_privacy": "Privacy Policy",
   "com_ui_tars_fs_account": "Account",
   "com_ui_tars_fs_all_protocols": "All protocols",
   "com_ui_tars_fs_allowed_kbs_hint": "Only the knowledge bases granted here may import files from this document group.",
