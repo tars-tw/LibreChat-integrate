@@ -66,27 +66,40 @@ jest.mock('~/data-provider', () => ({
   useGetStartupConfig: () => mockUseGetStartupConfig(),
 }));
 
-/** Stands in for the directory picker: one button adds the queued picks, one only checks them. */
+/** Stands in for the directory picker: one button adds the queued picks, one only checks them,
+ *  and like the real one it drops checked picks once the host lists them. */
 jest.mock('../PeoplePicker/DirectoryPeoplePicker', () => ({
   __esModule: true,
-  default: ({
+  default: function MockPicker({
     onAddPeople,
     onPendingChange,
+    excludeIds = [],
     allowSelectAllUsers,
   }: {
     onAddPeople: (people: TPrincipal[]) => void;
     onPendingChange?: (people: TPrincipal[]) => void;
+    excludeIds?: (string | undefined)[];
     allowSelectAllUsers?: boolean;
-  }) => (
-    <div data-testid="directory-people-picker" data-select-all={String(allowSelectAllUsers)}>
-      <button type="button" data-testid="add-picks" onClick={() => onAddPeople(mockPicked)} />
-      <button
-        type="button"
-        data-testid="check-picks"
-        onClick={() => onPendingChange?.(mockPicked)}
-      />
-    </div>
-  ),
+  }) {
+    const listed =
+      mockPicked.length > 0 && mockPicked.every((pick) => excludeIds.includes(pick.idOnTheSource));
+    const { useEffect } = jest.requireActual<typeof React>('react');
+    useEffect(() => {
+      if (listed) {
+        onPendingChange?.([]);
+      }
+    }, [listed, onPendingChange]);
+    return (
+      <div data-testid="directory-people-picker" data-select-all={String(allowSelectAllUsers)}>
+        <button type="button" data-testid="add-picks" onClick={() => onAddPeople(mockPicked)} />
+        <button
+          type="button"
+          data-testid="check-picks"
+          onClick={() => onPendingChange?.(mockPicked)}
+        />
+      </div>
+    );
+  },
 }));
 
 jest.mock('../PeoplePicker/UnifiedPeopleSearch', () => ({
@@ -99,10 +112,23 @@ jest.mock('../PublicSharingToggle', () => ({
 }));
 jest.mock('../PeoplePicker', () => ({
   __esModule: true,
-  SelectedPrincipalsList: ({ principles }: { principles: Array<{ name?: string }> }) => (
+  SelectedPrincipalsList: ({
+    principles,
+    onRoleChange,
+  }: {
+    principles: TPrincipal[];
+    onRoleChange?: (key: string, role: string) => void;
+  }) => (
     <ul data-testid="principals-list">
       {principles.map((principal) => (
-        <li key={principal.name}>{principal.name}</li>
+        <li key={principal.name}>
+          {principal.name}
+          <button
+            type="button"
+            data-testid={`promote-${principal.name}`}
+            onClick={() => onRoleChange?.(`${principal.type}-${principal.id}`, 'owner')}
+          />
+        </li>
       ))}
     </ul>
   ),
@@ -307,7 +333,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
       idOnTheSource: 't-boss',
     };
 
-    const openDirectoryDialog = () => {
+    const openDirectoryDialog = (state: Record<string, unknown> = {}) => {
       const mutateAsync = jest.fn().mockResolvedValue({});
       mockUseGetStartupConfig.mockReturnValue({ data: { tarsAuth: true } });
       mockUseResourcePermissionState.mockReturnValue(
@@ -315,6 +341,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
           permissionsData: { principals: [owner], public: false },
           currentShares: [owner],
           updatePermissionsMutation: { isLoading: false, mutateAsync },
+          ...state,
         }),
       );
       renderDialog();
@@ -387,7 +414,8 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
         fireEvent.click(saveButton());
       });
 
-      expect(screen.getByText('Amy')).toBeInTheDocument();
+      /** Once in the refusal, once in the list the pick has joined. */
+      expect(screen.getAllByText('Amy')).toHaveLength(2);
       expect(screen.getByText('com_ui_tars_mcp_share_blocked')).toBeInTheDocument();
       expect(mockShowToast).toHaveBeenCalledWith(
         expect.objectContaining({ message: 'com_ui_tars_mcp_share_blocked', status: 'error' }),
@@ -397,6 +425,68 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
       fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
 
       expect(screen.queryByText('com_ui_tars_mcp_share_blocked')).not.toBeInTheDocument();
+    });
+
+    const refusedFor = (idOnTheSource: string, name: string) => ({
+      response: {
+        data: {
+          code: TARS_MCP_SHARE_BLOCKED,
+          blocked: [{ principal_type: 'user', idOnTheSource, name, servers: [] }],
+        },
+      },
+    });
+    const leaveOut = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'com_ui_tars_mcp_share_remove_blocked' }));
+    const save = () =>
+      act(async () => {
+        fireEvent.click(saveButton());
+      });
+
+    it.each(['check-picks', 'add-picks'])(
+      'leaves the refused people out and shares with the rest (%s)',
+      async (pick) => {
+        const mutateAsync = openDirectoryDialog();
+        mutateAsync.mockRejectedValueOnce(refusedFor('t-amy', 'Amy'));
+
+        fireEvent.click(screen.getByTestId(pick));
+        await save();
+        leaveOut();
+
+        expect(screen.queryByText('com_ui_tars_mcp_share_blocked')).not.toBeInTheDocument();
+        await save();
+        expect(mutateAsync.mock.calls[1][0].data).toEqual({
+          updated: [expect.objectContaining({ idOnTheSource: 't-boss', accessRoleId: 'viewer' })],
+          removed: [],
+        });
+      },
+    );
+
+    it('keeps the saved access of a refused person who was already shared with', async () => {
+      const amy = {
+        type: PrincipalType.USER,
+        id: 'local-amy',
+        idOnTheSource: 't-amy',
+        name: 'Amy',
+        accessRoleId: 'editor',
+      };
+      mockPicked = [boss];
+      const mutateAsync = openDirectoryDialog({
+        permissionsData: { principals: [owner, amy], public: false },
+        currentShares: [owner, amy],
+      });
+      mutateAsync.mockRejectedValueOnce(refusedFor('t-amy', 'Amy'));
+
+      fireEvent.click(screen.getByTestId('add-picks'));
+      fireEvent.click(screen.getByTestId('promote-Amy'));
+      await save();
+      expect(mutateAsync.mock.calls[0][0].data.updated).toHaveLength(2);
+      leaveOut();
+      await save();
+
+      expect(mutateAsync.mock.calls[1][0].data).toEqual({
+        updated: [expect.objectContaining({ idOnTheSource: 't-boss' })],
+        removed: [],
+      });
     });
 
     it('drops the checked picks when the dialog is closed without saving', async () => {

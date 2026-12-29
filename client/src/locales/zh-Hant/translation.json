@@ -5286,6 +5286,7 @@
   "com_ui_tars_mcp_share_gap_workflow": "Workflow 專案 {{names}}（未分享）",
   "com_ui_tars_mcp_share_gap_workflow_permission": "Workflow 專案 {{names}}（沒有 Workflow 權限）",
   "com_ui_tars_mcp_share_public_blocked": "有綁定 MCP 工具、知識庫或別人 Workflow 專案的 Agent 不能與所有人分享。",
+  "com_ui_tars_mcp_share_remove_blocked": "從這次分享移除（{{0}}）",
   "com_ui_tars_mcp_empty": "尚無 OpenAPI／自訂 API 伺服器。新增一個即可將其端點提供為聊天工具。",
   "com_ui_tars_mcp_type": "類型",
   "com_ui_tars_mcp_type_openapi": "OpenAPI",
