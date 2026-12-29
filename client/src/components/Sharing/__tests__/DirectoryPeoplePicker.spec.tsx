@@ -316,6 +316,94 @@ describe('DirectoryPeoplePicker', () => {
     expect(refetch).toHaveBeenCalled();
   });
 
+  describe('select all users', () => {
+    const selectAll = () => screen.getByTestId('directory-picker-select-all-users');
+
+    it('is offered only where the host allows it', () => {
+      render(<DirectoryPeoplePicker onAddPeople={jest.fn()} />);
+      expect(screen.queryByTestId('directory-picker-select-all-users')).not.toBeInTheDocument();
+    });
+
+    it('picks every user not yet listed, and no groups', () => {
+      const onAddPeople = jest.fn();
+      const onPendingChange = jest.fn();
+      render(
+        <DirectoryPeoplePicker
+          allowSelectAllUsers
+          onAddPeople={onAddPeople}
+          onPendingChange={onPendingChange}
+          excludeIds={['u-alice']}
+        />,
+      );
+      fireEvent.click(selectAll());
+
+      const everyone = [expect.objectContaining({ idOnTheSource: 'u-bob' })];
+      expect(selectAll()).toHaveAttribute('aria-checked', 'true');
+      expect(onPendingChange).toHaveBeenLastCalledWith(everyone);
+
+      fireEvent.click(screen.getByTestId('directory-picker-add'));
+      expect(onAddPeople).toHaveBeenCalledWith(everyone);
+      expect(selectAll()).toHaveAttribute('aria-checked', 'false');
+    });
+
+    it('ignores the search, shows a partial pick, and keeps groups when cleared', () => {
+      render(<DirectoryPeoplePicker allowSelectAllUsers onAddPeople={jest.fn()} />);
+      const input = openList();
+      fireEvent.click(screen.getByRole('option', { name: /Finance/ }));
+      fireEvent.click(screen.getByRole('option', { name: /Alice Chen/ }));
+      expect(selectAll()).toHaveAttribute('aria-checked', 'mixed');
+
+      fireEvent.change(input, { target: { value: 'bob' } });
+      fireEvent.click(selectAll());
+      expect(selectAll()).toHaveAttribute('aria-checked', 'true');
+      expect(screen.getAllByTestId('directory-picker-chip')).toHaveLength(3);
+
+      fireEvent.click(selectAll());
+      const chips = screen.getAllByTestId('directory-picker-chip');
+      expect(chips.map((chip) => chip.textContent)).toEqual(['Finance']);
+    });
+
+    it('is disabled when every user is already listed', () => {
+      render(
+        <DirectoryPeoplePicker
+          allowSelectAllUsers
+          onAddPeople={jest.fn()}
+          excludeIds={['u-alice', 'u-bob']}
+        />,
+      );
+      expect(selectAll()).toBeDisabled();
+    });
+
+    it('reaches users past the row limit while showing only the first tags', () => {
+      const onAddPeople = jest.fn();
+      mockUsePrincipalDirectoryQuery.mockReturnValue({
+        data: {
+          ...directory,
+          users: Array.from({ length: 205 }, (_, index) => ({
+            id: null,
+            type: PrincipalType.USER,
+            name: `User ${index + 1}`,
+            source: 'tars' as const,
+            idOnTheSource: `u-${index + 1}`,
+          })),
+        },
+        isLoading: false,
+        isError: false,
+        isFetching: false,
+        refetch: jest.fn(),
+      });
+      render(<DirectoryPeoplePicker allowSelectAllUsers onAddPeople={onAddPeople} />);
+      fireEvent.click(selectAll());
+
+      expect(screen.getAllByTestId('directory-picker-chip')).toHaveLength(20);
+      expect(screen.getByTestId('directory-picker-more-chips')).toHaveTextContent(
+        'com_ui_share_more_selected:185',
+      );
+      fireEvent.click(screen.getByTestId('directory-picker-add'));
+      expect(onAddPeople.mock.calls[0][0]).toHaveLength(205);
+    });
+  });
+
   describe('two columns', () => {
     const manyUsers = (count: number): PrincipalDirectoryResponse => ({
       ...directory,

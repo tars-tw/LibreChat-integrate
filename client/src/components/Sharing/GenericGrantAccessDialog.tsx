@@ -504,6 +504,7 @@ export default function GenericGrantAccessDialog({
                       <DirectoryPeoplePicker
                         onAddPeople={handleAddFromSearch}
                         onPendingChange={setPendingShares}
+                        allowSelectAllUsers={resourceType === ResourceType.AGENT}
                         excludeIds={allShares.map((s) => s.idOnTheSource)}
                       />
                     )}
