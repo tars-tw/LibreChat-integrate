@@ -79,7 +79,8 @@ import type {
   TTarsSystemSettings,
   TTarsLdapConfigInput,
   TTarsWhitelistUser,
-  TTarsWhitelistAccountsResponse,
+  TTarsProvisionInput,
+  TTarsProvisionResponse,
   TTarsLdapTreeResponse,
   TTarsAdSyncSummary,
   TTarsSyncScheduleInput,
@@ -1474,6 +1475,7 @@ type UserResponse = { user: TTarsUser };
  */
 const invalidateUsers = (queryClient: ReturnType<typeof useQueryClient>) => {
   queryClient.invalidateQueries([QueryKeys.tarsUsers]);
+  queryClient.invalidateQueries([QueryKeys.tarsWhitelistAccounts]);
   queryClient.invalidateQueries([QueryKeys.tarsUserGroups]);
   queryClient.invalidateQueries([QueryKeys.tarsTokenQuotas]);
   invalidateTarsMcpGrants(queryClient);
@@ -1881,10 +1883,12 @@ export const useImportTarsLicenseMutation = (
  * An LDAP change can add, remove or disable pwc_tars accounts and groups, so
  * the user and group listings are refreshed alongside the configurations.
  */
-const invalidateSsoConfigs = (queryClient: ReturnType<typeof useQueryClient>) => {
-  queryClient.invalidateQueries([QueryKeys.tarsSsoConfigs]);
+const invalidateSsoConfigs = (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
+  const configs = queryClient.invalidateQueries([QueryKeys.tarsSsoConfigs]);
+  queryClient.invalidateQueries([QueryKeys.tarsWhitelistAccounts]);
   queryClient.invalidateQueries([QueryKeys.tarsUsers]);
   queryClient.invalidateQueries([QueryKeys.tarsUserGroups]);
+  return configs;
 };
 
 export const useCreateTarsSsoConfigMutation = (
@@ -1900,6 +1904,10 @@ export const useCreateTarsSsoConfigMutation = (
   });
 };
 
+/**
+ * Stays loading until the saved configuration has been read back: the whitelist is rewritten
+ * whole, so an edit started from the old one would undo this save.
+ */
 export const useUpdateTarsSsoConfigMutation = (
   options?: UseMutationOptions<
     { success: boolean },
@@ -1913,9 +1921,9 @@ export const useUpdateTarsSsoConfigMutation = (
       dataService.updateTarsSsoConfig(id, data),
     {
       ...options,
-      onSuccess: (...args) => {
-        invalidateSsoConfigs(queryClient);
+      onSuccess: async (...args) => {
         options?.onSuccess?.(...args);
+        await invalidateSsoConfigs(queryClient);
       },
     },
   );
@@ -1976,10 +1984,26 @@ export const useTarsSsoWhitelistMutation = (
   return useMutation((data) => dataService.getTarsSsoWhitelist(data), options);
 };
 
-export const useTarsSsoWhitelistAccountsMutation = (
-  options?: UseMutationOptions<TTarsWhitelistAccountsResponse, unknown, { users: string[] }>,
-): UseMutationResult<TTarsWhitelistAccountsResponse, unknown, { users: string[] }> => {
-  return useMutation((data) => dataService.getTarsSsoWhitelistAccounts(data), options);
+/** Refetches even after a failure: a timed-out request can still finish in pwc_tars. */
+export const useProvisionTarsAdAccountsMutation = (
+  options?: UseMutationOptions<
+    TTarsProvisionResponse,
+    unknown,
+    { id: string; data: TTarsProvisionInput }
+  >,
+): UseMutationResult<
+  TTarsProvisionResponse,
+  unknown,
+  { id: string; data: TTarsProvisionInput }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation(({ id, data }) => dataService.provisionTarsAdAccounts(id, data), {
+    ...options,
+    onSettled: (...args) => {
+      invalidateUsers(queryClient);
+      options?.onSettled?.(...args);
+    },
+  });
 };
 
 export const useImportTarsAdDataMutation = (

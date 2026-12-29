@@ -43,7 +43,7 @@ export interface TarsAccount {
   login_lock_seconds?: number;
 }
 
-/** Create payload for a pwc_tars account. `email`/`password` are omitted for AD users. */
+/** Create payload for a local pwc_tars account; AD ones go through `provisionTarsAdAccounts`. */
 export interface TarsUserInput {
   username: string;
   email?: string;
@@ -52,7 +52,6 @@ export interface TarsUserInput {
   role_id?: string | number | null;
   user_group_id?: string | null;
   status?: string;
-  is_sso_user?: boolean;
 }
 
 /** Partial update payload — pwc_tars only touches the keys that are present. */
@@ -425,54 +424,6 @@ export async function unlockTarsUserLogin(
     },
   );
   return data.user;
-}
-
-/**
- * The LDAP whitelist configured on the pwc_tars SSO settings (`sso_type_id: 1`),
- * split from its `;`-separated string. Empty when SSO is unconfigured. Names
- * already provisioned as SSO accounts are excluded so the create form only
- * offers people who can still be added — pwc_tars matches an existing account
- * by username or by the local part of its email, case-insensitively.
- */
-export async function fetchTarsAdWhitelist(tarsId: string, baseUrl?: string): Promise<string[]> {
-  const data = await tarsFetch<{ data?: Array<Record<string, unknown>> | Record<string, unknown> }>(
-    '/api/settings/get_sso_settings',
-    { query: { user_id: tarsId, sso_type_id: 1 }, baseUrl },
-  );
-  const raw = data?.data;
-  const configs = Array.isArray(raw) ? raw : [];
-  if (!Array.isArray(raw) && raw) {
-    configs.push(raw);
-  }
-  const config = configs.find(
-    (item) =>
-      (item?.sso_type_id === 1 || item?.sso_type_id === '1') &&
-      typeof item?.ldap_whitelist_users === 'string',
-  );
-  if (!config) {
-    return [];
-  }
-  const whitelist = (config.ldap_whitelist_users as string)
-    .split(';')
-    .map((name) => name.trim())
-    .filter(Boolean);
-  if (whitelist.length === 0) {
-    return whitelist;
-  }
-
-  const users = await fetchTarsUsers(baseUrl).catch(() => [] as TarsAccount[]);
-  const taken = new Set<string>();
-  for (const user of users) {
-    if (!user.is_sso_user) {
-      continue;
-    }
-    taken.add(user.username.toLowerCase());
-    const localPart = (user.email ?? '').split('@')[0];
-    if (localPart) {
-      taken.add(localPart.toLowerCase());
-    }
-  }
-  return whitelist.filter((name) => !taken.has(name.toLowerCase()));
 }
 
 /** The pwc_tars bulk-import template (`.xlsx`), streamed back to the browser. */

@@ -881,6 +881,7 @@ export const tarsSsoTree = () => `${BASE_URL}/api/tars/settings/sso/tree`;
 export const tarsSsoWhitelist = () => `${BASE_URL}/api/tars/settings/sso/whitelist`;
 export const tarsSsoWhitelistAccounts = () =>
   `${BASE_URL}/api/tars/settings/sso/whitelist/accounts`;
+export const tarsSsoProvision = (id: string) => `${tarsSsoConfig(id)}/provision`;
 export const tarsSsoImport = (id: string) => `${tarsSsoConfig(id)}/import`;
 export const tarsSsoSummary = (id: string) => `${tarsSsoConfig(id)}/summary`;
 export const tarsSsoSchedule = (id: string) => `${tarsSsoConfig(id)}/schedule`;
@@ -951,7 +952,6 @@ export const tarsUserGroupsExportLog = () => `${tarsUserGroups()}/export-log`;
 export const tarsUsers = () => `${BASE_URL}/api/tars/users`;
 export const tarsUser = (id: string) => `${BASE_URL}/api/tars/users/${encodeURIComponent(id)}`;
 export const tarsUserPrepareData = () => `${BASE_URL}/api/tars/users/prepare-data`;
-export const tarsUserAdWhitelist = () => `${BASE_URL}/api/tars/users/ad-whitelist`;
 export const tarsUsersBulk = () => `${BASE_URL}/api/tars/users/bulk`;
 export const tarsUsersBulkDelete = () => `${BASE_URL}/api/tars/users/bulk-delete`;
 export const tarsUsersHeartbeat = () => `${BASE_URL}/api/tars/users/heartbeat`;
