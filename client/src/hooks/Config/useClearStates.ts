@@ -17,6 +17,7 @@ import {
 } from '@librechat/chat/react';
 import { siblingIdxFamily, siblingKey } from '~/components/Chat/Messages/Thread/state';
 import { showFilesDialogAtom, filesDialogTriggerAtom } from '~/store/filesDialog';
+import { clearFailedUploads } from '~/hooks/Files/failures';
 import { clearLocalStorage } from '~/utils/localStorage';
 import { activeRunFamily } from '~/hooks/SSE/atoms';
 import store from '~/store';
@@ -53,6 +54,7 @@ export default function useClearStates() {
            composer has visited, not only the panes mounted now: sweep them all
            so none reaches the next session's composer. */
         clearPendingComposerContext(jotaiStore, keptContextKeys);
+        clearFailedUploads(jotaiStore);
 
         for (const key of keys) {
           if (skipFirst === true && key === 0) {

@@ -1,6 +1,7 @@
 import { Spinner, useToastContext } from '@librechat/client';
 import { useTarsMcpDirectToolsQuery, useUpdateTarsMcpDirectToolsMutation } from '~/data-provider';
 import { directToolsFailureKey } from './toolStatus';
+import McpFileFields from './McpFileFields';
 import McpToolRow from './McpToolRow';
 import { useLocalize } from '~/hooks';
 
@@ -49,7 +50,9 @@ export default function McpDirectToolsPanel({ serverId }: { serverId: string }) 
               enabled={tool.is_enabled}
               disabled={update.isLoading}
               onChange={(checked) => toggle(tool.name, checked)}
-            />
+            >
+              <McpFileFields serverId={serverId} toolName={tool.name} fields={tool.file_fields} />
+            </McpToolRow>
           ))}
         </ul>
       )}

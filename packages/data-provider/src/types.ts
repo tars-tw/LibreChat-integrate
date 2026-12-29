@@ -22,7 +22,7 @@ import type {
   CodeWorkspaceOperation,
   CodeWorkspaceSelection,
 } from './code/workspace';
-import type { TTarsRagSelection, TTarsReplayMemory } from './types/tars';
+import type { TTarsFailedUpload, TTarsRagSelection, TTarsReplayMemory } from './types/tars';
 import type { BalanceRefillMode, RefillIntervalUnit } from './balance';
 import type { StatefulCodeEnvironment } from './stateful-code';
 import type { A2AAgentOption, Agent } from './types/agents';
@@ -193,6 +193,8 @@ export type TPayload = Partial<TMessage> &
      * before the LLM turn runs.
      */
     manualSkills?: string[];
+    /** Files the composer could not upload since the last message; see `addTarsFailedUploadsContext`. */
+    tarsFailedUploads?: TTarsFailedUpload[];
     /** Conversation-scoped preference for code tool approval behavior. */
     codeApprovalMode?: CodeApprovalMode;
     /** Immutable conversation choice for attached code execution. */
@@ -278,6 +280,8 @@ export type TSubmission = {
   addedConvo?: TConversation;
   /** Skills the user invoked via the `$` popover for this submission. */
   manualSkills?: string[];
+  /** Files the composer could not upload since the last message. */
+  tarsFailedUploads?: TTarsFailedUpload[];
   /** Conversation-scoped preference for code tool approval behavior. */
   codeApprovalMode?: CodeApprovalMode;
   /** Immutable conversation choice for attached code execution. */

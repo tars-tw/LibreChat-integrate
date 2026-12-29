@@ -1,6 +1,6 @@
 import { logger } from '@librechat/data-schemas';
-import { tarsConfigSchema } from 'librechat-data-provider';
-import type { TTarsWorkflowFilesConfig } from 'librechat-data-provider';
+import { FileSources, tarsConfigSchema } from 'librechat-data-provider';
+import type { TTarsMcpFileInputsConfig, TTarsWorkflowFilesConfig } from 'librechat-data-provider';
 import type { Request, Response } from 'express';
 import type { TarsFileScope } from './sign';
 import { isServableInScope, isWorkflowSpreadsheet, verifyTarsFileSignature } from './sign';
@@ -14,6 +14,8 @@ export interface TarsDownloadableFile {
   filename: string;
   /** Stored size; a workbook over `spreadsheetMaxBytes` is refused to a flow. */
   bytes?: number;
+  /** Where the bytes are; an old text-only upload (`text`) kept none. */
+  source?: string;
 }
 
 /** What a workflow reference may fetch, from `tars.workflowFiles` of the request's config. */
@@ -22,7 +24,9 @@ export interface TarsWorkflowServeOptions {
   spreadsheetMaxBytes: number;
 }
 
-const WORKFLOW_DEFAULTS: TTarsWorkflowFilesConfig = tarsConfigSchema.parse({}).workflowFiles;
+const { workflowFiles: WORKFLOW_DEFAULTS, mcpFileInputs: MCP_DEFAULTS } = tarsConfigSchema.parse(
+  {},
+);
 
 /** `tars.workflowFiles` as the download route applies it, the schema defaults filling gaps. */
 export function tarsWorkflowServeOptions(
@@ -32,6 +36,13 @@ export function tarsWorkflowServeOptions(
     spreadsheets: config?.spreadsheets ?? WORKFLOW_DEFAULTS.spreadsheets,
     spreadsheetMaxBytes: config?.spreadsheetMaxBytes ?? WORKFLOW_DEFAULTS.spreadsheetMaxBytes,
   };
+}
+
+/** The largest attachment an MCP tool's file field may take, from `tars.mcpFileInputs`. */
+export function tarsMcpFileMaxBytes(
+  config: Partial<TTarsMcpFileInputsConfig> | null | undefined,
+): number {
+  return config?.maxBytes ?? MCP_DEFAULTS.maxBytes;
 }
 
 export interface TarsFileParams {
@@ -45,6 +56,8 @@ export interface TarsFileRouteDeps<TFile extends TarsDownloadableFile> {
   openStream: (req: Request<TarsFileParams>, file: TFile) => Promise<NodeJS.ReadableStream>;
   /** The request's `tars.workflowFiles` limits; workbooks stay out when omitted. */
   workflowOptions?: (req: Request<TarsFileParams>) => TarsWorkflowServeOptions;
+  /** The request's `tars.mcpFileInputs.maxBytes`; the schema default when omitted. */
+  mcpMaxBytes?: (req: Request<TarsFileParams>) => number;
 }
 
 const queryString = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -108,7 +121,7 @@ function scopeOf(value: unknown): TarsFileScope | null {
   if (!scope || scope === 'data') {
     return 'data';
   }
-  return scope === 'workflow' ? scope : null;
+  return scope === 'workflow' || scope === 'mcp' ? scope : null;
 }
 
 const LOG_TOKEN = /^[\w.:-]{1,128}$/;
@@ -131,6 +144,7 @@ type ServeOutcome =
   | 'invalid_signature'
   | 'invalid_scope'
   | 'not_found'
+  | 'not_stored'
   | 'type_not_allowed'
   | 'too_large';
 
@@ -139,15 +153,32 @@ const STATUS_BY_OUTCOME: Record<ServeOutcome, number> = {
   invalid_signature: 403,
   invalid_scope: 403,
   not_found: 404,
+  not_stored: 404,
   type_not_allowed: 404,
   too_large: 413,
 };
+
+/** The size a file may have under its scope, or undefined for no limit. */
+function sizeLimitOf(
+  scope: TarsFileScope,
+  file: TarsDownloadableFile,
+  options: TarsWorkflowServeOptions | undefined,
+  mcpMaxBytes: number,
+): number | undefined {
+  if (scope === 'mcp') {
+    return mcpMaxBytes;
+  }
+  return scope === 'workflow' && isWorkflowSpreadsheet(file.filename)
+    ? options?.spreadsheetMaxBytes
+    : undefined;
+}
 
 /** Why a stored file may not go out under `scope`, or null when it may. */
 function refusalOf(
   scope: TarsFileScope,
   file: TarsDownloadableFile | null,
   options: TarsWorkflowServeOptions | undefined,
+  limit: number | undefined,
 ): ServeOutcome | null {
   if (!file) {
     return 'not_found';
@@ -155,22 +186,17 @@ function refusalOf(
   if (!isServableInScope(scope, file.filename, { spreadsheets: options?.spreadsheets })) {
     return 'type_not_allowed';
   }
-  const limit = options?.spreadsheetMaxBytes;
-  if (
-    scope === 'workflow' &&
-    limit != null &&
-    isWorkflowSpreadsheet(file.filename) &&
-    (file.bytes ?? 0) > limit
-  ) {
-    return 'too_large';
+  if (scope === 'mcp' && file.source === FileSources.text) {
+    return 'not_stored';
   }
-  return null;
+  return limit != null && (file.bytes ?? 0) > limit ? 'too_large' : null;
 }
 
 /**
  * Serves one file to a service that holds no LibreChat session: pwc_tars's
  * data tools (csv / xlsx / xls) or a Langflow flow (the attachment types it
- * reads, Excel workbooks unless `tars.workflowFiles.spreadsheets` is off). The
+ * reads, Excel workbooks unless `tars.workflowFiles.spreadsheets` is off), or an
+ * MCP tool's file field (any type, up to `tars.mcpFileInputs.maxBytes`). The
  * signed reference is the whole authorization: it names the file, its owner and
  * its scope, expires within minutes, and the scope decides which file types are
  * ever served. Every request is logged with the file, owner, scope and the tool
@@ -219,11 +245,13 @@ export function createTarsFileHandler<TFile extends TarsDownloadableFile>(
     try {
       const file = await deps.findFile(fileId, userId);
       const options = scope === 'workflow' ? deps.workflowOptions?.(req) : undefined;
-      const refusal = refusalOf(scope, file, options);
+      const mcpMaxBytes = deps.mcpMaxBytes?.(req) ?? MCP_DEFAULTS.maxBytes;
+      const limit = file ? sizeLimitOf(scope, file, options, mcpMaxBytes) : undefined;
+      const refusal = refusalOf(scope, file, options, limit);
       if (refusal || !file) {
         const named = file ? ` name=${logFilename(file.filename)} bytes=${file.bytes ?? '?'}` : '';
-        const limit = refusal === 'too_large' ? ` limit=${options?.spreadsheetMaxBytes}` : '';
-        refuse(refusal ?? 'not_found', `${named}${limit}`);
+        const over = refusal === 'too_large' ? ` limit=${limit}` : '';
+        refuse(refusal ?? 'not_found', `${named}${over}`);
         return;
       }
       const stream = await deps.openStream(req, file);

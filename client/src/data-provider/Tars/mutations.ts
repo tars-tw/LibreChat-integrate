@@ -46,6 +46,7 @@ import type {
   TTarsMcpTool,
   TTarsMcpServer,
   TTarsMcpDirectToolsResponse,
+  TTarsMcpFileFieldsUpdate,
   TTarsMcpSyncResult,
   TTarsMcpToolUpdate,
   TTarsMcpParsedSpec,
@@ -1331,6 +1332,24 @@ export const useUpdateTarsMcpDirectToolsMutation = (
         );
         invalidateTarsMcp(queryClient);
         options?.onSuccess?.(...args);
+      },
+    },
+  );
+};
+
+/** Loading until the tools are read again, so the next change starts from what was saved. */
+export const useUpdateTarsMcpFileFieldsMutation = (
+  serverId: string,
+  options?: Pick<UseMutationOptions<{ success: boolean }, unknown>, 'onError'>,
+): UseMutationResult<{ success: boolean }, unknown, TTarsMcpFileFieldsUpdate> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    (data: TTarsMcpFileFieldsUpdate) => dataService.updateTarsMcpFileFields(serverId, data),
+    {
+      onError: (error) => options?.onError?.(error, undefined, undefined),
+      onSuccess: async () => {
+        invalidateTarsMcp(queryClient);
+        await queryClient.invalidateQueries([QueryKeys.tarsMcpServers, serverId]);
       },
     },
   );

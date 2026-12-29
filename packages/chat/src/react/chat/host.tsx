@@ -9,6 +9,7 @@ import type {
   TPendingSteer,
   TEphemeralAgent,
   TEndpointsConfig,
+  TTarsFailedUpload,
   TAgentQueuedTurnReceipt,
 } from 'librechat-data-provider';
 import type { Dispatch, ReactNode, SetStateAction } from 'react';
@@ -109,6 +110,8 @@ export type TurnServices = {
   discardFiles?: (fileIds: string[]) => void;
   /** Forgets the files queued for deletion once the composer is cleared. */
   clearFilesToDelete: () => void;
+  /** TARS: the files the composer could not upload since the last message, handed over once. */
+  takeFailedUploads?: (conversationId: string) => TTarsFailedUpload[];
 };
 
 /** The conversation a pane shows, and the setter that replaces or updates it. */

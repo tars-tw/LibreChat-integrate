@@ -2,6 +2,7 @@ import type {
   TTarsToolSwitch,
   TTarsDatabaseType,
   TTarsFileProtocol,
+  TTarsMcpFileFieldMode,
   TTarsPluginFunctionState,
 } from '../tars';
 import type { SkillsScope, TReasoningOverride } from '../schemas';
@@ -1221,6 +1222,8 @@ export type TTarsMcpTool = {
   description?: string | null;
   input_schema?: Record<string, unknown> | null;
   is_enabled?: boolean;
+  /** The text fields of an `external` server's tool, for an admin to say which take a file. */
+  file_fields?: TTarsMcpFileField[];
 };
 
 /**
@@ -1235,11 +1238,32 @@ export type TTarsMcpDirectToolsStatus =
   | 'timeout'
   | 'error';
 
+/** A string field of an external server's tool, and whether a call may put an attachment in it. */
+export type TTarsMcpFileField = {
+  /** Nested names joined with dots; lists are skipped (`attachments.content`). */
+  path: string;
+  description?: string;
+  /** What the admin set; `auto` goes by the tool's own definition. */
+  mode: TTarsMcpFileFieldMode | 'auto';
+  /** Whether the field takes a file as things stand. */
+  takes_file: boolean;
+};
+
+/**
+ * Changes to one tool's file fields; those left out keep what they have. A list rather than an
+ * object keyed by path, because the server drops request keys that hold a dot.
+ */
+export type TTarsMcpFileFieldsUpdate = {
+  tool_name: string;
+  fields: Pick<TTarsMcpFileField, 'path' | 'mode'>[];
+};
+
 /** One tool of an OIDC server, read off the admin's own connection and opened for everyone. */
 export type TTarsMcpDirectTool = {
   name: string;
   description?: string | null;
   is_enabled: boolean;
+  file_fields?: TTarsMcpFileField[];
 };
 
 export type TTarsMcpDirectToolsResponse = {
@@ -2486,6 +2510,14 @@ export type TTarsReplaySource = {
 
 /** One memory the audited turn was given. */
 export type TTarsReplayMemory = { memory_type: string | null; content: string };
+
+/** A file the composer could not upload, told to the model with the user's next message. */
+export type TTarsFailedUpload = {
+  name: string;
+  bytes?: number;
+  /** Why, in the words the user was shown. */
+  reason: string;
+};
 
 /**
  * Why reading a message's trace or downloading one of its files failed, as the

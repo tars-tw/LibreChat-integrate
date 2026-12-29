@@ -27,6 +27,7 @@ jest.mock('~/data-provider', () => ({
     isError: mockRequestFailed,
   }),
   useUpdateTarsMcpDirectToolsMutation: () => ({ mutate: mockMutate, isLoading: false }),
+  useUpdateTarsMcpFileFieldsMutation: () => ({ mutate: jest.fn(), isLoading: false }),
 }));
 
 const toolSwitch = (name: string) =>
@@ -49,6 +50,20 @@ describe('McpDirectToolsPanel', () => {
     fireEvent.click(toolSwitch('get_user_id'));
 
     expect(mockMutate).toHaveBeenCalledWith(['health', 'get_user_id']);
+  });
+
+  it('offers the file fields of the tools that have a text field', () => {
+    mockTools = [
+      { name: 'health', is_enabled: true, file_fields: [] },
+      {
+        name: 'upload',
+        is_enabled: true,
+        file_fields: [{ path: 'content', mode: 'base64', takes_file: true }],
+      },
+    ];
+    render(<McpDirectToolsPanel serverId="s1" />);
+
+    expect(screen.getAllByRole('button', { name: 'com_ui_tars_mcp_file_fields' })).toHaveLength(1);
   });
 
   it('removes a tool from the allow-list when it is turned off', () => {

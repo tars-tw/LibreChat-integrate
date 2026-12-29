@@ -1,4 +1,5 @@
 import React from 'react';
+import { getDefaultStore } from 'jotai';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import {
   megabyte,
@@ -11,6 +12,7 @@ import {
 import type { TTarsDecryptPolicy } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import { setFileSearchChoice, clearFileSearchChoices } from '~/utils/choices';
+import { clearFailedUploads, takeFailedUploads } from '../failures';
 
 type MockUploadMutationOptions = {
   onSuccess?: (
@@ -345,6 +347,135 @@ describe('useFileHandling', () => {
     });
     expect(mockMutate).toHaveBeenCalledTimes(2);
     consoleLog.mockRestore();
+  });
+
+  describe('files kept for the next message', () => {
+    const take = () =>
+      takeFailedUploads(getDefaultStore(), mockConversation.conversationId as string);
+
+    beforeEach(() => {
+      mockConversation = { conversationId: 'convo-1' };
+      clearFailedUploads(getDefaultStore());
+      jest.spyOn(console, 'log').mockImplementation(() => undefined);
+    });
+
+    it('keeps one the server refused, under its own name, until it is attached', async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+      const pick = () =>
+        act(async () => {
+          await result.current.handleFiles([makeSizedFile('規格書.txt', 'text/plain', 7)]);
+        });
+      await pick();
+      const refused = mockMutate.mock.calls[0][0] as FormData;
+      const error = { response: { status: 413, data: '<html>' } };
+      act(() => mockUploadOptions.onError?.(error, refused));
+      const failure = { name: '規格書.txt', bytes: 7, reason: 'com_error_files_proxy_limit' };
+      expect(take()).toEqual([failure]);
+
+      await pick();
+      act(() => mockUploadOptions.onError?.(error, mockMutate.mock.calls[1][0] as FormData));
+      await pick();
+      const body = mockMutate.mock.calls[2][0] as FormData;
+      act(() =>
+        mockUploadOptions.onSuccess?.(
+          {
+            temp_file_id: body.get('file_id') as string,
+            file_id: 'stored',
+            filepath: '/stored',
+            type: 'text/plain',
+            filename: '規格書.txt',
+            source: 'local',
+            embedded: false,
+          },
+          body,
+        ),
+      );
+      expect(take()).toEqual([]);
+    });
+
+    it('does not forget another conversation failure when a stale upload finishes late', async () => {
+      const useFileHandling = await loadHook();
+      const { result, rerender } = renderHook(() => useFileHandling());
+      await act(async () => {
+        await result.current.handleFiles([makeSizedFile('規格書.txt', 'text/plain', 7)]);
+      });
+      const staleBody = mockMutate.mock.calls[0][0] as FormData;
+
+      mockConversation = { conversationId: 'convo-2' };
+      rerender();
+      await act(async () => {
+        await result.current.handleFiles([makeSizedFile('規格書.txt', 'text/plain', 7)]);
+      });
+      const convo2Body = mockMutate.mock.calls[1][0] as FormData;
+      act(() =>
+        mockUploadOptions.onError?.({ response: { status: 413, data: '<html>' } }, convo2Body),
+      );
+
+      act(() =>
+        mockUploadOptions.onSuccess?.(
+          {
+            temp_file_id: staleBody.get('file_id') as string,
+            file_id: 'stored-stale',
+            filepath: '/stored-stale',
+            type: 'text/plain',
+            filename: '規格書.txt',
+            source: 'local',
+            embedded: false,
+          },
+          staleBody,
+        ),
+      );
+
+      expect(take()).toEqual([
+        { name: '規格書.txt', bytes: 7, reason: 'com_error_files_proxy_limit' },
+      ]);
+    });
+
+    it('keeps the ones refused before the upload, but no duplicate or canceled one', async () => {
+      mockFileConfig = mergeFileConfig({
+        endpoints: { default: { fileSizeLimit: 20, totalSizeLimit: 500 } },
+      });
+      mockValidateFiles.mockImplementation(jest.requireActual('~/utils/files').validateFiles);
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() => useFileHandling());
+      const kept = makeSizedFile('kept.txt', 'text/plain', 1 * megabyte);
+      await act(async () => {
+        await result.current.handleFiles([
+          kept,
+          kept,
+          makeSizedFile('large.txt', 'text/plain', 21 * megabyte),
+          makeSizedFile('setup.exe', 'application/x-msdownload', 1 * megabyte),
+        ]);
+      });
+      act(() =>
+        mockUploadOptions.onError?.(
+          { code: 'ERR_CANCELED' },
+          mockMutate.mock.calls[0][0] as FormData,
+        ),
+      );
+      expect(take().map(({ name, reason }) => [name, reason])).toEqual([
+        ['large.txt', 'com_error_files_skipped_size'],
+        ['setup.exe', 'com_error_files_skipped_type'],
+      ]);
+
+      await act(async () => {
+        await result.current.handleFiles([makeSizedFile('empty.txt', 'text/plain', 0)]);
+      });
+      expect(take()).toEqual([{ name: 'empty.txt', bytes: 0, reason: 'com_error_files_empty' }]);
+    });
+
+    it("keeps none of an agent's own files", async () => {
+      const useFileHandling = await loadHook();
+      const { result } = renderHook(() =>
+        useFileHandling({ fileSetter: jest.fn(), additionalMetadata: { agent_id: 'agent-1' } }),
+      );
+      await act(async () => {
+        await result.current.handleFiles([makeSizedFile('a.txt', 'text/plain', 7)]);
+      });
+      act(() => mockUploadOptions.onError?.({}, mockMutate.mock.calls[0][0] as FormData));
+      expect(take()).toEqual([]);
+    });
   });
 
   it.each([
