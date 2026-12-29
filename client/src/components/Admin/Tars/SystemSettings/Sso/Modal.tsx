@@ -25,6 +25,7 @@ import {
 } from '~/data-provider';
 import {
   LDAP_ATTRIBUTE_PATTERN,
+  GROUP_ATTRIBUTE_LABELS,
   GROUP_ATTRIBUTE_PRESETS,
   isPresetGroupAttribute,
 } from '../helpers';
@@ -310,7 +311,7 @@ export default function SsoConfigModal({
   const groupAttributeOptions = [
     ...GROUP_ATTRIBUTE_PRESETS.map((value) => ({
       value,
-      label: localize(`com_ui_tars_sso_group_attribute_${value}`),
+      label: localize(GROUP_ATTRIBUTE_LABELS[value]),
     })),
     { value: GROUP_ATTRIBUTE_CUSTOM, label: localize('com_ui_tars_sso_group_attribute_custom') },
   ];
