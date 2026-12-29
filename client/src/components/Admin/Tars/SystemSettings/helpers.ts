@@ -1,4 +1,5 @@
 import type { TTarsSsoConfig } from 'librechat-data-provider';
+import type { TranslationKeys } from '~/hooks';
 
 /** The LibreChat-proxied pwc_tars system logo. Cache-busted after every change. */
 export const systemLogoSrc = (version?: number | string): string =>
@@ -26,6 +27,13 @@ export const toScheduleInputValue = (raw: string | null | undefined): string => 
 export const FREQUENCY_UNITS = ['hour', 'day', 'week', 'month'] as const;
 export type FrequencyUnit = (typeof FREQUENCY_UNITS)[number];
 
+export const FREQUENCY_UNIT_LABELS: Record<FrequencyUnit, TranslationKeys> = {
+  hour: 'com_ui_tars_sso_unit_hour',
+  day: 'com_ui_tars_sso_unit_day',
+  week: 'com_ui_tars_sso_unit_week',
+  month: 'com_ui_tars_sso_unit_month',
+};
+
 /** Connection fields pwc_tars needs in the body of its tree / whitelist calls. */
 export const connectionPayload = (config: TTarsSsoConfig) => ({
   ldap_server_address: config.ldap_server_address ?? '',
@@ -43,6 +51,16 @@ export const GROUP_ATTRIBUTE_PRESETS = [
   'title',
   'physicalDeliveryOfficeName',
 ] as const;
+
+export const GROUP_ATTRIBUTE_LABELS: Record<
+  (typeof GROUP_ATTRIBUTE_PRESETS)[number],
+  TranslationKeys
+> = {
+  department: 'com_ui_tars_sso_group_attribute_department',
+  company: 'com_ui_tars_sso_group_attribute_company',
+  title: 'com_ui_tars_sso_group_attribute_title',
+  physicalDeliveryOfficeName: 'com_ui_tars_sso_group_attribute_physicalDeliveryOfficeName',
+};
 
 /** pwc_tars's rule for a group source attribute name (`normalize_ldap_group_attribute`). */
 export const LDAP_ATTRIBUTE_PATTERN = /^[A-Za-z][A-Za-z0-9-]{0,99}$/;
