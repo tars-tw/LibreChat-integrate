@@ -342,7 +342,13 @@ export default function DirectoryPeoplePicker({
                 selected.length === 0 ? localize('com_ui_search_people_placeholder') : undefined
               }
               onKeyDown={(event) => {
-                if (event.key === 'Backspace' && query === '' && selectedKeys.length > 0) {
+                /** Past the tag limit the last pick has no tag, so it would go unseen. */
+                if (
+                  event.key === 'Backspace' &&
+                  query === '' &&
+                  selected.length > 0 &&
+                  selected.length <= CHIP_LIMIT
+                ) {
                   setSelectedKeys((keys) => keys.slice(0, -1));
                 }
                 /** Escape closes the list first, and only an already closed list lets

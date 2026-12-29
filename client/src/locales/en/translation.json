@@ -7209,6 +7209,7 @@
   "com_ui_tars_mcp_share_gap_workflow": "Workflow projects {{names}} (not shared with them)",
   "com_ui_tars_mcp_share_gap_workflow_permission": "Workflow projects {{names}} (no Workflow access)",
   "com_ui_tars_mcp_share_public_blocked": "Agents that use MCP tools, knowledge bases or someone else's Workflow project can't be shared with everyone.",
+  "com_ui_tars_mcp_share_remove_blocked": "Leave them out ({{0}})",
   "com_ui_tars_mcp_empty": "No OpenAPI / custom API servers yet. Add one to expose its endpoints as chat tools.",
   "com_ui_tars_mcp_type": "Type",
   "com_ui_tars_mcp_type_openapi": "OpenAPI",
