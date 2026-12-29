@@ -749,6 +749,15 @@ export const useUploadTarsKnowledgeBaseMutation = (
   });
 };
 
+const invalidateDocuments = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  knowledgeBaseId: string,
+) => {
+  queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBaseDocuments, knowledgeBaseId]);
+  /** The detail page reads documents from the combined dataset list. */
+  invalidateDatasets(queryClient, knowledgeBaseId);
+};
+
 export const useUploadTarsDocumentsMutation = (
   knowledgeBaseId: string,
   options?: UseMutationOptions<Record<string, unknown>, unknown, FormData>,
@@ -759,12 +768,26 @@ export const useUploadTarsDocumentsMutation = (
     {
       ...options,
       onSuccess: (...args) => {
-        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBaseDocuments, knowledgeBaseId]);
-        /** The detail page reads documents from the combined dataset list. */
-        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBaseDatasets, knowledgeBaseId]);
-        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBases]);
+        invalidateDocuments(queryClient, knowledgeBaseId);
         options?.onSuccess?.(...args);
       },
+    },
+  );
+};
+
+/** The same upload for a knowledge base being created, whose id is only known once it exists. */
+export const useUploadTarsSeedFileMutation = (): UseMutationResult<
+  Record<string, unknown>,
+  unknown,
+  { knowledgeBaseId: string; data: FormData }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    ({ knowledgeBaseId, data }: { knowledgeBaseId: string; data: FormData }) =>
+      dataService.uploadTarsKnowledgeBaseDocuments(knowledgeBaseId, data),
+    {
+      onSuccess: (_result, { knowledgeBaseId }) =>
+        invalidateDocuments(queryClient, knowledgeBaseId),
     },
   );
 };
