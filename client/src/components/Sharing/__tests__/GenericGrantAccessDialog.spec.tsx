@@ -72,11 +72,13 @@ jest.mock('../PeoplePicker/DirectoryPeoplePicker', () => ({
   default: ({
     onAddPeople,
     onPendingChange,
+    allowSelectAllUsers,
   }: {
     onAddPeople: (people: TPrincipal[]) => void;
     onPendingChange?: (people: TPrincipal[]) => void;
+    allowSelectAllUsers?: boolean;
   }) => (
-    <div data-testid="directory-people-picker">
+    <div data-testid="directory-people-picker" data-select-all={String(allowSelectAllUsers)}>
       <button type="button" data-testid="add-picks" onClick={() => onAddPeople(mockPicked)} />
       <button
         type="button"
@@ -108,7 +110,7 @@ jest.mock('../PeoplePicker', () => ({
 
 const renderDialog = (
   onGrantAccess?: React.ComponentProps<typeof GenericGrantAccessDialog>['onGrantAccess'],
-  props: { hidePublicSharing?: boolean } = {},
+  props: { hidePublicSharing?: boolean; resourceType?: ResourceType } = {},
 ) =>
   render(
     <GenericGrantAccessDialog
@@ -255,6 +257,22 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     expect(screen.getByTestId('directory-people-picker')).toBeInTheDocument();
     expect(screen.queryByTestId('unified-people-search')).not.toBeInTheDocument();
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [ResourceType.AGENT, 'true'],
+    [ResourceType.PROMPTGROUP, 'false'],
+  ])('offers selecting every user only for agents (%s)', (resourceType, offered) => {
+    mockUseResourcePermissionState.mockReturnValue(baseState());
+    mockUseGetStartupConfig.mockReturnValue({ data: { tarsAuth: true } });
+
+    renderDialog(undefined, { resourceType });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+
+    expect(screen.getByTestId('directory-people-picker')).toHaveAttribute(
+      'data-select-all',
+      offered,
+    );
   });
 
   it('keeps typed search without pwc_tars', () => {
