@@ -12,6 +12,7 @@ import KnowledgeModal from '../Modal';
 
 const mockUpdate = jest.fn();
 const mockUpload = jest.fn();
+const mockSeed = jest.fn();
 const mockSaveChat = jest.fn();
 const mockSaveDownload = jest.fn();
 const mockDownloadQuery: { data?: TTarsDownloadSetting[]; isError: boolean } = { isError: false };
@@ -33,6 +34,7 @@ jest.mock('~/data-provider', () => ({
   useTarsModelOptionsQuery: () => mockModelOptions,
   useUpdateTarsKnowledgeBaseMutation: () => ({ mutateAsync: mockUpdate, isLoading: false }),
   useUploadTarsKnowledgeBaseMutation: () => ({ mutateAsync: mockUpload, isLoading: false }),
+  useUploadTarsSeedFileMutation: () => ({ mutateAsync: mockSeed, isLoading: false }),
   useSaveTarsKnowledgeBaseChatPermissionsMutation: () => ({
     mutateAsync: mockSaveChat,
     isLoading: false,
@@ -191,6 +193,7 @@ beforeEach(() => {
   mockSaveChat.mockResolvedValue({});
   mockSaveDownload.mockResolvedValue({});
   mockUpload.mockResolvedValue({ knowledge_base_id: 'kb-new' });
+  mockSeed.mockResolvedValue({ uploaded_files_info: [{}] });
 });
 
 describe('editing as an admin', () => {
@@ -473,5 +476,119 @@ describe('creating', () => {
     expect(mockShowToast).not.toHaveBeenCalledWith(
       expect.objectContaining({ message: 'com_ui_tars_kb_saved' }),
     );
+  });
+
+  describe('with a seed file', () => {
+    const seed = new File(['hello'], '規範.pdf', { type: 'application/pdf' });
+    const pickSeed = () =>
+      userEvent.upload(screen.getByLabelText('com_ui_tars_kb_seed_file'), seed);
+    const messages = () => mockShowToast.mock.calls.map(([toast]) => toast.message);
+
+    it('creates the base without it, then uploads it with the documents tab defaults', async () => {
+      const { onClose } = renderModal({ knowledgeBase: null });
+
+      await fillName();
+      await userEvent.type(screen.getByLabelText('com_ui_tars_kb_tags'), '人資');
+      await pickSeed();
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect((mockUpload.mock.calls[0][0] as FormData).has('file')).toBe(false);
+      const { knowledgeBaseId, data } = mockSeed.mock.calls[0][0] as {
+        knowledgeBaseId: string;
+        data: FormData;
+      };
+      expect(knowledgeBaseId).toBe('kb-new');
+      expect((data.getAll('files') as File[]).map(({ name }) => name)).toEqual(['規範.pdf']);
+      expect(data.get('processImages')).toBe('true');
+      expect(data.get('tags')).toBe('人資');
+      expect(JSON.parse(data.get('fileSettings') as string)).toEqual({
+        '規範.pdf': { chunkSize: 300, overlap: 50 },
+      });
+      expect(messages()).toEqual(['com_ui_tars_kb_saved']);
+    });
+
+    it('will not create the base while an unsupported file is picked', async () => {
+      renderModal({ knowledgeBase: null });
+      const input = screen.getByLabelText('com_ui_tars_kb_seed_file');
+      const zip = new File(['x'], 'data.zip', { type: 'application/zip' });
+
+      await fillName();
+      await userEvent.upload(input, zip, { applyAccept: false });
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'com_error_files_unsupported_type data.zip',
+      );
+      expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
+
+      await pickSeed();
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeEnabled();
+    });
+
+    it('uploads nothing when none is picked', async () => {
+      const { onClose } = renderModal({ knowledgeBase: null });
+
+      await fillName();
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(mockSeed).not.toHaveBeenCalled();
+    });
+
+    it('uploads nothing when the base could not be created', async () => {
+      mockUpload.mockRejectedValue(new Error('boom'));
+      const { onClose } = renderModal({ knowledgeBase: null });
+
+      await fillName();
+      await pickSeed();
+      await save();
+
+      await waitFor(() => expect(messages()).toEqual(['com_ui_tars_kb_save_failed']));
+      expect(mockSeed).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'the reason pwc_tars gave',
+        () =>
+          mockSeed.mockRejectedValue({ response: { status: 400, data: { error: '缺少模型' } } }),
+        '缺少模型',
+      ],
+      [
+        'no English fallback for a server error',
+        () => mockSeed.mockRejectedValue({ response: { status: 500, data: { error: 'Failed' } } }),
+        'com_ui_tars_admin_error',
+      ],
+      [
+        'a type pwc_tars skipped',
+        () => mockSeed.mockResolvedValue({ uploaded_files_info: [] }),
+        'com_error_files_unsupported_type 規範.pdf',
+      ],
+    ])('says the base was saved without it, with %s', async (_case, fail, reason) => {
+      fail();
+      const { onClose } = renderModal({ knowledgeBase: null });
+
+      await fillName();
+      await pickSeed();
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(messages()).toEqual([`com_ui_tars_kb_seed_file_failed ${reason}`]);
+    });
+
+    it('still uploads it when the chat list fails to save', async () => {
+      mockSaveChat.mockRejectedValue(new Error('boom'));
+      const { onClose } = renderModal({ knowledgeBase: null });
+
+      await fillName();
+      await pick('com_ui_tars_kb_manage_users', 'Bob');
+      await pickSeed();
+      await save();
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(mockSeed).toHaveBeenCalledTimes(1);
+      expect(messages()).not.toContain('com_ui_tars_kb_saved');
+    });
   });
 });
