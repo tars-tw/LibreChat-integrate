@@ -90,7 +90,7 @@ function Footer({
     : 'PwC TARS.ai ' +
       version +
       ' - ' +
-      'All rights reserved. | [Privacy Policy](https://www.pwc.tw/zh/legal-notices/privacy-statement-zh.html)';
+      `All rights reserved. | [${localize('com_ui_tars_footer_privacy')}](https://www.pwc.tw/zh/legal-notices/privacy-statement-zh.html)`;
   const mainContent = configuredFooter ?? genericFooter;
   const mainContentParts = mainContent === '' ? [] : mainContent.split('|');
 
