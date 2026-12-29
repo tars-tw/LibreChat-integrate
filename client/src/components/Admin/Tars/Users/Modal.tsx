@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
 import {
   Input,
   Label,
@@ -13,12 +12,15 @@ import {
 import type { TTarsUser, TTarsUserInput, TTarsUserUpdate } from 'librechat-data-provider';
 import type { RoleOption, GroupOption } from './helpers';
 import {
-  useTarsAdWhitelistQuery,
+  useTarsSsoConfigsQuery,
   useCreateTarsUserMutation,
   useUpdateTarsUserMutation,
+  useProvisionTarsAdAccountsMutation,
 } from '~/data-provider';
 import { ACTIVE, INACTIVE, csvToIds, idsToCsv, isActive, isAdAccount } from './helpers';
+import { isSsoConfigEnabled } from '../SystemSettings/helpers';
 import { RoleSelect, GroupSelect } from './Fields';
+import AdUserPicker from './AdUserPicker';
 import { useLocalize } from '~/hooks';
 
 const USERNAME_PATTERN = /^[a-zA-Z0-9_.]+$/;
@@ -74,22 +76,18 @@ export default function UserModal({
 
   const [form, setForm] = useState<FormState>(() => toFormState(user));
   const [adMode, setAdMode] = useState(false);
-  const [adFilter, setAdFilter] = useState('');
-  const [showAdList, setShowAdList] = useState(false);
+  const [adConfigId, setAdConfigId] = useState('');
   const [showValidationErrors, setShowValidationErrors] = useState(false);
 
   const ldapAvailable = !isEdit && ssoEnabled && LDAP_SSO_TYPES.has(String(ssoType ?? ''));
-  const { data: adUsernames = [], isFetching: adLoading } = useTarsAdWhitelistQuery(
-    adMode && showAdList,
+  const { data: ssoConfigs } = useTarsSsoConfigsQuery({ enabled: adMode });
+  const adConfigs = useMemo(() => (ssoConfigs ?? []).filter(isSsoConfigEnabled), [ssoConfigs]);
+  const adConfig = adConfigs.find(({ id }) => id === adConfigId) ?? adConfigs[0];
+  /** The members of a group imported from AD are AD's to decide, so pwc_tars refuses them here. */
+  const groupOptions = useMemo(
+    () => (adMode ? groups.filter((group) => !group.is_syncbyad) : groups),
+    [adMode, groups],
   );
-
-  const adCandidates = useMemo(() => {
-    const query = adFilter.trim().toLowerCase();
-    if (!query) {
-      return adUsernames;
-    }
-    return adUsernames.filter((name) => name.toLowerCase().includes(query));
-  }, [adUsernames, adFilter]);
 
   const onError = (error: unknown) =>
     showToast({
@@ -113,7 +111,41 @@ export default function UserModal({
     },
     onError,
   });
-  const isSaving = createMutation.isLoading || updateMutation.isLoading;
+  /** AD accounts start with the default role; another one is set once the account exists. */
+  const adRoleMutation = useUpdateTarsUserMutation({
+    onSuccess: () =>
+      showToast({ message: localize('com_ui_tars_users_created'), status: 'success' }),
+    onError: () =>
+      showToast({ message: localize('com_ui_tars_users_ad_role_failed'), status: 'error' }),
+    onSettled: () => onOpenChange(false),
+  });
+  const provisionMutation = useProvisionTarsAdAccountsMutation({
+    onSuccess: ({ results: [result] }) => {
+      if (result.status === 'skipped' || result.status === 'failed') {
+        showToast({ message: result.message, status: 'error' });
+        return;
+      }
+      if (result.status === 'created' && form.roleId !== '' && result.user_id) {
+        adRoleMutation.mutate({ id: result.user_id, data: { role_id: form.roleId } });
+        return;
+      }
+      showToast(
+        result.status === 'created'
+          ? { message: localize('com_ui_tars_users_created'), status: 'success' }
+          : {
+              message:
+                result.message ||
+                localize('com_ui_tars_users_ad_exists', { name: result.username }),
+              status: 'warning',
+            },
+      );
+      onOpenChange(false);
+    },
+    onError,
+  });
+  const isSaving = [createMutation, updateMutation, provisionMutation, adRoleMutation].some(
+    (mutation) => mutation.isLoading,
+  );
 
   const set = <K extends keyof FormState>(key: K, value: FormState[K]) =>
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -138,6 +170,9 @@ export default function UserModal({
   const hasPermissionSource = () => form.roleId !== '' || form.groupIds.size > 0;
 
   const validate = (): boolean => {
+    if (adMode) {
+      return adConfig != null && form.username !== '';
+    }
     if (!hasPermissionSource()) {
       return fail('com_ui_tars_users_role_or_group_required');
     }
@@ -149,9 +184,6 @@ export default function UserModal({
     const username = form.username.trim();
     if (username.length < MIN_USERNAME_LENGTH || !USERNAME_PATTERN.test(username)) {
       return fail('com_ui_tars_users_username_rule');
-    }
-    if (adMode) {
-      return true;
     }
     if (!EMAIL_PATTERN.test(form.email.trim())) {
       return fail('com_ui_tars_users_email_invalid');
@@ -183,27 +215,35 @@ export default function UserModal({
       return;
     }
 
+    if (adMode) {
+      provisionMutation.mutate({
+        id: adConfig.id,
+        data: {
+          usernames: [form.username],
+          add_group_ids: [...form.groupIds],
+          remove_group_ids: [],
+          create_missing: true,
+        },
+      });
+      return;
+    }
+
     const input: TTarsUserInput = {
       username: form.username.trim(),
+      email: form.email.trim(),
+      password: form.password,
       display_name: form.displayName.trim(),
       role_id: form.roleId === '' ? null : form.roleId,
       user_group_id: idsToCsv([...form.groupIds]),
-      status: adMode || form.enabled ? ACTIVE : INACTIVE,
+      status: form.enabled ? ACTIVE : INACTIVE,
     };
-    if (adMode) {
-      input.is_sso_user = true;
-    } else {
-      input.email = form.email.trim();
-      input.password = form.password;
-    }
     createMutation.mutate(input);
   };
 
   const handleAdModeChange = (checked: boolean) => {
     setAdMode(checked);
-    setShowAdList(false);
-    setAdFilter('');
-    setForm((prev) => ({ ...prev, username: '', email: '', password: '' }));
+    setShowValidationErrors(false);
+    setForm(toFormState());
   };
 
   return (
@@ -228,19 +268,32 @@ export default function UserModal({
               </div>
             )}
 
-            <div className="grid gap-4 md:grid-cols-2">
-              <div>
-                <Label htmlFor="tars-user-username">
-                  {localize('com_ui_tars_users_username')}
-                  {!isEdit && !adMode && <span className="text-status-error-strong"> *</span>}
-                </Label>
-                <div className="mt-1 flex gap-2">
+            {adMode ? (
+              <AdUserPicker
+                configs={adConfigs}
+                config={adConfig}
+                username={form.username}
+                invalid={showValidationErrors && form.username === ''}
+                disabled={isSaving}
+                onConfigChange={(id) => {
+                  setAdConfigId(id);
+                  set('username', '');
+                }}
+                onChange={(username) => set('username', username)}
+              />
+            ) : (
+              <div className="grid gap-4 md:grid-cols-2">
+                <div>
+                  <Label htmlFor="tars-user-username">
+                    {localize('com_ui_tars_users_username')}
+                    {!isEdit && <span className="text-status-error-strong"> *</span>}
+                  </Label>
                   <Input
                     id="tars-user-username"
+                    className="mt-1"
                     aria-invalid={
                       showValidationErrors &&
                       !isEdit &&
-                      !adMode &&
                       (form.username.trim().length < MIN_USERNAME_LENGTH ||
                         !USERNAME_PATTERN.test(form.username.trim()))
                     }
@@ -248,124 +301,74 @@ export default function UserModal({
                     disabled={isEdit}
                     onChange={(e) => set('username', e.target.value)}
                   />
-                  {adMode && (
-                    <Button
-                      variant="outline"
-                      aria-label={localize('com_ui_tars_users_ad_search')}
-                      onClick={() => setShowAdList(true)}
-                    >
-                      <Search className="icon-sm" />
-                    </Button>
-                  )}
+                  {showValidationErrors &&
+                    !isEdit &&
+                    (form.username.trim().length < MIN_USERNAME_LENGTH ||
+                      !USERNAME_PATTERN.test(form.username.trim())) && (
+                      <p className="text-status-error-strong mt-1 text-xs">
+                        {localize('com_ui_tars_models_required')}
+                      </p>
+                    )}
                 </div>
-                {showValidationErrors &&
-                  !isEdit &&
-                  !adMode &&
-                  (form.username.trim().length < MIN_USERNAME_LENGTH ||
-                    !USERNAME_PATTERN.test(form.username.trim())) && (
+                <div>
+                  <Label htmlFor="tars-user-display-name">
+                    {localize('com_ui_tars_users_display_name')}
+                  </Label>
+                  <Input
+                    id="tars-user-display-name"
+                    className="mt-1"
+                    value={form.displayName}
+                    onChange={(e) => set('displayName', e.target.value)}
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="tars-user-email">
+                    {localize('com_auth_email')}
+                    {!isAd && <span className="text-status-error-strong"> *</span>}
+                  </Label>
+                  <Input
+                    id="tars-user-email"
+                    type="email"
+                    className="mt-1"
+                    aria-invalid={
+                      showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim())
+                    }
+                    value={form.email}
+                    disabled={isAd}
+                    onChange={(e) => set('email', e.target.value)}
+                  />
+                  {showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim()) && (
                     <p className="text-status-error-strong mt-1 text-xs">
                       {localize('com_ui_tars_models_required')}
                     </p>
                   )}
-              </div>
-              <div>
-                <Label htmlFor="tars-user-display-name">
-                  {localize('com_ui_tars_users_display_name')}
-                </Label>
-                <Input
-                  id="tars-user-display-name"
-                  className="mt-1"
-                  value={form.displayName}
-                  onChange={(e) => set('displayName', e.target.value)}
-                />
-              </div>
-
-              {adMode && showAdList && (
-                <div className="border-border-light rounded-lg border p-3 md:col-span-2">
-                  <Label htmlFor="tars-user-ad-filter">
-                    {localize('com_ui_tars_users_ad_select')}
-                  </Label>
-                  <Input
-                    id="tars-user-ad-filter"
-                    className="mt-1"
-                    value={adFilter}
-                    onChange={(e) => setAdFilter(e.target.value)}
-                  />
-                  <div className="mt-2 max-h-40 overflow-y-auto">
-                    {adLoading && <Spinner className="icon-sm" />}
-                    {!adLoading && adCandidates.length === 0 && (
-                      <p className="text-text-secondary py-2 text-sm">
-                        {localize('com_ui_tars_users_ad_empty')}
-                      </p>
-                    )}
-                    {!adLoading &&
-                      adCandidates.map((name) => (
-                        <button
-                          key={name}
-                          type="button"
-                          onClick={() => {
-                            set('username', name);
-                            setShowAdList(false);
-                          }}
-                          className="text-text-primary hover:bg-surface-hover block w-full rounded px-2 py-1 text-left text-sm"
-                        >
-                          {name}
-                        </button>
-                      ))}
-                  </div>
                 </div>
-              )}
-
-              {!adMode && (
-                <>
+                {!isEdit && (
                   <div>
-                    <Label htmlFor="tars-user-email">
-                      {localize('com_auth_email')}
-                      {!isAd && <span className="text-status-error-strong"> *</span>}
+                    <Label htmlFor="tars-user-password">
+                      {localize('com_ui_tars_users_password')}
+                      <span className="text-status-error-strong"> *</span>
                     </Label>
                     <Input
-                      id="tars-user-email"
-                      type="email"
+                      id="tars-user-password"
+                      type="password"
                       className="mt-1"
                       aria-invalid={
-                        showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim())
+                        showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH
                       }
-                      value={form.email}
-                      disabled={isAd}
-                      onChange={(e) => set('email', e.target.value)}
+                      value={form.password}
+                      onChange={(e) => set('password', e.target.value)}
                     />
-                    {showValidationErrors && !isAd && !EMAIL_PATTERN.test(form.email.trim()) && (
+                    {showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH && (
                       <p className="text-status-error-strong mt-1 text-xs">
                         {localize('com_ui_tars_models_required')}
                       </p>
                     )}
                   </div>
-                  {!isEdit && (
-                    <div>
-                      <Label htmlFor="tars-user-password">
-                        {localize('com_ui_tars_users_password')}
-                        <span className="text-status-error-strong"> *</span>
-                      </Label>
-                      <Input
-                        id="tars-user-password"
-                        type="password"
-                        className="mt-1"
-                        aria-invalid={
-                          showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH
-                        }
-                        value={form.password}
-                        onChange={(e) => set('password', e.target.value)}
-                      />
-                      {showValidationErrors && form.password.length < MIN_PASSWORD_LENGTH && (
-                        <p className="text-status-error-strong mt-1 text-xs">
-                          {localize('com_ui_tars_models_required')}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </>
-              )}
-            </div>
+                )}
+              </div>
+            )}
 
             <div className="border-border-light grid items-start gap-x-4 gap-y-2 border-t pt-5 md:grid-cols-2">
               <RoleSelect
@@ -373,12 +376,17 @@ export default function UserModal({
                 value={form.roleId}
                 roles={roles}
                 disabled={isSelf}
+                placeholder={adMode ? localize('com_ui_tars_users_ad_default_role') : undefined}
                 showHint={false}
                 onChange={(value) => set('roleId', value)}
               />
-              <GroupSelect groups={groups} selected={form.groupIds} onToggle={toggleGroup} />
+              <GroupSelect groups={groupOptions} selected={form.groupIds} onToggle={toggleGroup} />
               <p className="text-text-secondary text-xs md:col-span-2">
-                {localize('com_ui_tars_users_role_follows_group')}
+                {localize(
+                  adMode
+                    ? 'com_ui_tars_users_ad_role_hint'
+                    : 'com_ui_tars_users_role_follows_group',
+                )}
               </p>
             </div>
 

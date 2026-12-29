@@ -14,6 +14,7 @@ import type { TTarsSsoConfig, TTarsLdapTreeNode } from 'librechat-data-provider'
 import type { ReactNode } from 'react';
 import type { LdapNodeKind, LdapTreeExpansion } from './expansion';
 import { getNodeKind, nodePath, useLdapTreeExpansion } from './expansion';
+import { addedUsernames } from './rows';
 import { useLocalize } from '~/hooks';
 
 const KIND_ICON: Record<LdapNodeKind, typeof User> = {
@@ -304,6 +305,15 @@ export default function LdapTreeModal({
 }) {
   const localize = useLocalize();
   const [selected, setSelected] = useState<Set<string>>(() => new Set(initialSelection));
+  const added = addedUsernames(initialSelection, [...selected]).length;
+  const removed = addedUsernames([...selected], initialSelection).length;
+  const status = [
+    localize('com_ui_tars_sso_tree_selected', { count: selected.size }),
+    added > 0 && localize('com_ui_tars_sso_tree_added', { count: added }),
+    removed > 0 && localize('com_ui_tars_sso_tree_removed', { count: removed }),
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   // A group/OU checkbox toggles every account under it at once; a leaf user
   // checkbox calls this with its own single-account list. `selected` is keyed
@@ -339,8 +349,11 @@ export default function LdapTreeModal({
               selectable={true}
               selected={selected}
               onToggle={toggle}
-              status={localize('com_ui_tars_sso_tree_selected', { count: selected.size })}
+              status={status}
             />
+            <p className="text-text-secondary text-xs">
+              {localize('com_ui_tars_sso_tree_next_hint')}
+            </p>
           </div>
         }
         buttons={

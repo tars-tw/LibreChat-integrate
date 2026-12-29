@@ -35,6 +35,7 @@ import type {
   TTarsDatabaseTables,
   TTarsDatabasesResponse,
   TTarsWebsiteChunkPage,
+  TTarsWhitelistAccountsResponse,
   TTarsSchedule,
   TTarsDatabasePrompt,
   TTarsFileSystemSource,
@@ -50,7 +51,6 @@ import type {
   TTarsSysConfigsResponse,
   TTarsUsersResponse,
   TTarsUserPrepareData,
-  TTarsAdWhitelistResponse,
   TTarsGroupPrepareData,
   TTarsRolePrepareData,
   TTarsSsoConfig,
@@ -918,26 +918,6 @@ export const useTarsUserPrepareDataQuery = (
   );
 };
 
-/**
- * Admin: the LDAP whitelist usernames selectable when creating an AD-backed
- * account. Disabled until the create form actually switches to AD mode.
- */
-export const useTarsAdWhitelistQuery = (
-  enabled: boolean,
-  config?: UseQueryOptions<TTarsAdWhitelistResponse, unknown, string[]>,
-): QueryObserverResult<string[]> => {
-  return useQuery<TTarsAdWhitelistResponse, unknown, string[]>(
-    [QueryKeys.tarsAdWhitelist],
-    () => dataService.getTarsAdWhitelist(),
-    {
-      enabled,
-      select: (data) => data.usernames ?? [],
-      ...adminQueryOptions,
-      ...config,
-    },
-  );
-};
-
 /** Admin: every pwc_tars user group (with its member list) plus all roles. */
 export const useTarsUserGroupsQuery = (
   config?: UseQueryOptions<TTarsGroupPrepareData>,
@@ -1057,6 +1037,28 @@ export const useTarsSsoConfigsQuery = (
       select: (data) => data.configs ?? [],
       ...adminQueryOptions,
       ...config,
+    },
+  );
+};
+
+/**
+ * Admin: the TARS account and groups behind each whitelisted username. Read again on every
+ * visit, since accounts also change on their first sign-in and on other admin pages. The
+ * previous answer stays while a changed whitelist loads, so its rows do not blank out.
+ */
+export const useTarsWhitelistAccountsQuery = (
+  configId: string,
+  usernames: string[],
+): QueryObserverResult<TTarsWhitelistAccountsResponse> => {
+  return useQuery<TTarsWhitelistAccountsResponse>(
+    [QueryKeys.tarsWhitelistAccounts, configId, usernames],
+    () => dataService.getTarsSsoWhitelistAccounts({ config_id: configId, users: usernames }),
+    {
+      ...adminQueryOptions,
+      refetchOnMount: 'always',
+      keepPreviousData: true,
+      retry: 1,
+      enabled: usernames.length > 0,
     },
   );
 };

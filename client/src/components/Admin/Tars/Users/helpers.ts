@@ -175,4 +175,4 @@ export const downloadBlob = (blob: Blob, filename: string): void => {
 };
 
 export type RoleOption = Pick<TTarsRole, 'id' | 'name'>;
-export type GroupOption = Pick<TTarsUserGroup, 'id' | 'name'>;
+export type GroupOption = Pick<TTarsUserGroup, 'id' | 'name' | 'is_syncbyad'>;

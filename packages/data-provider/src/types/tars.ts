@@ -1696,11 +1696,7 @@ export type TTarsUserPrepareData = {
   sso: { enabled: boolean; type: string | null };
 };
 
-export type TTarsAdWhitelistResponse = {
-  usernames: string[];
-};
-
-/** Create payload. `email`/`password` are omitted for AD-backed accounts. */
+/** Create payload of a local account; AD-backed ones go through `TTarsProvisionInput`. */
 export type TTarsUserInput = {
   username: string;
   email?: string;
@@ -1709,7 +1705,6 @@ export type TTarsUserInput = {
   role_id?: string | number | null;
   user_group_id?: string | null;
   status?: string;
-  is_sso_user?: boolean;
 };
 
 /** Partial update — pwc_tars only touches the keys that are present. */
@@ -1925,15 +1920,67 @@ export type TTarsWhitelistResponse = {
   users: TTarsWhitelistUser[];
 };
 
-/** A whitelist entry as pwc_tars's user table knows it; empty fields for accounts never signed in. */
+/**
+ * What pwc_tars's user table holds under a whitelisted username: no account yet, this
+ * directory's account (enabled or not), or one that belongs to someone else — a local
+ * account or another directory's — which creating accounts leaves untouched.
+ */
+export type TTarsWhitelistAccountState = 'none' | 'active' | 'inactive' | 'local' | 'other_ad';
+
+export type TTarsWhitelistGroup = {
+  id: string;
+  name: string;
+  /** Imported from AD, so its members follow the directory rather than this page. */
+  synced: boolean;
+  enabled: boolean;
+  /** Carries an admin role. */
+  admin: boolean;
+};
+
 export type TTarsWhitelistAccount = {
   username: string;
+  state: TTarsWhitelistAccountState;
+  user_id?: string;
   display_name?: string | null;
-  user_group_name?: string | null;
+  /** Name of the directory the account belongs to, for `other_ad`. */
+  ad_name?: string;
+  /** The signed-in admin's own account, which cannot be disabled here. */
+  is_self?: boolean;
+  groups: TTarsWhitelistGroup[];
 };
 
 export type TTarsWhitelistAccountsResponse = {
   users: TTarsWhitelistAccount[];
+  /** Enabled hand-made groups, the only ones whose members can be changed by hand. */
+  groups: TTarsWhitelistGroup[];
+};
+
+export type TTarsProvisionInput = {
+  usernames: string[];
+  add_group_ids: string[];
+  remove_group_ids: string[];
+  /** Create a TARS account for those without one; otherwise they are skipped. */
+  create_missing: boolean;
+};
+
+export type TTarsProvisionStatus = 'created' | 'updated' | 'unchanged' | 'skipped' | 'failed';
+
+/** What happened to one whitelist entry. The account fields are absent when it has none. */
+export type TTarsProvisionResult = {
+  username: string;
+  status: TTarsProvisionStatus;
+  reason: string | null;
+  /** pwc_tars's explanation of `reason`, shown as is; empty when there is nothing to explain. */
+  message: string;
+  user_id?: string;
+  display_name?: string | null;
+  /** `active` / `inactive`: groups can be changed on a disabled account, which stays disabled. */
+  account_status?: string;
+};
+
+export type TTarsProvisionResponse = {
+  results: TTarsProvisionResult[];
+  summary: Record<TTarsProvisionStatus, number>;
 };
 
 /** What a configuration has already imported, read before its group source changes. */
