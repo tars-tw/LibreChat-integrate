@@ -49,7 +49,11 @@ const {
 } = require('@librechat/api');
 const subagentThreadTaskStore = require('~/server/services/Endpoints/agents/subagentThreadStore');
 const { getAppConfig, getEndpointsConfig } = require('~/server/services/Config');
-const { mirrorFeedbackToTars, getTarsFeedbackBaseline } = require('~/server/services/Tars/mirror');
+const {
+  mirrorFeedbackToTars,
+  deleteMessageWithTars,
+  getTarsFeedbackBaseline,
+} = require('~/server/services/Tars/mirror');
 const { findAllArtifacts, replaceArtifactContent } = require('~/server/services/Artifacts/update');
 const {
   requireJwtAuth,
@@ -600,7 +604,7 @@ router.delete('/:conversationId/:messageId', validateMessageReq, (req, res) =>
   handleDeleteMessage(req, res, {
     rejectSubagentThreadWrite: rejectConversationWrite,
     jobs: GenerationJobManager,
-    remove: db.deleteMessage,
+    remove: deleteMessageWithTars(req, db.deleteMessage),
     lease: db,
     logger,
   }),

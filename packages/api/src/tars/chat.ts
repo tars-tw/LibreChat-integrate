@@ -23,6 +23,7 @@ import {
   buildTarsTurnFields,
   loadTarsMirrorHistory,
   createTarsConversation,
+  deleteTarsConversation,
   syncTarsConversationName,
   resolveTarsMessageOutcome,
 } from './mirror';
@@ -35,7 +36,8 @@ import {
 } from './trace';
 import { tarsSwitchScope, tarsAgentKnowledgeBasesOf, listTarsScopedKnowledgeBases } from './scope';
 import { isTemporaryChat, getTarsMemoryAudit, scheduleTarsMemoryUpdate } from './memory';
-import { reportTarsUsage, savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
+import { markTarsMessagesDeleted, markTarsConversationsDeleted } from './deletion';
+import { savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
 import { getTarsToolAuditTrace } from './tools/auditTrace';
 import { readTarsAgentFingerprint } from './snapshot';
 import { withTarsVertexUsageModel } from './vertex';
@@ -44,6 +46,14 @@ import { tarsReplaySource } from './replay/source';
 import { getTarsTurnFiles } from './files/turn';
 import { isTarsConfigured } from './client';
 import { deferTarsWrite } from './outbox';
+
+/**
+ * The name a temporary chat has in pwc_tars, in the product's language: LibreChat never titles
+ * one, and the audit report shows it beside the titled conversations.
+ */
+export const TARS_TEMPORARY_CHAT_NAME = '臨時對話';
+/** What an untitled conversation is called, here and in the stored conversation. */
+const UNTITLED_CHAT_NAME = 'New Chat';
 
 /** A string field, or '' when the caller handed anything else. */
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
@@ -105,6 +115,15 @@ export interface TarsMirrorAgent {
   /** Skills the turn was primed with, set when the agent is initialized. */
   manualSkillPrimes?: TarsSkillPrimes['manualSkillPrimes'];
   alwaysApplySkillPrimes?: TarsSkillPrimes['alwaysApplySkillPrimes'];
+}
+
+/** The title pwc_tars shows; an untitled temporary chat is named for what it is. */
+function mirroredTitle(
+  req: TarsMirrorRequest,
+  title: string | null | undefined,
+): string | null | undefined {
+  const untitled = !title || title === UNTITLED_CHAT_NAME;
+  return untitled && isTemporaryChat(req) ? TARS_TEMPORARY_CHAT_NAME : title;
 }
 
 /** Every tool the turn equipped, by name, whether as an instance or as a definition. */
@@ -218,6 +237,8 @@ export interface TarsMirrorDelivery {
   title?: string | null;
   /** The audited message this conversation replays, kept on it with the link. */
   replayOf?: string | null;
+  /** The user message the turn answers, to tell whether the user deleted it meanwhile. */
+  questionId?: string | null;
   /** For the pwc_tars conversation a conversation's first turn creates. */
   newConversation: {
     domainId?: string | null;
@@ -240,50 +261,89 @@ async function linkTarsConversation(
     // An adopted conversation was named by whoever created it — a long-term-memory
     // upload names it `長期記憶對話_MMDD` — so push LibreChat's title once it exists.
     // Deduplicated inside, so this is one request per conversation, not per turn.
+    // pwc_tars refuses to rename a conversation deleted meanwhile, which must not lose the turn.
     if (title) {
-      await syncTarsConversationName(tarsId, tarsConversationId, title);
+      await syncTarsConversationName(tarsId, tarsConversationId, title).catch((error) =>
+        logger.warn('[mirrorChatToTars] Could not rename the pwc_tars conversation', error),
+      );
     }
     return tarsConversationId;
   }
   return createTarsConversation(tarsId, {
-    name: title || 'New Chat',
+    name: title || UNTITLED_CHAT_NAME,
     ...delivery.newConversation,
   });
 }
 
 /**
- * Reports the usage of a mirror dropped because its conversation was deleted, so its tokens
- * still reach pwc_tars. Sent under the mirror's own key: when an earlier attempt landed after
- * all, pwc_tars already holds that key and counts nothing twice.
+ * Records a turn whose conversation the user has deleted: the audit report keeps what was said,
+ * marked deleted. The conversation goes first and the message arrives already deleted, so a
+ * failure halfway leaves nothing that reads as kept, and the whole can be sent again.
  */
-function reportDroppedMirrorUsage({
-  tarsId,
-  conversationId,
-  newConversation,
-  message,
-}: TarsMirrorDelivery): Promise<void> {
-  return reportTarsUsage(tarsId, {
-    refType: 'chat',
-    requestId: message.requestId,
-    messageId: message.messageId,
-    conversationId,
-    model: message.modelName,
-    domainId: newConversation.domainId,
-    agentId: message.agentId,
-    usage: [{ input_tokens: message.messageTokens, output_tokens: message.responseTokens }],
+async function mirrorDeletedTurn(
+  { tarsId, message }: TarsMirrorDelivery,
+  tarsConversationId: string,
+): Promise<void> {
+  await deleteTarsConversation(tarsId, tarsConversationId);
+  await createTarsMessage(tarsId, {
+    ...message,
+    conversationId: tarsConversationId,
+    status: TARS_MESSAGE_STATUS.deleted,
   });
 }
 
 /**
+ * What the user deleted while the turn was on its way to pwc_tars, when the deletion found
+ * nothing there to mark yet. A deleted question shows by its answer having moved up to another
+ * parent. A stopped reply is saved by the Stop, perhaps later than this looks, so its absence
+ * says nothing. A failed read only loses the mark.
+ */
+async function findDeletionMeanwhile(
+  deps: Pick<TarsChatMirrorDeps, 'getConvo' | 'getMessages'>,
+  { userId, conversationId, questionId, message }: TarsMirrorDelivery,
+): Promise<'conversation' | 'message' | null> {
+  try {
+    if ((await deps.getConvo(userId, conversationId)) == null) {
+      return 'conversation';
+    }
+    const { messageId, status } = message;
+    if (!messageId || status === TARS_MESSAGE_STATUS.interrupted) {
+      return null;
+    }
+    const rows = await deps.getMessages(
+      {
+        conversationId,
+        user: userId,
+        messageId: { $in: questionId ? [messageId, questionId] : [messageId] },
+      },
+      'messageId parentMessageId',
+    );
+    const saved = rows.find((row) => row.messageId === messageId);
+    if (saved == null) {
+      return 'message';
+    }
+    const questionDeleted =
+      !!questionId &&
+      saved.parentMessageId !== questionId &&
+      !rows.some((row) => row.messageId === questionId);
+    return questionDeleted ? 'message' : null;
+  } catch (error) {
+    logger.warn('[mirrorChatToTars] Could not check whether the turn was deleted', error);
+    return null;
+  }
+}
+
+/**
  * Sends a mirrored turn: links (or creates) its pwc_tars conversation, keeps the link on
- * the LibreChat conversation and posts the message. Throws as the calls do; returns false
- * when pwc_tars gave no conversation id, or the conversation was deleted meanwhile (its
- * usage is then reported alone).
+ * the LibreChat conversation and posts the message. A turn or conversation the user deleted
+ * meanwhile is recorded all the same, marked deleted. Throws as the calls do; returns whether
+ * the turn still stands, so false for a deleted one or when pwc_tars gave no conversation id.
  */
 export async function deliverTarsMirror(
-  deps: Pick<TarsChatMirrorDeps, 'getConvo' | 'saveConvo'>,
+  deps: Pick<TarsChatMirrorDeps, 'getConvo' | 'saveConvo' | 'getMessages'>,
   delivery: TarsMirrorDelivery,
 ): Promise<boolean> {
+  const { tarsId, message } = delivery;
   const tarsConversationId = await linkTarsConversation(deps, delivery);
   if (!tarsConversationId) {
     return false;
@@ -305,35 +365,34 @@ export async function deliverTarsMirror(
     },
   );
   if (linked === null) {
-    logger.info(
-      `[mirrorChatToTars] Conversation ${delivery.conversationId} was deleted; its turn is not mirrored`,
-    );
-    await reportDroppedMirrorUsage(delivery);
+    await mirrorDeletedTurn(delivery, tarsConversationId);
     return false;
   }
-  await createTarsMessage(delivery.tarsId, {
-    ...delivery.message,
-    conversationId: tarsConversationId,
-  });
-  return true;
+  await createTarsMessage(tarsId, { ...message, conversationId: tarsConversationId });
+  const deleted = await findDeletionMeanwhile(deps, delivery);
+  if (deleted === 'conversation') {
+    await markTarsConversationsDeleted(tarsId, [tarsConversationId]);
+  } else if (deleted === 'message' && message.messageId) {
+    await markTarsMessagesDeleted(tarsId, [message.messageId]);
+  }
+  return deleted == null;
 }
 
 /**
  * Sends a kept mirror again (the outbox's `mirror` handler). The user may have deleted the
- * conversation while it waited, so it is read first: a deleted one drops the write rather
- * than being brought back here, and in pwc_tars, by the link save, and only its usage is
- * reported. Returns false then.
+ * conversation while it waited, so it is read first: a deleted one is recorded as deleted
+ * rather than brought back here by the link save. Returns false then.
  */
 export async function redeliverTarsMirror(
-  deps: Pick<TarsChatMirrorDeps, 'getConvo' | 'saveConvo'>,
+  deps: Pick<TarsChatMirrorDeps, 'getConvo' | 'saveConvo' | 'getMessages'>,
   delivery: TarsMirrorDelivery,
 ): Promise<boolean> {
   const convo = await deps.getConvo(delivery.userId, delivery.conversationId);
   if (convo == null) {
-    logger.info(
-      `[tars-outbox] Dropped a kept mirror of conversation ${delivery.conversationId}, deleted since`,
-    );
-    await reportDroppedMirrorUsage(delivery);
+    const tarsConversationId = await linkTarsConversation(deps, delivery);
+    if (tarsConversationId) {
+      await mirrorDeletedTurn(delivery, tarsConversationId);
+    }
     return false;
   }
   return deliverTarsMirror(deps, {
@@ -365,13 +424,12 @@ export interface TarsResumedTurn {
       })
     | null;
   client?: { options?: { agent?: TarsMirrorAgent | null } | null } | null;
-  isTemporary?: boolean;
   outcome?: TarsTurnOutcome | null;
 }
 
 /**
  * The mirror of a turn that paused for human review, which the paused request never sent;
- * null for a temporary chat or a response without an id. Its usage already reached pwc_tars
+ * null for a response without an id. Its usage already reached pwc_tars
  * segment by segment (`reportTarsCollectedUsage`), so the message carries none of its own.
  * Never throws: the resume route calls it inline while finishing the turn.
  */
@@ -380,7 +438,7 @@ export function toTarsResumedTurnMirror(
 ): TarsChatMirrorInput | null {
   try {
     const response = finished?.responseMessage;
-    if (finished == null || finished.isTemporary === true || !response?.messageId) {
+    if (finished == null || !response?.messageId) {
       return null;
     }
     const { conversation, userMessage } = finished;
@@ -470,9 +528,10 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
       // A message of attachments alone has no text; pwc_tars needs a query, so it
       // is named by its files, as LibreChat titles such a conversation.
       const query = textOf(input.query) || fileNames.join(', ');
-      // A manual compaction (no query of its own) and a temporary chat are not mirrored;
-      // `reportTarsCollectedUsage` reports their usage, judged by the same tests.
-      const unmirrored = req.body?.compact === true || isTemporaryChat(req);
+      // A manual compaction (no query of its own) is not mirrored; `reportTarsCollectedUsage`
+      // reports its usage, judged by the same test. A temporary chat is: it hides from the
+      // user's own history, not from the audit report.
+      const unmirrored = req.body?.compact === true;
       if (!isTarsConfigured() || !tarsId || !userId || !conversationId || !query || unmirrored) {
         return;
       }
@@ -567,8 +626,9 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
         userId,
         conversationId,
         existingTarsConversationId: input.existingTarsConversationId,
-        title: input.title,
+        title: mirroredTitle(req, input.title),
         replayOf,
+        questionId: turn.response?.parentMessageId,
         newConversation: {
           domainId: input.domainId,
           modelName: model,

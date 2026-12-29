@@ -21,6 +21,7 @@ export * from './groupSync';
 export * from './principals';
 export * from './keys';
 export * from './databases';
+export * from './deletion';
 export * from './datasets';
 export * from './datasource';
 export * from './decryption';

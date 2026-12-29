@@ -615,9 +615,10 @@ export type TTarsAgentOwnership = (typeof TARS_AGENT_OWNERSHIP)[keyof typeof TAR
 
 /**
  * pwc_tars `SysConst` message statuses: how a message ended. LibreChat writes them
- * when it mirrors a turn and the audit report reads them back.
+ * when it mirrors a turn and the audit report reads them back. `deleted` is pwc_tars's
+ * soft delete, which replaces how the message ended.
  */
-export const TARS_MESSAGE_STATUS = { success: 1, failed: 2, interrupted: 3 } as const;
+export const TARS_MESSAGE_STATUS = { deleted: 0, success: 1, failed: 2, interrupted: 3 } as const;
 
 /**
  * `message_execution_trace.event_type` values (pwc_tars `agent_core/events.py`).

@@ -550,7 +550,31 @@ async function withAgentOwnerDeletionFence(userId, tenantId, deletion, recoverPe
   return { result, recoveryConversationIds };
 }
 
-async function deleteOwnerConversationPersistence(userId, filter, tenantId, checkpointer, files) {
+/**
+ * TARS: the pwc_tars conversations a deletion will mark. Their links go with the rows, so they
+ * are noted before, and again once the running replies are stopped: a stopped first reply only
+ * then links its conversation.
+ */
+function trackTarsLinks(req) {
+  const ids = new Set();
+  const note = async (filter) => {
+    if (!req.user?.tarsId) {
+      return;
+    }
+    for (const id of await collectTarsConversationIds(req.user.id, filter)) {
+      ids.add(id);
+    }
+  };
+  return { note, ids: () => [...ids] };
+}
+
+async function deleteOwnerConversationPersistence(
+  userId,
+  filter,
+  tenantId,
+  checkpointer,
+  noteTarsLinks,
+) {
   const deletion = await openCheckpointDeletion(userId, tenantId, undefined, checkpointer);
   const result = await files.deleteConvos(userId, filter, {
     allowEmpty: true,
@@ -558,6 +582,7 @@ async function deleteOwnerConversationPersistence(userId, filter, tenantId, chec
       await deletion.remember(conversationIds);
       await confirmAgentGenerationsDrained(userId, conversationIds, [], tenantId);
       await deletion.remember(conversationIds);
+      await noteTarsLinks({ conversationId: { $in: conversationIds } });
     },
   });
   const targets = [...new Set([...deletion.conversationIds(), ...(result.conversationIds ?? [])])];
@@ -592,10 +617,8 @@ router.delete('/', configMiddleware, async (req, res) => {
   }
 
   // Capture the linked pwc_tars conversation ids BEFORE deletion so we can mirror the delete.
-  let tarsConversationIds = [];
-  if (req.user?.tarsId) {
-    tarsConversationIds = await collectTarsConversationIds(req.user.id, filter);
-  }
+  const tarsLinks = trackTarsLinks(req);
+  await tarsLinks.note(filter);
 
   try {
     const tenantId =
@@ -627,6 +650,7 @@ router.delete('/', configMiddleware, async (req, res) => {
           await checkpointDeletion.remember(conversationIds);
           await confirmAgentGenerationsDrained(req.user.id, conversationIds, [], tenantId);
           await checkpointDeletion.remember(conversationIds);
+          await tarsLinks.note({ conversationId: { $in: conversationIds } });
         },
       });
       /** A late title can never recreate the row; this stops the attempt and its listeners. */
@@ -634,19 +658,23 @@ router.delete('/', configMiddleware, async (req, res) => {
         .cancel({ userId: req.user.id, tenantId, conversationId: filter.conversationId })
         .catch((error) => logger.warn('[DELETE /convos] Failed to cancel pending title', error));
     } else {
-      /** An empty filter deletes every conversation this owner has, so it runs the
-       * same fenced owner-wide deletion and cleanup as `DELETE /all`. */
-      return res.status(201).json(
-        await deleteAllOwnerConversations(req.user.id, {
-          withFence: (deletion, recover) =>
-            withAgentOwnerDeletionFence(req.user.id, tenantId, deletion, recover),
-          deletePersistence: () =>
-            deleteOwnerConversationPersistence(req.user.id, {}, tenantId, checkpointer, files),
-          deleteToolCalls: db.deleteToolCalls,
-          deleteAllSharedLinks: deleteAllSharedLinksWithCleanup,
-          settleFiles: (result) => files.settle(result),
-        }),
+      /** An empty filter deletes every conversation this owner has, so it runs behind
+       * the same admission fence as `DELETE /all` rather than a bare drain. */
+      const deleteEverything = () =>
+        deleteOwnerConversationPersistence(
+          req.user.id,
+          filter,
+          tenantId,
+          checkpointer,
+          tarsLinks.note,
+        );
+      const fencedDeletion = await withAgentOwnerDeletionFence(
+        req.user.id,
+        tenantId,
+        deleteEverything,
+        deleteEverything,
       );
+      mirrorDeleteManyToTars(req, tarsLinks.ids());
       forgetTarsConversations(req, fencedDeletion.result.conversationIds);
       return res.status(201).json(fencedDeletion.result);
     }
@@ -705,7 +733,7 @@ router.delete('/', configMiddleware, async (req, res) => {
     }
     await checkpointDeletion?.acknowledge();
     // Best-effort, non-blocking mirror of the deletion into pwc_tars (LibreChat → pwc_tars).
-    mirrorDeleteManyToTars(req, tarsConversationIds);
+    mirrorDeleteManyToTars(req, tarsLinks.ids());
     forgetTarsConversations(req, deletedConversationIds);
     res.status(201).json(dbResponse);
   } catch (error) {
@@ -716,10 +744,8 @@ router.delete('/', configMiddleware, async (req, res) => {
 
 router.delete('/all', configMiddleware, async (req, res) => {
   // Capture all linked pwc_tars conversation ids BEFORE deletion to mirror the clear-all.
-  let tarsConversationIds = [];
-  if (req.user?.tarsId) {
-    tarsConversationIds = await collectTarsConversationIds(req.user.id, {});
-  }
+  const tarsLinks = trackTarsLinks(req);
+  await tarsLinks.note({});
 
   try {
     const tenantId =
@@ -727,23 +753,22 @@ router.delete('/all', configMiddleware, async (req, res) => {
         ? req.user.tenantId
         : undefined;
     const checkpointer = req.config?.endpoints?.[EModelEndpoint.agents]?.checkpointer;
-    const files = openChatFiles(req, db);
-    res.status(201).json(
-      await deleteAllOwnerConversations(req.user.id, {
-        withFence: (deletion, recover) =>
-          withAgentOwnerDeletionFence(req.user.id, tenantId, deletion, recover),
-        deletePersistence: () =>
-          deleteOwnerConversationPersistence(req.user.id, {}, tenantId, checkpointer, files),
-        deleteToolCalls: db.deleteToolCalls,
-        deleteAllSharedLinks: deleteAllSharedLinksWithCleanup,
-        settleFiles: (result) => files.settle(result),
-      }),
+    /** Fences new child admission for this owner, drains the live ones, and deletes
+     * inside that fence: a child admitted on another replica mid-deletion would
+     * otherwise keep running against conversations that no longer exist. */
+    const deleteEverything = () =>
+      deleteOwnerConversationPersistence(req.user.id, {}, tenantId, checkpointer, tarsLinks.note);
+    const fencedDeletion = await withAgentOwnerDeletionFence(
+      req.user.id,
+      tenantId,
+      deleteEverything,
+      deleteEverything,
     );
     const dbResponse = fencedDeletion.result;
     await db.deleteToolCalls(req.user.id);
     await deleteAllSharedLinksWithCleanup(req.user.id);
     // Best-effort, non-blocking mirror of the clear-all into pwc_tars (LibreChat → pwc_tars).
-    mirrorDeleteManyToTars(req, tarsConversationIds);
+    mirrorDeleteManyToTars(req, tarsLinks.ids());
     forgetTarsConversations(req, dbResponse.conversationIds);
     res.status(201).json(dbResponse);
   } catch (error) {
