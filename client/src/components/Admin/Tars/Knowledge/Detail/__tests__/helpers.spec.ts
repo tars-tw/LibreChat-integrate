@@ -6,7 +6,9 @@ import {
   docFailureNote,
   bindingFolderOf,
   fileListingError,
+  UPLOAD_ACCEPT,
   clashingUploads,
+  unsupportedFiles,
   fileListingCutShort,
   documentNamesBySource,
 } from '../helpers';
@@ -19,6 +21,25 @@ const localize = ((key: string, params?: Record<string, string>) =>
 
 const failed = (status: number, data: Record<string, unknown> = {}) => ({
   response: { status, data },
+});
+
+describe('unsupportedFiles', () => {
+  it('passes what pwc_tars takes, in any case, and .markdown', () => {
+    const taken =
+      'pdf doc docx ppt pptx rtf xls xlsx csv txt md mdx json xml html htm mp3 wav m4a webm aac mp4';
+    const names = [...taken.split(' ').map((type) => `a.${type}`), 'README.MARKDOWN', 'A.PDF'];
+
+    expect(unsupportedFiles(names)).toEqual([]);
+    expect(UPLOAD_ACCEPT.split(',')).toHaveLength(23);
+  });
+
+  it('names every other file once', () => {
+    expect(unsupportedFiles(['a.zip', 'a.zip', 'b.pdf.exe', 'pdf', 'ok.pdf'])).toEqual([
+      'a.zip',
+      'b.pdf.exe',
+      'pdf',
+    ]);
+  });
 });
 
 describe('fileListingError', () => {
