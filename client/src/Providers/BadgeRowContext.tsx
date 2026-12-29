@@ -6,6 +6,7 @@ import {
   EModelEndpoint,
   LocalStorageKeys,
   AgentCapabilities,
+  TARS_DESIGNER_TOGGLE,
 } from 'librechat-data-provider';
 import type { TAgentsEndpoint, TEphemeralAgent } from 'librechat-data-provider';
 import {
@@ -35,6 +36,7 @@ interface BadgeRowContextType {
   ragAgent: ReturnType<typeof useToolToggle>;
   chartAgent: ReturnType<typeof useToolToggle>;
   fileAgent: ReturnType<typeof useToolToggle>;
+  scenarioDesigner: ReturnType<typeof useToolToggle>;
   artifacts: ReturnType<typeof useToolToggle>;
   fileSearch: ReturnType<typeof useToolToggle>;
   codeInterpreter: ReturnType<typeof useToolToggle>;
@@ -130,6 +132,7 @@ export default function BadgeRowProvider({
       const ragAgentToggleKey = `${LocalStorageKeys.LAST_RAG_AGENT_TOGGLE_}${storageSuffix}`;
       const chartAgentToggleKey = `${LocalStorageKeys.LAST_CHART_AGENT_TOGGLE_}${storageSuffix}`;
       const fileAgentToggleKey = `${LocalStorageKeys.LAST_FILE_AGENT_TOGGLE_}${storageSuffix}`;
+      const scenarioDesignerToggleKey = `${LocalStorageKeys.LAST_SCENARIO_DESIGNER_TOGGLE_}${storageSuffix}`;
 
       const codeToggleValue = getTimestampedValue(codeToggleKey);
       const webSearchToggleValue = getTimestampedValue(webSearchToggleKey);
@@ -142,6 +145,10 @@ export default function BadgeRowProvider({
       const ragAgentToggleValue = getTimestampedValue(ragAgentToggleKey);
       const chartAgentToggleValue = getTimestampedValue(chartAgentToggleKey);
       const fileAgentToggleValue = getTimestampedValue(fileAgentToggleKey);
+      /** 情境設計師 is turned on per chat: a new chat never restores it. */
+      const scenarioDesignerToggleValue = isNewConvo
+        ? null
+        : getTimestampedValue(scenarioDesignerToggleKey);
 
       const initialValues: Record<string, boolean | string> = {};
 
@@ -233,6 +240,14 @@ export default function BadgeRowProvider({
         }
       }
 
+      if (scenarioDesignerToggleValue !== null) {
+        try {
+          initialValues[TARS_DESIGNER_TOGGLE] = JSON.parse(scenarioDesignerToggleValue);
+        } catch (e) {
+          console.error('Failed to parse scenario designer toggle value:', e);
+        }
+      }
+
       const hasOverrides = Object.keys(initialValues).length > 0;
 
       /** Read persisted MCP values from localStorage */
@@ -279,7 +294,20 @@ export default function BadgeRowProvider({
         return changed ? result : prev;
       });
     }
-  }, [storageSuffix, specName, isSubmitting, setEphemeralAgent]);
+  }, [storageSuffix, isNewConvo, specName, isSubmitting, setEphemeralAgent]);
+
+  /** A new chat's switches are what the next new chat starts with, and 情境設計師 must not be one
+   *  of them. The sent message has taken its copy by the time the chat gets its own id, so the
+   *  switch is cleared from the new chat's state on the way out. */
+  useEffect(() => {
+    if (!isNewConvo) {
+      return;
+    }
+    return () =>
+      setEphemeralAgent((prev) =>
+        prev?.[TARS_DESIGNER_TOGGLE] === true ? { ...prev, [TARS_DESIGNER_TOGGLE]: false } : prev,
+      );
+  }, [isNewConvo, setEphemeralAgent]);
 
   /** CodeInterpreter hook — sandbox auth is handled server-side by the
    *  agents library, so the toggle no longer has an auth dialog gate. */
@@ -387,6 +415,15 @@ export default function BadgeRowProvider({
     isAuthenticated: true,
   });
 
+  /** 情境設計師: equips the tools that design, build and verify a saved agent. */
+  const scenarioDesigner = useToolToggle({
+    conversationId,
+    storageContextKey,
+    toolKey: TARS_DESIGNER_TOGGLE,
+    localStorageKey: LocalStorageKeys.LAST_SCENARIO_DESIGNER_TOGGLE_,
+    isAuthenticated: true,
+  });
+
   const fileSearch = useToolToggle({
     conversationId,
     storageContextKey,
@@ -458,6 +495,7 @@ export default function BadgeRowProvider({
       ragAgent,
       chartAgent,
       fileAgent,
+      scenarioDesigner,
     }),
     [
       skills,
@@ -479,6 +517,7 @@ export default function BadgeRowProvider({
       ragAgent,
       chartAgent,
       fileAgent,
+      scenarioDesigner,
     ],
   );
 

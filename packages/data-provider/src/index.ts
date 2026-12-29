@@ -11,6 +11,7 @@ export * from './themes';
 export * from './langchain';
 export * from './filters';
 export * from './extensions';
+export * from './designer';
 export * from './file-config';
 export * from './file-library';
 export * from './resolve-llm-delivery-path';

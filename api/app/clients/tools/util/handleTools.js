@@ -64,6 +64,9 @@ const {
   ASK_USER_QUESTION_TOOL_NAME,
   READ_ATTACHMENT_TEXT_TOOL_NAME,
   createRequestReadAttachmentTextTool,
+  createTarsDesignerTool,
+  getTarsDesignerRuntime,
+  resolveScenarioDesignerConfig,
   resolveWebSearchSSRFAgents,
   codeExecutionAuthHeaders,
   getCodeFileLocation,
@@ -83,6 +86,7 @@ const {
   resolveMCPAppsPolicy,
   isTarsPluginToolName,
   isTarsBuiltinToolName,
+  isTarsDesignerToolName,
 } = require('librechat-data-provider');
 const {
   manifestToolMap,
@@ -635,6 +639,21 @@ const loadTools = async ({
     } else if (tool === READ_ATTACHMENT_TEXT_TOOL_NAME) {
       requestedTools[tool] = async () =>
         createRequestReadAttachmentTextTool(options.req, agent?.id);
+      continue;
+    } else if (isTarsDesignerToolName(tool)) {
+      requestedTools[tool] = async () => {
+        const designer = getTarsDesignerRuntime();
+        return designer
+          ? createTarsDesignerTool({
+              toolName: tool,
+              req: options.req,
+              user: { id: options.req?.user?.id, tarsId: options.req?.user?.tarsId },
+              config: resolveScenarioDesignerConfig(options.req?.config?.config?.tars),
+              deps: designer.deps,
+              mintId: designer.mintId,
+            })
+          : null;
+      };
       continue;
     } else if (tool === SET_MEMORY_TOOL_NAME || tool === DELETE_MEMORY_TOOL_NAME) {
       requestedTools[tool] = () =>

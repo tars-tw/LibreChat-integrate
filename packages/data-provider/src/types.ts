@@ -141,6 +141,8 @@ export type TEphemeralAgent = {
   chart_agent?: boolean;
   /** pwc_tars file generation (產生檔案). */
   file_agent?: boolean;
+  /** 情境設計師: equips the tools that design, build and verify a saved agent. */
+  scenario_designer?: boolean;
   /** pwc_tars plugin tools (`tars_tool_sdk`) switched on for this chat, by plugin name. */
   tars_plugins?: string[];
   /** A saved agent's 知識庫檢索 narrowed for this chat; absent = every pick. */

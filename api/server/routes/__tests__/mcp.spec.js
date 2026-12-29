@@ -4528,6 +4528,55 @@ describe('MCP Routes', () => {
       });
     });
 
+    it('answers an in-process caller whose response only keeps what is sent', async () => {
+      const { Constants } = require('librechat-data-provider');
+      const { captureJson } = jest.requireActual('@librechat/api');
+      const { getMCPTools } = require('~/server/controllers/mcp');
+      const pluginKey = `get_order${Constants.mcp_delimiter}tars_erp`;
+      mockResolveAllMcpConfigs.mockResolvedValueOnce({
+        tars_erp: { type: 'streamable-http', url: 'http://localhost/api/tars/mcp/1' },
+      });
+      mockLoadMCPServerCatalogs.mockResolvedValueOnce({
+        serverTools: new Map([
+          [
+            'tars_erp',
+            {
+              [pluginKey]: {
+                type: 'function',
+                function: { name: pluginKey, description: 'Order', parameters: { type: 'object' } },
+              },
+            },
+          ],
+        ]),
+        serversWithoutTools: [],
+      });
+
+      const { res, sent } = captureJson();
+      await getMCPTools({ user: { id: 'test-user-id' }, config: {} }, res);
+
+      await expect(sent).resolves.toEqual({
+        status: 200,
+        body: {
+          servers: {
+            tars_erp: expect.objectContaining({
+              tools: [{ name: 'get_order', pluginKey, description: 'Order' }],
+            }),
+          },
+        },
+      });
+    });
+
+    it('tells an in-process caller when the listing fails', async () => {
+      const { captureJson } = jest.requireActual('@librechat/api');
+      const { getMCPTools } = require('~/server/controllers/mcp');
+      mockResolveAllMcpConfigs.mockRejectedValueOnce(new Error('registry down'));
+
+      const { res, sent } = captureJson();
+      await getMCPTools({ user: { id: 'test-user-id' }, config: {} }, res);
+
+      await expect(sent).resolves.toEqual({ status: 500, body: { message: 'registry down' } });
+    });
+
     it('checks the Workflow catalogues against Langflow before loading the catalogs', async () => {
       mockResolveAllMcpConfigs.mockResolvedValueOnce({
         workflow_1a2b3c4d: { type: 'streamable-http', url: 'http://langflow:7860/mcp' },

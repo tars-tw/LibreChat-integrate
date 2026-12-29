@@ -4,6 +4,7 @@ import { useSubagentAttachmentCallsQueries } from '~/data-provider';
 import { useMCPAppsPolicy } from '~/Providers/MCPAppsPolicyContext';
 import { MCPAppViews } from '~/components/MCPUIResource';
 import WorkspaceChanges from './Parts/WorkspaceChanges';
+import { TarsDesignerCards } from './TarsDesignerCall';
 import TarsMemoryRecall from './TarsMemoryRecall';
 import EditContentParts from './EditContentParts';
 import Sources from '~/components/Web/Sources';
@@ -24,7 +25,12 @@ export const contentSlots: ContentPartsSlots = {
   renderApp: (resource, ordinal) => <MCPAppViews resources={[resource]} ordinalStart={ordinal} />,
   useAppsEnabled: () => useMCPAppsPolicy().enabled,
   renderWorkspaceChanges: (changes) => <WorkspaceChanges attachments={changes} />,
-  renderMemoryRecall: (attachments) => <TarsMemoryRecall attachments={attachments} />,
+  renderMemoryRecall: (attachments) => (
+    <>
+      <TarsMemoryRecall attachments={attachments} />
+      <TarsDesignerCards attachments={attachments} />
+    </>
+  ),
   renderEdit: (props) => <EditContentParts {...props} />,
   renderSources: (props) => <Sources {...props} />,
   renderColumnHeader: (props) => <SiblingHeader {...props} />,

@@ -10,6 +10,7 @@ export * from './client';
 export * from './domains';
 export * from './duplicate';
 export * from './replay';
+export * from './designer';
 export * from './directory';
 export * from './embedding';
 export * from './extensions';

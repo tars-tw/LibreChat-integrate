@@ -64,6 +64,8 @@ const {
   ASK_USER_QUESTION_TOOL_NAME,
   READ_ATTACHMENT_TEXT_TOOL_NAME,
   isPagedReadEnabled,
+  TARS_DESIGNER_GUIDE,
+  isTarsScenarioDesignerEnabled,
   splitMCPToolKey,
   buildServerNameAliases,
   findShadowedServerNames,
@@ -117,6 +119,8 @@ const {
   isEphemeralAgentId,
   isTarsPluginToolName,
   isTarsBuiltinToolName,
+  isTarsDesignerToolName,
+  TARS_DESIGNER_TOOL_NAMES,
   actionDomainSeparator,
   defaultAgentCapabilities,
   resolveMCPAppsPolicy,
@@ -402,6 +406,7 @@ const nativeTools = new Set([
   Tools.table_task,
   Tools.memory,
   READ_ATTACHMENT_TEXT_TOOL_NAME,
+  ...TARS_DESIGNER_TOOL_NAMES,
 ]);
 
 const mcpServerPinPrefix = `${Constants.mcp_server}${Constants.mcp_delimiter}`;
@@ -628,6 +633,9 @@ async function loadToolDefinitionsWrapper({
     }
     if (tool === READ_ATTACHMENT_TEXT_TOOL_NAME) {
       return isPagedReadEnabled(req.config?.fileConfig);
+    }
+    if (isTarsDesignerToolName(tool)) {
+      return isTarsScenarioDesignerEnabled(req.config?.config?.tars);
     }
     if (isActionTool(tool)) {
       return actionsEnabled;
@@ -1258,6 +1266,9 @@ async function loadToolDefinitionsWrapper({
     if (tarsToolsContext) {
       toolContextMap.tars_tools = tarsToolsContext;
     }
+    if (filteredTools.some(isTarsDesignerToolName)) {
+      toolContextMap.tars_designer = TARS_DESIGNER_GUIDE;
+    }
   } catch (error) {
     logger.warn('[loadToolDefinitionsWrapper] Failed to build TARS tools context', error);
   }
@@ -1529,6 +1540,8 @@ async function loadAgentTools({
       return checkCapability(AgentCapabilities.ask_user_question);
     } else if (tool === READ_ATTACHMENT_TEXT_TOOL_NAME) {
       return isPagedReadEnabled(req.config?.fileConfig);
+    } else if (isTarsDesignerToolName(tool)) {
+      return isTarsScenarioDesignerEnabled(req.config?.config?.tars);
     } else if (isActionTool(tool)) {
       return actionsEnabled;
     } else if (tool?.includes(Constants.mcp_delimiter)) {
