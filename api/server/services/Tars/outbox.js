@@ -6,12 +6,14 @@ const {
   isTarsConfigured,
   redeliverTarsMirror,
   deliverTarsUsageReport,
+  deliverTarsMessageDeletion,
+  deliverTarsConversationDeletion,
 } = require('@librechat/api');
-const { getConvo, saveConvo } = require('~/models');
+const { getConvo, saveConvo, getMessages } = require('~/models');
 
 /**
- * Starts resending the pwc_tars writes (chat mirrors, usage reports) that failed while
- * pwc_tars was down or slow, as `tars.outbox` configures. See `createTarsOutbox`.
+ * Starts resending the pwc_tars writes (chat mirrors, usage reports, deletions) that failed
+ * while pwc_tars was down or slow, as `tars.outbox` configures. See `createTarsOutbox`.
  * `?.` because upstream specs mock `@librechat/api` without it. Never throws.
  */
 function startTarsOutbox(appConfig) {
@@ -22,8 +24,10 @@ function startTarsOutbox(appConfig) {
     createTarsOutbox({
       store: createTarsOutboxStore(mongoose),
       handlers: {
-        mirror: (delivery) => redeliverTarsMirror({ getConvo, saveConvo }, delivery),
+        mirror: (delivery) => redeliverTarsMirror({ getConvo, saveConvo, getMessages }, delivery),
         usage: (delivery) => deliverTarsUsageReport(delivery),
+        message_deletion: (deletion) => deliverTarsMessageDeletion(deletion),
+        conversation_deletion: (deletion) => deliverTarsConversationDeletion(deletion),
       },
       isLeader,
       runAsSystem,

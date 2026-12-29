@@ -265,6 +265,25 @@ describe('request and outcome resolution', () => {
     );
   });
 
+  /** The audit list marks it deleted; the trace still says how the turn itself went. */
+  it('reads how a deleted message ended from what its row still holds', () => {
+    const outcome = (fields: Partial<TTarsMessageTrace['message']>) => {
+      const { statusCode, isAborted } = resolveMessageOutcome([], {
+        ...message,
+        status: 0,
+        ...fields,
+      });
+      return statusLabel(t, statusCode, isAborted);
+    };
+    expect(outcome({ response: 'done', error_message: '' })).toBe(
+      'com_ui_tars_audit_trace_completed',
+    );
+    expect(outcome({ response: 'half', error_message: 'stopped' })).toBe(
+      'com_ui_tars_audit_trace_aborted',
+    );
+    expect(outcome({ response: '', error_message: null })).toBe('com_ui_tars_audit_trace_aborted');
+  });
+
   it('labels SUCCESS as aborted only when the fallback says so', () => {
     expect(statusLabel(t, 1, false)).toBe('com_ui_tars_audit_trace_completed');
     expect(statusLabel(t, 1, true)).toBe('com_ui_tars_audit_trace_aborted');

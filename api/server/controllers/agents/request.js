@@ -704,7 +704,7 @@ async function saveErrorTurn(
     );
 
     /** pwc_tars records failed turns too, with the error kept on the row. */
-    if (!reqCtx.isTemporary && req.body?.compact !== true) {
+    if (req.body?.compact !== true) {
       mirrorChatToTars(req, {
         conversationId,
         existingTarsConversationId,
@@ -3239,11 +3239,9 @@ async function continueRequest({
           conversation && !conversation.title ? null : conversation?.title || 'New Chat';
 
         /** Best-effort, non-blocking mirror of this turn into pwc_tars (LibreChat → pwc_tars).
-         *  A stopped or truncated turn is recorded as interrupted, as pwc_tars records its own. */
+         *  A stopped or truncated turn is recorded as interrupted, as pwc_tars records its own.
+         *  Temporary chats go too: they hide from the user's history, not from the audit. */
         const mirrorTurnToTars = (unfinished, outcome) => {
-          if (req.body?.isTemporary) {
-            return;
-          }
           mirrorChatToTars(req, {
             conversationId,
             existingTarsConversationId,

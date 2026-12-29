@@ -2,8 +2,13 @@ import { Schema } from 'mongoose';
 import type { Model } from 'mongoose';
 import logger from '~/config/winston';
 
-/** The pwc_tars writes kept for a retry: a chat mirror or a token usage report. */
-export const TARS_OUTBOX_KINDS = ['mirror', 'usage'] as const;
+/** The pwc_tars writes kept for a retry: a chat mirror, a token usage report or a deletion. */
+export const TARS_OUTBOX_KINDS = [
+  'mirror',
+  'usage',
+  'message_deletion',
+  'conversation_deletion',
+] as const;
 export type TarsOutboxKind = (typeof TARS_OUTBOX_KINDS)[number];
 
 /** One kept write, as the outbox hands it back. */

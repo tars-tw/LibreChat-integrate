@@ -766,7 +766,6 @@ async function finalizeResumedTurn({
       userMessage,
       responseMessage,
       client,
-      isTemporary,
       outcome: { incomplete: preemptIncomplete, stepLimitReached },
     });
 

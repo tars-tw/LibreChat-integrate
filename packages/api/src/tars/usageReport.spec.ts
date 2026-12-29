@@ -323,18 +323,21 @@ describe('tars usage reports', () => {
       expect(fetchMock).not.toHaveBeenCalled();
     });
 
-    it.each([
-      ['a temporary chat the client flagged', { body: { isTemporary: true } }, 'chat'],
-      [
-        'a stored temporary chat continued without the flag',
-        { body: {}, resolvedConversation: { isTemporary: true } },
-        'chat',
-      ],
-      ['a manual compaction', { body: { compact: true } }, 'compaction'],
-    ])('reports the whole of %s, which is never mirrored', async (_case, fields, refType) => {
+    /** The chat mirror carries a temporary chat like any other; reporting it too would bill it twice. */
+    it('leaves a temporary chat to its mirrored message', async () => {
+      const req = { user: { tarsId: '42' }, body: { isTemporary: true } };
+      await reportTarsCollectedUsage(makeClient({ options: { req } }), {
+        context: 'message',
+        collectedUsage: [{ input_tokens: 100, output_tokens: 20 }],
+      });
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('reports the whole of a manual compaction, which is never mirrored', async () => {
       const client = makeClient({
         options: {
-          req: { user: { tarsId: '42' }, ...fields },
+          req: { user: { tarsId: '42' }, body: { compact: true } },
           agent: { model_parameters: { model: 'm' } },
         },
       });
@@ -346,7 +349,7 @@ describe('tars usage reports', () => {
       });
 
       expect(lastCall(fetchMock).body).toMatchObject({
-        ref_type: refType,
+        ref_type: 'compaction',
         prompt_tokens: 107,
         completion_tokens: 23,
       });
@@ -481,17 +484,19 @@ describe('tars usage reports', () => {
   });
 
   describe('reportTarsFallbackUsage', () => {
-    const temporaryClient = (overrides: Partial<TarsUsageClient> = {}) =>
+    /** A turn resumed after human review, whose segments report their own usage. */
+    const resumedClient = (overrides: Partial<TarsUsageClient> = {}) =>
       makeClient({
         options: {
-          req: { user: { tarsId: '42' }, body: { isTemporary: true, domain_id: 'd-1' } },
+          req: { user: { tarsId: '42' }, body: { domain_id: 'd-1' } },
           agent: { id: 'agent_abc', model_parameters: { model: 'vllm-model' } },
         },
+        tarsResumedSegment: true,
         ...overrides,
       });
 
     it('reports the estimate of an unmirrored turn the provider reported nothing for', async () => {
-      await reportTarsFallbackUsage(temporaryClient(), {
+      await reportTarsFallbackUsage(resumedClient(), {
         usage: { reasoning_tokens: 4 },
         collectedUsage: [],
         promptTokens: 120,
@@ -510,7 +515,7 @@ describe('tars usage reports', () => {
     });
 
     it('still estimates when only a side call (summarization) reported usage', async () => {
-      await reportTarsFallbackUsage(temporaryClient(), {
+      await reportTarsFallbackUsage(resumedClient(), {
         collectedUsage: [{ usage_type: 'summarization', input_tokens: 10, output_tokens: 2 }],
         promptTokens: 50,
         completionTokens: 5,
@@ -523,7 +528,7 @@ describe('tars usage reports', () => {
       ['a primary call reported usage', { collectedUsage: [{ input_tokens: 9 }] }],
       ['the run aggregate reported usage', { usage: { input_tokens: 0, output_tokens: 3 } }],
     ])('reports nothing when %s, as LibreChat bills no estimate', async (_case, recorded) => {
-      const result = reportTarsFallbackUsage(temporaryClient(), {
+      const result = reportTarsFallbackUsage(resumedClient(), {
         promptTokens: 50,
         completionTokens: 5,
         ...recorded,
@@ -555,7 +560,7 @@ describe('tars usage reports', () => {
     });
 
     it('sends nothing for an empty estimate', async () => {
-      await reportTarsFallbackUsage(temporaryClient(), {
+      await reportTarsFallbackUsage(resumedClient(), {
         promptTokens: 0,
         completionTokens: -3,
       });
