@@ -47,9 +47,9 @@ const errorText = (error: unknown): string =>
 /**
  * Keeps a pwc_tars write that failed for a reason worth retrying (pwc_tars down, a timeout,
  * a 5xx or a 429). Returns whether it was kept; a write that cannot succeed (a 4xx) or with
- * no store configured is not. Each write carries an idempotency key (`request_id`), so
- * pwc_tars records a retried one once even when the first attempt landed and only its reply
- * was lost. Never throws.
+ * no store configured is not. Each write is safe to repeat (an idempotency key, `request_id`,
+ * or a deletion), so pwc_tars records a retried one once even when the first attempt landed
+ * and only its reply was lost. Never throws.
  */
 export async function deferTarsWrite(
   kind: TarsOutboxKind,

@@ -84,7 +84,7 @@ export interface TarsFeedbackMirrorInput {
 /**
  * Appends a LibreChat feedback change to pwc_tars (`POST /api/message/update_message_feedback`).
  * `getTarsConversationId` resolves the linked pwc_tars conversation and is only called when
- * there is something to send; a conversation the chat mirror never linked (a temporary chat)
+ * there is something to send; a conversation the chat mirror never linked (an imported one)
  * is skipped. Never throws.
  */
 export async function mirrorTarsMessageFeedback(

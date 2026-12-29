@@ -4,9 +4,10 @@ const {
   isTarsConfigured,
   createTarsChatMirror,
   deleteTarsConversation,
-  deleteTarsConversations,
   mirrorTarsMessageFeedback,
   toTarsResumedTurnMirror,
+  withTarsMessageDeletion,
+  markTarsConversationsDeleted,
   deleteTarsConversationMemories,
 } = require('@librechat/api');
 const {
@@ -85,8 +86,9 @@ async function collectTarsConversationIds(userId, filter = {}) {
 }
 
 /**
- * Best-effort batch mirror of LibreChat conversation deletions into pwc_tars
- * (clear-all / bulk delete). Never throws.
+ * Mirrors LibreChat conversation deletions into pwc_tars, whose audit report keeps showing
+ * them; one pwc_tars cannot take is sent again later (see `markTarsConversationsDeleted`).
+ * Never throws.
  */
 async function mirrorDeleteManyToTars(req, tarsConversationIds) {
   try {
@@ -94,7 +96,7 @@ async function mirrorDeleteManyToTars(req, tarsConversationIds) {
     if (!isTarsConfigured() || !tarsId || !tarsConversationIds?.length) {
       return;
     }
-    await deleteTarsConversations(tarsId, tarsConversationIds);
+    await markTarsConversationsDeleted(tarsId, tarsConversationIds);
   } catch (error) {
     logger.error('[mirrorDeleteManyToTars] Failed to delete pwc_tars conversations', error);
   }
@@ -107,6 +109,18 @@ async function mirrorDeleteManyToTars(req, tarsConversationIds) {
  */
 function forgetTarsConversations(req, conversationIds) {
   return deleteTarsConversationMemories?.(req?.user?.tarsId, conversationIds);
+}
+
+/**
+ * LibreChat's own message deletion, which also marks the turn deleted in pwc_tars so the audit
+ * report shows it (see `withTarsMessageDeletion`). `?.` because upstream specs mock
+ * `@librechat/api` without it.
+ */
+function deleteMessageWithTars(req, deleteMessage) {
+  return (
+    withTarsMessageDeletion?.({ getConvo, getMessages }, req?.user?.tarsId, deleteMessage) ??
+    deleteMessage
+  );
 }
 
 /**
@@ -147,6 +161,7 @@ module.exports = {
   getTarsFeedbackBaseline,
   mirrorDeleteToTars,
   mirrorDeleteManyToTars,
+  deleteMessageWithTars,
   forgetTarsConversations,
   collectTarsConversationIds,
 };

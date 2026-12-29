@@ -79,7 +79,7 @@ export interface TarsToolCallScope {
  * only the run configurable, and these two are what both sides know. The
  * mirror takes a conversation's ids once it has read them, so a provider that
  * reuses call ids (`call_0`) never marks a later turn's call; turns never
- * mirrored (temporary chats) are bounded by dropping the oldest conversation.
+ * mirrored (a run that never finished) are bounded by dropping the oldest conversation.
  */
 const failedToolCalls = new Map<string, Set<string>>();
 const FAILED_SCOPE_LIMIT = 1_000;
