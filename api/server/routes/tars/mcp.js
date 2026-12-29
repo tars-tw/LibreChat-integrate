@@ -39,6 +39,7 @@ const {
   withTarsDirectTools,
   adminListTarsDirectTools,
   adminSetTarsDirectEnabledTools,
+  adminSetTarsMcpFileFields,
   readTarsOidcTeardownTargets,
   movedTarsOidcTargets,
   deletedTarsOidcTargets,
@@ -128,8 +129,9 @@ const gatewayHandler = (serverIdFrom) => async (req, res) => {
   }
   const serverId = serverIdFrom?.(req);
   try {
-    const tarsUserId = await resolveTarsUserId(req.headers['x-tars-user-id']);
-    await handleTarsMcpRequest({ req, res, body: req.body, tarsUserId, serverId });
+    const userId = req.headers['x-tars-user-id'];
+    const tarsUserId = await resolveTarsUserId(userId);
+    await handleTarsMcpRequest({ req, res, body: req.body, tarsUserId, serverId, userId });
   } catch (error) {
     logger.error('[POST /api/tars/mcp] MCP gateway request failed', error);
     if (!res.headersSent) {
@@ -332,6 +334,17 @@ router.put(
     );
     await invalidateMcpCaches('PUT /api/tars/mcp/admin/servers/:serverId/direct-tools');
     return { enabled_tools };
+  }),
+);
+
+/** Which fields of an external server's tool take a file, where its definition does not say so. */
+router.put(
+  '/mcp/admin/servers/:serverId/file-fields',
+  adminMiddleware,
+  adminHandler('PUT /api/tars/mcp/admin/servers/:serverId/file-fields', async (req) => {
+    await adminSetTarsMcpFileFields(req.params.serverId, req.body, req.user.tarsId);
+    await invalidateMcpCaches('PUT /api/tars/mcp/admin/servers/:serverId/file-fields');
+    return { success: true };
   }),
 );
 

@@ -3,6 +3,7 @@ import type { TTarsMcpTool } from 'librechat-data-provider';
 import { useTarsMcpServerQuery, useUpdateTarsMcpToolMutation } from '~/data-provider';
 import McpDirectToolsPanel from './McpDirectToolsPanel';
 import { isDirectOidcServer } from './oidc';
+import McpFileFields from './McpFileFields';
 import McpToolRow from './McpToolRow';
 import { useLocalize } from '~/hooks';
 
@@ -57,7 +58,9 @@ export default function McpServerToolsPanel({ serverId }: { serverId: string }) 
             onChange={(checked) =>
               updateTool.mutate({ id: tool.id, data: { is_enabled: checked } })
             }
-          />
+          >
+            <McpFileFields serverId={serverId} toolName={tool.name} fields={tool.file_fields} />
+          </McpToolRow>
         ))}
       </ul>
     </div>

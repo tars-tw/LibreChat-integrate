@@ -576,6 +576,9 @@ export const RESUME_CONTEXT_KEYS = [
   // without replay a resumed turn rebuilds those tools against a different — or empty —
   // brain than the paused graph was interrupted with. Replay-only.
   'domain_id',
+  // The files the user could not upload, named in the paused turn's system prompt
+  // (`addTarsFailedUploadsContext`). Replay-only.
+  'tarsFailedUploads',
 ] as const;
 
 export type ResumeContext = Partial<Record<(typeof RESUME_CONTEXT_KEYS)[number], unknown>> & {

@@ -1069,6 +1069,30 @@ describe('maxTotalTimeout', () => {
   });
 });
 
+describe('tarsFileFields', () => {
+  const server = { type: 'streamable-http', url: 'https://mcp.example.com/mcp' };
+  const tarsFileFields = { upload: { 'doc.content': 'base64', cover: 'data_uri', note: 'none' } };
+
+  it('maps each tool to the fields that take a file, and is optional', () => {
+    expect(MCPOptionsSchema.parse({ ...server, tarsFileFields }).tarsFileFields).toEqual(
+      tarsFileFields,
+    );
+    expect(MCPOptionsSchema.parse(server).tarsFileFields).toBeUndefined();
+  });
+
+  it.each([{ upload: { content: 'hex' } }, { upload: ['content'] }, ['upload']])(
+    'rejects %j',
+    (value) => {
+      expect(MCPOptionsSchema.safeParse({ ...server, tarsFileFields: value }).success).toBe(false);
+    },
+  );
+
+  it('cannot be set on a user-managed server', () => {
+    const result = MCPServerUserInputSchema.safeParse({ ...server, tarsFileFields });
+    expect(result.success && 'tarsFileFields' in result.data).toBe(false);
+  });
+});
+
 describe('OAuth coordination rollout configuration', () => {
   const server = { type: 'sse', url: 'https://mcp.example.com' };
   it('leaves coordination disabled unless explicitly enabled', () => {

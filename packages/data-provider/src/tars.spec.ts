@@ -1,4 +1,4 @@
-import { normalizeTarsMessageTrace } from './tars';
+import { normalizeTarsMessageTrace, tarsConfigSchema } from './tars';
 
 const message = {
   id: 'msg-1',
@@ -30,6 +30,13 @@ const row = (fields: Record<string, unknown> = {}) => ({
   ok: true,
   payload: { output: 'ok' },
   ...fields,
+});
+
+describe('tars.failedUploads', () => {
+  it('tells the model by default, and holds the list to 50 files', () => {
+    expect(tarsConfigSchema.parse({}).failedUploads).toEqual({ enabled: true, maxFiles: 10 });
+    expect(tarsConfigSchema.safeParse({ failedUploads: { maxFiles: 51 } }).success).toBe(false);
+  });
 });
 
 describe('normalizeTarsMessageTrace', () => {

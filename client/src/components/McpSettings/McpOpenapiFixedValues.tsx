@@ -118,6 +118,7 @@ export default function McpOpenapiFixedValues({
                 <Input
                   aria-label={`${localize('com_ui_tars_mcp_fixed_value')}: ${field.name}`}
                   value={boundValueOf(value, selectedEndpoint, field)}
+                  disabled={field.type === 'file'}
                   placeholder={localize('com_ui_tars_mcp_fixed_value_placeholder')}
                   onChange={(event) =>
                     onChange(setBoundValue(value, selectedEndpoint, field, event.target.value))

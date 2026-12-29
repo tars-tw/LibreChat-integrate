@@ -571,6 +571,33 @@ export const isWorkflowMcpServerName = (name: string | null | undefined): boolea
  */
 export const TARS_WORKFLOW_FILES_ARGUMENT = '__librechat_files';
 
+/**
+ * The reserved argument that carries the attachments a call's file fields name to the pwc_tars MCP
+ * gateway. LibreChat adds it after the model has produced its arguments; the gateway takes it off
+ * before the call goes to pwc_tars, so neither the model nor the API ever sees it.
+ */
+export const TARS_MCP_FILES_ARGUMENT = '__tars_files';
+
+/**
+ * How a string field of an external MCP tool takes a file: its content as base64, or as a
+ * `data:<type>;base64,<content>` URI. `none` keeps a field that looks like one an ordinary string.
+ */
+export const TARS_MCP_FILE_FIELD_MODES = ['base64', 'data_uri', 'none'] as const;
+
+export type TTarsMcpFileFieldMode = (typeof TARS_MCP_FILE_FIELD_MODES)[number];
+
+/**
+ * One server's file fields as an admin set them: tool name -> field path -> mode. A path joins
+ * nested names with dots and skips lists (`attachments.content`). A field left out is recognized
+ * from the tool's own definition.
+ */
+export const tarsMcpFileFieldsSchema = z.record(
+  z.string(),
+  z.record(z.string(), z.enum(TARS_MCP_FILE_FIELD_MODES)),
+);
+
+export type TTarsMcpFileFields = z.infer<typeof tarsMcpFileFieldsSchema>;
+
 /** Langflow flows are mirrored into agents under this id prefix (`packages/api/src/langflow/sync.ts`). */
 export const TARS_LANGFLOW_AGENT_ID_PREFIX = 'agent_langflow_';
 
@@ -1089,6 +1116,43 @@ export const tarsConfigSchema = z.object({
         .prefault({}),
     })
     .prefault({}),
+  /** Attachments sent to an MCP tool whose definition takes a file. The model only names one of the
+   *  conversation's own attachments; pwc_tars (for the servers it runs) or LibreChat (for the ones
+   *  it connects to) reads it and sends it on. Off, a call that needs a file is refused with a
+   *  message instead of going out without it. */
+  mcpFileInputs: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** Largest attachment a tool may receive; a larger one stops the call. pwc_tars holds it to
+       *  its own `LIBRECHAT_DATA_FILE_MAX_BYTES` (default 100MB) as well. */
+      maxBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(100 * 1024 * 1024)
+        .default(100 * 1024 * 1024),
+      /** Combined size of the attachments one call may send, never held below `maxBytes`. The
+       *  files of a server LibreChat connects to itself travel as base64 in one JSON body, and
+       *  Node cannot build a string of more than 512M characters. */
+      maxTotalBytes: z
+        .number()
+        .int()
+        .min(1)
+        .max(300 * 1024 * 1024)
+        .default(100 * 1024 * 1024),
+      /** Attachments one call may send. */
+      maxFiles: z.number().int().min(1).max(50).default(10),
+    })
+    .prefault({}),
+  /** Files the user could not upload, told to the model with their next message, so it can say why
+   *  a file is missing. Off, only the notice on the page does. */
+  failedUploads: z
+    .object({
+      enabled: z.boolean().default(true),
+      /** Files named to the model, the newest first to stay. */
+      maxFiles: z.number().int().min(1).max(50).default(10),
+    })
+    .prefault({}),
   /** 「重現這則訊息」 in the message audit. Off, the button is hidden and its routes answer 404. */
   messageReplay: z.object({ enabled: z.boolean().default(true) }).prefault({}),
   /** The copies of an audited message's attachments that replaying it makes for the auditor. */
@@ -1206,6 +1270,8 @@ export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflo
 export type TTarsReplayFilesConfig = z.infer<typeof tarsConfigSchema>['replayFiles'];
 export type TTarsConfig = z.infer<typeof tarsConfigSchema>;
 export type TTarsMcpFilesConfig = z.infer<typeof tarsConfigSchema>['mcpFiles'];
+export type TTarsMcpFileInputsConfig = z.infer<typeof tarsConfigSchema>['mcpFileInputs'];
+export type TTarsFailedUploadsConfig = z.infer<typeof tarsConfigSchema>['failedUploads'];
 export type TTarsOutboxConfig = z.infer<typeof tarsConfigSchema>['outbox'];
 export type TTarsDocumentParsingConfig = z.infer<typeof tarsConfigSchema>['documentParsing'];
 export type TTarsFileDecryptionConfig = z.infer<typeof tarsConfigSchema>['fileDecryption'];
@@ -1294,6 +1360,7 @@ const TARS_DECRYPT_CHANNEL_SCOPES: Record<string, keyof TTarsDecryptScopes> = {
   librechat_skill: 'librechat_chat',
   librechat_convo_import: 'librechat_chat',
   librechat_mcp_output: 'librechat_chat',
+  tars_mcp_file_input: 'librechat_chat',
 };
 
 const HEX_PATTERN = /^[0-9a-f]+$/i;

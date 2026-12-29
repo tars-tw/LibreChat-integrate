@@ -108,6 +108,7 @@ import { UserConnectionManager } from './UserConnectionManager';
 import { ConnectionsRepository } from './ConnectionsRepository';
 import { MCPConnectionFactory } from './MCPConnectionFactory';
 import { assertTarsDirectMcpAccess } from '~/tars/mcp/access';
+import { writtenTarsMcpArguments } from '~/tars/mcp/written';
 import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { transferMCPToolResources } from './fileTransfer';
 import { guardUnattendedOAuth } from './oauth/unattended';
@@ -2661,7 +2662,8 @@ export class MCPManager extends UserConnectionManager {
                   resourceUri: resourceMeta?.uri,
                   resolvedAppResource,
                   serverBinding,
-                  toolArgs: effectiveArguments,
+                  /** TARS: the view is saved with the chat, so never with a file's content in it. */
+                  toolArgs: writtenTarsMcpArguments(toolArguments) ?? effectiveArguments,
                   mcpApps: admittedMCPApps,
                   imageInputMimeTypes,
                   fileTransfers,

@@ -1,4 +1,3 @@
-import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
 import {
   tarsConfigSchema,
@@ -8,9 +7,9 @@ import {
 import type { DynamicStructuredTool } from '@librechat/agents/langchain/tools';
 import type { TTarsWorkflowFilesConfig } from 'librechat-data-provider';
 import type { TarsDataFile, TarsDataFileRef } from '~/tars/files/sign';
-import type { TarsToolRunConfig } from '~/tars/tools/progress';
 import type { TarsTurnFiles } from '~/tars/files/turn';
 import { isWorkflowAttachment, isWorkflowSpreadsheet, signTarsFileRefs } from '~/tars/files/sign';
+import { describeTarsFile, toolCallIdOf } from '~/tars/files/call';
 
 const DEFAULTS: TTarsWorkflowFilesConfig = tarsConfigSchema.parse({}).workflowFiles;
 
@@ -116,20 +115,8 @@ const isWorkflowTool = (tool: WorkflowToolCandidate): boolean =>
   isWorkflowMcpServerName(tool.mcpRawServerName) &&
   typeof tool.func === 'function';
 
-/** Matches `route.ts` (`LOG_TOKEN`) and `langflow_tars` (`_CALL_ID`) so log correlation never drops to `-`. */
-const CALL_ID_TOKEN = /^[\w.:-]{1,128}$/;
-
-const describeFile = ({ id, filename }: TarsDataFile): string =>
-  `${id}:${typeof filename === 'string' ? filename.replace(/[\r\n]+/g, ' ') : ''}`;
-
 const describeSkip = ({ file, reason }: WorkflowFileSkip): string =>
-  `${describeFile(file)}(${reason})`;
-
-/** The tool call's id as the agent run hands it to the tool, else a fresh one for the logs. */
-function callIdOf(runConfig: unknown): string {
-  const id = (runConfig as TarsToolRunConfig | undefined)?.toolCall?.id;
-  return typeof id === 'string' && CALL_ID_TOKEN.test(id) ? id : randomUUID();
-}
+  `${describeTarsFile(file)}(${reason})`;
 
 interface CallLogContext {
   call: string;
@@ -152,7 +139,7 @@ function logSelection(
     );
   }
   if (sent > 0) {
-    logger.info(`${head} sending ${sent} attachment(s): ${files.map(describeFile).join(', ')}`);
+    logger.info(`${head} sending ${sent} attachment(s): ${files.map(describeTarsFile).join(', ')}`);
   }
   if (skipped.length > 0) {
     logger.warn(
@@ -182,7 +169,7 @@ export function attachWorkflowFiles(
     }
     const invoke = tool.func as WorkflowToolFunc;
     tool.func = (input, runManager, runConfig) => {
-      const call = callIdOf(runConfig);
+      const call = toolCallIdOf(runConfig);
       let refs: WorkflowFileRef[] = [];
       try {
         const selection = selectWorkflowFiles(getTurnFiles(), maxFiles, { spreadsheets });

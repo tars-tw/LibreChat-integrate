@@ -74,6 +74,7 @@ import { MCP_APPS_CAPABILITY_PROFILE, STANDARD_MCP_CAPABILITY_PROFILE } from './
 import { projectMCPAppRuntimeTarget, type MCPAppRuntimeTarget } from './apps/binding';
 import { assertToolApprovalTransportEpoch } from '~/tools/approval';
 import { reserveMCPToolsChangedRevision } from './toolsChanged';
+import { describeDirectToolFiles } from '~/tars/mcp/fields';
 import { DispatchedWebSocketTransport } from './websocket';
 import { isOAuthServer, isToolAllowed } from './utils';
 import { runOutsideTracing } from '~/utils/tracing';
@@ -3075,7 +3076,9 @@ export class MCPConnection extends EventEmitter {
           return snapshot(true);
         }
 
-        allTools.push(tool);
+        /** TARS: says which fields take an attachment; keep as its own statement. */
+        const listed = describeDirectToolFiles(tool, this.serverName, this.options.tarsFileFields);
+        allTools.push(listed);
         totalBytes += toolBytes;
       }
 

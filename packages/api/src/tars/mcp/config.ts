@@ -14,6 +14,7 @@ import {
 import { buildTarsOidcEntry, isTarsDirectOidcServer } from './oidc';
 import { PROXIED_SERVER_TYPES, tarsMcpFetch } from './client';
 import { hostPortFromUrl } from '~/auth/allowedAddresses';
+import { readTarsFileFieldConfig } from './fields';
 import { isTarsConfigured } from '~/tars/client';
 
 export const TARS_MCP_SERVER_NAME = 'tars';
@@ -105,7 +106,8 @@ export function buildTarsOidcServerEntry(
   gatewayKey: string = deriveTarsMcpGatewayKey() ?? '',
 ): MCPOptions | null {
   if (isTarsDirectOidcServer(server)) {
-    return buildTarsOidcEntry(server, entryDisplay(server), policy);
+    const tarsFileFields = readTarsFileFieldConfig(server.tool_config);
+    return buildTarsOidcEntry(server, { ...entryDisplay(server), tarsFileFields }, policy);
   }
   return buildServerEntry(
     `${tarsMcpSelfUrl()}/${encodeURIComponent(server.id)}`,
