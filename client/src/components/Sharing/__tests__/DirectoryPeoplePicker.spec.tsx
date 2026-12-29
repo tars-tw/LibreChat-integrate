@@ -399,6 +399,9 @@ describe('DirectoryPeoplePicker', () => {
       expect(screen.getByTestId('directory-picker-more-chips')).toHaveTextContent(
         'com_ui_share_more_selected:185',
       );
+
+      /** The last pick has no tag here, so Backspace must not drop it unseen. */
+      fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Backspace' });
       fireEvent.click(screen.getByTestId('directory-picker-add'));
       expect(onAddPeople.mock.calls[0][0]).toHaveLength(205);
     });
