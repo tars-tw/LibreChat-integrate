@@ -3,6 +3,7 @@ import { MenuButton } from '@ariakit/react';
 import { useTranslation } from 'react-i18next';
 import {
   Chip,
+  Alert,
   Button,
   Switch,
   Spinner,
@@ -181,6 +182,7 @@ export default function SsoCard() {
   });
 
   const importTreeMutation = useTarsLdapTreeMutation({ onError });
+  const importTotal = importTreeMutation.data?.summary?.total_users;
 
   const importMutation = useImportTarsAdDataMutation({
     onSuccess: (result) => {
@@ -458,6 +460,11 @@ export default function SsoCard() {
                 <p className="text-text-secondary text-sm">
                   {localize('com_ui_tars_sso_import_confirm')}
                 </p>
+                <Alert variant="warning">
+                  {importTotal != null
+                    ? localize('com_ui_tars_sso_import_whole_count', { count: importTotal })
+                    : localize('com_ui_tars_sso_import_whole')}
+                </Alert>
                 <p className="text-text-secondary text-sm">
                   {localize('com_ui_tars_sso_import_group_source', {
                     source: groupSourceLabel(importing.ldap_group_attribute),

@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Chip,
+  Alert,
   Input,
   Button,
   Spinner,
@@ -19,26 +20,42 @@ import {
   ChevronUp,
   ChevronDown,
   ArrowUpDown,
-  TriangleAlert,
 } from 'lucide-react';
-import type { TTarsSsoConfig, TTarsWhitelistUser } from 'librechat-data-provider';
-import type { WhitelistRow, WhitelistSort, WhitelistSortField } from './rows';
+import type { TTarsSsoConfig } from 'librechat-data-provider';
+import type { WhitelistRow, WhitelistSort, WhitelistStatus, WhitelistSortField } from './rows';
+import type { ProvisionMode } from './Provision';
+import {
+  ANY_GROUP,
+  accountStatus,
+  addedUsernames,
+  toWhitelistRows,
+  sortWhitelistRows,
+  matchesWhitelistGroup,
+  matchesWhitelistSearch,
+  matchesWhitelistStatus,
+} from './rows';
 import {
   useTarsLdapTreeMutation,
-  useTarsSsoWhitelistMutation,
+  useBulkUpdateTarsUsersMutation,
   useUpdateTarsSsoConfigMutation,
-  useTarsSsoWhitelistAccountsMutation,
 } from '~/data-provider';
-import { connectionPayload, usernamesToWhitelist, whitelistToUsernames } from '../helpers';
-import { toWhitelistRows, sortWhitelistRows, matchesWhitelistSearch } from './rows';
-import { downloadBlob, toCsvBlob, toDateValue } from '../../Users/helpers';
+import { INACTIVE, downloadBlob, toCsvBlob, toDateValue } from '../../Users/helpers';
+import { RowAction, NotCreatedNotice, SelectionToolbar } from './Toolbar';
+import { usernamesToWhitelist, whitelistToUsernames } from '../helpers';
+import { STATUS_STYLE, AccountGroups, AccountStatus } from './Account';
+import { GroupFilter, StatusFilter } from './Filters';
+import useWhitelistRows from './useWhitelistRows';
 import RemoveWhitelistModal from './Remove';
+import ProvisionModal from './Provision';
 import { useLocalize } from '~/hooks';
 import LdapTreeModal from './Tree';
 import { cn } from '~/utils';
 
 const errorMessage = (error: unknown): string | undefined =>
   (error as { response?: { data?: { error?: string } } })?.response?.data?.error;
+
+/** Usernames rather than rows: just after a save, the list has yet to show the added ones. */
+type Provisioning = { mode: ProvisionMode; usernames: string[]; listed: string[] };
 
 /** Mirrors the 人員管理 page size list, so paging behaves the same across admin tables. */
 const PAGE_SIZES = [10, 25, 50, 100];
@@ -107,21 +124,17 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
   const localize = useLocalize();
   const { showToast } = useToastContext();
 
-  const usernames = useMemo(
-    () => whitelistToUsernames(config.ldap_whitelist_users),
-    [config.ldap_whitelist_users],
-  );
   const [search, setSearch] = useState('');
-  const [details, setDetails] = useState<TTarsWhitelistUser[]>([]);
-  const [accountNames, setAccountNames] = useState<Map<string, string>>(() => new Map());
   const [treeOpen, setTreeOpen] = useState(false);
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(PAGE_SIZES[0]);
   const [sort, setSort] = useState<WhitelistSort>(DEFAULT_SORT);
-  const [missingOnly, setMissingOnly] = useState(false);
+  const [status, setStatus] = useState<WhitelistStatus | null>(null);
+  const [group, setGroup] = useState(ANY_GROUP);
   /** Keyed by username as stored, and kept across pages and searches. */
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
   const [removing, setRemoving] = useState<WhitelistRow[] | null>(null);
+  const [provisioning, setProvisioning] = useState<Provisioning | null>(null);
 
   const onError = (error: unknown) =>
     showToast({
@@ -129,21 +142,14 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
       status: 'error',
     });
 
-  const detailMutation = useTarsSsoWhitelistMutation({
-    onSuccess: (result) => setDetails(result.users ?? []),
-    onError,
-  });
-  /** The user table answers without the directory, so names show while the lookup above runs. */
-  const accountsMutation = useTarsSsoWhitelistAccountsMutation({
-    onSuccess: (result) =>
-      setAccountNames(
-        new Map(
-          (result.users ?? [])
-            .filter((user) => user.display_name)
-            .map((user) => [user.username.toLowerCase(), user.display_name ?? '']),
-        ),
-      ),
-  });
+  const {
+    rows: allRows,
+    usernames,
+    accounts,
+    accountsQuery,
+    directoryLoading,
+  } = useWhitelistRows(config, onError);
+  const accountsLoading = accountsQuery.isFetching;
   const treeMutation = useTarsLdapTreeMutation({ onError });
   const updateMutation = useUpdateTarsSsoConfigMutation({
     // pwc_tars's own whitelist toast reports the resulting user count, not a
@@ -158,38 +164,23 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
     },
     onError,
   });
+  const disableMutation = useBulkUpdateTarsUsersMutation({ onError });
 
-  /** Resolving needs a live LDAP bind, so it only runs when there is a list to resolve. */
-  const loadDetails = detailMutation.mutate;
-  const loadAccounts = accountsMutation.mutate;
-  useEffect(() => {
-    setDetails([]);
-    setAccountNames(new Map());
-    if (usernames.length === 0) {
-      return;
-    }
-    loadAccounts({ users: usernames });
-    loadDetails({
-      whitelist_users: usernamesToWhitelist(usernames),
-      ...connectionPayload(config),
-    });
-  }, [config, usernames, loadDetails, loadAccounts]);
-
-  const allRows = useMemo(
-    () => toWhitelistRows(usernames, details, accountNames),
-    [usernames, details, accountNames],
-  );
-  const missingCount = useMemo(() => allRows.filter((row) => row.missing).length, [allRows]);
-  /** The filter lets go by itself once nothing is left to show under it. */
-  const showMissingOnly = missingOnly && missingCount > 0;
+  /** A filter lets go by itself once nothing is left to show under it. */
+  const activeStatus =
+    status && allRows.some((row) => matchesWhitelistStatus(row, status)) ? status : null;
+  const activeGroup = allRows.some((row) => matchesWhitelistGroup(row, group)) ? group : ANY_GROUP;
 
   const rows = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = allRows.filter(
-      (row) => (!showMissingOnly || row.missing) && (!query || matchesWhitelistSearch(row, query)),
+      (row) =>
+        (!activeStatus || matchesWhitelistStatus(row, activeStatus)) &&
+        matchesWhitelistGroup(row, activeGroup) &&
+        (!query || matchesWhitelistSearch(row, query)),
     );
     return sortWhitelistRows(filtered, sort);
-  }, [allRows, search, showMissingOnly, sort]);
+  }, [allRows, search, activeStatus, activeGroup, sort]);
 
   const pageCount = Math.max(1, Math.ceil(rows.length / pageSize));
   const currentPage = Math.min(page, pageCount - 1);
@@ -227,11 +218,7 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
       { onSuccess: onSaved },
     );
 
-  const confirmRemove = () => {
-    if (!removing) {
-      return;
-    }
-    const names = removing.map((row) => row.username);
+  const removeFromList = (names: string[]) => {
     const gone = new Set(names);
     saveList(
       usernames.filter((name) => !gone.has(name)),
@@ -242,14 +229,55 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
     );
   };
 
+  /** Accounts are disabled first, so a failure leaves them listed and the dialog open to retry. */
+  const confirmRemove = (disableIds: string[]) => {
+    const names = (removing ?? []).map((row) => row.username);
+    if (disableIds.length === 0) {
+      removeFromList(names);
+      return;
+    }
+    disableMutation.mutate(
+      { ids: disableIds, updates: { status: INACTIVE } },
+      { onSuccess: () => removeFromList(names) },
+    );
+  };
+
+  /** Rows by name rather than by reference, so an open dialog follows accounts as they load. */
+  const rowsNamed = (names: string[]) => {
+    const byName = new Map(allRows.map((row) => [row.username, row]));
+    return names.map((name) => byName.get(name) ?? toWhitelistRows([name], [], accounts)[0]);
+  };
+
+  const openProvision = (mode: ProvisionMode, targets: WhitelistRow[]) =>
+    setProvisioning({ mode, usernames: targets.map((row) => row.username), listed: usernames });
+
+  const handleTreeConfirm = (next: string[]) => {
+    const added = addedUsernames(usernames, next);
+    saveList(next, () => {
+      if (added.length > 0) {
+        setProvisioning({ mode: 'saved', usernames: added, listed: next });
+      }
+    });
+    setTreeOpen(false);
+  };
+
   const handleExport = () => {
     const headers = [
       localize('com_ui_tars_users_username'),
       localize('com_ui_tars_users_display_name'),
       localize('com_ui_tars_sso_whitelist_ou'),
       localize('com_auth_email'),
+      localize('com_ui_tars_sso_account'),
+      localize('com_ui_tars_users_group'),
     ];
-    const csvRows = rows.map((row) => [row.username, row.displayName, row.ou, row.email]);
+    const csvRows = rows.map(({ username, displayName, ou, email, account }) => [
+      username,
+      displayName,
+      ou,
+      email,
+      account ? localize(STATUS_STYLE[accountStatus(account.state)].labelKey) : '',
+      (account?.groups ?? []).map(({ name }) => name).join(', '),
+    ]);
     downloadBlob(toCsvBlob(headers, csvRows), `TARS_whitelist_${toDateValue(new Date())}.csv`);
   };
 
@@ -305,48 +333,39 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
             {localize('com_ui_tars_sso_whitelist_count', { count: usernames.length })}
           </Chip>
         </h4>
-        {missingCount > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <Chip
-              tone="warning"
-              leading={<TriangleAlert className="size-3.5" aria-hidden="true" />}
-            >
-              {localize('com_ui_tars_sso_whitelist_missing_count', { count: missingCount })}
-            </Chip>
-            <Button
-              size="sm"
-              variant="outline"
-              aria-pressed={showMissingOnly}
-              onClick={() => {
-                setMissingOnly(!showMissingOnly);
-                setPage(0);
-              }}
-            >
-              {localize(
-                showMissingOnly
-                  ? 'com_ui_tars_sso_whitelist_show_all'
-                  : 'com_ui_tars_sso_whitelist_missing_only',
-              )}
-            </Button>
-          </div>
-        )}
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="relative w-72 max-w-full">
-          <Search className="icon-sm text-text-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
-          <Input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
-            placeholder={localize('com_ui_tars_sso_whitelist_search')}
-            className="pl-9"
-          />
+        <div className="flex max-w-full flex-wrap items-center gap-2">
+          <div className="relative w-72 max-w-full">
+            <Search className="icon-sm text-text-secondary pointer-events-none absolute top-1/2 left-3 -translate-y-1/2" />
+            <Input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(0);
+              }}
+              placeholder={localize('com_ui_tars_sso_whitelist_search')}
+              className="pl-9"
+            />
+          </div>
+          {accounts.size > 0 && (
+            <GroupFilter
+              rows={allRows}
+              value={activeGroup}
+              onChange={(next) => {
+                setGroup(next);
+                setPage(0);
+              }}
+            />
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" onClick={handleBrowse} disabled={treeMutation.isLoading}>
-            {treeMutation.isLoading ? (
+          <Button
+            variant="outline"
+            onClick={handleBrowse}
+            disabled={treeMutation.isLoading || updateMutation.isLoading}
+          >
+            {treeMutation.isLoading || updateMutation.isLoading ? (
               <Spinner className="icon-sm mr-1" />
             ) : (
               <ListTree className="icon-sm mr-1" />
@@ -367,32 +386,55 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
         </div>
       ) : (
         <>
-          {selectedRows.length > 0 && (
-            <div
-              className="bg-surface-secondary border-border-light flex flex-wrap items-center gap-2 rounded-lg border px-3 py-2 text-sm"
-              aria-live="polite"
-            >
-              <span className="text-text-primary font-medium">
-                {localize('com_ui_tars_sso_whitelist_selected', { count: selectedRows.length })}
+          <StatusFilter
+            rows={allRows}
+            value={activeStatus}
+            onChange={(next) => {
+              setStatus(next);
+              setPage(0);
+            }}
+          />
+
+          {accountsQuery.isError && (
+            <Alert variant="error">
+              <span className="flex flex-wrap items-center gap-2">
+                {localize(
+                  accountsQuery.data
+                    ? 'com_ui_tars_sso_account_stale'
+                    : 'com_ui_tars_sso_account_failed',
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => accountsQuery.refetch()}
+                  disabled={accountsLoading}
+                >
+                  {localize('com_ui_retry')}
+                </Button>
               </span>
-              <Button
-                size="sm"
-                variant="destructive"
-                onClick={() => setRemoving(selectedRows)}
-                disabled={updateMutation.isLoading}
-              >
-                <Trash2 className="icon-sm mr-1" aria-hidden="true" />
-                {localize('com_ui_tars_sso_whitelist_remove')}
-              </Button>
-              <Button size="sm" variant="ghost" onClick={clearSelection}>
-                {localize('com_ui_tars_sso_whitelist_clear_selection')}
-              </Button>
-              <span className="ml-auto">{selectAllHint()}</span>
-            </div>
+            </Alert>
+          )}
+
+          {selectedRows.length > 0 ? (
+            <SelectionToolbar
+              rows={selectedRows}
+              disabled={updateMutation.isLoading}
+              onCreate={(targets) => openProvision('create', targets)}
+              onManageGroups={() => openProvision('groups', selectedRows)}
+              onRemove={() => setRemoving(selectedRows)}
+              onClear={clearSelection}
+            >
+              {selectAllHint()}
+            </SelectionToolbar>
+          ) : (
+            <NotCreatedNotice
+              rows={allRows}
+              onCreate={(targets) => openProvision('create', targets)}
+            />
           )}
 
           <div className="border-border-light overflow-x-auto rounded-lg border">
-            <table className="w-full table-fixed text-sm">
+            <table className="w-full min-w-[60rem] table-fixed text-sm">
               <thead className="bg-surface-secondary text-text-secondary text-left">
                 <tr>
                   <th className="w-10 px-3 py-2">
@@ -413,22 +455,33 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
                     label={localize('com_ui_tars_users_username')}
                     sort={sort}
                     onSort={toggleSort}
-                    className="w-[32%]"
+                    className="w-[18%]"
                   />
                   <SortHeader
                     field="displayName"
                     label={localize('com_ui_tars_users_display_name')}
                     sort={sort}
                     onSort={toggleSort}
-                    className="w-[28%]"
+                    className="w-[15%]"
                   />
                   <SortHeader
                     field="ou"
                     label={localize('com_ui_tars_sso_whitelist_ou')}
                     sort={sort}
                     onSort={toggleSort}
+                    className="w-[15%]"
                   />
-                  <th className="w-20 px-3 py-2 text-right font-medium">
+                  <SortHeader
+                    field="account"
+                    label={localize('com_ui_tars_sso_account')}
+                    sort={sort}
+                    onSort={toggleSort}
+                    className="w-[14%]"
+                  />
+                  <th className="px-3 py-2 font-medium whitespace-nowrap">
+                    {localize('com_ui_tars_users_group')}
+                  </th>
+                  <th className="w-24 px-3 py-2 text-right font-medium whitespace-nowrap">
                     {localize('com_ui_actions')}
                   </th>
                 </tr>
@@ -436,7 +489,7 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
               <tbody>
                 {pagedRows.length === 0 && (
                   <tr className="border-border-light border-t">
-                    <td colSpan={5} className="text-text-secondary px-3 py-8 text-center">
+                    <td colSpan={7} className="text-text-secondary px-3 py-8 text-center">
                       {localize('com_ui_tars_sso_whitelist_no_match')}
                     </td>
                   </tr>
@@ -473,14 +526,33 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
                       <td className="text-text-primary px-3 py-2 break-words">
                         <CellValue
                           value={user.displayName}
-                          loading={accountsMutation.isLoading || detailMutation.isLoading}
+                          loading={accountsLoading || directoryLoading}
                         />
                       </td>
                       <td className="text-text-secondary px-3 py-2 break-words">
-                        <CellValue value={user.ou} loading={detailMutation.isLoading} />
+                        <CellValue value={user.ou} loading={directoryLoading} />
                       </td>
                       <td className="px-3 py-2">
-                        <div className="flex justify-end">
+                        {user.account ? (
+                          <AccountStatus account={user.account} />
+                        ) : (
+                          <CellValue value="" loading={accountsLoading} />
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        {user.account ? (
+                          <AccountGroups account={user.account} />
+                        ) : (
+                          <CellValue value="" loading={accountsLoading} />
+                        )}
+                      </td>
+                      <td className="px-3 py-2">
+                        <div className="flex justify-end gap-1">
+                          <RowAction
+                            row={user}
+                            onCreate={() => openProvision('create', [user])}
+                            onManageGroups={() => openProvision('groups', [user])}
+                          />
                           <button
                             type="button"
                             aria-label={localize('com_ui_tars_sso_whitelist_remove')}
@@ -548,11 +620,20 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
           nodes={treeMutation.data?.nodes ?? []}
           isLoading={treeMutation.isLoading}
           initialSelection={usernames}
-          onConfirm={(next) => {
-            saveList(next);
-            setTreeOpen(false);
-          }}
+          onConfirm={handleTreeConfirm}
           onOpenChange={(open) => !open && setTreeOpen(false)}
+        />
+      )}
+
+      {provisioning && (
+        <ProvisionModal
+          config={config}
+          mode={provisioning.mode}
+          rows={rowsNamed(provisioning.usernames)}
+          allRows={rowsNamed(provisioning.listed)}
+          groups={accountsQuery.data?.groups ?? []}
+          onDone={(names) => setSelection(names, false)}
+          onOpenChange={(open) => !open && setProvisioning(null)}
         />
       )}
 
@@ -560,7 +641,7 @@ export default function WhitelistPanel({ config }: { config: TTarsSsoConfig }) {
         <RemoveWhitelistModal
           rows={removing}
           restricted={config.ldap_enable_whitelist === true}
-          isLoading={updateMutation.isLoading}
+          isLoading={disableMutation.isLoading || updateMutation.isLoading}
           onConfirm={confirmRemove}
           onOpenChange={(open) => !open && setRemoving(null)}
         />

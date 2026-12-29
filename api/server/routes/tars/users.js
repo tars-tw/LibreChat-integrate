@@ -9,7 +9,6 @@ const {
   bulkDeleteTarsUsers,
   bulkImportTarsUsers,
   sendTarsHeartbeat,
-  fetchTarsAdWhitelist,
   resetTarsUserPassword,
   unlockTarsUserLogin,
   fetchTarsUserPrepareData,
@@ -54,21 +53,6 @@ router.get('/users/prepare-data', requireTarsAdmin, async (req, res) => {
   } catch (error) {
     logger.error('[GET /api/tars/users/prepare-data] Failed', error);
     return relayTarsError(res, error, 'Failed to fetch pwc_tars user data');
-  }
-});
-
-/**
- * @route GET /api/tars/users/ad-whitelist
- * @desc LDAP whitelist usernames available when creating an AD-backed account.
- * @access Admin (pwc_tars)
- */
-router.get('/users/ad-whitelist', requireTarsAdmin, async (req, res) => {
-  try {
-    const usernames = await fetchTarsAdWhitelist(req.user.tarsId);
-    return res.json({ usernames });
-  } catch (error) {
-    logger.error('[GET /api/tars/users/ad-whitelist] Failed', error);
-    return relayTarsError(res, error, 'Failed to fetch pwc_tars AD whitelist');
   }
 });
 
@@ -210,7 +194,7 @@ router.post('/users/bulk-delete', requireTarsAdmin, async (req, res) => {
 
 /**
  * @route POST /api/tars/users
- * @desc Create a pwc_tars account (local or AD-backed).
+ * @desc Create a local pwc_tars account.
  * @access Admin (pwc_tars)
  */
 router.post('/users', requireTarsAdmin, async (req, res) => {

@@ -18,10 +18,13 @@ const {
   fetchTarsAdSyncSummary,
   testTarsLdapConnection,
   fetchTarsSystemSettings,
+  provisionTarsAdAccounts,
   fetchTarsWhitelistAccounts,
   fetchTarsWhitelistUsersDetail,
 } = require('@librechat/api');
 const { requireJwtAuth, requireTarsAdmin } = require('~/server/middleware');
+const workflowTransfer = require('~/server/services/workflowTransfer');
+const tarsSharing = require('~/server/services/tarsSharing');
 const { relayTarsError } = require('./relay');
 const { createTarsUpload } = require('./upload');
 
@@ -256,16 +259,36 @@ router.post('/settings/sso/whitelist', requireTarsAdmin, async (req, res) => {
 
 /**
  * @route POST /api/tars/settings/sso/whitelist/accounts
- * @desc Display names of whitelist entries from pwc_tars's user table (no directory lookup).
+ * @desc The pwc_tars account and groups behind each whitelist entry (no directory lookup).
  * @access Admin (pwc_tars)
  */
 router.post('/settings/sso/whitelist/accounts', requireTarsAdmin, async (req, res) => {
   try {
-    const users = await fetchTarsWhitelistAccounts(req.body?.users ?? []);
-    return res.json({ users });
+    const { config_id: configId, users: usernames } = req.body ?? {};
+    if (!configId || !Array.isArray(usernames)) {
+      return res.status(400).json({ error: 'config_id and users are required' });
+    }
+    return res.json(await fetchTarsWhitelistAccounts(req.user.tarsId, configId, usernames));
   } catch (error) {
     logger.error('[POST /api/tars/settings/sso/whitelist/accounts] Failed', error);
     return relayTarsError(res, error, 'Failed to read whitelist accounts');
+  }
+});
+
+/**
+ * @route POST /api/tars/settings/sso/:id/provision
+ * @desc Create the missing accounts of whitelist entries and change their hand-made groups.
+ * @access Admin (pwc_tars)
+ */
+router.post('/settings/sso/:id/provision', requireTarsAdmin, async (req, res) => {
+  try {
+    const result = await provisionTarsAdAccounts(req.user.tarsId, req.params.id, req.body ?? {});
+    tarsSharing.requestSync();
+    workflowTransfer.requestSweep();
+    return res.json(result);
+  } catch (error) {
+    logger.error('[POST /api/tars/settings/sso/:id/provision] Failed', error);
+    return relayTarsError(res, error, 'Failed to create pwc_tars accounts or change their groups');
   }
 });
 

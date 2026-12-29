@@ -17,6 +17,7 @@ export function RoleSelect({
   value,
   roles,
   disabled,
+  placeholder,
   showHint = true,
   onChange,
 }: {
@@ -24,6 +25,8 @@ export function RoleSelect({
   value: string;
   roles: RoleOption[];
   disabled?: boolean;
+  /** What leaving it unset means, where that is not "none chosen yet". */
+  placeholder?: string;
   /** Off when the form states the role/group rule once beneath both fields. */
   showHint?: boolean;
   onChange: (value: string) => void;
@@ -32,10 +35,10 @@ export function RoleSelect({
   const dropdownSearch = useTarsDropdownSearch();
   const options = useMemo(
     () => [
-      { value: NO_ROLE, label: localize('com_ui_tars_users_select_role') },
+      { value: NO_ROLE, label: placeholder ?? localize('com_ui_tars_users_select_role') },
       ...roles.map((role) => ({ value: String(role.id), label: role.name })),
     ],
-    [roles, localize],
+    [roles, placeholder, localize],
   );
 
   return (

@@ -1653,9 +1653,17 @@ export const getTarsSsoWhitelist = (
 };
 
 export const getTarsSsoWhitelistAccounts = (data: {
+  config_id: string;
   users: string[];
 }): Promise<t.TTarsWhitelistAccountsResponse> => {
   return request.post(endpoints.tarsSsoWhitelistAccounts(), data);
+};
+
+export const provisionTarsAdAccounts = (
+  id: string,
+  data: t.TTarsProvisionInput,
+): Promise<t.TTarsProvisionResponse> => {
+  return request.post(endpoints.tarsSsoProvision(id), data);
 };
 
 export const importTarsAdData = (
@@ -2074,10 +2082,6 @@ export const sendTarsHeartbeat = (): Promise<void> => {
 
 export const getTarsUserPrepareData = (): Promise<t.TTarsUserPrepareData> => {
   return request.get(endpoints.tarsUserPrepareData());
-};
-
-export const getTarsAdWhitelist = (): Promise<t.TTarsAdWhitelistResponse> => {
-  return request.get(endpoints.tarsUserAdWhitelist());
 };
 
 export const createTarsUser = (data: t.TTarsUserInput): Promise<{ user: t.TTarsUser }> => {
