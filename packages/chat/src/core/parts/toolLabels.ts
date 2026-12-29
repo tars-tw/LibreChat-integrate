@@ -46,6 +46,11 @@ export type ToolFriendlyNameKey =
   | 'com_ui_tars_trace_tool_generate_file'
   | 'com_ui_tars_trace_tool_run_table_task'
   | 'com_ui_tool_name_read_attachment_text'
+  | 'com_ui_tars_designer_step_catalog'
+  | 'com_ui_tars_designer_step_probe'
+  | 'com_ui_tars_designer_step_propose'
+  | 'com_ui_tars_designer_step_apply'
+  | 'com_ui_tars_designer_step_verify'
   | 'com_ui_tool_name_read_file';
 
 let toolFriendlyNameKeys: Readonly<Record<string, ToolFriendlyNameKey>> | undefined;
@@ -96,6 +101,11 @@ export function getToolFriendlyNameKeys(): Readonly<Record<string, ToolFriendlyN
     inspect_artifact: 'com_ui_tool_name_inspect_artifact',
     artifact_guide: 'com_ui_tool_name_artifact_guide',
     read_attachment_text: 'com_ui_tool_name_read_attachment_text',
+    tars_designer_catalog: 'com_ui_tars_designer_step_catalog',
+    tars_designer_probe: 'com_ui_tars_designer_step_probe',
+    tars_designer_propose: 'com_ui_tars_designer_step_propose',
+    tars_designer_apply: 'com_ui_tars_designer_step_apply',
+    tars_designer_verify: 'com_ui_tars_designer_step_verify',
   };
   return toolFriendlyNameKeys;
 }

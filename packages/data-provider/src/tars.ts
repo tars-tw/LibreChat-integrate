@@ -8,6 +8,7 @@ import type {
   TTarsEmbeddingSplitBy,
   TTarsEmbeddingGroupBy,
 } from './types/tars';
+import { tarsScenarioDesignerConfigSchema } from './designer';
 import { Tools } from './types/tools';
 
 /** A share target is not assigned tools the agent uses; `blocked` lists who lacks what. */
@@ -1154,6 +1155,8 @@ export const tarsConfigSchema = z.object({
       maxFiles: z.number().int().min(1).max(50).default(10),
     })
     .prefault({}),
+  /** 情境設計師: chat tools that design, build and verify a saved agent for a scenario. */
+  scenarioDesigner: tarsScenarioDesignerConfigSchema,
   /** 「重現這則訊息」 in the message audit. Off, the button is hidden and its routes answer 404. */
   messageReplay: z.object({ enabled: z.boolean().default(true) }).prefault({}),
   /** The copies of an audited message's attachments that replaying it makes for the auditor. */

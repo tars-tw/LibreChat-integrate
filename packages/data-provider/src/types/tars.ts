@@ -6,6 +6,7 @@ import type {
   TTarsPluginFunctionState,
 } from '../tars';
 import type { SkillsScope, TReasoningOverride } from '../schemas';
+import type { TTarsDesignerCard } from '../designer';
 import type { TEphemeralAgent } from '../types';
 import type { TFile } from './files';
 
@@ -3255,6 +3256,8 @@ export type TTarsTraceArtifact = {
   sql?: string;
   /** Set instead of `trace` by a directly called built-in tool (`tars_*`). */
   step?: TTarsToolStep;
+  /** What a 情境設計師 tool call shows under itself. */
+  designer?: TTarsDesignerCard;
   /**
    * Charts / files the nested run generated, already routed through
    * LibreChat's relay. Kept apart from the answer text so a later turn can
