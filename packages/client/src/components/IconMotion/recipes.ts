@@ -190,6 +190,9 @@ export const recipes: Readonly<Record<string, readonly Part[]>> = {
     pulse(p(1), 'scaleY(0.92)', '10px 22px', [0.24, 1]),
   ],
   paperclip: [pulse(':scope > path', 'translate(-0.8px, 0.8px) rotate(-12deg)')],
+  // Only the hands turn, around the centre of the clock face.
+  'calendar-clock': [pulse(p(1), 'rotate(60deg)', '16px 16px')],
+  brain: [pulse(':scope > path', 'scale(1.08)', center)],
   workflow: [
     pulse(p(1), 'scale(1.25)', '7px 7px', [0, 0.7]),
     pulse(p(3), 'scale(1.25)', '17px 17px', [0.3, 1]),
