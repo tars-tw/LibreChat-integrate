@@ -1117,6 +1117,16 @@ describe('pickResumeContext / applyResumeContext', () => {
     expect('manualSkills' in injected).toBe(false);
   });
 
+  it('replays the failed uploads the paused prompt names, never ones a resume sends', () => {
+    const tarsFailedUploads = [{ name: 'a.pdf', reason: 'too large' }];
+    const restored: Record<string, unknown> = { conversationId: 'c' };
+    applyResumeContext(restored, { endpoint: 'agents', tarsFailedUploads });
+    expect(restored.tarsFailedUploads).toEqual(tarsFailedUploads);
+    const injected: Record<string, unknown> = { conversationId: 'c', tarsFailedUploads };
+    applyResumeContext(injected, { endpoint: 'agents' });
+    expect('tarsFailedUploads' in injected).toBe(false);
+  });
+
   it('omits absent (undefined) fields but keeps explicit null', () => {
     const ctx = pickResumeContext({ endpoint: 'agents', ephemeralAgent: null });
     expect(ctx).toEqual({ endpoint: 'agents', ephemeralAgent: null });

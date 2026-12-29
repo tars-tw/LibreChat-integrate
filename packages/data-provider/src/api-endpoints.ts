@@ -987,6 +987,7 @@ export const tarsMcpAdminServerTest = (id: string) => `${tarsMcpAdminServer(id)}
 export const tarsMcpAdminServerSync = (id: string) => `${tarsMcpAdminServer(id)}/sync`;
 export const tarsMcpAdminServerDirectTools = (id: string) =>
   `${tarsMcpAdminServer(id)}/direct-tools`;
+export const tarsMcpAdminServerFileFields = (id: string) => `${tarsMcpAdminServer(id)}/file-fields`;
 export const tarsMcpAdminParseOpenapi = () => `${BASE_URL}/api/tars/mcp/admin/parse-openapi`;
 export const tarsMcpAdminTool = (id: string) =>
   `${BASE_URL}/api/tars/mcp/admin/tools/${encodeURIComponent(id)}`;

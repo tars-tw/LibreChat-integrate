@@ -65,10 +65,22 @@ const SECRET = 'mcp-permission-route-test-secret';
 const ADMIN = { tarsId: 'tars-admin-1', tarsRoleId: 1 };
 const MEMBER = { tarsId: 'tars-user-2', tarsRoleId: 2 };
 
+const mongoSanitize = require('express-mongo-sanitize');
+const { createRequestSanitizer } = require('@librechat/api');
 const mcpRouter = require('./mcp');
 
-/** The app parses JSON bodies globally (`api/server/index.js`). */
-const app = express().use(express.json()).use('/api/tars', mcpRouter);
+/**
+ * The app parses JSON bodies and drops the request keys that hold a dot or start with `$` before
+ * any route runs (`api/server/index.js`).
+ */
+const app = express()
+  .use(express.json())
+  .use((req, _res, next) => {
+    Object.defineProperty(req, 'query', { value: { ...req.query }, writable: true });
+    next();
+  })
+  .use(createRequestSanitizer(mongoSanitize))
+  .use('/api/tars', mcpRouter);
 
 const as = (user, req) => req.set('x-test-user', JSON.stringify(user));
 
@@ -502,8 +514,8 @@ describe('TARS OIDC MCP tool routes', () => {
     ).expect(200);
 
     expect(response.body.tools).toEqual([
-      { name: 'health', description: 'Up?', is_enabled: true },
-      { name: 'whoami', description: null, is_enabled: false },
+      { name: 'health', description: 'Up?', is_enabled: true, file_fields: [] },
+      { name: 'whoami', description: null, is_enabled: false, file_fields: [] },
     ]);
     expect(response.body.tools_status).toBe('ok');
     expect(mockLoadCatalogs.mock.calls[0][0].servers).toEqual([
@@ -526,10 +538,29 @@ describe('TARS OIDC MCP tool routes', () => {
     expect(mockInvalidateConfig).toHaveBeenCalled();
   });
 
-  it('keeps both routes from a non-admin', async () => {
-    const path = '/api/tars/mcp/admin/servers/s1/direct-tools';
-    await as(MEMBER, request(app).get(path)).expect(403);
-    await as(MEMBER, request(app).put(path).send({ enabled_tools: [] })).expect(403);
+  it('saves how a field takes a file and refreshes the caches', async () => {
+    const path = '/api/tars/mcp/admin/servers/s1/file-fields';
+    const fields = [{ path: 'document.content', mode: 'base64' }];
+    await as(ADMIN, request(app).put(path).send({ tool_name: 'upload', fields })).expect(200);
+
+    const put = fetchMock.mock.calls.find(([, init]) => init.method === 'PUT');
+    expect(JSON.parse(put[1].body)).toEqual({
+      tool_config: {
+        enabled_tools: ['health'],
+        file_fields: { upload: { 'document.content': 'base64' } },
+      },
+    });
+    expect(mockInvalidateTools).toHaveBeenCalled();
+    expect(mockInvalidateConfig).toHaveBeenCalled();
+
+    await as(ADMIN, request(app).put(path).send({ tool_name: 'upload' })).expect(400);
+  });
+
+  it('keeps these routes from a non-admin', async () => {
+    const server = '/api/tars/mcp/admin/servers/s1';
+    await as(MEMBER, request(app).get(`${server}/direct-tools`)).expect(403);
+    await as(MEMBER, request(app).put(`${server}/direct-tools`).send({})).expect(403);
+    await as(MEMBER, request(app).put(`${server}/file-fields`).send({})).expect(403);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -556,5 +587,89 @@ describe('TARS OIDC MCP tool routes', () => {
       canUseTarsDirectMcpServer('tars_demo', { oauth: {} }, { id: 'mongo-1' }),
     ).resolves.toBe(true);
     expect(mockGetUserById).toHaveBeenCalledWith('mongo-1', 'tarsId');
+  });
+});
+
+/** Without `userId` in `gatewayHandler` every attachment a tool call names is dropped. */
+describe('files on a gateway call', () => {
+  const saved = {};
+  const env = {
+    TARS_AUTH_URL: 'http://tars.test',
+    TARS_JWT_SECRET: SECRET,
+    TARS_MCP_GATEWAY_KEY: 'gateway-key',
+    JWT_SECRET: 'gateway-files-secret',
+  };
+
+  beforeEach(() => {
+    for (const key of Object.keys(env)) {
+      saved[key] = process.env[key];
+    }
+    Object.assign(process.env, env);
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) {
+        delete process.env[key];
+      } else {
+        process.env[key] = value;
+      }
+    }
+  });
+
+  it('turns a grant for the calling user into a link pwc_tars can download', async () => {
+    const { signTarsFileGrant } = jest.requireActual('@librechat/api');
+    mockGetUserById.mockResolvedValue({ tarsId: MEMBER.tarsId });
+    const row = {
+      server_id: 'srv-docs',
+      server_name: 'Docs',
+      server_code: 'docs',
+      server_type: 'openapi',
+      tool_id: 'tool-upload',
+      tool_name: 'upload',
+      description: 'Upload',
+      input_schema: { type: 'object', properties: { file: { type: 'string' } } },
+    };
+    const fetchMock = jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (input) =>
+        jsonResponse(
+          200,
+          envelope(String(input).includes('available-tools') ? [row] : { result: 'ok' }),
+        ),
+      );
+    const grant = {
+      key: 'pdf-1',
+      id: 'pdf-1',
+      filename: 'report.pdf',
+      call: 'call_1',
+      ...signTarsFileGrant('pdf-1', 'user-1'),
+    };
+
+    const res = await request(app)
+      .post('/api/tars/mcp/srv-docs')
+      .set('x-tars-gateway-key', 'gateway-key')
+      .set('x-tars-user-id', 'user-1')
+      .set('accept', 'application/json, text/event-stream')
+      .send({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'upload', arguments: { file: 'pdf-1', __tars_files: [grant] } },
+      });
+
+    expect(res.status).toBe(200);
+    const execute = fetchMock.mock.calls.find(([url]) => String(url).includes('/api/mcp/execute'));
+    const body = JSON.parse(String(execute[1].body));
+    expect(body.arguments).toEqual({ file: 'pdf-1' });
+    expect(body.files).toEqual([
+      {
+        key: 'pdf-1',
+        id: 'pdf-1',
+        filename: 'report.pdf',
+        path: expect.stringContaining('/api/tars/files/pdf-1?u=user-1'),
+      },
+    ]);
   });
 });

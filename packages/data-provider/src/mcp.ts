@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { TokenExchangeMethodEnum } from './types/agents';
+import { tarsMcpFileFieldsSchema } from './tars';
 import { extractEnvVariable } from './utils';
 
 export const DEFAULT_MCP_RESENDS = 5;
@@ -431,6 +432,11 @@ const BaseOptionsSchema = z.object({
    */
   tarsWorkflowShared: z.boolean().optional(),
   /**
+   * TARS: which fields of this server's tools take one of the conversation's attachments, for tools
+   * whose definition does not say so (tool name -> field path -> `base64` / `data_uri` / `none`).
+   */
+  tarsFileFields: tarsMcpFileFieldsSchema.optional(),
+  /**
    * Controls server instruction behavior:
    * - undefined/not set: No instructions included (default)
    * - true: Use server-provided instructions
@@ -775,6 +781,7 @@ const omitServerManagedFields = <T extends z.ZodObject<z.ZodRawShape>>(schema: T
     toolFilter: true,
     omitEmptyOptionalArgs: true,
     fileTransfer: true,
+    tarsFileFields: true,
   });
 
 const userManagedServerFields = <T extends z.ZodObject<z.ZodRawShape>>(schema: T) =>

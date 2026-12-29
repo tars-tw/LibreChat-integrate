@@ -56,6 +56,8 @@ const {
   getTarsTurnFiles,
   attachWorkflowFiles,
   attachMCPFileOutputs,
+  attachTarsMcpFileInputs,
+  createTarsAttachmentReader,
   createTarsMCPFileDecryptor,
   resolveLangflowOrigin,
   resolveWorkflowOutputFileFetcher,
@@ -131,6 +133,7 @@ const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 const { determineFileType } = require('~/server/utils/files');
 const { getRetentionExpiry } = require('~/server/services/Files/retention');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
+const { findTarsAttachment, openTarsAttachment } = require('~/server/services/Tars/attachments');
 const { checkPermission, findAccessibleResources } = require('~/server/services/PermissionService');
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { getEndpointModelsConfig } = require('~/server/controllers/ModelController');
@@ -905,6 +908,21 @@ const loadTools = async ({
     getTurnFiles: () => getTarsTurnFiles(options.req),
     userId: user,
     config: options.req?.config?.config?.tars?.workflowFiles,
+  });
+  /** TARS: gives MCP tools the attachments their file fields name; keep as its own statement. */
+  attachTarsMcpFileInputs(loadedTools, {
+    getTurnFiles: () => getTarsTurnFiles(options.req),
+    userId: user,
+    config: options.req?.config?.config?.tars?.mcpFileInputs,
+    readFile: createTarsAttachmentReader({
+      findFile: findTarsAttachment,
+      openStream: (file) => openTarsAttachment(options.req, file),
+      decrypt: createTarsMCPFileDecryptor({
+        tarsUserId: options.req?.user?.tarsId,
+        configOverride: options.req?.config?.config?.tars?.fileDecryption,
+        sourceChannel: 'tars_mcp_file_input',
+      }),
+    }),
   });
   /** TARS: caps, downloads, reads and saves the files MCP tools return; keep as its own statement. */
   attachMCPFileOutputs(loadedTools, {

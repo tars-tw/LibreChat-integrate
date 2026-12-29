@@ -15,6 +15,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import { TARS_NOT_LINKED, tarsToolFailureText } from '~/tars/failure';
 import { listTarsMcpTools, executeTarsMcpTool } from './client';
 import { TarsRequestError } from '~/tars/client';
+import { takeTarsMcpFileRefs } from './files';
 
 const SERVER_INFO = { name: 'tars-mcp-gateway', version: '1.0.0' };
 
@@ -62,9 +63,14 @@ function toErrorMessage(error: unknown): string {
  * pwc_tars stays the source of truth for tool definitions and user/group
  * permissions. A `null` user (LibreChat account not linked to pwc_tars) fails
  * closed to an empty tool list. A server that runs on the user's own OAuth sign-in
- * is executed by pwc_tars on the sign-in it holds for that user.
+ * is executed by pwc_tars on the sign-in it holds for that user. `userId` is the same
+ * person's LibreChat id, which owns the attachments a call may send.
  */
-export function createTarsMcpServer(tarsUserId: string | null, serverId?: string): Server {
+export function createTarsMcpServer(
+  tarsUserId: string | null,
+  serverId?: string,
+  userId?: string | null,
+): Server {
   const server = new Server(SERVER_INFO, { capabilities: { tools: {} } });
 
   server.setRequestHandler(ListToolsRequestSchema, async (): Promise<ListToolsResult> => {
@@ -82,7 +88,8 @@ export function createTarsMcpServer(tarsUserId: string | null, serverId?: string
   });
 
   server.setRequestHandler(CallToolRequestSchema, async (request): Promise<CallToolResult> => {
-    const { name, arguments: toolArguments } = request.params;
+    const { name } = request.params;
+    const { toolArguments, files } = takeTarsMcpFileRefs(request.params.arguments, userId);
     if (!tarsUserId) {
       return {
         content: [{ type: 'text', text: `${TARS_NOT_LINKED}.` }],
@@ -95,6 +102,7 @@ export function createTarsMcpServer(tarsUserId: string | null, serverId?: string
         name,
         toolArguments,
         serverId,
+        files,
       );
       return {
         content: [{ type: 'text', text: formatResult(result) }, ...relayedFileParts(content)],
@@ -127,8 +135,10 @@ export async function handleTarsMcpRequest(args: {
   body?: unknown;
   tarsUserId: string | null;
   serverId?: string;
+  /** The LibreChat user the call is for. */
+  userId?: string | null;
 }): Promise<void> {
-  const server = createTarsMcpServer(args.tarsUserId, args.serverId);
+  const server = createTarsMcpServer(args.tarsUserId, args.serverId, args.userId);
   const transport = new StreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
     enableJsonResponse: true,

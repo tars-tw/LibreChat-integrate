@@ -219,6 +219,8 @@ export class MCPServersInitializer {
     const registry = MCPServersRegistry.getInstance();
     const fingerprint = {
       schemaVersion: REGISTRY_STORAGE_SCHEMA_VERSION,
+      /** TARS: rebuilds definitions persisted before file fields were described in them. */
+      tarsFileFields: 1,
       rawConfigs,
       allowedDomains: registry.getAllowedDomains() ?? null,
       allowedAddresses: registry.getAllowedAddresses() ?? null,

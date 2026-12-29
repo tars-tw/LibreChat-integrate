@@ -160,6 +160,7 @@ const ADMIN_CONFIGURABLE_FIELDS = [
   'oauthRefreshCoordination',
   'oauthPersistenceWaitTimeout',
   'initTimeout',
+  'tarsFileFields',
 ] as const;
 
 function deepEqual(a: unknown, b: unknown): boolean {

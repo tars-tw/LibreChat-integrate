@@ -292,6 +292,20 @@ describe('withTarsMcpConfig with an OIDC server', () => {
     expect(config.mcpSettings?.allowedAddresses ?? []).not.toContain('mcp.example.com:443');
   });
 
+  it.each([
+    [{ upload: { 'doc.body': 'base64' } }, { upload: { 'doc.body': 'base64' } }],
+    [{ upload: { body: 'hex' } }, undefined],
+    [undefined, undefined],
+  ])('carries the file fields an admin set (%j) in a usable form only', async (stored, carried) => {
+    process.env.TARS_AUTH_URL = BASE_URL;
+    process.env.JWT_SECRET = 'jwt-secret';
+    const row = { ...oidcRow(), tool_config: { file_fields: stored } };
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, envelope([row])));
+    const config = await withTarsMcpConfig({ mcpConfig: {} } as AppConfig);
+    const parsed = MCPOptionsSchema.parse(config.mcpConfig?.tars_secure);
+    expect(parsed.tarsFileFields).toEqual(carried);
+  });
+
   it.each(['openapi', 'custom_api'])(
     'keeps a %s server on a plain gateway entry, since pwc_tars holds the sign-in',
     async (type) => {

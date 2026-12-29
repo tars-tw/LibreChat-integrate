@@ -55,11 +55,13 @@ export interface ToolDraft {
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
 const PARAM_TYPES = ['string', 'integer', 'number', 'boolean', 'array', 'object'];
-const BODY_CONTENT_TYPES = [
-  'application/json',
-  'application/x-www-form-urlencoded',
-  'multipart/form-data',
-];
+/** pwc_tars `file_inputs.FILE_FIELD_TYPE`: the field takes one of the conversation's attachments. */
+const FILE_TYPE = 'file';
+const BODY_PROPERTY_TYPES = [...PARAM_TYPES, FILE_TYPE];
+const MULTIPART_TYPE = 'multipart/form-data';
+const URLENCODED_TYPE = 'application/x-www-form-urlencoded';
+const UNWRAPPABLE_FILE_TYPES = new Set([MULTIPART_TYPE, URLENCODED_TYPE]);
+const BODY_CONTENT_TYPES = ['application/json', URLENCODED_TYPE, MULTIPART_TYPE];
 const PARAM_LOCATIONS: ParamLocation[] = ['path', 'query', 'header', 'cookie'];
 const TOOL_NAME_RE = /^[A-Za-z0-9_-]+$/;
 /** Mirrors pwc_tars `custom_api._PATH_PARAM_RE`. */
@@ -212,7 +214,9 @@ export type ToolValidationKey =
   | 'com_ui_tars_mcp_param_name_required'
   | 'com_ui_tars_mcp_param_name_duplicate'
   | 'com_ui_tars_mcp_body_property_name_required'
-  | 'com_ui_tars_mcp_body_property_name_duplicate';
+  | 'com_ui_tars_mcp_body_property_name_duplicate'
+  | 'com_ui_tars_mcp_body_property_file_value'
+  | 'com_ui_tars_mcp_body_property_file_wrap';
 
 /** A refused draft: the message key, and the field or placeholder it names when there is one. */
 export interface ToolValidationError {
@@ -231,6 +235,23 @@ function firstDuplicate<T>(items: T[], keyOf: (item: T) => string): T | undefine
     seen.add(key);
     return false;
   });
+}
+
+/** pwc_tars `_file_field_errors`: a file field the API could never receive. */
+function validateFileFields(draft: ToolDraft): ToolValidationError | null {
+  const fileFields = draft.bodyProperties.filter((prop) => prop.type === FILE_TYPE);
+  const bound = fileFields.find((prop) => prop.value.trim());
+  if (bound) {
+    return { key: 'com_ui_tars_mcp_body_property_file_value', name: bound.name.trim() };
+  }
+  if (
+    fileFields.length > 0 &&
+    UNWRAPPABLE_FILE_TYPES.has(draft.bodyContentType) &&
+    draft.bodyWrap.trim()
+  ) {
+    return { key: 'com_ui_tars_mcp_body_property_file_wrap', name: draft.bodyContentType };
+  }
+  return null;
 }
 
 /**
@@ -285,7 +306,7 @@ export function validateToolDraft(
   if (repeatedProp) {
     return { key: 'com_ui_tars_mcp_body_property_name_duplicate', name: repeatedProp.name.trim() };
   }
-  return null;
+  return validateFileFields(draft);
 }
 
 const PARAM_ROW = 'grid grid-cols-[1fr_6.5rem_6.5rem_3.5rem_1fr_1fr_2rem] items-center gap-2';
@@ -376,6 +397,7 @@ export default function McpToolEditorModal({
   };
 
   const showBody = draft.method !== 'GET';
+  const hasFileField = draft.bodyProperties.some((prop) => prop.type === FILE_TYPE);
 
   return (
     <OGDialog open={true} onOpenChange={onOpenChange}>
@@ -593,9 +615,14 @@ export default function McpToolEditorModal({
                         <Dropdown
                           {...dropdownSearch}
                           value={prop.type}
-                          onChange={(value) => updateBodyProp(index, { type: value })}
+                          onChange={(value) =>
+                            updateBodyProp(index, {
+                              type: value,
+                              ...(value === FILE_TYPE ? { value: '' } : {}),
+                            })
+                          }
                           ariaLabel={localize('com_ui_tars_mcp_param_type')}
-                          options={PARAM_TYPES}
+                          options={BODY_PROPERTY_TYPES}
                           variant="field"
                           className="w-full"
                         />
@@ -613,6 +640,7 @@ export default function McpToolEditorModal({
                         />
                         <Input
                           value={prop.value}
+                          disabled={prop.type === FILE_TYPE}
                           onChange={(e) => updateBodyProp(index, { value: e.target.value })}
                           placeholder={localize('com_ui_tars_mcp_fixed_value_placeholder')}
                           aria-label={localize('com_ui_tars_mcp_fixed_value')}
@@ -629,6 +657,11 @@ export default function McpToolEditorModal({
                       </div>
                     ))}
                   </div>
+                )}
+                {hasFileField && (
+                  <p className="text-text-secondary text-xs">
+                    {localize('com_ui_tars_mcp_body_file_hint')}
+                  </p>
                 )}
                 {bodyError != null && (
                   <p className="text-status-error-strong text-xs">{bodyError}</p>

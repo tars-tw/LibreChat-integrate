@@ -204,7 +204,7 @@ import { prepareQueuedFileSearchContext } from '~/files/rag/queued';
 import { applyIntentLabels, sanitizeIntentLabels } from './intent';
 import { prepareQueuedCodeFileContext } from '~/files/code/queued';
 import { ContextPartKeys, contributeContext } from './systemParts';
-import { filterDirectMcpToolAttachments } from './authorizeTools';
+import { addTarsFailedUploadsContext } from '~/tars/files/failed';
 import { registerArtifactTools } from '~/exhibit/tools/register';
 import { addFileFormatInstructions } from '~/files/code/formats';
 import { ContentFilterError } from '../middleware/contentFilter';
@@ -218,6 +218,7 @@ import { isTemporaryTurn } from '~/conversations/retention';
 import { readUpstreamSource } from '~/auth/openid/upstream';
 import { registerSubscribeTools } from './events/subscribe';
 import { getCodeFileLocation } from '~/files/code/priming';
+import { addTarsMcpFilesContext } from '~/tars/mcp/files';
 import { assertToolOptionsWithinLimits } from './options';
 import { hasActiveFilePolicy } from '../protection/files';
 import { registerScheduleTools } from '~/schedules/tools';
@@ -1400,8 +1401,9 @@ export async function initializeAgent(
                 }),
               },
               {},
-              /** TARS: `type` lists images as their own kind in the audit trace's attachments. */
-              withText ? 'file_id text' : 'file_id filename type llmDeliveryPath',
+              /** TARS: `type` lists images as their own kind in the audit trace's attachments;
+               *  `bytes` holds a tool call to what `tars.mcpFileInputs` lets it send. */
+              withText ? 'file_id text' : 'file_id filename type bytes llmDeliveryPath',
             )) as TarsStoredFile[] | null) ?? [],
           getThreadMessages: db.getMessages
             ? (id, fields) => db.getMessages!({ conversationId: id }, fields)
@@ -3683,6 +3685,19 @@ export async function initializeAgent(
   addTarsGeneratedFilesContext(initializedAgent, tarsFiles?.generatedFilesContext);
   /** TARS: the user's personal memory, on the same out-of-summarization path. */
   addTarsMemoryContext(initializedAgent, await tarsMemoryPromise);
+  /** TARS: the attachments an MCP tool's file field may name, listed with their ids. */
+  addTarsMcpFilesContext(
+    initializedAgent,
+    tarsFiles?.attachments,
+    appConfig?.config?.tars?.mcpFileInputs,
+  );
+  /** TARS: the files the user could not upload, which nothing else in the turn mentions. */
+  addTarsFailedUploadsContext(initializedAgent, {
+    sent: params.req?.body?.tarsFailedUploads,
+    config: appConfig?.config?.tars?.failedUploads,
+    inspect: (content) =>
+      assertModelBoundContent({ filters: appConfig?.filters, files: [{ content }] }),
+  });
   /** Long files: `read_attachment_text` sizes its pages to this agent's window. */
   notePagedReadWindow(
     params.req,

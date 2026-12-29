@@ -2907,6 +2907,13 @@ export const updateTarsMcpDirectTools = (
   });
 };
 
+export const updateTarsMcpFileFields = (
+  id: string,
+  data: t.TTarsMcpFileFieldsUpdate,
+): Promise<{ success: boolean }> => {
+  return request.put(endpoints.tarsMcpAdminServerFileFields(id), data);
+};
+
 export const updateTarsMcpTool = (
   id: string,
   data: t.TTarsMcpToolUpdate,

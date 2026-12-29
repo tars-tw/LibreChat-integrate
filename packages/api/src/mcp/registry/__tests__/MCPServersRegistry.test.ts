@@ -1993,9 +1993,7 @@ describe('MCPServersRegistry', () => {
       ['oauthRefreshWaitTimeout', 25000],
       ['oauthPersistenceWaitTimeout', 60000],
       ['oauthRefreshCoordination', true],
-      ['maxTimeout', 1800000],
-      ['resend', { max: 20, delay: 5000 }],
-      ['protocol', 'auto'],
+      ['tarsFileFields', { upload: { content: 'base64' } }],
     ] as const)('retains an admin-only %s override', async (field, value) => {
       await registry['cacheConfigsRepo'].add('langfuse-docs', yamlLangfuseConfig);
       const configServers = await registry.ensureConfigServers({

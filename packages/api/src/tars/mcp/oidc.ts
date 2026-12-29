@@ -94,7 +94,10 @@ interface TarsOidcServerRow {
 }
 
 /** Entry fields shared with the gateway entries, which the caller owns. */
-export type TarsOidcEntryBase = Pick<MCPOptions, 'title' | 'description' | 'timeout' | 'chatMenu'>;
+export type TarsOidcEntryBase = Pick<
+  MCPOptions,
+  'title' | 'description' | 'timeout' | 'chatMenu' | 'tarsFileFields'
+>;
 
 /** A refusal the admin can act on; `status` + `serverMessage` are what the proxy route relays. */
 export class TarsOidcConfigError extends Error {

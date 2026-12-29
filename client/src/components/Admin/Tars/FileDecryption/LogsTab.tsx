@@ -24,6 +24,7 @@ const CHANNEL_LABEL_KEYS: Record<string, TranslationKeys> = {
   librechat_mcp_output: 'com_ui_tars_decrypt_channel_mcp_output',
   tars_document_parse: 'com_ui_tars_decrypt_channel_document_parse',
   tars_remote_spreadsheet: 'com_ui_tars_decrypt_channel_spreadsheet',
+  tars_mcp_file_input: 'com_ui_tars_decrypt_channel_mcp_input',
   kb_upload: 'com_ui_tars_decrypt_channel_kb_upload',
   kb_create: 'com_ui_tars_decrypt_channel_kb_create',
   kb_read: 'com_ui_tars_decrypt_channel_kb_read',

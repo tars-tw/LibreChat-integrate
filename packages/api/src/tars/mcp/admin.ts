@@ -1,5 +1,8 @@
+import { z } from 'zod';
 import { logger } from '@librechat/data-schemas';
+import { TARS_MCP_FILE_FIELD_MODES } from 'librechat-data-provider';
 import type {
+  TTarsMcpFileField,
   TTarsMcpPermission,
   TTarsMcpSystemVariable,
   TTarsMcpServerPermission,
@@ -22,6 +25,12 @@ import {
   isTarsDirectOidcServer,
   tarsDirectEnabledTools,
 } from './oidc';
+import {
+  listTarsFileFields,
+  FILE_FIELDS_CONFIG_KEY,
+  readTarsFileFieldConfig,
+  describeExternalFileFields,
+} from './fields';
 import { directToolsFailureStatus, listDirectCatalogTools, loadDirectCatalogs } from './catalog';
 import { readTarsAccountNames } from '~/tars/users';
 import { gatewayNameFor } from './names';
@@ -62,6 +71,8 @@ export interface TarsMcpToolDetail {
   description?: string | null;
   input_schema?: Record<string, unknown> | null;
   is_enabled: boolean;
+  /** Added here for `external` servers: the fields an admin may say take a file. */
+  file_fields?: TTarsMcpFileField[];
 }
 
 /** Create/update payload for a pwc_tars MCP server (openapi / custom_api / external). */
@@ -116,9 +127,22 @@ async function readStoredServer(serverId: string): Promise<TarsMcpServerDetail |
   return tarsMcpFetch<TarsMcpServerDetail>(`/api/mcp/servers/${encodeURIComponent(serverId)}`);
 }
 
+/** An external server's tools with their text fields; pwc_tars marks the other types' itself. */
+function withFileFields(server: TarsMcpServerDetail): TarsMcpServerDetail {
+  if (server.type !== 'external' || !server.tools) {
+    return server;
+  }
+  const byTool = readTarsFileFieldConfig(server.tool_config);
+  const tools = server.tools.map((tool) => {
+    const described = describeExternalFileFields(tool.input_schema ?? {}, byTool?.[tool.name]);
+    return { ...tool, file_fields: listTarsFileFields(described, byTool?.[tool.name]) };
+  });
+  return { ...server, tools };
+}
+
 export async function adminGetTarsMcpServer(serverId: string): Promise<TarsMcpServerDetail | null> {
   const server = await readStoredServer(serverId);
-  return server ? redactTarsOidcServer(server) : null;
+  return server ? withFileFields(redactTarsOidcServer(server)) : null;
 }
 
 export async function adminCreateTarsMcpServer(
@@ -167,6 +191,8 @@ export interface TarsMcpDirectAdminTool {
   name: string;
   description?: string | null;
   is_enabled: boolean;
+  /** Its text fields, for the admin to say which take a file. */
+  file_fields?: TTarsMcpFileField[];
 }
 
 /**
@@ -193,13 +219,15 @@ export async function adminListTarsDirectTools(
       failure = directToolsFailureStatus(error);
     }
   }
+  const byTool = readTarsFileFieldConfig(stored.tool_config);
   const names = new Set(listed.map((tool) => tool.name));
   return {
     tools: [
-      ...listed.map(({ name, description }) => ({
+      ...listed.map(({ name, description, input_schema }) => ({
         name,
         description,
         is_enabled: enabled.has(name),
+        file_fields: listTarsFileFields(input_schema, byTool?.[name]),
       })),
       ...[...enabled]
         .filter((name) => !names.has(name))
@@ -229,6 +257,51 @@ export async function adminSetTarsDirectEnabledTools(
     asUser,
   });
   return enabled_tools;
+}
+
+const fileFieldsInput = z.object({
+  tool_name: z.string().min(1),
+  fields: z
+    .array(
+      z.object({
+        path: z.string().min(1),
+        mode: z.enum([...TARS_MCP_FILE_FIELD_MODES, 'auto']),
+      }),
+    )
+    .min(1),
+});
+
+/**
+ * Sets how the given fields of one external tool take a file; its other fields and the rest of the
+ * row's `tool_config` are kept. `auto` leaves a field to the tool's own definition, so it is not
+ * stored.
+ */
+export async function adminSetTarsMcpFileFields(
+  serverId: string,
+  input: unknown,
+  asUser: string,
+): Promise<void> {
+  const parsed = fileFieldsInput.safeParse(input);
+  if (!parsed.success) {
+    throw new TarsOidcConfigError('fields 必須為欄位路徑與檔案格式的清單');
+  }
+  const stored = await readStoredServer(serverId);
+  if (stored?.type !== 'external') {
+    throw new TarsOidcConfigError('只有外部 MCP 伺服器需要指定檔案欄位');
+  }
+  const { tool_name, fields } = parsed.data;
+  const { [tool_name]: current, ...others } = readTarsFileFieldConfig(stored.tool_config) ?? {};
+  const changed = Object.fromEntries(fields.map(({ path, mode }) => [path, mode]));
+  const chosen = Object.entries({ ...current, ...changed }).filter(([, mode]) => mode !== 'auto');
+  const byTool = {
+    ...others,
+    ...(chosen.length > 0 && { [tool_name]: Object.fromEntries(chosen) }),
+  };
+  await tarsMcpFetch(`/api/mcp/servers/${encodeURIComponent(serverId)}`, {
+    method: 'PUT',
+    body: { tool_config: { ...stored.tool_config, [FILE_FIELDS_CONFIG_KEY]: byTool } },
+    asUser,
+  });
 }
 
 export async function adminDeleteTarsMcpServer(serverId: string, asUser: string): Promise<void> {

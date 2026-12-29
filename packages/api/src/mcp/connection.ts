@@ -87,7 +87,7 @@ import { readHeaderParameters, toParameterHeaders } from './parameters';
 import { assertToolApprovalTransportEpoch } from '~/tools/approval';
 import { isStdioOptions, readProgramParameters } from './program';
 import { reserveMCPToolsChangedRevision } from './toolsChanged';
-import { RESULTS, NEW_RESULTS, isToolCall } from './requests';
+import { describeDirectToolFiles } from '~/tars/mcp/fields';
 import { DispatchedWebSocketTransport } from './websocket';
 import { isOAuthServer, isToolAllowed } from './utils';
 import { DEFAULT_MAX_TOOL_TIMEOUT } from './deadline';
@@ -3297,6 +3297,9 @@ export class MCPConnection extends EventEmitter {
           return snapshot(true);
         }
 
+        /** TARS: says which fields take an attachment; keep as its own statement. */
+        const listed = describeDirectToolFiles(tool, this.serverName, this.options.tarsFileFields);
+        allTools.push(listed);
         totalBytes += toolBytes;
         if (this.sendsParameterHeaders && !this.noteHeaderParameters(tool)) continue;
         allTools.push(tool);

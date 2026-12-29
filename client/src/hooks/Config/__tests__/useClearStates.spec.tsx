@@ -25,9 +25,7 @@ import {
 import type { TPreset } from 'librechat-data-provider';
 import type { ExtendedFile } from '~/common';
 import { filesDialogTriggerAtom, showFilesDialogAtom } from '~/store/filesDialog';
-import { draftsAtom } from '~/components/Exhibit/edit/store';
-import { emptyBook } from '~/components/Exhibit/markup/book';
-import { bookAtom } from '~/components/Exhibit/unsent';
+import { noteFailedUploads, takeFailedUploads } from '~/hooks/Files/failures';
 import useClearStates from '../useClearStates';
 import store from '~/store';
 
@@ -85,10 +83,7 @@ describe('useClearStates', () => {
     jotaiStore.set(pendingQuotesByConvoId(Constants.NEW_CONVO), ['quote']);
     jotaiStore.set(pendingManualSkillsByConvoId(Constants.NEW_CONVO), ['writer']);
     jotaiStore.set(pendingQuotesByConvoId('unmounted-conversation'), ['quote']);
-    jotaiStore.set(pendingRepliesByConvoId('unmounted-conversation'), [
-      { quote: 'quote', reply: 'reply' },
-    ]);
-    jotaiStore.set(replyDraftsByConvoId('unmounted-conversation'), new Map([['quote', 'draft']]));
+    noteFailedUploads(jotaiStore, Constants.NEW_CONVO, [{ name: 'a.pdf', size: 1 }], 'too large');
     const wrapper = ({ children }: { children: React.ReactNode }) => (
       <JotaiProvider store={jotaiStore}>
         <RecoilRoot>{children}</RecoilRoot>
@@ -106,6 +101,7 @@ describe('useClearStates', () => {
     expect(Array.from(pendingManualSkillsByConvoId.getParams())).toEqual([]);
     expect(jotaiStore.get(pendingQuotesByConvoId(Constants.NEW_CONVO))).toEqual([]);
     expect(jotaiStore.get(pendingManualSkillsByConvoId(Constants.NEW_CONVO))).toEqual([]);
+    expect(takeFailedUploads(jotaiStore, Constants.NEW_CONVO)).toEqual([]);
   });
 
   /* `skipFirst` keeps the landing pane's run state; every other pane's stop

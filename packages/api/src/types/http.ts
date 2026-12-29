@@ -10,6 +10,7 @@ import type {
   TEndpointOption,
   TEphemeralAgent,
   TReasoningOverride,
+  TTarsFailedUpload,
   Agents,
 } from 'librechat-data-provider';
 import type { IUser, AppConfig, UserRecord, IConversation } from '@librechat/data-schemas';
@@ -54,6 +55,8 @@ export type RequestBody = {
   generationCreatedAt?: number;
   /** The chat's tool switches; read here for what initialization needs beyond the tool list. */
   ephemeralAgent?: TEphemeralAgent | null;
+  /** Files the browser could not upload since the last message; read by `addTarsFailedUploadsContext`. */
+  tarsFailedUploads?: TTarsFailedUpload[];
 };
 
 /** The authenticated caller as plain data. A request's `user` document satisfies it. */

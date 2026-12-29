@@ -292,6 +292,10 @@ export function useTurns(
       return false;
     }
 
+    /** TARS: a new message says which files never arrived; a rerun leaves them for the next one. */
+    if (!replaysTurn) {
+      submission.tarsFailedUploads = services.takeFailedUploads?.(convoKey);
+    }
     if (takeSkills && manualSkills.length > 0) {
       store.set(skillsAtom, []);
     }

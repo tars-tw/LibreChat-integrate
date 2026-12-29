@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useMemo, useState } from 'react';
 import { v4 } from 'uuid';
+import { useStore } from 'jotai';
 import debounce from 'lodash/debounce';
 import { useToastContext } from '@librechat/client';
 import { useQueryClient } from '@tanstack/react-query';
@@ -50,6 +51,7 @@ import {
 } from '~/data-provider';
 import useAgentUploadTarget from '~/hooks/Agents/useAgentUploadTarget';
 import useLocalize, { TranslationKeys } from '~/hooks/useLocalize';
+import { forgetFailedUpload, noteFailedUploads } from './failures';
 import { useChatSettings } from '~/Providers/ChatSettingsContext';
 import { useDelayedUploadToast } from './useDelayedUploadToast';
 import { useChatContext } from '~/Providers/ChatContext';
@@ -59,6 +61,7 @@ import { captureComposerDraft } from '~/utils/drafts';
 import { isTarsEncryptedImage } from './encrypted';
 import { ephemeralAgentByConvoId } from '~/store';
 import useClientResize from './useClientResize';
+import { describeUploadError } from './errors';
 import useUpdateFiles from './useUpdateFiles';
 
 type UseFileHandling = {
@@ -69,6 +72,21 @@ type UseFileHandling = {
   endpointOverride?: EModelEndpoint | string;
   /** Overrides `endpointType` independently from `endpointOverride` */
   endpointTypeOverride?: EModelEndpoint | string;
+};
+
+type RefusedFile = Pick<File, 'name' | 'size'>;
+
+/** The file an upload request carries, under the name it was picked with. */
+const uploadedFileOf = (body: FormData): RefusedFile | undefined => {
+  const file = body.get('file');
+  if (!(file instanceof File)) {
+    return undefined;
+  }
+  try {
+    return { name: decodeURIComponent(file.name), size: file.size };
+  } catch {
+    return { name: file.name, size: file.size };
+  }
 };
 
 export type FileHandlingState = {
@@ -125,6 +143,7 @@ const UPLOAD_WARNING_KEYS: Readonly<Record<string, TranslationKeys>> = {
 };
 
 const noop = () => {};
+const namesOf = (files: readonly File[]): string => files.map(({ name }) => name).join(', ');
 type UploadRecovery = UploadLifecycleCallbacks & {
   status: 'staged' | 'uploading' | 'settled' | 'canceled';
   dispose?: () => void;
@@ -286,6 +305,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const [warnings, setWarnings] = useState<string[]>([]);
   const startUploadWarning = useDelayedUploadToast();
   const { files, setFiles, conversation, index = 0 } = fileState;
+  const agent_id = params?.additionalMetadata?.agent_id ?? '';
+  const isConversationUpload = !agent_id;
   const owner = useMemo(
     () => ({ index, fileSetter: params?.fileSetter }),
     [index, params?.fileSetter],
@@ -306,6 +327,8 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const uploadScope = getUploadScope(fileSetter);
   /** Reservations are only observable when the rendered state is the state being written */
   const tracksReservations = fileSetter === setFiles;
+  /** Files for the next message, not an agent's own. */
+  const isComposerUpload = isConversationUpload && tracksReservations;
   if (tracksReservations) {
     for (const file_id of uploadScope.recent.keys()) {
       if (files.has(file_id)) {
@@ -339,7 +362,23 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
   const pushError = (message: string) => setErrors((prevErrors) => [...prevErrors, message]);
   const pushWarning = (message: string) =>
     setWarnings((prevWarnings) => [...prevWarnings, message]);
-  const setError: FileErrorReporter = (key, values) => pushError(localize(key, values));
+  const store = useStore();
+  /** Reports why these files were refused. One picked for the next message is also kept for it, so
+   * the model can say why it is missing; a duplicate is not, since that file is attached. */
+  const noteFailed = (refused: readonly RefusedFile[], reason: string) => {
+    if (isComposerUpload) {
+      noteFailedUploads(store, currentConversationRef.current, refused, reason);
+    }
+  };
+  const refuse =
+    (refused: readonly File[]): FileErrorReporter =>
+    (key, values) => {
+      const reason = localize(key, values);
+      pushError(reason);
+      if (key !== 'com_error_files_dupe') {
+        noteFailed(refused, reason);
+      }
+    };
 
   /** Names the files left out of a batch that is otherwise still uploading. Callers report a batch
    * rejected in full through the existing all-or-nothing errors instead. */
@@ -350,38 +389,36 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
     if (skipped.length === 0) {
       return;
     }
-    const duplicates: string[] = [];
-    const oversized: string[] = [];
-    const unsupported: string[] = [];
+    const duplicates: File[] = [];
+    const oversized: File[] = [];
+    const unsupported: File[] = [];
     for (const { file, reason } of skipped) {
       if (reason === 'duplicate') {
-        duplicates.push(file.name);
+        duplicates.push(file);
         continue;
       }
       if (reason === 'unsupportedType') {
-        unsupported.push(file.name);
+        unsupported.push(file);
         continue;
       }
-      oversized.push(file.name);
+      oversized.push(file);
     }
     if (duplicates.length > 0) {
-      setError('com_error_files_skipped_dupe', { 0: duplicates.join(', ') });
+      pushError(localize('com_error_files_skipped_dupe', { 0: namesOf(duplicates) }));
     }
     if (oversized.length > 0) {
-      setError('com_error_files_skipped_size', {
+      refuse(oversized)('com_error_files_skipped_size', {
         0: `${(endpointFileConfig.fileSizeLimit ?? 0) / megabyte}`,
-        1: oversized.join(', '),
+        1: namesOf(oversized),
       });
     }
     if (unsupported.length > 0) {
-      setError('com_error_files_skipped_type', { 0: unsupported.join(', ') });
+      refuse(unsupported)('com_error_files_skipped_type', { 0: namesOf(unsupported) });
     }
   };
   const { addFile, replaceFile, updateFileById, deleteFileById } = useUpdateFiles(fileSetter);
   const { isConfigPending, waitForConfig, resizeImageIfNeeded } = useClientResize();
 
-  const agent_id = params?.additionalMetadata?.agent_id ?? '';
-  const isConversationUpload = !agent_id;
   const endpointOverride = params?.endpointOverride;
   const endpointTypeOverride = params?.endpointTypeOverride;
   const endpointType = useMemo(
@@ -506,6 +543,10 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
           recovery.dispose?.();
           return;
         }
+        const attached = uploadedFileOf(body)?.name;
+        if (attached && isComposerUpload) {
+          forgetFailedUpload(store, currentConversationRef.current, attached);
+        }
         const cachedBlob = getCachedPreview(fileId);
         if (cachedBlob && data.file_id !== fileId) {
           cachePreview(data.file_id, cachedBlob);
@@ -558,14 +599,15 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
             [EToolResources.execute_code]: false,
           }));
         }
-        const serverMessage = error?.response?.data?.message;
         if (error?.code === 'ERR_CANCELED') {
-          setError('com_error_files_upload_canceled');
-        } else if (serverMessage) {
-          /** The server sends either a translation key or its own plain-text message */
-          pushError(localize(serverMessage as TranslationKeys) || serverMessage);
+          pushError(localize('com_error_files_upload_canceled'));
         } else {
-          setError('com_error_files_upload');
+          const file = uploadedFileOf(body);
+          const reason = describeUploadError(error, file?.name ?? '', localize);
+          pushError(reason);
+          if (file && uploadLifecycle.isCurrent?.() !== false) {
+            noteFailed([file], reason);
+          }
         }
         uploadLifecycle?.onError?.(file_id);
       },
@@ -778,7 +820,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         const recovery = takeUploadRecovery(extendedFile.file_id);
         recovery?.dispose?.();
         recovery?.onError?.(extendedFile.file_id);
-        setError('com_error_files_process');
+        refuse(extendedFile.file ? [extendedFile.file] : [])('com_error_files_process');
       };
       if (startupConfig?.tarsAuth !== true) {
         rejectUndecodable();
@@ -887,6 +929,7 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         : fileList;
 
     /* Validate files */
+    const setError = refuse(fileList);
     let filesAreValid: boolean;
     try {
       filesAreValid = validateFiles({
@@ -1084,11 +1127,11 @@ const useFileHandlingCore = (params: UseFileHandling | undefined, fileState: Fil
         if (recovery.status === 'canceled') continue;
         failUploadRecovery(file_id)?.dispose?.();
         console.log('file handling error', error);
-        if (error instanceof Error && error.message.includes('HEIC')) {
-          setError('com_error_heic_conversion');
-        } else {
-          setError('com_error_files_process');
-        }
+        refuse([originalFile])(
+          error instanceof Error && error.message.includes('HEIC')
+            ? 'com_error_heic_conversion'
+            : 'com_error_files_process',
+        );
       }
     }
 
