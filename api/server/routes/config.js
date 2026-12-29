@@ -15,6 +15,7 @@ const {
   isTarsMcpEnabled,
   isTarsMemoryEnabled,
   isTarsMessageReplayEnabled,
+  isTarsScenarioDesignerEnabled,
   getTarsMemoryRefreshMs,
   getAppConfigOptionsFromUser,
   resolveBuildInfo,
@@ -59,6 +60,7 @@ const { hasCapability, getHeldCapabilities } = require('~/server/middleware/role
 const { getLdapConfig } = require('~/server/services/Config/ldap');
 const { getRumConfig } = require('~/server/services/Config/rum');
 const { getAppConfig } = require('~/server/services/Config/app');
+require('~/server/services/tarsDesigner');
 
 const router = express.Router();
 const emailLoginEnabled =
@@ -447,6 +449,7 @@ router.get('/', async function (req, res) {
       ...(tarsVersion ? { tarsVersion } : {}),
       tarsMemoryEnabled: isTarsMemoryEnabled(appConfig?.config?.tars),
       tarsMessageReplayEnabled: isTarsMessageReplayEnabled(appConfig?.config?.tars),
+      tarsScenarioDesignerEnabled: isTarsScenarioDesignerEnabled(appConfig?.config?.tars),
       tarsMemoryRefreshMs: getTarsMemoryRefreshMs(appConfig?.config?.tars),
       openAINativeWebSearch: isOpenAINativeWebSearchEnabled(appConfig),
     };

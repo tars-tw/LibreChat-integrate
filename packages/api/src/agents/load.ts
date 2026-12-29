@@ -38,6 +38,7 @@ import {
   selectedMCPToolKeys,
 } from '~/mcp/utils';
 import { resolveMCPClientCapabilityProfile } from '~/mcp/capabilities';
+import { tarsDesignerToolsForToggle } from '~/tars/designer/config';
 import { getLookupConcurrency } from '~/utils/concurrency';
 import { takeAuthorizedPrimaryAgent } from './authorized';
 import { tarsToolsForToggles } from '~/tars/tools/names';
@@ -201,6 +202,7 @@ export async function loadEphemeralAgent(
    *  model here drives the loop and each step streams as its own tool call;
    *  the capability filter applies the librechat.yaml gate per tool. */
   tools.push(...tarsToolsForToggles(ephemeralAgent, req.config?.endpoints?.agents?.hiddenTools));
+  tools.push(...tarsDesignerToolsForToggle(ephemeralAgent));
   /** pwc_tars plugin tools the user switched on; the brain's allowlist is
    *  enforced downstream in the capability filter (`resolveTarsPluginToolNames`). */
   for (const pluginName of tarsPluginNamesOf(ephemeralAgent?.tars_plugins)) {
