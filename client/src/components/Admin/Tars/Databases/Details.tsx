@@ -34,6 +34,7 @@ export default function DatabaseDetails({
       <OGDialogTemplate
         title={database.name}
         showCloseButton={true}
+        showCancelButton={false}
         className="w-11/12 max-w-lg"
         main={
           <dl className="divide-border-light divide-y text-sm">

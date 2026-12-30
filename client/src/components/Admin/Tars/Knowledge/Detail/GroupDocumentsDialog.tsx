@@ -255,6 +255,7 @@ export default function GroupDocumentsDialog({
           })}
           className="w-11/12 md:max-w-6xl"
           showCloseButton={true}
+          showCancelButton={false}
           mainClassName="min-w-0"
           main={
             <div className="max-h-[75vh] min-w-0 space-y-4 overflow-y-auto pr-1">
