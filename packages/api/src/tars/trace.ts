@@ -13,6 +13,7 @@ import type {
   TEphemeralAgent,
   StoredContentPart,
   TReasoningOverride,
+  TTarsToolMemoryAudit,
   TMessageContentParts,
 } from 'librechat-data-provider';
 import type { TarsMemoryAudit } from './memory';
@@ -289,6 +290,8 @@ export interface TarsTraceInput {
   threadFiles?: Partial<Record<TarsThreadFileKind, TarsThreadFile[] | null>> | null;
   /** What this turn recalled from personal memory; absent when it did not try. */
   memoryContext?: TarsMemoryAudit | null;
+  /** What this turn decided in Tool Memory (dynamic tool recommendation & SOP). */
+  toolMemory?: TTarsToolMemoryAudit | null;
   /**
    * What 知識庫檢索 could search on this turn: a saved agent's picks, else 通用腦's,
    * as the user may use them in chat. Absent when the switch was off or the list could
@@ -993,6 +996,9 @@ function requestRecords(input: TarsTraceInput, at: string): TarsTraceRecord[] {
     },
     ...(input.memoryContext
       ? [{ type: TARS_TRACE_EVENT.memoryContext, started_at: at, ...input.memoryContext }]
+      : []),
+    ...(input.toolMemory
+      ? [{ type: TARS_TRACE_EVENT.toolMemory, started_at: at, ...input.toolMemory }]
       : []),
     ...threadFileRecords(input, at),
   ];

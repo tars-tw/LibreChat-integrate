@@ -2065,7 +2065,13 @@ async function loadToolsForExecution({
   );
 
   if (isToolSearch && toolRegistry) {
-    const toolSearchTool = createLocalToolSearch(createToolSearch, { toolRegistry, toolDispatch });
+    const toolSearchTool = createLocalToolSearch(createToolSearch, {
+      toolRegistry,
+      toolDispatch,
+      req,
+      agentId: agent?.id,
+      conversationId: req?.body?.conversationId,
+    });
     allLoadedTools.push(toolSearchTool);
     configurable.toolRegistry = toolRegistry;
   }

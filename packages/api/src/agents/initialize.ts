@@ -77,6 +77,7 @@ import type { ContentTraversalLimitError } from '../protection/adapters/nested';
 import type { SkillContentInput } from '../protection/adapters/submissions';
 import type { ResolvedChatProjectContext } from '../projects/context';
 import type { TextContentFragment } from '../protection/types';
+import type { TarsToolMemoryRequest } from '~/tars/toolMemory';
 import type { CheckAccessParams } from '../middleware/access';
 import type { GetProjectFiles } from '../projects/resources';
 import type { CodeContextEntry } from '~/files/code/priming';
@@ -107,6 +108,12 @@ import {
   isFileAuthoringToolDefinition,
   workspaceFileOperation,
 } from './tools';
+import {
+  addTarsToolMemoryContext,
+  enforceTarsToolMemoryPolicy,
+  primeTarsToolRecommendation,
+  resolveTarsToolMemoryDeferral,
+} from '~/tars/toolMemory';
 import {
   resolveAttachedWorkspaceCommandTimeoutMax,
   resolveAttachedWorkspaceCommandTimeoutDefault,
@@ -3343,16 +3350,41 @@ export async function initializeAgent(
    * form. A loader that returned early for an agent with no configured tools
    * reports no capability, so the endpoint's capability list decides then.
    */
+  const tarsToolRecommendation =
+    params.req && toolDefinitions?.length
+      ? await primeTarsToolRecommendation(params.req as TarsToolMemoryRequest, {
+          agentId: agent.id,
+          conversationId,
+          model:
+            (typeof agent.model_parameters?.model === 'string' && agent.model_parameters.model) ||
+            agent.model ||
+            undefined,
+          toolDefinitions,
+          yamlConfig: appConfig?.config?.tars?.toolMemory,
+          isPrimary: isInitialAgent,
+        })
+      : null;
+
   const deferralEnabled =
     deferredToolsEnabled ??
     (appConfig?.endpoints?.[EModelEndpoint.agents]?.capabilities ?? []).includes(
       AgentCapabilities.deferred_tools,
     );
-  if (deferralEnabled) {
+  const { effectiveDeferralEnabled, effectiveToolOptions } = resolveTarsToolMemoryDeferral({
+    req: params.req,
+    agentId: agent.id,
+    conversationId,
+    toolDefinitions: toolDefinitions ?? [],
+    existingToolOptions: agent.tool_options,
+    deferralEnabled,
+    recommendation: tarsToolRecommendation,
+  });
+
+  if (effectiveDeferralEnabled) {
     const deferral = applyDeferredToolLoading({
       toolDefinitions,
       toolRegistry,
-      toolOptions: agent.tool_options,
+      toolOptions: effectiveToolOptions,
       capabilityToolNames,
       provider: agent.provider,
       hasDeferredTools,
@@ -3392,13 +3424,13 @@ export async function initializeAgent(
         { toolDefinitions: definitions, toolRegistry: undefined },
       ).toolDefinitions,
     defer: (added) => {
-      if (!deferralEnabled) {
+      if (!effectiveDeferralEnabled) {
         return added;
       }
       const deferral = applyDeferredToolLoading({
         toolDefinitions: added.toolDefinitions,
         toolRegistry: added.toolRegistry,
-        toolOptions: agent.tool_options,
+        toolOptions: effectiveToolOptions,
         capabilityToolNames,
         provider: agent.provider,
       });
@@ -3647,6 +3679,8 @@ export async function initializeAgent(
   addTarsGeneratedFilesContext(initializedAgent, tarsFiles?.generatedFilesContext);
   /** TARS: the user's personal memory, on the same out-of-summarization path. */
   addTarsMemoryContext(initializedAgent, await tarsMemoryPromise);
+  /** TARS: personal tool SOP (Soft Prior) and deferred tool capability map. */
+  addTarsToolMemoryContext(initializedAgent, tarsToolRecommendation);
   /** TARS: the attachments an MCP tool's file field may name, listed with their ids. */
   addTarsMcpFilesContext(
     initializedAgent,
@@ -3674,6 +3708,9 @@ export async function initializeAgent(
   addFileFormatInstructions(initializedAgent);
   /** TARS: the recalled memory under `filters.memories`; a refused one is dropped, not the turn. */
   enforceTarsMemoryPolicy(initializedAgent, (memories) =>
+    assertModelBoundContent({ filters: appConfig?.filters, memories }),
+  );
+  enforceTarsToolMemoryPolicy(initializedAgent, (memories) =>
     assertModelBoundContent({ filters: appConfig?.filters, memories }),
   );
   const queuedFileContext = initializedAgent.dynamicToolContextMap?.queued_code_files;

@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Activity, FileSearch } from 'lucide-react';
 import {
   Alert,
@@ -23,6 +24,10 @@ import { useLocalize } from '~/hooks';
 import TraceReplay from './Replay';
 import TraceMenu from './Menu';
 import TraceView from './View';
+
+/** Consecutive clicks on the header icon needed to reveal (or re-hide) the Tool Memory section. */
+const TOOL_MEMORY_UNLOCK_CLICKS = 5;
+const TOOL_MEMORY_CLICK_WINDOW_MS = 1500;
 
 /**
  * The 執行明細 dialog for one audited message. It mounts only while open, and
@@ -63,7 +68,7 @@ export default function TraceDialog({
             </div>
           )}
         >
-          <TraceDialogPanel messageId={messageId} feedback={feedback} />
+          <TraceDialogPanel key={messageId} messageId={messageId} feedback={feedback} />
         </TraceErrorBoundary>
       </OGDialogContent>
     </OGDialog>
@@ -80,6 +85,24 @@ function TraceDialogPanel({
 }) {
   const localize = useLocalize();
   const query = useTarsAuditMessageTraceQuery(messageId);
+  const [toolMemoryOpen, setToolMemoryOpen] = useState(false);
+  const iconClicksRef = useRef<{ count: number; lastAt: number | null }>({
+    count: 0,
+    lastAt: null,
+  });
+
+  const handleIconClick = () => {
+    const now = Date.now();
+    const { count, lastAt } = iconClicksRef.current;
+    const nextCount =
+      lastAt !== null && now - lastAt <= TOOL_MEMORY_CLICK_WINDOW_MS ? count + 1 : 1;
+    if (nextCount >= TOOL_MEMORY_UNLOCK_CLICKS) {
+      iconClicksRef.current = { count: 0, lastAt: null };
+      setToolMemoryOpen((prev) => !prev);
+      return;
+    }
+    iconClicksRef.current = { count: nextCount, lastAt: now };
+  };
 
   const renderBody = () => {
     if (query.isLoading) {
@@ -110,7 +133,7 @@ function TraceDialogPanel({
         resetKey={query.data}
       >
         <TraceMessageContext.Provider value={query.data.message.id}>
-          <TraceView data={query.data} feedback={feedback} />
+          <TraceView data={query.data} feedback={feedback} showToolMemory={toolMemoryOpen} />
         </TraceMessageContext.Provider>
       </TraceErrorBoundary>
     );
@@ -121,9 +144,15 @@ function TraceDialogPanel({
       <DialogBar>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="bg-surface-tertiary text-text-secondary flex size-7 shrink-0 items-center justify-center rounded-lg">
+            <button
+              type="button"
+              tabIndex={-1}
+              aria-label={localize('com_ui_tars_audit_trace_dialog_title')}
+              onClick={handleIconClick}
+              className="bg-surface-tertiary text-text-secondary flex size-7 shrink-0 cursor-default items-center justify-center rounded-lg select-none focus:outline-none"
+            >
               <Activity className="size-4" aria-hidden="true" />
-            </div>
+            </button>
             <OGDialogTitle>{localize('com_ui_tars_audit_trace_dialog_title')}</OGDialogTitle>
           </div>
           <div className="flex items-center gap-1.5">

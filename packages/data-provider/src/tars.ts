@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type {
   TTarsTraceRow,
   TTarsJsonField,
+  TTarsMatchedSop,
   TTarsMessageTrace,
   TTarsTracePayload,
   TTarsTokenReportRange,
@@ -631,6 +632,7 @@ export const TARS_TRACE_EVENT = {
   requestRaw: 'request_raw',
   provenance: 'provenance',
   memoryContext: 'memory_context',
+  toolMemory: 'tool_memory',
   longTermMemory: 'long_term_memory',
   toolContextReplay: 'tool_context_replay',
   turn: 'turn',
@@ -820,6 +822,9 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'error_code',
       'message',
       'kind',
+      'mode',
+      'skipped_reason',
+      'embedding_profile',
     ].map((key) => [key, 'text']),
   ),
   ...Object.fromEntries(
@@ -843,6 +848,14 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'join_ms',
       'turn',
       'turn_index',
+      'total_tools',
+      'bound_tools',
+      'deferred_tools',
+      'baseline_schema_tokens',
+      'bound_schema_tokens',
+      'injected_context_tokens_est',
+      'saved_schema_tokens_est',
+      'tool_search_calls',
     ].map((key) => [key, 'number']),
   ),
   ...Object.fromEntries(
@@ -853,6 +866,8 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'payload_truncated',
       'native_tool_calling',
       'context_available',
+      'shadow_mode',
+      'load_all_triggered',
     ].map((key) => [key, 'boolean']),
   ),
   ...Object.fromEntries(
@@ -865,6 +880,15 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
       'data_files',
       'degradation_notes',
       'knowledge_base_ids',
+      'matched_sop_ids',
+      'discovered_tools',
+      'track_a_tools',
+      'track_b_tools',
+      'intersection_tools',
+      'sop_only_tools',
+      'search_only_tools',
+      'core_tools',
+      'recommended_tools',
     ].map((key) => [key, 'texts']),
   ),
   input: 'json',
@@ -878,6 +902,16 @@ const TRACE_PAYLOAD_SCHEMA: TraceSchema = {
   floor_filter: { item: { threshold: 'scalar' } },
   mcp_servers: { list: { name: 'text', title: 'text' } },
   applied_skills: { list: { name: 'text', trigger: 'text' } },
+  matched_sops: {
+    list: {
+      id: 'text',
+      name: 'text',
+      description: 'text',
+      triggers: 'texts',
+      tools: 'texts',
+      workflow_steps: 'texts',
+    },
+  },
   embedding_profiles: {
     list: {
       kb_id: 'text',
@@ -1214,6 +1248,19 @@ export const tarsConfigSchema = z.object({
       writeTimeoutMs: z.number().int().min(5000).max(300000).default(60000),
     })
     .prefault({}),
+  /** Dynamic tool recommendation & personal SOP engine backed by pwc_tars `/api/tool-memory`.
+   *  Admin values stored in pwc_tars `sys_config` override these deployment fallback defaults. */
+  toolMemory: z
+    .object({
+      enabled: z.boolean().default(false),
+      shadowMode: z.boolean().default(false),
+      recommendTimeoutMs: z.number().int().min(300).max(5000).default(1200),
+      toolCountThreshold: z.number().int().min(5).max(100).default(20),
+      maxInitialTools: z.number().int().min(3).max(30).default(12),
+      maxInitialSchemaTokens: z.number().int().min(1000).max(20000).default(4500),
+      loadAllAfterSearches: z.number().int().min(1).max(5).default(2),
+    })
+    .prefault({}),
   /** Chat mirrors and token usage reports that failed while pwc_tars was down or slow, kept in
    *  Mongo and sent again by the cluster leader. Off, a failed write is only logged. */
   outbox: z
@@ -1270,6 +1317,7 @@ export interface TTarsMemory {
 }
 
 export type TTarsMemoryAssistConfig = z.infer<typeof tarsConfigSchema>['memoryAssist'];
+export type TTarsToolMemoryConfig = z.infer<typeof tarsConfigSchema>['toolMemory'];
 export type TTarsWorkflowFilesConfig = z.infer<typeof tarsConfigSchema>['workflowFiles'];
 export type TTarsReplayFilesConfig = z.infer<typeof tarsConfigSchema>['replayFiles'];
 export type TTarsConfig = z.infer<typeof tarsConfigSchema>;
@@ -1286,6 +1334,95 @@ export type TTarsDecryptTokenMode = 'shared' | 'user_optional' | 'user_required'
 export type TTarsDecryptUserIdMode = 'fixed' | 'user_optional' | 'user_required';
 export type TTarsDecryptTriggerMode = 'magic_bytes' | 'always';
 export type TTarsDecryptFailurePolicy = 'fail_closed' | 'fallback_original';
+
+/** Validation bounds mirrored from pwc_tars `tool_memory/settings.py`. */
+export const TARS_TOOL_MEMORY_BOUNDS = {
+  toolCountThreshold: { min: 5, max: 100 },
+  maxInitialTools: { min: 3, max: 30 },
+  maxInitialSchemaTokens: { min: 1000, max: 20000 },
+  recommendTimeoutMs: { min: 300, max: 5000 },
+  loadAllAfterSearches: { min: 1, max: 5 },
+} as const;
+
+export interface TTarsToolMemorySettings {
+  enabled: boolean;
+  shadow_mode: boolean;
+  tool_count_threshold: number;
+  max_initial_tools: number;
+  max_initial_schema_tokens: number;
+  recommend_timeout_ms: number;
+  load_all_after_searches: number;
+  embedding_model_profile_id: string;
+  router_model_name: string;
+  distiller_model_name: string;
+}
+
+export type TTarsToolMemorySettingsUpdate = Partial<TTarsToolMemorySettings>;
+
+export interface TTarsToolMemoryEmbeddingOption {
+  id: string;
+  name: string;
+  display_name: string;
+  embedding_dims: number | null;
+  source: 'local' | 'cloud';
+  provider: string;
+  api_key_configured: boolean;
+  description: string;
+}
+
+export interface TTarsToolMemoryChatModelOption {
+  id: string;
+  name: string;
+  display_name: string;
+  type: string;
+}
+
+export interface TTarsToolMemoryWarmupStatus {
+  profile_id: string;
+  status: 'ready' | 'warming' | 'error' | 'not_started' | string;
+  collection_name?: string | null;
+  error?: string | null;
+}
+
+export interface TTarsToolMemorySettingsPayload {
+  settings: TTarsToolMemorySettings;
+  defaults: TTarsToolMemorySettings;
+  available_embedding_models: TTarsToolMemoryEmbeddingOption[];
+  available_chat_models: TTarsToolMemoryChatModelOption[];
+  embedding_warmup: TTarsToolMemoryWarmupStatus;
+  updated_by: string | null;
+  updated_name: string | null;
+  updated_at: string | null;
+  changed_keys?: string[];
+  embedding_profile_changed?: boolean;
+}
+
+export interface TTarsToolMemoryAudit {
+  mode: 'light' | 'filtered' | 'disabled' | 'skipped';
+  shadow_mode: boolean;
+  skipped_reason: string | null;
+  embedding_profile: string | null;
+  retrieval_ms: number | null;
+  total_tools: number;
+  bound_tools: number;
+  deferred_tools: number;
+  baseline_schema_tokens?: number;
+  bound_schema_tokens?: number;
+  injected_context_tokens_est?: number;
+  saved_schema_tokens_est: number;
+  matched_sop_ids: string[];
+  matched_sops?: TTarsMatchedSop[];
+  track_a_tools?: string[];
+  track_b_tools?: string[];
+  intersection_tools?: string[];
+  sop_only_tools?: string[];
+  search_only_tools?: string[];
+  core_tools?: string[];
+  recommended_tools?: string[];
+  tool_search_calls: number;
+  load_all_triggered: boolean;
+  discovered_tools: string[];
+}
 export type TTarsDecryptRequestBodyMode = 'raw_binary' | 'multipart_form' | 'json_base64';
 export type TTarsDecryptResponseBodyMode = 'raw_binary' | 'json_base64';
 

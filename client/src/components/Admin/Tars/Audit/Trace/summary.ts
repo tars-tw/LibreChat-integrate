@@ -61,6 +61,7 @@ export type TraceSummary = MessageOutcome &
     requestRow: TTarsTraceRow | undefined;
     provenanceRow: TTarsTraceRow | undefined;
     memoryRow: TTarsTraceRow | undefined;
+    toolMemoryRow: TTarsTraceRow | undefined;
     longTermRow: TTarsTraceRow | undefined;
     toolContextRow: TTarsTraceRow | undefined;
     ragRows: TTarsTraceRow[];
@@ -437,6 +438,7 @@ export function summarizeTrace(data: TTarsMessageTrace): TraceSummary {
     requestRow,
     provenanceRow,
     memoryRow: firsts.get(TARS_TRACE_EVENT.memoryContext),
+    toolMemoryRow: firsts.get(TARS_TRACE_EVENT.toolMemory),
     longTermRow: firsts.get(TARS_TRACE_EVENT.longTermMemory),
     toolContextRow: firsts.get(TARS_TRACE_EVENT.toolContextReplay),
     ragRows,

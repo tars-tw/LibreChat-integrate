@@ -164,6 +164,9 @@ describe('embedding report helpers', () => {
     expect(embeddingValueLabel('purpose', 'kb_query', null, localize)).toBe(
       '<com_ui_tars_embedding_purpose_kb_query>',
     );
+    expect(embeddingValueLabel('purpose', 'tool_memory', null, localize)).toBe(
+      '<com_ui_tars_embedding_purpose_tool_memory>',
+    );
     expect(embeddingValueLabel('purpose', 'something_new', null, localize)).toBe('something_new');
     expect(embeddingValueLabel('model', 'text-embedding-3-small', null, localize)).toBe(
       'text-embedding-3-small',
