@@ -31,6 +31,7 @@ import {
 } from './turn';
 import { noReplyKey, callOutcomeLabel, finishReasonLabel, TOOL_USE_LABEL_KEYS } from './outcome';
 import { ragStats, noMemoryKey, knowledgeNoteKey, hasRetrievalSettings } from './summary';
+import { formatToolMemoryMode, formatToolMemorySkippedReason } from './toolMemory';
 import { memoryDocumentId, labeledMemoryDocuments } from './documents';
 import { breakdownShares, formatBreakdownText } from './breakdown';
 import { tarsSwitchLabel, resolveTarsSwitches } from './switches';
@@ -838,6 +839,154 @@ const writeFileGenerate: ReportSection = (w, s) => {
   }
 };
 
+const writeToolMemory: ReportSection = (w, s) => {
+  const payload = s.toolMemoryRow?.payload;
+  if (!payload) {
+    return;
+  }
+  const { t, SEP, DOT } = w;
+  w.section(t('com_ui_tars_audit_trace_tool_memory'));
+  const modeNotes: string[] = [];
+  if (payload.shadow_mode === true) {
+    modeNotes.push(t('com_ui_tars_tool_memory_shadow_mode'));
+  }
+  if (typeof payload.skipped_reason === 'string' && payload.skipped_reason) {
+    modeNotes.push(formatToolMemorySkippedReason(payload.skipped_reason, t));
+  }
+  const modeLabel = formatToolMemoryMode(payload.mode, t);
+  w.field(
+    t('com_ui_tars_audit_trace_tool_memory_mode'),
+    modeNotes.length > 0 ? `${modeLabel} (${modeNotes.join(SEP)})` : modeLabel,
+  );
+  w.field(
+    t('com_ui_tars_audit_trace_tool_memory_tools'),
+    t('com_ui_tars_audit_trace_tool_memory_tools_value', {
+      total: payload.total_tools ?? 0,
+      bound: payload.bound_tools ?? 0,
+      deferred: payload.deferred_tools ?? 0,
+    }),
+  );
+  const baselineTokens = payload.baseline_schema_tokens;
+  const boundTokens = payload.bound_schema_tokens;
+  const savedTokens = payload.saved_schema_tokens_est ?? 0;
+  const injectedTokens = payload.injected_context_tokens_est ?? 0;
+  if (baselineTokens != null || savedTokens > 0) {
+    const tokenParts: string[] = [
+      baselineTokens != null && boundTokens != null
+        ? t('com_ui_tars_audit_trace_tool_memory_tokens_range', {
+            baseline: baselineTokens.toLocaleString(),
+            bound: boundTokens.toLocaleString(),
+          })
+        : '—',
+    ];
+    if (savedTokens > 0) {
+      const savedPct =
+        baselineTokens != null && baselineTokens > 0
+          ? ` (${Math.round((savedTokens / baselineTokens) * 100)}%)`
+          : '';
+      tokenParts.push(
+        t('com_ui_tars_audit_trace_tool_memory_tokens_saved', {
+          saved: savedTokens.toLocaleString(),
+          pct: savedPct,
+        }),
+      );
+    }
+    if (injectedTokens > 0) {
+      tokenParts.push(
+        t('com_ui_tars_audit_trace_tool_memory_sop_tokens', {
+          tokens: injectedTokens.toLocaleString(),
+        }),
+      );
+    }
+    w.field(t('com_ui_tars_audit_trace_tool_memory_tokens'), tokenParts.join(DOT));
+  }
+  if (payload.retrieval_ms != null) {
+    w.field(
+      t('com_ui_tars_audit_trace_tool_memory_latency'),
+      fmtMs(Math.round(payload.retrieval_ms), t),
+    );
+  }
+  if (payload.embedding_profile) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_embedding'), payload.embedding_profile);
+  }
+  const matchedSopDetails = Array.isArray(payload.matched_sops) ? payload.matched_sops : [];
+  const matchedSopIds = stringList(payload.matched_sop_ids);
+  const sopById = new Map(
+    matchedSopDetails
+      .filter(
+        (sop) =>
+          Boolean(sop) &&
+          typeof sop === 'object' &&
+          typeof sop.id === 'string' &&
+          sop.id.trim().length > 0,
+      )
+      .map((sop) => [sop.id.trim(), sop]),
+  );
+  const matchedSopLabels: string[] = [];
+  const seenSopIds = new Set<string>();
+  for (const id of matchedSopIds) {
+    seenSopIds.add(id);
+    const sop = sopById.get(id);
+    const name = sop?.name?.trim();
+    matchedSopLabels.push(name ? `${name} (${id})` : id);
+  }
+  for (const [id, sop] of sopById.entries()) {
+    if (seenSopIds.has(id)) {
+      continue;
+    }
+    const name = sop.name?.trim();
+    matchedSopLabels.push(name ? `${name} (${id})` : id);
+  }
+  w.field(
+    t('com_ui_tars_audit_trace_tool_memory_sops'),
+    matchedSopLabels.length
+      ? matchedSopLabels.join(SEP)
+      : t('com_ui_tars_audit_trace_tool_memory_sops_none'),
+  );
+  const trackATools = stringList(payload.track_a_tools);
+  const trackBTools = stringList(payload.track_b_tools);
+  const intersectionTools = stringList(payload.intersection_tools);
+  const sopOnlyTools = stringList(payload.sop_only_tools);
+  const searchOnlyTools = stringList(payload.search_only_tools);
+  const coreTools = stringList(payload.core_tools);
+  const recommendedTools = stringList(payload.recommended_tools);
+  if (trackATools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_track_a'), trackATools.join(SEP));
+  }
+  if (trackBTools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_track_b'), trackBTools.join(SEP));
+  }
+  if (intersectionTools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_intersection'), intersectionTools.join(SEP));
+  }
+  if (sopOnlyTools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_sop_only'), sopOnlyTools.join(SEP));
+  }
+  if (searchOnlyTools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_search_only'), searchOnlyTools.join(SEP));
+  }
+  if (coreTools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_core_tools'), coreTools.join(SEP));
+  }
+  if (recommendedTools.length) {
+    w.field(t('com_ui_tars_audit_trace_tool_memory_final_preloaded'), recommendedTools.join(SEP));
+  }
+  const searchCalls = payload.tool_search_calls ?? 0;
+  const discoveredTools = stringList(payload.discovered_tools);
+  if (searchCalls > 0 || payload.load_all_triggered === true || discoveredTools.length > 0) {
+    const searchParts = [
+      t('com_ui_tars_audit_trace_tool_memory_search_calls', { calls: searchCalls }),
+    ];
+    if (payload.load_all_triggered === true) {
+      searchParts.push(t('com_ui_tars_audit_trace_tool_memory_load_all_triggered'));
+    }
+    if (discoveredTools.length > 0) {
+      searchParts.push(discoveredTools.join(SEP));
+    }
+    w.field(t('com_ui_tars_audit_trace_tool_memory_search'), searchParts.join(DOT));
+  }
+};
+
 /** The report's sections in print order, one per block of the trace card. */
 const REPORT_SECTIONS: readonly ReportSection[] = [
   writeHeader,
@@ -851,6 +1000,7 @@ const REPORT_SECTIONS: readonly ReportSection[] = [
   writeNotices,
   writeUserInfo,
   writeAgentSettings,
+  writeToolMemory,
   writeReferences,
   writeModelParams,
   writeFileGenerate,

@@ -28,6 +28,7 @@ import {
 import { applyTurnContext, applyTurnMemoryToAgent, readConversationAnchor } from './anchor';
 import { hasProviderPromptCache, isStableContextEnabled } from '../promptCache';
 import { getMemoryAccess, getMemoryAgentId } from '../memory';
+import { wrapTarsLocalToolSearch } from '~/tars/toolMemory';
 import { findSegment, planTurnContext } from './ledger';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { readMemoryReader } from '../chat/state';
@@ -606,14 +607,27 @@ export function createLocalToolSearch<T>(
   {
     toolRegistry,
     toolDispatch,
+    req,
+    agentId,
+    conversationId,
   }: {
     toolRegistry: LCToolRegistry;
     toolDispatch?: ToolDispatchOptions | null;
+    req?: object | null;
+    agentId?: string | null;
+    conversationId?: string | null;
   },
 ): T {
-  return createToolSearch({
+  const toolInstance = createToolSearch({
     mode: 'local',
     toolRegistry,
     ...(toolDispatch != null && { toolDispatch }),
+  });
+  return wrapTarsLocalToolSearch(toolInstance, {
+    toolRegistry,
+    toolDispatch,
+    req,
+    agentId,
+    conversationId,
   });
 }

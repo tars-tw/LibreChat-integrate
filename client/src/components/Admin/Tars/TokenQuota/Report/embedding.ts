@@ -19,6 +19,7 @@ const PURPOSE_LABEL_KEYS: Record<string, TranslationKeys> = {
   kb_query: 'com_ui_tars_embedding_purpose_kb_query',
   memory: 'com_ui_tars_embedding_purpose_memory',
   mcp_tool_rank: 'com_ui_tars_embedding_purpose_mcp_tool_rank',
+  tool_memory: 'com_ui_tars_embedding_purpose_tool_memory',
 };
 
 /**

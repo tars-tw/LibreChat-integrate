@@ -418,17 +418,26 @@ export function Section({
   title,
   icon: Icon,
   tile = ICON_TILE,
+  summary,
+  defaultOpen = false,
+  sectionRef,
   children,
 }: {
   title: string;
   icon?: React.ElementType;
   /** The icon tile's classes, {@link WARNING_TILE} where the section reports a problem. */
   tile?: string;
+  /** Compact status or latency summary shown on the header row while collapsed. */
+  summary?: ReactNode;
+  /** Whether the section starts expanded on mount (for explicitly unlocked sections). */
+  defaultOpen?: boolean;
+  /** Optional ref to the section root (used to scroll an unlocked section into view). */
+  sectionRef?: RefObject<HTMLDivElement>;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   return (
-    <Collapsible open={open} onOpenChange={setOpen} className="mb-3">
+    <Collapsible ref={sectionRef} open={open} onOpenChange={setOpen} className="mb-3">
       <h3>
         {/* The trigger renders this plain button, which owns the row's look; Radix adds only behavior. */}
         <CollapsibleTrigger asChild>
@@ -443,10 +452,15 @@ export function Section({
                 <Icon className="size-3.5" aria-hidden="true" />
               </span>
             )}
-            <span className="flex-1">{title}</span>
+            <span className="min-w-0 flex-1">{title}</span>
+            {!open && summary != null && (
+              <span className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 font-normal">
+                {summary}
+              </span>
+            )}
             <ChevronDown
               className={cn(
-                'text-text-tertiary group-hover/disclosure:text-text-primary size-3.5 transition-transform',
+                'text-text-tertiary group-hover/disclosure:text-text-primary size-3.5 shrink-0 transition-transform',
                 disclosureChevronVariants({ expanded: open }),
               )}
               aria-hidden
