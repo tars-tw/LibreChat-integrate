@@ -1,6 +1,6 @@
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { TSkill } from 'librechat-data-provider';
 import SkillDialog from '../SkillDialog';
 
@@ -75,6 +75,12 @@ jest.mock('~/components/Skills/page/History', () => ({ __esModule: true, default
 jest.mock('~/components/Skills/page/File', () => ({
   __esModule: true,
   default: () => <div data-testid="file" />,
+}));
+jest.mock('~/components/Skills/page/Files', () => ({
+  __esModule: true,
+  default: ({ editable }: { editable: boolean }) => (
+    <div data-testid="files" data-editable={editable} />
+  ),
 }));
 jest.mock('~/components/Skills/page/Preview', () => ({ __esModule: true, default: () => null }));
 jest.mock('~/components/Skills/dialogs/DeleteSkill', () => ({
@@ -159,6 +165,23 @@ describe('SkillDialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('com_ui_skill_leave_desc')).toBeInTheDocument();
+  });
+
+  it('lists the files of a stored skill, and says when a new one can have them', () => {
+    mount('abc');
+    expect(screen.getByTestId('files')).toHaveAttribute('data-editable', 'true');
+    expect(screen.queryByText('com_ui_skill_files_after_create')).not.toBeInTheDocument();
+    cleanup();
+    mockSkill = undefined;
+    mount('new');
+    expect(screen.queryByTestId('files')).not.toBeInTheDocument();
+    expect(screen.getByText('com_ui_skill_files_after_create')).toBeInTheDocument();
+  });
+
+  it('lists the files read only for someone who cannot edit', () => {
+    mockCanEdit = false;
+    mount('abc');
+    expect(screen.getByTestId('files')).toHaveAttribute('data-editable', 'false');
   });
 
   it('opens the delete confirmation from the footer', async () => {

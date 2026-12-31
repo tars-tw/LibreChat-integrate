@@ -143,7 +143,7 @@ export default function Body({
           role="region"
           aria-label={localize('com_ui_preview')}
           tabIndex={0}
-          className={cn(PREVIEW_BOX, 'min-h-40', minRows != null && 'min-h-56')}
+          className={cn(PREVIEW_BOX, 'min-h-40', minRows != null && 'h-[40vh] min-h-56 flex-none')}
         >
           {preview}
         </div>

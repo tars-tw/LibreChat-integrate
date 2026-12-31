@@ -1,5 +1,5 @@
 import userEvent from '@testing-library/user-event';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import Files from '../Files';
 
 const mockRemove = jest.fn();
@@ -32,12 +32,28 @@ jest.mock('~/data-provider', () => ({
           refetch: mockRefetch,
         },
   useUploadSkillFileMutation: () => ({ mutateAsync: mockUpload, isLoading: false }),
-  useDeleteSkillFileMutation: () => ({ mutate: mockRemove }),
+  useDeleteSkillFileMutation: (options: {
+    onSuccess: (response: unknown, variables: { relativePath: string }) => void;
+  }) => ({
+    mutate: (variables: { relativePath: string }) => {
+      mockRemove(variables);
+      options.onSuccess({}, variables);
+    },
+  }),
 }));
 
 function mount(props: Partial<React.ComponentProps<typeof Files>> = {}) {
   const onOpen = jest.fn();
-  render(<Files skillId="s1" active={null} editable={true} onOpen={onOpen} {...props} />);
+  render(
+    <Files
+      skillId="s1"
+      active={null}
+      editable={true}
+      onOpen={onOpen}
+      onClose={jest.fn()}
+      {...props}
+    />,
+  );
   return onOpen;
 }
 
@@ -98,19 +114,54 @@ describe('Files', () => {
     expect(mockRemove).toHaveBeenCalledWith({ skillId: 's1', relativePath: 'LICENSE.txt' });
   });
 
-  it('uploads picked files to the skill', async () => {
+  it('closes the open file once it is deleted, and leaves another one open', async () => {
+    const onClose = jest.fn();
+    mount({ active: 'LICENSE.txt', onClose });
+    await userEvent.click(screen.getByRole('button', { name: 'references' }));
+    await userEvent.click(
+      screen.getByRole('button', { name: 'com_ui_skill_file_delete:guide.md' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'com_ui_delete' }));
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(
+      screen.getByRole('button', { name: 'com_ui_skill_file_delete:LICENSE.txt' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'com_ui_delete' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the folder of the open file, and of what was uploaded', async () => {
+    mount({ active: 'references/guide.md' });
+    expect(screen.getByRole('button', { name: 'guide.md' })).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: 'run.sh' })).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'com_ui_skill_upload_file' }));
+    await userEvent.upload(
+      document.querySelector('input[type=file]') as HTMLInputElement,
+      new File(['hi'], 'notes.md', { type: 'text/markdown' }),
+    );
+    await userEvent.click(screen.getByRole('button', { name: 'scripts' }));
+    await userEvent.click(screen.getByRole('button', { name: 'com_ui_upload' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(mockUpload.mock.calls[0][0].skillId).toBe('s1');
+    expect(mockUpload.mock.calls[0][0].formData.get('relativePath')).toBe('scripts/notes.md');
+    expect(screen.getByRole('button', { name: 'run.sh' })).toBeInTheDocument();
+  });
+
+  it('creates a file, after reading the list again', async () => {
+    mockRefetch.mockClear();
     mount();
-    const file = new File(['hi'], 'notes.md', { type: 'text/markdown' });
-    await userEvent.upload(document.querySelector('input[type=file]') as HTMLInputElement, file);
-    expect(mockUpload).toHaveBeenCalledTimes(1);
-    const { skillId, formData } = mockUpload.mock.calls[0][0];
-    expect(skillId).toBe('s1');
-    expect(formData.get('relativePath')).toBe('notes.md');
+    await userEvent.click(screen.getByRole('button', { name: 'com_ui_skill_new_file' }));
+    expect(mockRefetch).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('dialog', { name: 'com_ui_skill_new_file' })).toBeInTheDocument();
   });
 
   it('is read only when the skill cannot be edited: no add and no delete', () => {
     mount({ editable: false });
     expect(screen.queryByRole('button', { name: 'com_ui_skill_upload_file' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'com_ui_skill_new_file' })).toBeNull();
     expect(screen.queryByRole('button', { name: /com_ui_skill_file_delete/ })).toBeNull();
   });
 });

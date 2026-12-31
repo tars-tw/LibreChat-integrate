@@ -1,24 +1,18 @@
-import { useMemo, useRef, useState } from 'react';
-import { ChevronRight, FileText, Folder, ScrollText, Trash2 } from 'lucide-react';
-import {
-  Button,
-  OGDialog,
-  OGDialogTemplate,
-  TooltipAnchor,
-  useToastContext,
-} from '@librechat/client';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Button, TooltipAnchor } from '@librechat/client';
+import { ChevronRight, FilePlus, FileText, Folder, ScrollText, Trash2, Upload } from 'lucide-react';
 import type { TSkillFile } from 'librechat-data-provider';
 import type { CSSProperties } from 'react';
 import type { TreeEntry } from '~/components/Skills/utils/tree';
-import {
-  useListSkillFilesQuery,
-  useUploadSkillFileMutation,
-  useDeleteSkillFileMutation,
-} from '~/data-provider';
-import { AddButton, Rows, Section } from '~/components/Workspace/Page/Section';
+import { Rows, Section } from '~/components/Workspace/Page/Section';
+import { parentFolders } from '~/components/Skills/utils/path';
 import { buildFileTree } from '~/components/Skills/utils/tree';
+import { useListSkillFilesQuery } from '~/data-provider';
 import { Collapse, ErrorCard } from '~/components/ui';
 import { useLocalize } from '~/hooks';
+import UploadFiles from './Upload';
+import Create from './Create';
+import Remove from './Remove';
 import { cn } from '~/utils';
 
 const INSTRUCTIONS = 'SKILL.md';
@@ -110,6 +104,7 @@ export default function Files({
   active,
   editable,
   onOpen,
+  onClose,
 }: {
   skillId: string;
   /** The open file, or null while the instructions are showing. */
@@ -118,51 +113,34 @@ export default function Files({
   editable: boolean;
   /** Opens a file, or the instructions for null. */
   onOpen: (path: string | null) => void;
+  /** Closes the open file once it is deleted, along with any edits to it. */
+  onClose: () => void;
 }) {
   const localize = useLocalize();
-  const { showToast } = useToastContext();
-  const input = useRef<HTMLInputElement>(null);
   const [folders, setFolders] = useState<ReadonlySet<string>>(new Set());
   const [removing, setRemoving] = useState<string | null>(null);
+  const [adding, setAdding] = useState<'upload' | 'create' | null>(null);
   const filesQuery = useListSkillFilesQuery(skillId);
   const files: TSkillFile[] = useMemo(() => filesQuery.data?.files ?? [], [filesQuery.data]);
   const tree = useMemo(() => buildFileTree(files), [files]);
 
-  const upload = useUploadSkillFileMutation();
-  const remove = useDeleteSkillFileMutation({
-    onSuccess: (_response, variables) => {
-      showToast({ status: 'success', message: localize('com_ui_skill_file_deleted') });
-      if (active === variables.relativePath) {
-        onOpen(null);
-      }
-    },
-    onError: () => {
-      showToast({ status: 'error', message: localize('com_ui_skill_file_delete_error') });
-    },
-  });
+  /* The open file shows in the list wherever it is, so its folders open with it. */
+  const reveal = useCallback((paths: string[]) => {
+    const parents = paths.flatMap(parentFolders);
+    if (parents.length > 0) {
+      setFolders((prev) => new Set([...prev, ...parents]));
+    }
+  }, []);
+  useEffect(() => {
+    if (active != null) {
+      reveal([active]);
+    }
+  }, [active, reveal]);
 
-  const add = async (list: FileList | null) => {
-    const picked = Array.from(list ?? []);
-    for (const file of picked) {
-      const formData = new FormData();
-      formData.append('relativePath', file.name);
-      formData.append('file', file);
-      try {
-        await upload.mutateAsync({ skillId, formData });
-        showToast({
-          status: 'success',
-          message: localize('com_ui_skill_file_uploaded', { 0: file.name }),
-        });
-      } catch {
-        showToast({
-          status: 'error',
-          message: localize('com_ui_skill_file_upload_error', { 0: file.name }),
-        });
-      }
-    }
-    if (input.current) {
-      input.current.value = '';
-    }
+  /** Reads the list again, so that a name taken meanwhile is seen before it is written over. */
+  const add = (how: 'upload' | 'create') => {
+    void filesQuery.refetch();
+    setAdding(how);
   };
 
   const toggle = (path: string) =>
@@ -215,20 +193,14 @@ export default function Files({
       action={
         editable ? (
           <>
-            <AddButton
-              label={localize('com_ui_skill_upload_file')}
-              disabled={upload.isLoading}
-              onClick={() => input.current?.click()}
-            />
-            <input
-              ref={input}
-              type="file"
-              multiple
-              className="sr-only"
-              tabIndex={-1}
-              aria-hidden="true"
-              onChange={(event) => void add(event.target.files)}
-            />
+            <Button type="button" variant="section-add" onClick={() => add('upload')}>
+              <Upload className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {localize('com_ui_skill_upload_file')}
+            </Button>
+            <Button type="button" variant="section-add" onClick={() => add('create')}>
+              <FilePlus className="size-3.5" strokeWidth={1.75} aria-hidden="true" />
+              {localize('com_ui_skill_new_file')}
+            </Button>
           </>
         ) : undefined
       }
@@ -248,29 +220,33 @@ export default function Files({
           }}
         />
       )}
-      <OGDialog open={removing != null} onOpenChange={(open) => !open && setRemoving(null)}>
-        <OGDialogTemplate
-          showCloseButton={false}
-          title={localize('com_ui_delete')}
-          className="max-w-[28.125rem]"
-          main={
-            <p className="text-text-primary text-start text-sm">
-              {localize('com_ui_skill_file_delete_confirm', { 0: removing ?? '' })}
-            </p>
-          }
-          selection={{
-            selectHandler: () => {
-              if (removing != null) {
-                remove.mutate({ skillId, relativePath: removing });
-              }
-              setRemoving(null);
-            },
-            selectClasses:
-              'bg-surface-destructive hover:bg-surface-destructive-hover transition-colors duration-200 text-text-on-status',
-            selectText: localize('com_ui_delete'),
-          }}
+      {adding === 'create' && (
+        <Create
+          skillId={skillId}
+          files={files}
+          onClose={() => setAdding(null)}
+          onCreated={(path) => reveal([path])}
         />
-      </OGDialog>
+      )}
+      {adding === 'upload' && (
+        <UploadFiles
+          skillId={skillId}
+          files={files}
+          onClose={() => setAdding(null)}
+          onUploaded={reveal}
+          onFailed={() => void filesQuery.refetch()}
+        />
+      )}
+      <Remove
+        skillId={skillId}
+        path={removing}
+        onClose={() => setRemoving(null)}
+        onRemoved={(path) => {
+          if (active === path) {
+            onClose();
+          }
+        }}
+      />
     </Section>
   );
 }

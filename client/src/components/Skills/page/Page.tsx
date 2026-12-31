@@ -152,7 +152,7 @@ function SkillForm({
         parent={localize('com_ui_skills')}
         backLabel={localize('com_ui_skill_back')}
         name={skill?.name || f.name || localize('com_ui_skill_new')}
-        unsaved={f.isDirty}
+        unsaved={f.unsaved}
         description={localize('com_ui_skill_leave_desc')}
         onLeave={onLeave}
         onSaveAndLeave={f.saveThen}
@@ -226,7 +226,9 @@ function SkillForm({
                       skillId={skill._id}
                       path={openFile}
                       canEdit={permissions.canEdit && isUserEditableSkillSource(skill.source)}
+                      guard={f.fileGuard}
                       onBack={() => f.setFile(null)}
+                      onRemoved={f.closeFile}
                     />
                   ) : (
                     <Body skillId={skill?._id ?? ''} readOnly={f.locked} />
@@ -244,6 +246,7 @@ function SkillForm({
                   active={openFile}
                   editable={permissions.canEdit && isUserEditableSkillSource(skill.source)}
                   onOpen={f.setFile}
+                  onClose={f.closeFile}
                 />
               )}
               {skill != null && <Details skill={skill} />}

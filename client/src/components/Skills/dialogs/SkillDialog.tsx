@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FormProvider } from 'react-hook-form';
 import { Alert, Button, Skeleton, Spinner, TrashIcon } from '@librechat/client';
 import { ResourceType, isUserEditableSkillSource } from 'librechat-data-provider';
@@ -9,12 +9,14 @@ import { useLocalize, useClockFormat, useSkillPermissions } from '~/hooks';
 import SkillState from '~/components/Skills/display/SkillState';
 import { GenericGrantAccessDialog } from '~/components/Sharing';
 import Suggestions from '~/components/Skills/page/Suggestions';
+import { Section } from '~/components/Workspace/Page/Section';
 import { NEW_SKILL } from '~/components/Skills/utils/links';
 import Settings from '~/components/Skills/page/Settings';
 import Learned from '~/components/Skills/page/Learned';
 import Details from '~/components/Skills/page/Details';
 import History from '~/components/Skills/page/History';
 import Fields from '~/components/Skills/page/Fields';
+import Files from '~/components/Skills/page/Files';
 import { useGetSkillQuery } from '~/data-provider';
 import Body from '~/components/Skills/page/Body';
 import File from '~/components/Skills/page/File';
@@ -119,6 +121,16 @@ function SkillDialogForm({
   const { isNew, readOnly, openFile, saving, failed, warnings } = f;
   useEditorFocus('skill-name', !readOnly);
 
+  /* The file list sits below the box a file opens in, which may have been scrolled away. */
+  const paneRef = useRef<HTMLDivElement>(null);
+  const shownFile = useRef(openFile);
+  useEffect(() => {
+    if (shownFile.current !== openFile) {
+      shownFile.current = openFile;
+      paneRef.current?.scrollIntoView({ block: 'nearest' });
+    }
+  }, [openFile]);
+
   const title = localize(isNew ? 'com_ui_skill_new' : 'com_ui_skill_edit_title');
   const footerActions = skill != null && (permissions.canDelete || f.canShare);
 
@@ -126,7 +138,7 @@ function SkillDialogForm({
     <EditorDialog
       title={title}
       className={SIZE}
-      dirty={f.isDirty && !readOnly}
+      dirty={f.unsaved && !readOnly}
       focusId="skill-name"
       leaveDescription={localize('com_ui_skill_leave_desc')}
       readOnly={readOnly}
@@ -163,19 +175,39 @@ function SkillDialogForm({
             )}
             <div className="flex flex-col gap-4">
               <Fields readOnly={f.locked} />
-              {/* A file opens in the instructions' place; its back control returns. */}
-              {openFile != null && skill != null ? (
-                <File
-                  key={openFile}
-                  skillId={skill._id}
-                  path={openFile}
-                  canEdit={permissions.canEdit && isUserEditableSkillSource(skill.source)}
-                  onBack={() => f.setFile(null)}
-                />
-              ) : (
-                <Body skillId={skill?._id ?? ''} readOnly={f.locked} minRows={10} />
-              )}
+              <div ref={paneRef} className="flex flex-col">
+                {/* A file opens in the instructions' place; its back control returns. */}
+                {openFile != null && skill != null ? (
+                  <File
+                    key={openFile}
+                    skillId={skill._id}
+                    path={openFile}
+                    canEdit={permissions.canEdit && isUserEditableSkillSource(skill.source)}
+                    guard={f.fileGuard}
+                    bounded={true}
+                    onBack={() => f.setFile(null)}
+                    onRemoved={f.closeFile}
+                  />
+                ) : (
+                  <Body skillId={skill?._id ?? ''} readOnly={f.locked} minRows={10} />
+                )}
+              </div>
             </div>
+            {skill != null ? (
+              <Files
+                skillId={skill._id}
+                active={openFile}
+                editable={permissions.canEdit && isUserEditableSkillSource(skill.source)}
+                onOpen={f.setFile}
+                onClose={f.closeFile}
+              />
+            ) : (
+              <Section title={localize('com_ui_skill_files')}>
+                <p className="text-text-secondary text-sm">
+                  {localize('com_ui_skill_files_after_create')}
+                </p>
+              </Section>
+            )}
             <Settings skill={skill} readOnly={f.locked} portal={false} divided={false} />
             {skill != null && <Details skill={skill} collapsible={true} />}
             {skill != null && permissions.isOwner && !readOnly && (

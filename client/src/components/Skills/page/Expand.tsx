@@ -26,7 +26,9 @@ export default function Expand({
   readOnly = false,
   error,
   hint,
+  tip,
   actions,
+  footer,
   children,
 }: {
   /** The expanded field's own id, where focus starts. */
@@ -39,18 +41,23 @@ export default function Expand({
   error?: string;
   /** Shown under the field while there is no error. */
   hint?: string;
+  /** What the button says, when the field is not an editor. */
+  tip?: string;
   /** Controls beside the title. */
   actions?: ReactNode;
+  /** Buttons in place of the one that closes the window. */
+  footer?: ReactNode;
   /** The expanded field. */
   children: ReactNode;
 }) {
   const localize = useLocalize();
+  const name = tip ?? localize('com_ui_expand_editor');
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
   return (
     <>
       <TooltipAnchor
-        description={localize('com_ui_expand_editor')}
+        description={name}
         render={
           <Button
             ref={triggerRef}
@@ -58,7 +65,7 @@ export default function Expand({
             variant="ghost"
             size="icon-xs"
             onClick={() => setOpen(true)}
-            aria-label={localize('com_ui_expand_editor')}
+            aria-label={name}
             aria-describedby={labelId}
             className="shrink-0"
           >
@@ -84,7 +91,7 @@ export default function Expand({
           }}
         >
           <div className="flex min-h-9 items-center justify-between gap-3">
-            <OGDialogTitle className="min-w-0 text-start text-2xl font-semibold">
+            <OGDialogTitle className="min-w-0 truncate text-start text-2xl font-semibold">
               {label}
               {required && <Required />}
             </OGDialogTitle>
@@ -103,11 +110,13 @@ export default function Expand({
             >
               {error ?? hint}
             </p>
-            <OGDialogClose asChild>
-              <Button type="button" className="shrink-0">
-                {localize(readOnly ? 'com_ui_close' : 'com_ui_done')}
-              </Button>
-            </OGDialogClose>
+            {footer ?? (
+              <OGDialogClose asChild>
+                <Button type="button" className="shrink-0">
+                  {localize(readOnly ? 'com_ui_close' : 'com_ui_done')}
+                </Button>
+              </OGDialogClose>
+            )}
           </div>
         </OGDialogContent>
       </OGDialog>
