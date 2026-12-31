@@ -373,6 +373,7 @@ function getServiceCredentials(
 function resolveCredentials(
   credentials: ServiceCredential[],
   authValues: Record<string, string>,
+  env: WebSearchEnv,
   systemAuthValues?: ReadonlyMap<string, string | undefined>,
 ): Map<TWebSearchKeys, ResolvedCredential> {
   const resolved = new Map<TWebSearchKeys, ResolvedCredential>();
@@ -383,7 +384,7 @@ function resolveCredentials(
     }
     const value = authValues[source.field];
     const origin =
-      value != null && !systemAuthValues?.has(source.field) && process.env[source.field] !== value
+      value != null && !systemAuthValues?.has(source.field) && env[source.field] !== value
         ? 'user'
         : 'env';
     resolved.set(key, { key, required, origin, value, field: source.field });
@@ -989,7 +990,7 @@ export async function loadWebSearchAuth({
                 ...(keyless != null && { failOnOptionalError: true }),
               })
             : {};
-        const resolved = resolveCredentials(credentials, authValues, systemAuthValues);
+        const resolved = resolveCredentials(credentials, authValues, env, systemAuthValues);
 
         let miss: WebSearchAuthGap | undefined;
         for (const credential of resolved.values()) {

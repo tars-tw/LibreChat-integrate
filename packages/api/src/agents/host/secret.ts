@@ -28,6 +28,7 @@ import { getOutboundTimeoutMs } from '~/utils/timeouts';
 import { checkProjectAccess } from '~/projects/access';
 import { ToolValueNotFoundError } from '~/tools/value';
 import { RunRefusal, runQuestion } from './question';
+import { isTarsManagedKey } from '~/tars/sysconfig';
 import { createRunAutomation } from './automation';
 import { signCodeApiToken } from '~/auth/codeapi';
 import { createRunApprovals } from './approvals';
@@ -311,6 +312,8 @@ export function addRunSecretCalls(
     switch (want.kind) {
       case 'key': {
         const { name, activeOnly } = want;
+        /** TARS: the key of a provider admins manage is never a person's own. */
+        if (isTarsManagedKey(name)) return { value: null };
         try {
           return { value: await db.getUserKey({ userId, name, activeOnly }) };
         } catch (error) {

@@ -4,8 +4,12 @@ import Row from '~/components/Nav/Settings/Row';
 import { useLocalize } from '~/hooks';
 import store from '~/store';
 
+/** The menu's stand-in for the empty stored value, which it reads as nothing selected. */
+const AUTO = 'auto';
+
 /** The browser already names every language, so the list needs no locale keys; a tag it
- *  cannot name keeps its English label. `short` keeps region names like 香港 plain. */
+ *  cannot name keeps its English label. `short` keeps region names like 香港 plain. `AUTO` is
+ *  no language tag and keeps its own localized label. */
 function localizeLabels(options: { value: string; label: string }[], locale: string) {
   try {
     const names = new Intl.DisplayNames([locale], {
@@ -13,7 +17,9 @@ function localizeLabels(options: { value: string; label: string }[], locale: str
       style: 'short',
       fallback: 'none',
     });
-    return options.map((option) => ({ ...option, label: names.of(option.value) ?? option.label }));
+    return options.map((option) =>
+      option.value === AUTO ? option : { ...option, label: names.of(option.value) ?? option.label },
+    );
   } catch {
     return options;
   }

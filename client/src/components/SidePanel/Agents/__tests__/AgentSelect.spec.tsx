@@ -271,6 +271,44 @@ describe('AgentSelect resetAgentForm', () => {
     );
   });
 
+  it('clears both stand-in model and provider for a remote agent that never chose a model', async () => {
+    let methods: UseFormReturn<AgentForm> | undefined;
+
+    render(
+      <Harness
+        agent={createAgent({
+          provider: 'Fake Local LLM',
+          model: 'a2a-alpha',
+          sdk_runtime: { id: 'a2a-alpha', protocolVersion: 1 },
+        })}
+        onMethods={(m) => (methods = m)}
+      />,
+    );
+
+    await waitFor(() => expect(methods?.getValues('sdk_runtime')?.id).toBe('a2a-alpha'));
+    expect(methods?.getValues('model')).toBe('');
+    expect(methods?.getValues('provider')).toBe('');
+  });
+
+  it('keeps a real stored model and provider on a remote agent', async () => {
+    let methods: UseFormReturn<AgentForm> | undefined;
+
+    render(
+      <Harness
+        agent={createAgent({
+          provider: 'openai',
+          model: 'gpt-4o',
+          sdk_runtime: { id: 'a2a-alpha', protocolVersion: 1 },
+        })}
+        onMethods={(m) => (methods = m)}
+      />,
+    );
+
+    await waitFor(() => expect(methods?.getValues('sdk_runtime')?.id).toBe('a2a-alpha'));
+    expect(methods?.getValues('model')).toBe('gpt-4o');
+    expect(methods?.getValues('provider')).toEqual({ label: 'openai', value: 'openai' });
+  });
+
   it('loads the saved knowledge-base picks of each TARS tool', async () => {
     const picks = { rag_agent: ['kb-hr', 'kb-rules'], sql_agent: ['kb-erp'] };
     let methods: UseFormReturn<AgentForm> | undefined;

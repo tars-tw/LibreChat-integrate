@@ -15,6 +15,7 @@ import {
 import { useDeleteConversationMutation, useGetStartupConfig } from '~/data-provider';
 import useOpenConversationId from '~/hooks/Conversations/useOpenConversationId';
 import { runPlaygroundAction } from '~/components/Chat/Playground/state';
+import TrashFiles from '~/components/Conversations/TrashFiles';
 import { useLocalize, useNewConvo } from '~/hooks';
 import { NotificationSeverity } from '~/common';
 

@@ -1,3 +1,4 @@
+import { v4 } from 'uuid';
 import { LocalStorageKeys, isRetiredEndpoint, isEphemeralAgentId } from 'librechat-data-provider';
 import type { TConversation } from 'librechat-data-provider';
 import {

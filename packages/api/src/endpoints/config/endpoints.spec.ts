@@ -1250,6 +1250,42 @@ describe('getEndpointsConfig – dynamic userProvide via sys_config', () => {
     );
   });
 
+  it('marks the providers whose key only an admin sets, with or without one, under TARS', async () => {
+    process.env.TARS_AUTH_URL = 'http://tars.test';
+    const deps = createMockDeps({
+      loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
+        [EModelEndpoint.openAI]: { userProvide: true, order: 0 },
+        [EModelEndpoint.anthropic]: { userProvide: true, order: 1 },
+        [EModelEndpoint.google]: { userProvide: false, order: 2 },
+        [EModelEndpoint.bedrock]: { userProvide: true, order: 3 },
+      }),
+    });
+    mockGetTarsProviderApiKey.mockImplementation((provider: unknown) =>
+      Promise.resolve(provider === EModelEndpoint.openAI ? 'sk-tars' : undefined),
+    );
+
+    try {
+      const { getEndpointsConfig } = createEndpointsConfigService(deps);
+      const result = await getEndpointsConfig(fakeReq());
+
+      expect(result?.[EModelEndpoint.openAI]).toMatchObject({
+        userProvide: false,
+        adminManagedKey: true,
+      });
+      expect(result?.[EModelEndpoint.anthropic]).toMatchObject({
+        userProvide: true,
+        adminManagedKey: true,
+      });
+      expect(result?.[EModelEndpoint.google]).toMatchObject({
+        userProvide: false,
+        adminManagedKey: true,
+      });
+      expect(result?.[EModelEndpoint.bedrock]).not.toHaveProperty('adminManagedKey');
+    } finally {
+      delete process.env.TARS_AUTH_URL;
+    }
+  });
+
   it('treats a Vertex AI service account as covering the google endpoint only', async () => {
     const deps = createMockDeps({
       loadDefaultEndpointsConfig: jest.fn().mockResolvedValue({
@@ -1286,6 +1322,7 @@ describe('getEndpointsConfig – dynamic userProvide via sys_config', () => {
     expect(result?.[EModelEndpoint.openAI]).toEqual(
       expect.objectContaining({ userProvide: false }),
     );
+    expect(result?.[EModelEndpoint.openAI]).not.toHaveProperty('adminManagedKey');
     expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
   });
 });

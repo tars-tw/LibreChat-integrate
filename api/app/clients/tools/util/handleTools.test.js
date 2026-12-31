@@ -37,6 +37,7 @@ jest.mock('@librechat/api', () => {
   const actual = jest.requireActual('@librechat/api');
   return {
     ...actual,
+    createServerKeyReader: () => mockReadServerKey,
     loadTarsWebSearchAuth: (...args) => mockLoadWebSearchAuth(...args),
     createAgentBuilderToolResolver: (deps) => {
       mockAgentBuilderDeps = deps;

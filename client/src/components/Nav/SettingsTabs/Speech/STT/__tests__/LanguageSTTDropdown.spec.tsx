@@ -30,7 +30,7 @@ describe('LanguageSTTDropdown', () => {
   it('stores an empty value again when a chosen language is taken back', async () => {
     renderField();
     await userEvent.click(screen.getByTestId('LanguageSTTDropdown'));
-    await userEvent.click(await screen.findByRole('option', { name: 'German' }));
+    await userEvent.click(await screen.findByRole('option', { name: /^German/ }));
     expect(screen.getByTestId('LanguageSTTDropdown')).toHaveTextContent('German');
     expect(screen.getByRole('status')).toHaveTextContent('"de-DE"');
 

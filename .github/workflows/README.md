@@ -147,6 +147,8 @@ they burn schedule time for a signal we do not consume:
 | `gitnexus-index.yml`, `gitnexus-deploy.yml`, `gitnexus-cleanup-pr.yml`, `gitnexus-pr-command.yml` | Upstream's code-index droplet. Needs `GITNEXUS_DO_*` SSH secrets and `HF_TOKEN`. `gitnexus-cleanup-pr` fired on every PR close and failed. |
 | `client.yml`, `data-provider.yml`, `data-schemas.yml`, `chat.yml` | npm publish of `@librechat/*` packages. We consume these workspaces locally and never publish them. |
 | `packed-chat.yml` | Checks the npm tarball of `@librechat/chat` on every PR that touches a frontend package. We never publish it. |
+| `documents.yml` | Packs and publishes `@librechat/documents` to npm. Its pull request job starts on any change under `packages/api/src/files/**`, `packages/data-provider/src/**` or `package-lock.json`, which is most TARS PRs. We never publish it. |
+| `cancel-closed-prs.yml` | Checks out `ref: dev` on every PR close to cancel leftover runs. This fork has no `dev` branch, so it would fail on every merged or closed PR. |
 | `helmcharts.yml`, `sync-helm-chart-tags.yml` | Upstream Helm chart release pipeline. |
 | `build.yml`, `deploy.yml` | Provision an Azure ACI self-hosted runner, hard-coded to `GH_REPOSITORY: 'LibreChat'`. |
 | `locize-i18n-sync.yml` | Syncs translations with upstream's Locize project. |

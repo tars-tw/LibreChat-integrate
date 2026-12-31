@@ -58,7 +58,7 @@ const connectionReturning = (response: t.MCPToolCallResponse): MCPConnection =>
     isConnected: jest.fn().mockResolvedValue(true),
     setRequestHeaders: jest.fn(),
     timeout: 30000,
-    client: { request: jest.fn().mockResolvedValue(response) },
+    request: jest.fn().mockResolvedValue(response),
   }) as unknown as MCPConnection;
 
 const call = async (response: t.MCPToolCallResponse) => {

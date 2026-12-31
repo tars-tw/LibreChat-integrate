@@ -1,6 +1,6 @@
 import path from 'path';
 import { Providers } from '@librechat/agents';
-import { ErrorTypes, EModelEndpoint, AuthKeys, isSensitiveEnvVar } from 'librechat-data-provider';
+import { EModelEndpoint, AuthKeys, isSensitiveEnvVar } from 'librechat-data-provider';
 import type {
   InitializeResultBase,
   GoogleConfigOptions,
@@ -16,11 +16,13 @@ import {
   assertTarsVertexServiceAccount,
 } from '~/tars/vertex';
 import {
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
-  isExpiredKeyCoveredByTars,
-} from '~/tars/sysconfig';
-import { isEnabled, mergeHeaders, resolveHeaders, loadServiceKey, isNoUserKeyError } from '~/utils';
+  isEnabled,
+  loadServiceKey,
+  checkUserKeyExpiry,
+  mergeHeaders,
+  resolveHeaders,
+} from '~/utils';
+import { resolveTarsProviderKey } from '~/tars/sysconfig';
 import { nameVertexToolResponses } from '~/agents/vertex';
 import { resolveUserGoogleCredentials } from './auth';
 import { getGoogleModels } from '~/endpoints/models';
@@ -113,7 +115,7 @@ export async function initializeGoogle(
   /** A pwc_tars `(enterprise)` Gemini runs on Vertex AI under pwc_tars's own credential. */
   const isTarsVertex = isTarsVertexModel(modelName);
   const isVertexEndpoint = endpoint === Providers.VERTEXAI || isTarsVertex;
-  /** sys_config-managed key overrides env; the Vertex path takes no API key from pwc_tars. */
+  /** With TARS never the `user_provided` sentinel; the Vertex path takes no API key from pwc_tars. */
   const GOOGLE_KEY = isVertexEndpoint
     ? process.env.GOOGLE_KEY
     : await resolveTarsProviderKey(process.env.GOOGLE_KEY, EModelEndpoint.google);
@@ -122,33 +124,12 @@ export async function initializeGoogle(
   const { key: expiresAt } = requestBody;
 
   let userKey = null;
-  let tarsFallbackKey: string | undefined;
-  if (useUserProvidedGoogleKey) {
-    /** An expired personal key is ignored when an active sys_config key
-     *  covers the provider — the fallback below then supplies it. */
-    const expiredKeyCovered = expiresAt
-      ? await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.google)
-      : false;
-    if (!expiredKeyCovered && user?.id) {
-      try {
-        userKey = await db.getUserKey({ userId: user.id, name: EModelEndpoint.google });
-      } catch (error) {
-        /** No stored personal key is a soft miss — sys_config may cover it below. */
-        if (!isNoUserKeyError(error)) {
-          throw error;
-        }
-        userKey = null;
-      }
-    }
-    if (userKey == null) {
-      tarsFallbackKey = await getTarsProviderApiKey(EModelEndpoint.google);
-      if (!tarsFallbackKey) {
-        throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
-      }
-    }
+  if (expiresAt && useUserProvidedGoogleKey) {
+    checkUserKeyExpiry(expiresAt, EModelEndpoint.google);
   }
-  const useUserKey = useUserProvidedGoogleKey && userKey != null;
-  const effectiveGoogleKey = tarsFallbackKey ?? GOOGLE_KEY;
+  if (useUserProvidedGoogleKey) {
+    userKey = await db.getUserKey({ userId: user?.id ?? '', name: EModelEndpoint.google });
+  }
 
   /**
    * Independent reads, so a slow pwc_tars costs one timeout. The location read further down stays
@@ -164,7 +145,8 @@ export async function initializeGoogle(
 
   /** Check if GOOGLE_KEY is provided at all (including 'user_provided') */
   const isGoogleKeyProvided =
-    !isVertexEndpoint && ((effectiveGoogleKey && effectiveGoogleKey.trim() !== '') || useUserKey);
+    !isVertexEndpoint &&
+    ((GOOGLE_KEY && GOOGLE_KEY.trim() !== '') || (useUserProvidedGoogleKey && userKey != null));
 
   if (!tarsVertexKey && (isVertexEndpoint || !isGoogleKeyProvided) && loadServiceKey) {
     /** Only attempt to load service key if GOOGLE_KEY is not provided */
@@ -189,11 +171,11 @@ export async function initializeGoogle(
     assertTarsVertexServiceAccount(modelName, serviceKey);
   }
 
-  const credentials: GoogleCredentials = useUserKey
+  const credentials: GoogleCredentials = useUserProvidedGoogleKey
     ? resolveUserGoogleCredentials(userKey)
     : {
         [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey,
-        ...(!isVertexEndpoint && { [AuthKeys.GOOGLE_API_KEY]: effectiveGoogleKey }),
+        ...(!isVertexEndpoint && { [AuthKeys.GOOGLE_API_KEY]: GOOGLE_KEY }),
       };
 
   let clientOptions: GoogleConfigOptions = {};

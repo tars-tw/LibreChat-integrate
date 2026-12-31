@@ -8,8 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { FileContext, Tools } from 'librechat-data-provider';
-import { Button, useLocalize, useMediaQuery, useRemScale } from '@librechat/client';
+import { A2A_DROPPED_FILE_TYPE, FileContext, Tools } from 'librechat-data-provider';
 import { Loader2, AlertCircle, Download, ChevronDown, Files as FilesIcon } from 'lucide-react';
 import { TooltipAnchor, Button, useLocalize, useMediaQuery, useRemScale } from '@librechat/client';
 import type {
@@ -30,10 +29,10 @@ import {
   renderAttachmentKey,
 } from './attachmentTypes';
 import { ARTIFACT_ROW_NAV_SPACING, NAV_CLEARANCE, ROW_GLYPH_SLOT, TOOL_ROW_CLASSES } from './rows';
+import { usePanelChoice, usePanelState } from '../../react/parts/panel';
 import { renderImage as defaultRenderImage } from '../renderers';
 import FileContainer from '../composer/files/FileContainer';
 import { attachmentFileKey } from '../../core/attachments';
-import { usePanelChoice } from '../../react/parts/panel';
 import { useMessagePartsHost } from '../../react/host';
 import useExpandCollapse from './useExpandCollapse';
 import { useFilesHost } from '../../react/files';
@@ -130,6 +129,58 @@ const startsOpen = (attachments: TAttachment[]): boolean =>
   attachments.every(
     (attachment) => (attachment as Partial<TFile>).context === FileContext.mcp_tool,
   );
+
+const DROPPED_FILE_REASON_KEYS: Record<A2ADroppedFileReason, string> = {
+  too_large: 'com_ui_a2a_file_too_large',
+  total_limit: 'com_ui_a2a_file_total_limit',
+  type_not_allowed: 'com_ui_a2a_file_type_not_allowed',
+  fetch_failed: 'com_ui_a2a_file_fetch_failed',
+  store_failed: 'com_ui_a2a_file_store_failed',
+};
+
+export function isDroppedFileAttachment(attachment: Partial<TAttachment>): boolean {
+  return (attachment as { type?: unknown }).type === A2A_DROPPED_FILE_TYPE;
+}
+
+export function getDroppedFileReasonKey(reason: A2ADroppedFileReason | undefined): string {
+  return reason != null && Object.prototype.hasOwnProperty.call(DROPPED_FILE_REASON_KEYS, reason)
+    ? DROPPED_FILE_REASON_KEYS[reason]
+    : DROPPED_FILE_REASON_KEYS.store_failed;
+}
+
+/**
+ * Shared row layout for a returned file with an inline status: pending/failed
+ * code-execution previews and dropped A2A files share this exact box, glyph
+ * slot, title weight and subtitle styling.
+ */
+function StatusFileRow({
+  icon,
+  filename,
+  filenameTitle,
+  subtitle,
+  ariaBusy,
+  action,
+}: {
+  icon: ReactNode;
+  filename: string;
+  filenameTitle?: string;
+  subtitle: string;
+  ariaBusy?: boolean;
+  action?: ReactNode;
+}) {
+  return (
+    <div className={PLACEHOLDER_ROW_CLASS}>
+      <span className={ROW_GLYPH_SLOT} aria-hidden="true">
+        {icon}
+      </span>
+      <span className="min-w-0 truncate font-medium" title={filenameTitle} aria-busy={ariaBusy}>
+        {filename}
+      </span>
+      <span className="min-w-0 shrink-[100] truncate text-xs font-normal">{subtitle}</span>
+      {action}
+    </div>
+  );
+}
 
 /**
  * Row placeholder for a code-execution office file whose inline preview
@@ -278,8 +329,15 @@ const panelFile = (attachment: TAttachment | undefined): string =>
 const FileAttachmentGroup = memo(({ attachments }: { attachments: TAttachment[] }) => {
   const localize = useLocalize();
   const panelId = useId();
-  /* Unset until the user toggles, so the default follows files that arrive later. */
-  const [userExpanded, setUserExpanded] = useState<boolean | null>(null);
+  /**
+   * By the first file: the row only ever grows behind it. Unset until the user toggles, so the
+   * default follows files that arrive later.
+   */
+  const [userExpanded, setUserExpanded] = usePanelState<boolean | null>(
+    `files:${panelFile(attachments[0])}`,
+    null,
+    true,
+  );
   const visibleAttachments = useMemo(() => {
     // Same file identity can arrive twice (e.g. two tool calls touching one
     // file in a message); keep the last occurrence so the folded row lists it

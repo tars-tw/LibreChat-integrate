@@ -61,7 +61,7 @@ export const CustomMenu = React.forwardRef<HTMLDivElement, CustomMenuProps>(func
 
   const menuStore = Ariakit.useMenuStore({
     showTimeout: 100,
-    placement: placement ?? inlineSide(direction, parent ? 'end' : 'start'),
+    placement: placement ?? (parent ? inlineSide(direction, 'end') : 'bottom-start'),
     defaultOpen: defaultOpen,
     setOpen: onOpenChange,
   });

@@ -63,10 +63,10 @@ import {
 import { useClearSessionState, hasOutlivedWrites } from './Auth/useClearSessionState';
 import { resetCodeApprovalPreferenceAtom } from './Agents/codeApprovalPreference';
 import { TAuthConfig, TUserContext, TAuthContext, TResError } from '~/common';
-import { resetFacetsAtom } from '~/components/Conversations/facets';
 import { isPublicRoute, appBasePath } from '~/Providers/themeCache';
-import { mcpPinnedAtom, resetMCPStateAtom } from '~/store/mcp';
 import { signOutOfLangflow } from '~/utils/langflow';
+import { resetDraftsAtom } from '~/store/drafts';
+import { mcpPinnedAtom } from '~/store/mcp';
 import Retry from '~/components/Auth/Retry';
 import useLocalize from './useLocalize';
 import useTimeout from './useTimeout';
@@ -295,19 +295,6 @@ const AuthContextProvider = ({
   });
   const refreshToken = useRefreshTokenMutation();
 
-  const logout = useCallback(
-    (redirect?: string) => {
-      clearPostLoginRedirect();
-      clearTwoFactorSetupToken();
-      if (redirect) {
-        logoutRedirectRef.current = redirect;
-      }
-      signOutOfLangflow();
-      logoutMutate(undefined);
-    },
-    [logoutMutate],
-  );
-
   const completeAuthentication = useCallback(
     (authenticatedToken: string, authenticatedUser: t.TUser) => {
       setUserContext.cancel();
@@ -400,6 +387,7 @@ const AuthContextProvider = ({
     (redirect?: string) => {
       clearPostLoginRedirect();
       clearTwoFactorSetupToken();
+      signOutOfLangflow();
       logoutMutate(redirect);
     },
     [logoutMutate],

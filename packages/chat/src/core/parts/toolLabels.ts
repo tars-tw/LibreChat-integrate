@@ -1,4 +1,14 @@
-import { Constants, splitToolCallName, tarsPluginNameFromToolName } from 'librechat-data-provider';
+import {
+  Constants,
+  LIST_SCHEDULES,
+  CREATE_SCHEDULE,
+  CANCEL_SCHEDULE,
+  SUBSCRIBE,
+  UNSUBSCRIBE,
+  FIND_SUBSCRIPTIONS,
+  splitToolCallName,
+  tarsPluginNameFromToolName,
+} from 'librechat-data-provider';
 
 /**
  * Shared tool-name parsing + friendly-label mapping used by the main
@@ -30,6 +40,12 @@ export type ToolFriendlyNameKey =
   | 'com_ui_tool_name_list_artifacts'
   | 'com_ui_tool_name_inspect_artifact'
   | 'com_ui_tool_name_artifact_guide'
+  | 'com_ui_tool_name_create_schedule'
+  | 'com_ui_tool_name_list_schedules'
+  | 'com_ui_tool_name_cancel_schedule'
+  | 'com_ui_tool_name_find_subscriptions'
+  | 'com_ui_tool_name_subscribe'
+  | 'com_ui_tool_name_unsubscribe'
   | 'com_ui_tool_name_sql_agent'
   | 'com_ui_tool_name_chart_agent'
   | 'com_ui_tool_name_data_query'
@@ -100,6 +116,12 @@ export function getToolFriendlyNameKeys(): Readonly<Record<string, ToolFriendlyN
     list_artifacts: 'com_ui_tool_name_list_artifacts',
     inspect_artifact: 'com_ui_tool_name_inspect_artifact',
     artifact_guide: 'com_ui_tool_name_artifact_guide',
+    [CREATE_SCHEDULE]: 'com_ui_tool_name_create_schedule',
+    [LIST_SCHEDULES]: 'com_ui_tool_name_list_schedules',
+    [CANCEL_SCHEDULE]: 'com_ui_tool_name_cancel_schedule',
+    [FIND_SUBSCRIPTIONS]: 'com_ui_tool_name_find_subscriptions',
+    [SUBSCRIBE]: 'com_ui_tool_name_subscribe',
+    [UNSUBSCRIBE]: 'com_ui_tool_name_unsubscribe',
     read_attachment_text: 'com_ui_tool_name_read_attachment_text',
     tars_designer_catalog: 'com_ui_tars_designer_step_catalog',
     tars_designer_probe: 'com_ui_tars_designer_step_probe',

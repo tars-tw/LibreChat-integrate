@@ -75,12 +75,13 @@ it("sends the file's content and saves the app's view without it", async () => {
       tools: [{ name: 'view', inputSchema: { type: 'object' }, _meta: { ui: { resourceUri } } }],
       complete: true,
     }),
-    client: { request, getServerCapabilities: () => ({ resources: {} }) },
+    request,
+    getServerCapabilities: () => ({ resources: {} }),
   } as unknown as MCPConnection;
   const manager = new MCPManager(undefined, undefined, {
     create: jest.fn(() => 'binding'),
     verify: jest.fn(() => true),
-    identify: jest.fn(() => 'identity'),
+    identify: jest.fn(() => ['identity']),
     readScope: jest.fn(),
   });
   jest.spyOn(manager, 'getConnection').mockResolvedValue(connection);

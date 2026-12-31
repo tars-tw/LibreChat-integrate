@@ -188,7 +188,7 @@ function ToolCardImpl({
           isSkill && 'touch:pb-2.5 gap-1 py-2.5',
           isSkill && canFavorite && !isSharedSkill && !isPublicSkill && 'touch:pb-8 pb-8',
           showMcpContact && 'pb-9',
-          'focus-visible:ring-ring-primary focus:outline-hidden focus-visible:ring-2',
+          'focus-visible:ring-focus-control focus:outline-hidden focus-visible:ring-2',
           unavailable ? 'cursor-not-allowed' : 'cursor-pointer',
         )}
       >

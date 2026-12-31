@@ -25,7 +25,7 @@ import { extractFileContent } from '~/protection/adapters/submissions';
 import { SpreadsheetLimitError } from '~/files/documents/workbook';
 import { inspectLargeContent } from '~/protection/runtime';
 import { parseDocument } from '~/files/documents/crud';
-import { inspectContent } from '~/protection/runtime';
+import { EmptyExtractedTextError } from './errors';
 import { readSniffedText } from '~/files/sniff';
 import { parseTextNative } from '~/files/text';
 

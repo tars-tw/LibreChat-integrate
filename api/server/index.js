@@ -133,15 +133,15 @@ const eventRuns = require('./services/Events/runs').reconciler;
 const redeliveries = require('./services/Events/redeliver');
 const renewals = require('./services/Events/renew');
 const tokenHooks = require('./services/Events/tokens').reconciler;
-const { initializeScheduleEngine, recordExpiredScheduleApproval } = require('./services/Schedules');
+const { signingSecret, readHostSettings, configureRunHost } = require('./services/Agents/host');
+const { configureGenerationStreams, startRuntime } = require('./services/runtime');
+const { initializeScheduleEngine } = require('./services/Schedules');
 const { jwtLogin, ldapLogin, tarsLogin, passportLogin } = require('~/strategies');
 const { startExpiredFileSweep } = require('./services/Files/process');
 const { checkMigrations } = require('./services/start/migration');
 const optionalJwtAuth = require('./middleware/optionalJwtAuth');
 const initializeMCPs = require('./services/initializeMCPs');
 const { getAccessibleMCPServers } = require('./services/MCP');
-const { configureSubagentTaskRouting } = require('./services/Endpoints/agents/subagentThreadStore');
-const { configureTitleStream } = require('./services/Endpoints/agents/titles');
 const { ensureLangflowProjectId } = require('./services/langflow/project');
 const { migrateLegacyWorkflowServer } = require('./services/langflow/reconcile');
 const configureSocialLogins = require('./socialLogins');
@@ -456,6 +456,35 @@ const startServer = async () => {
   app.use('/share/artifact', publicPageHeaders);
   /** Signed provider deliveries: before every body parser, since the signature covers the raw body. */
   app.use('/api/agents/events/in', routes.ingress);
+  app.use(
+    '/api/agents/host',
+    createRunQueueRouter({
+      signingSecret,
+      settings: () => readHostSettings(appConfig),
+      service: { enqueue: enqueueAgentTrigger, expediteCompletionWakeups },
+      signIn: require('./services/Agents/signin'),
+      secrets: require('./services/Agents/secrets'),
+      approvals: require('./services/Agents/secrets'),
+      owners: require('./services/Agents/secrets'),
+      bindings: require('./services/Agents/secrets'),
+      servers: require('./services/Agents/servers'),
+      events: {
+        takeAnswer: (...run) => require('./services/Events/subject').takeAnswer(...run),
+        locate: (...asked) => require('./services/Events/watch').locate(...asked),
+      },
+      automations: {
+        automate: createAutomationCaller({
+          app,
+          getAppConfig,
+          getRoleByName,
+          schedules: () => require('./services/Schedules/write').scheduleTools,
+          subscriptions: () => require('./services/Events/subscribe'),
+        }),
+      },
+      charges: require('./services/Agents/secrets'),
+      violations: require('./services/Agents/secrets'),
+    }),
+  );
   /** The LLM gateway relays whole prompts from pwc_tars — a table task's map
    *  batch carries a knowledge base's worth of documents — which the app-wide
    *  3mb cap rejected as "request entity too large". Its parser runs first, so

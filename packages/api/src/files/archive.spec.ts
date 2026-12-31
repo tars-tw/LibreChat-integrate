@@ -157,6 +157,22 @@ it('describes archive credential slots without exposing the configured URLs', ()
   expect(getArchiveFileKeys({ ASSISTANTS_API_KEY: 'server-key' })).toBeUndefined();
 });
 
+it('offers no OpenAI key slot under TARS, where users save no key of their own', () => {
+  process.env.TARS_AUTH_URL = 'http://tars.test';
+  try {
+    expect(getArchiveFileKeys({ ASSISTANTS_API_KEY: 'user_provided' })).toBeUndefined();
+    expect(
+      getArchiveFileKeys({
+        ASSISTANTS_API_KEY: 'user_provided',
+        AZURE_ASSISTANTS_API_KEY: 'user_provided',
+        AZURE_ASSISTANTS_BASE_URL: 'https://archive.example.test/openai',
+      }),
+    ).toEqual([{ name: 'azureAssistants', userProvideURL: false }]);
+  } finally {
+    delete process.env.TARS_AUTH_URL;
+  }
+});
+
 it.each([
   {
     name: 'assistants',

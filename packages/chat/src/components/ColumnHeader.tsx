@@ -179,7 +179,7 @@ export default function ColumnHeader({
         {author.note != null && (
           <span className="text-text-secondary shrink-0 text-xs">{author.note}</span>
         )}
-        <MessageTimestamp value={createdAt} />
+        <MessageTimestamp value={createdAt} className="truncate" />
       </div>
       {useBranch != null && (
         <BranchButton

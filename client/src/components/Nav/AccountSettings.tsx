@@ -2,7 +2,13 @@ import { memo, useRef, useState, useCallback } from 'react';
 import { useSetAtom } from 'jotai';
 import * as Menu from '@ariakit/react/menu';
 import { useRecoilValue, useSetRecoilState } from 'recoil';
-import { GearIcon, Avatar, TooltipAnchor, useMenuEscape } from '@librechat/client';
+import {
+  GearIcon,
+  Avatar,
+  TooltipAnchor,
+  useMenuEscape,
+  dropdownRowClasses,
+} from '@librechat/client';
 import {
   Archive,
   CircleHelp,
@@ -55,9 +61,9 @@ function HelpSubmenu({
           onNavigate();
           openInNewTab(helpURL);
         }}
-        className="select-item text-sm"
+        className={dropdownRowClasses}
       >
-        <LifeBuoy className="icon-md" aria-hidden="true" />
+        <LifeBuoy className="me-2 size-4 shrink-0" aria-hidden="true" />
         {localize('com_nav_help_faq')}
       </Menu.MenuItem>
       <Menu.MenuItem
@@ -65,9 +71,9 @@ function HelpSubmenu({
           onNavigate();
           onShowShortcuts();
         }}
-        className="select-item text-sm"
+        className={dropdownRowClasses}
       >
-        <SidebarIcon icon={Keyboard} className="icon-md" />
+        <SidebarIcon icon={Keyboard} className="me-2 size-4 shrink-0" />
         {localize('com_shortcut_keyboard_shortcuts')}
       </Menu.MenuItem>
       {showLegalDivider && (
@@ -79,9 +85,9 @@ function HelpSubmenu({
             onNavigate();
             openInNewTab(termsOfServiceURL);
           }}
-          className="select-item text-sm"
+          className={dropdownRowClasses}
         >
-          <Scale className="icon-md" aria-hidden="true" />
+          <Scale className="me-2 size-4 shrink-0" aria-hidden="true" />
           {localize('com_ui_terms_of_service')}
         </Menu.MenuItem>
       )}
@@ -91,9 +97,9 @@ function HelpSubmenu({
             onNavigate();
             openInNewTab(privacyPolicyURL);
           }}
-          className="select-item text-sm"
+          className={dropdownRowClasses}
         >
-          <SidebarIcon icon={ShieldCheck} className="icon-md" />
+          <SidebarIcon icon={ShieldCheck} className="me-2 size-4 shrink-0" />
           {localize('com_ui_privacy_policy')}
         </Menu.MenuItem>
       )}
@@ -183,7 +189,7 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
             render={
               <Menu.MenuGroupLabel
                 dir={trimmedEmail ? 'ltr' : undefined}
-                className="text-text-secondary ms-3 me-2 min-w-0 cursor-default truncate py-2 text-sm rtl:text-right"
+                className="text-text-secondary min-w-0 cursor-default truncate px-3 py-2 text-sm md:px-2.5 rtl:text-right"
               >
                 {accountEmail}
               </Menu.MenuGroupLabel>
@@ -203,9 +209,9 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
               collapseSidebarIfExpanded();
               setShowArchived(true);
             }}
-            className="select-item text-sm"
+            className={dropdownRowClasses}
           >
-            <SidebarIcon icon={Archive} className="icon-md" />
+            <SidebarIcon icon={Archive} className="me-2 size-4 shrink-0" />
             {localize('com_nav_archived_chats')}
           </Menu.MenuItem>
           <Menu.MenuItem
@@ -216,10 +222,10 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
               setFilesDialogTrigger(accountSettingsButtonRef);
               setShowFiles(true);
             }}
-            className="select-item text-sm"
+            className={dropdownRowClasses}
             data-testid="nav-files"
           >
-            <Files className="icon-md" aria-hidden="true" />
+            <Files className="me-2 size-4 shrink-0" aria-hidden="true" />
             {localize('com_nav_my_files')}
           </Menu.MenuItem>
           <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
@@ -229,10 +235,10 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
               collapseSidebarIfExpanded();
               openSettings({ trigger: accountSettingsButtonRef.current });
             }}
-            className="select-item text-sm"
+            className={dropdownRowClasses}
             data-testid="nav-settings"
           >
-            <GearIcon className="icon-md" aria-hidden="true" />
+            <GearIcon className="me-2 size-4 shrink-0" aria-hidden="true" />
             {localize('com_nav_settings')}
           </Menu.MenuItem>
           <Menu.MenuSeparator className="bg-surface-hover -mx-1 my-1 h-px border-0" />
@@ -241,9 +247,9 @@ function AccountSettings({ collapsed = false }: { collapsed?: boolean }) {
               collapseSidebarIfExpanded();
               logout();
             }}
-            className="select-item text-sm"
+            className={dropdownRowClasses}
           >
-            <LogOut className="icon-md" aria-hidden="true" />
+            <LogOut className="me-2 size-4 shrink-0" aria-hidden="true" />
             {localize('com_nav_log_out')}
           </Menu.MenuItem>
         </Menu.MenuGroup>

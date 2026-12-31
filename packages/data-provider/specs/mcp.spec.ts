@@ -447,20 +447,16 @@ describe('MCP schemas', () => {
       expect(result.success).toBe(false);
     });
 
+    /** This fork fails the entry instead of throwing (see "URLs that do not parse" above). */
     it.each(['proxy', 'url'])('refuses an unparsable %s with an error that omits it', (field) => {
-      let error: unknown;
-      try {
-        MCPOptionsSchema.safeParse({
-          type: 'streamable-http',
-          url: 'https://mcp-server.com/http',
-          [field]: 'http://probeuser:probe/pass123@squid:3128',
-        });
-      } catch (caught) {
-        error = caught;
-      }
+      const result = MCPOptionsSchema.safeParse({
+        type: 'streamable-http',
+        url: 'https://mcp-server.com/http',
+        [field]: 'http://probeuser:probe/pass123@squid:3128',
+      });
 
-      expect(error).toBeInstanceOf(TypeError);
-      expect(inspect(error)).not.toContain('pass123');
+      expect(result.success).toBe(false);
+      expect(inspect(result.error, { depth: null })).not.toContain('pass123');
     });
 
     it('should reject SSE proxy configuration from user input', () => {

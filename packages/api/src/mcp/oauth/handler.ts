@@ -43,6 +43,7 @@ import {
   inferClientAuthMethod,
 } from './methods';
 import { generateIdTokenNonce, MCPIdTokenKeysUnavailableError, verifyIdToken } from './idToken';
+import { getSafeOAuthError, getSafeOAuthErrorCode, isExpiredGrantMessage } from './errors';
 import { isSSRFTarget, resolveHostnameSSRF, isOAuthUrlAllowed } from '~/auth';
 import { getRefreshTokenExpiresIn, normalizeExpiresIn } from '~/oauth/expiry';
 import { MCPTokenStorage, MCPTokenRefreshUnavailableError } from './tokens';
@@ -1753,9 +1754,15 @@ export class MCPOAuthHandler {
           })
         : undefined;
 
+      const { expires_in: rawExpiresIn, ...tokenFields } = idTokenCheck
+        ? tokensWithoutIdToken
+        : tokens;
+      const expiresIn = normalizeExpiresIn(rawExpiresIn);
+      const now = Date.now();
       let mcpTokens: MCPOAuthTokens = {
-        ...(idTokenCheck ? tokensWithoutIdToken : tokens),
+        ...tokenFields,
         ...lifetime,
+        ...(expiresIn !== undefined ? { expires_in: expiresIn } : {}),
         ...(idTokenSubject && { id_token_subject: idTokenSubject }),
         credential_set_id: randomBytes(16).toString('hex'),
         obtained_at: now,

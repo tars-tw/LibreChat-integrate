@@ -147,11 +147,6 @@ function ToolRowImpl({ item, onInfo, onRemove, secrets }: Props) {
               }
             />
           )}
-          {missingKeyProvider != null && (
-            <span className="text-status-error truncate text-xs">
-              {localize('com_ui_tools_missing_api_key', { provider: missingKeyProvider })}
-            </span>
-          )}
           {secrets?.text && (
             <span
               className={cn(
@@ -161,6 +156,11 @@ function ToolRowImpl({ item, onInfo, onRemove, secrets }: Props) {
             >
               <KeyRound className="size-3 shrink-0" aria-hidden="true" />
               <span className="min-w-0 truncate">{secrets.text}</span>
+            </span>
+          )}
+          {missingKeyProvider != null && (
+            <span className="text-status-error truncate text-xs">
+              {localize('com_ui_tools_missing_api_key', { provider: missingKeyProvider })}
             </span>
           )}
         </div>

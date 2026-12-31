@@ -126,17 +126,32 @@ describe('CodeBlock', () => {
     expect(floating).toHaveClass('opacity-0');
   });
 
+  /* A busy page delivers both at once: the bar left the view and came back, or the reverse. */
+  it('follows the newest of the changes delivered together', () => {
+    const { container } = render(<CodeBlock lang="python" codeChildren="print(1)" />);
+    const block = container.firstElementChild as HTMLElement;
+    const floating = block.querySelector('.absolute') as HTMLElement;
+    const floatingAction = () => within(floating).getAllByRole('button')[0];
+    fireEvent.mouseEnter(block);
+
+    act(() => report?.(true, false));
+    expect(floatingAction()).toHaveAttribute('tabindex', '0');
+
+    act(() => report?.(false, true));
+    expect(floatingAction()).toHaveAttribute('tabindex', '-1');
+  });
+
   it('shows the code by default, and its toggle hides it', () => {
     const { container } = render(<CodeBlock lang="python" codeChildren="print(1)" />);
     const body = container.querySelector('code')?.parentElement as HTMLElement;
-    const toggle = screen.getByRole('button', { name: 'Hide Code' });
+    const toggle = screen.getByRole('button', { name: 'Hide code' });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(toggle).toHaveAttribute('aria-controls', body.id);
     expect(body).not.toHaveClass('hidden');
 
     fireEvent.click(toggle);
     expect(body).toHaveClass('hidden');
-    expect(screen.getByRole('button', { name: 'Show Code' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Show code' })).toHaveAttribute(
       'aria-expanded',
       'false',
     );
@@ -150,9 +165,9 @@ describe('CodeBlock', () => {
     expect(body).toHaveClass('hidden');
     expect(screen.getByText('· 2 lines')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Show Code' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Show code' }));
     expect(body).not.toHaveClass('hidden');
-    expect(screen.getByRole('button', { name: 'Hide Code' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Hide code' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );

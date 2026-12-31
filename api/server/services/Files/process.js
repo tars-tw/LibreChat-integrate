@@ -778,6 +778,37 @@ const processAgentFileUpload = async ({ req, res, metadata, sseStream }) => {
       });
     };
 
+    /**
+     * @param {object} params
+     * @param {string} params.text
+     * @param {boolean} [params.isTranscript]
+     * @return {Promise<void>}
+     */
+    const createTextFile = ({ text, isTranscript = false }) =>
+      persistExtractedTextFile({
+        text,
+        isTranscript,
+        filename: file.originalname,
+        filters: appConfig?.filters,
+        tempFileId: temp_file_id,
+        toolResource: tool_resource,
+        res,
+        sseStream,
+        assertInspectable: assertExtractedTextInspectable,
+        hasActiveFieldPolicy: hasActiveFileFieldPolicy,
+        extractContent: extractFileContent,
+        inspectContent: inspectLargeContent,
+        getSignal: () => abortOnClose(res),
+        formatBlockResponse: contentFilterBlockResponse,
+        sendSuccess: (result) =>
+          sendUploadSuccess(
+            res,
+            sseStream,
+            'Agent file uploaded and processed successfully',
+            result,
+          ),
+        store: storeTextFile,
+      });
     if (isCustomFileType(file.mimetype)) {
       const { extensions } = mergeFileConfig(appConfig.fileConfig);
       const { text } = await extractInspectableFileText({

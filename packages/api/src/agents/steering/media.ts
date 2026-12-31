@@ -94,7 +94,7 @@ async function encodeSteerContent({
   fileDocs: FileRecord[];
   fileConsumers?: TurnFileConsumers;
 }): Promise<SteerMediaResult> {
-  const modelText = mergeSteerModelText(text, quotes);
+  const modelText = mergeSteerModelText(text, quotes, notes);
   /* Carry hydrated files so getFileTextWindow splits active parts without mutating client state. */
   const pseudo: PseudoMessage = { messageId: `steer:${steerId}`, files: fileDocs };
   await client.addFileContextToMessage(pseudo, fileDocs, fileConsumers);

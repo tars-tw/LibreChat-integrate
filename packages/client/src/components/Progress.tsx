@@ -12,7 +12,7 @@ const progressIndicatorVariants: (
       } & ClassProp)
     | undefined,
 ) => string = cva(
-  'h-full w-full flex-1 transition-[transform,background-color] duration-theme-normal ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+  'h-full w-full flex-1 transition-[transform,background-color,visibility] duration-theme-normal ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
   {
     variants: {
       variant: {

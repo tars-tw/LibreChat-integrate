@@ -225,6 +225,28 @@ describe('useTurns', () => {
     stopObserving();
   });
 
+  it('sends replies to quoted passages as text, alone or with a message, once', () => {
+    const chat = setup();
+    const repliesAtom = pendingRepliesByConvoId(conversationId);
+    chat.store.set(repliesAtom, [{ quote: 'passage', reply: 'reply' }]);
+    chat.store.set(pendingQuotesByConvoId(conversationId), ['bare']);
+
+    /** An edited message that is sent again is not theirs to go out with. */
+    chat.turns.ask({ text: 'edited' }, { overrideFiles: [], overrideQuotes: [] });
+    expect(chat.submission()?.userMessage?.text).toBe('edited');
+    expect(chat.store.get(repliesAtom)).toHaveLength(1);
+
+    const next = setup();
+    next.store.set(repliesAtom, [{ quote: 'passage', reply: 'reply' }]);
+    next.store.set(pendingQuotesByConvoId(conversationId), ['bare']);
+    expect(next.turns.ask({ text: '' })).toBeUndefined();
+    expect(next.submission()?.userMessage).toMatchObject({
+      text: '> passage\n\nreply',
+      quotes: ['bare'],
+    });
+    expect(next.store.get(repliesAtom)).toEqual([]);
+  });
+
   it('takes the files that could not be uploaded with a new message only', () => {
     const failure = { name: 'a.pdf', bytes: 5, reason: 'too large' };
     const takeFailedUploads = jest.fn(() => [failure]);

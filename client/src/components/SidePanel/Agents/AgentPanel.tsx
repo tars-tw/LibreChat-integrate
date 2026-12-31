@@ -51,6 +51,7 @@ import {
   useTarsAllowedModelsQuery,
 } from '~/data-provider';
 import {
+  cn,
   compareModelNames,
   createProviderOption,
   isTarsProviderKeyMissing,
@@ -68,6 +69,7 @@ import { pruneAgentModelParameters, resolveAgentParameterSettings } from './para
 import { WorkspaceActions, useWorkspace } from '~/components/Workspace/presentation';
 import { OwnershipNotice, ownershipOf } from '~/components/Agents/Ownership';
 import { schedulesEnabled } from '~/components/SidePanel/Schedules/enabled';
+import { allowsSecrets, isStoredAgent } from '~/components/Secrets/shown';
 import { useResourcePermissions } from '~/hooks/useResourcePermissions';
 import { useAgentPanelContext } from '~/Providers/AgentPanelContext';
 import { resolveCapabilityTools } from './Tools/items/capabilities';
@@ -75,11 +77,14 @@ import { useSaveShortcut } from '~/components/Workspace/Page/guard';
 import { agentSaveShareError } from '~/components/Sharing/errors';
 import ResetApprovals from '~/components/Agents/ResetApprovals';
 import { Section } from '~/components/Workspace/Page/Section';
+import BackButton from '~/components/SidePanel/BackButton';
 import { isTarsSwitchSelected } from './Tools/items/tars';
+import useResetNewConvo from '~/hooks/useResetNewConvo';
 import Failed from '~/components/Workspace/Page/Failed';
 import { LoadError } from './InstructionsPromptFields';
 import AgentPanelSkeleton from './AgentPanelSkeleton';
 import { agentHistoryOpenAtom } from './Page/state';
+import SecretsPage from '~/components/Secrets/Page';
 import useNewAgentModel from './useNewAgentModel';
 import { PanelTransition } from '~/components/ui';
 import VersionPanel from './Version/VersionPanel';
@@ -1127,7 +1132,7 @@ function AgentPanelBody({
       const remote = getRemoteChoice(endpointsConfig, data.sdk_runtime);
 
       /** 知識庫檢索 / 資料庫查詢 reach nothing without a pick, so the agent is not saved half set up. */
-      const unpicked = remote.picked
+      const unpicked = isRemoteChoice(remote)
         ? []
         : missingTarsKnowledgeSwitches(data.tars_knowledge_bases, data.tools);
       if (unpicked.length > 0) {
@@ -1204,14 +1209,14 @@ function AgentPanelBody({
         });
         return 'stopped';
       }
-      if (!remote.picked && !tarsAllowedModels) {
+      if (!isRemoteChoice(remote) && !tarsAllowedModels) {
         showToast({
           message: localize('com_error_models_not_loaded'),
           status: 'error',
         });
         return 'stopped';
       }
-      if (!remote.picked && !(modelsByProvider[provider] ?? []).includes(model)) {
+      if (!isRemoteChoice(remote) && !(modelsByProvider[provider] ?? []).includes(model)) {
         showToast({
           message: localize('com_error_model_not_found'),
           status: 'error',
@@ -1480,7 +1485,7 @@ function AgentPanelBody({
       routed={workspace}
     />
   );
-  const footer = canEditAgent && selectionReady && !agentQuery.isInitialLoading && (
+  const footer = canEditAgent && selectionReady && !agentQuery.isInitialLoading && !secretsOpen && (
     <AgentFooter
       formId={formId}
       save={saveState}

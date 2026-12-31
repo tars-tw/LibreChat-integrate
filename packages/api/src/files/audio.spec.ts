@@ -1,6 +1,7 @@
 import fs from 'fs';
 import type { FileObject, ServerRequest, STTService } from '~/types';
 import { processAudioFile, convertSpeechTranscript } from './audio';
+import { EmptyExtractedTextError } from '~/files/upload/errors';
 import { UninspectableFileError } from '~/protection/files';
 import { OpenIDReauthRequiredError } from '~/utils/oidc';
 

@@ -1359,6 +1359,38 @@ endpoints:
   # model-list cache). Only librechat.yaml sets it.
   # catalogModelsTtlMs: 120000
   agents:
+  #   # Execute agents API runs in a second process, started with `npm run agent-host` and a PORT of
+  #   # its own (3081 by default). Unset, they execute in the web process. Both processes read this
+  #   # file at startup. The second one reads its environment from .env.agent-host: a copy of .env
+  #   # without what only the web process uses (JWT_SECRET, OPENID_CLIENT_SECRET, EMAIL_PASSWORD,
+  #   # RAG_JWT_SECRET, CODEAPI_JWT_PRIVATE_KEY and the like), with which it does not start. Both
+  #   # need the same AGENT_SIGNING_KEY, USE_REDIS and USE_REDIS_STREAMS.
+  #   # The second one can have a MongoDB login of its own in its MONGO_URI, with the privileges that
+  #   # `npm run --silent agent-host:rights -- <database>` prints. It then sees users without their
+  #   # passwords, second factors and sessions, through a view that the web process creates. Amazon
+  #   # DocumentDB 5 and older have no views, so there the login also needs `find` on `users`.
+  #   # Neither address is for the public: use a private network, or https between machines.
+  #   host:
+  #     url: http://localhost:3081      # where the web process reaches the second one
+  #     webUrl: http://localhost:3080   # where the second one reaches the web process
+  #     # A file with a random secret of 32 characters or more. Its holder can start a run as any
+  #     # user. Every line is accepted and the first is sent, so a secret can be replaced in steps.
+  #     # The variable AGENT_HOST_TOKEN, where it is set, takes the place of the file.
+  #     tokenFile: /run/secrets/agent-host-token
+  #     # queueTimeoutMs: 30000         # how long the second one waits for work to be queued
+  #     # tokenTimeoutMs: 60000         # how long it waits for a token of the run's user
+  #     # ticketGraceMs: 3600000        # how long a run may still ask for one after its end
+  #     # MCP servers of `type: stdio` run in the second process, also for tool lists and Apps.
+  #     # Both processes need the same settings and variables for them, and with several replicas
+  #     # of the second one those must reach each other on its port.
+  #     # programPingMs: 15000          # how often each side of such a connection is heard
+  #     # programIdleMs: 45000          # it ends when one side is not heard for this long
+  #     # How long the second one tries to record what an answer cost, at most 300000 each:
+  #     # chargeAwayMs: 180000          # while the web process does not answer (a restart)
+  #     # chargeFailedMs: 30000         # once it answered that it could not
+  #     # How long schedules, events, queued messages and background responses wait while no
+  #     # second process takes their runs, at most 720. Later they count as missed. 0: no waiting.
+  #     # startWithinMinutes: 60
   #   # Limits across all client function tool parameter schemas in one Responses request.
   #   # Deployment-only. maxValues is capped at 100000 and maxDepth at 96.
   #   responsesToolSchemaLimits:

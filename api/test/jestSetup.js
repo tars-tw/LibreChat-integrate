@@ -23,6 +23,9 @@ if (typeof globalThis.File === 'undefined') {
 require('dotenv').config({ path: './test/.env.test' });
 
 process.env.MONGO_URI = 'mongodb://127.0.0.1:27017/dummy-uri';
+/** The fork tracks a `librechat.yaml` at the root, which needs the deployment's env to be valid;
+ *  upstream's suites assume there is none to read. */
+process.env.CONFIG_PATH ??= `${__dirname}/no-config.yaml`;
 process.env.BAN_VIOLATIONS = 'true';
 process.env.BAN_DURATION = '7200000';
 process.env.BAN_INTERVAL = '20';

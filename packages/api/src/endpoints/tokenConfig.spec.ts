@@ -426,6 +426,18 @@ describe('scoped token config controller', () => {
     });
   });
 
+  it('never reads a stored Google key for estimates under TARS', () => {
+    process.env.TARS_AUTH_URL = 'http://tars.test';
+    try {
+      expect(getGoogleBillingConfig({ GOOGLE_KEY: 'user_provided' }, jest.fn())).toEqual({
+        googleUsesVertex: false,
+        googleLocation: undefined,
+      });
+    } finally {
+      delete process.env.TARS_AUTH_URL;
+    }
+  });
+
   it('skips stored Google credentials for an explicit Vertex estimate', async () => {
     const getUserKey = jest.fn();
     const test = setup(

@@ -1,7 +1,7 @@
 import { Fragment } from 'react';
 import * as Menu from '@ariakit/react/menu';
 import { useNavigate } from 'react-router-dom';
-import { useMenuEscape } from '@librechat/client';
+import { useMenuEscape, dropdownRowClasses } from '@librechat/client';
 import {
   Bell,
   Boxes,
@@ -38,6 +38,7 @@ import type { LucideIcon } from 'lucide-react';
 import type { TranslationKeys } from '~/hooks';
 import useDirection, { inlineSide } from '~/hooks/Nav/useDirection';
 import { useLocalize, useTarsAdminAccess } from '~/hooks';
+import { cn } from '~/utils';
 
 /**
  * A node of the pwc_tars administration menu. `key` is the stable identifier a
@@ -349,10 +350,10 @@ export function SubmenuGroup({
       <Menu.MenuItem
         hideOnClick={false}
         render={
-          <Menu.MenuButton className="select-item flex w-full cursor-pointer items-center gap-2 text-sm" />
+          <Menu.MenuButton className={cn(dropdownRowClasses, 'aria-expanded:bg-surface-hover')} />
         }
       >
-        <Icon className="icon-md" aria-hidden="true" />
+        <Icon className="me-2 size-4 shrink-0" aria-hidden="true" />
         <span className="flex-1 text-start">{label}</span>
         <ChevronRight className="text-text-secondary h-4 w-4 rtl:-scale-x-100" aria-hidden="true" />
       </Menu.MenuItem>
@@ -398,9 +399,9 @@ function AdminMenuItem({ node, onNavigate }: { node: AdminMenuNode; onNavigate?:
         onNavigate?.();
         navigate(node.path ?? '/c/new');
       }}
-      className="select-item text-sm"
+      className={dropdownRowClasses}
     >
-      <Icon className="icon-md" aria-hidden="true" />
+      <Icon className="me-2 size-4 shrink-0" aria-hidden="true" />
       {label}
     </Menu.MenuItem>
   );

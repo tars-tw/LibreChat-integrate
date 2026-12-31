@@ -103,6 +103,7 @@ export interface RemoteToolDefinitionsParams
   agent: Pick<
     DefinitionRequest,
     | 'tools'
+    | 'actions'
     | 'model'
     | 'provider'
     | 'tool_options'

@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo, useEffect, useId } from 'react';
 import { useRecoilValue } from 'recoil';
 import { useLocation, useSearchParams } from 'react-router-dom';
-import { Button, FilterInput, OGDialogTrigger, TooltipAnchor } from '@librechat/client';
+import { FilterInput, OGDialogTrigger } from '@librechat/client';
 import {
   SystemRoles,
   PermissionTypes,
@@ -49,8 +49,14 @@ export default function MCPBuilderPanel() {
   }, [panelVisible]);
   const { user } = useAuthContext();
   const { data: startupConfig } = useGetStartupConfig();
-  const { availableMCPServers, isLoading, getServerStatusIconProps, getConfigDialogProps } =
-    useMCPServerManager({ observeToolAuthorization: panelVisible });
+  const {
+    availableMCPServers,
+    isLoading,
+    loadError,
+    staleError,
+    getServerStatusIconProps,
+    getConfigDialogProps,
+  } = useMCPServerManager({ observeToolAuthorization: panelVisible });
   useMCPRefresh({ enabled: panelVisible && !isLoading && availableMCPServers.length > 0 });
 
   /**
@@ -162,7 +168,7 @@ export default function MCPBuilderPanel() {
               label={localize('com_ui_filter_mcp_servers')}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              resultCount={isLoading ? undefined : filteredServers.length}
+              resultCount={isLoading || loadError ? undefined : filteredServers.length}
             />
           )
         }
@@ -176,16 +182,27 @@ export default function MCPBuilderPanel() {
       {/* Only the list scrolls */}
       {!tarsMcpEnabled && (
         <PanelContent
-          isLoading={isLoading}
+          isLoading={isLoading && !loadError}
           skeleton={<MCPServerCardSkeleton />}
           className="px-3 pb-3"
         >
-          <MCPServerList
-            servers={filteredServers}
-            getServerStatusIconProps={getServerStatusIconProps}
-            isFiltered={searchQuery.trim().length > 0}
-            onOpen={workspace ? setOpen : undefined}
-          />
+          {loadError ? (
+            <LoadError title={localize('com_ui_mcp_servers_load_error')} failure={loadError} />
+          ) : (
+            <MCPServerList
+              servers={filteredServers}
+              getServerStatusIconProps={getServerStatusIconProps}
+              isFiltered={searchQuery.trim().length > 0}
+              onOpen={workspace ? setOpen : undefined}
+            />
+          )}
+          {staleError != null && (
+            <LoadError
+              beside
+              title={localize('com_ui_mcp_servers_load_error')}
+              failure={staleError}
+            />
+          )}
         </PanelContent>
       )}
 

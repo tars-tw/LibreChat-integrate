@@ -136,6 +136,7 @@ import { ConnectionsRepository } from './ConnectionsRepository';
 import { getServerSecrets } from '~/agents/credentials/server';
 import { MCPConnectionFactory } from './MCPConnectionFactory';
 import { assertTarsDirectMcpAccess } from '~/tars/mcp/access';
+import { RESET_ON_PROGRESS, withDeadline } from './deadline';
 import { writtenTarsMcpArguments } from '~/tars/mcp/written';
 import { processMCPEnv, isPluginSourced } from '~/utils/env';
 import { createAuthIdentityContext } from '~/utils/identity';
@@ -145,7 +146,7 @@ import { guardUnattendedOAuth } from './oauth/unattended';
 import { OboTokenResolutionError } from '~/mcp/oauth';
 import { OAuthLifecycleRelay } from './oauth/pending';
 import { noteTarsMcpToolError } from '~/tars/failure';
-import { toolCallRequestOptions } from './progress';
+import { ListingRefusals } from './catalog/refusal';
 import { getMCPAgentConnectionKey } from './utils';
 import { isOwnedAbortError } from '~/utils/errors';
 import { markMCPToolResultError } from './status';
@@ -2454,9 +2455,9 @@ export class MCPManager extends UserConnectionManager {
                         throw error;
                       });
                     },
-                  },
-                  CallToolResultSchema,
-                  toolCallRequestOptions(connection!, { ...options, signal }),
+                    reply && questionMeta && toAnswerParams(reply),
+                    { resend: connection!.resend, signal: limits.signal },
+                  ),
                 ),
               ),
             isScheduledMCPBearer(requestScopedConnections) && directBearerRecovery,
@@ -2767,7 +2768,15 @@ export class MCPManager extends UserConnectionManager {
         /** TARS: keep `isError` for the audit trace (read in `services/MCP.js`). */
         noteTarsMcpToolError(formatted, toolResult);
         return formatted;
-      } catch (error) {
+      } catch (thrown) {
+        if (thrown instanceof MCPQuestionDeclinedError) {
+          return formatToolContent({ content: [{ type: 'text', text: thrown.message }] }, provider);
+        }
+        const unanswered = !question && isAnswerNeeded(thrown);
+        const failure = unanswered
+          ? new MCPQuestionError({ server: serverName, questions: [] }, toolName)
+          : thrown;
+        const error = redact ? redact(failure) : failure;
         if (error instanceof OAuthRecoveryTakeoverRequired) {
           recoveryTakeoverConsumed = true;
           continue;
@@ -3416,13 +3425,13 @@ export class MCPManager extends UserConnectionManager {
           }
           /** TARS: a page is held to the same per-tool access as a chat call. */
           await assertTarsDirectMcpAccess(serverName, serverConfig, user, name);
-          return observeToolCall(context.turnUsage, serverName, serverConfig, signal, () =>
-            connection.client.request(
+          return observeToolCall(context.turnUsage, serverName, serverConfig, signal, () => {
+            prepare();
+            return connection.request(
               { method: 'tools/call', params: { name, arguments: args } },
-              CallToolResultSchema,
-              toolCallRequestOptions(connection, options),
-            ),
-          );
+              { ...options, ...RESET_ON_PROGRESS },
+            );
+          });
         };
         return operation({ listTools, findTool, callTool });
       },
@@ -3486,19 +3495,19 @@ export class MCPManager extends UserConnectionManager {
           `${logPrefix} Tool "${toolName}" is not one of this agent's tools on server "${serverName}".`,
         );
       }
+      await confirmTool?.([...(this.knownToolNamesCache.get(cacheKey) ?? [])]);
       return observeToolCall(
         context.turnUsage,
         serverName,
         context.connectionTarget.serverConfig,
         context.signal,
         () =>
-          connection.client.request(
+          connection.request(
             {
               method: 'tools/call',
               params: { name: toolName, arguments: toolArguments },
             },
-            CallToolResultSchema,
-            toolCallRequestOptions(connection, options),
+            { ...options, ...RESET_ON_PROGRESS },
           ),
       );
     });

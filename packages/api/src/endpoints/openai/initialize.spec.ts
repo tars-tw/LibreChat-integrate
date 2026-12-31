@@ -22,15 +22,8 @@ jest.mock('~/utils', () => ({
   checkUserKeyExpiry: jest.fn(),
 }));
 
-const mockGetTarsProviderApiKey = jest.fn();
-const mockIsExpiredKeyCoveredByTars = jest.fn().mockResolvedValue(false);
-jest.mock('~/tars/sysconfig', () => ({
-  ...jest.requireActual('~/tars/sysconfig'),
-  getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
-  isExpiredKeyCoveredByTars: (...args: unknown[]) => mockIsExpiredKeyCoveredByTars(...args),
-}));
-
-import { getAzureCredentials } from '~/utils';
+import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
+import { getAzureCredentials, checkUserKeyExpiry } from '~/utils';
 import { initializeOpenAI } from './initialize';
 
 function createParams(env: Record<string, string | undefined>): BaseInitializeParams {
@@ -595,127 +588,127 @@ describe('initializeOpenAI, prompt-cache levers', () => {
   });
 });
 
-describe('initializeOpenAI – sentinel key chain', () => {
-  const noUserKeyError = () => new Error(JSON.stringify({ type: 'no_user_key' }));
+/** pwc_tars's sys_config listing, holding `rows` as its active parameters. */
+function stubSysConfig(rows: Record<string, string>): void {
+  process.env.TARS_AUTH_URL = 'http://tars.test';
+  invalidateTarsSysConfigCache();
+  const body = Object.entries(rows).map(([key, value]) => ({ key, value, status: 'active' }));
+  jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValue({ status: 200, ok: true, json: async () => body } as Response);
+}
 
-  afterEach(() => {
+function clearSysConfig(): void {
+  delete process.env.TARS_AUTH_URL;
+  invalidateTarsSysConfigCache();
+  jest.restoreAllMocks();
+}
+
+describe('initializeOpenAI – sentinel key chain', () => {
+  const run = async (params: BaseInitializeParams) => {
+    try {
+      return await initializeOpenAI(params);
+    } finally {
+      (params as unknown as { _restore: () => void })._restore();
+    }
+  };
+
+  beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('prefers the stored personal key without consulting sys_config', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-user-key',
-      expect.any(Object),
-      EModelEndpoint.openAI,
-    );
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-  });
+  describe('with TARS', () => {
+    afterEach(clearSysConfig);
 
-  it('falls back to the sys_config key when the user has no stored key', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-tars',
-      expect.any(Object),
-      EModelEndpoint.openAI,
-    );
-  });
+    it('uses the sys_config key and never reads the stored personal key', async () => {
+      stubSysConfig({ KEY_OPEN_AI_API: 'sk-tars' });
+      const params = createParams({ OPENAI_API_KEY: 'user_provided' });
 
-  it('resolves the stored key for gateway-shaped requests without a `key` body field', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.req as unknown as { body: Record<string, unknown> }).body = {};
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-    expect(params.db.getUserKeyValues).toHaveBeenCalledWith({
-      userId: 'user-1',
-      name: EModelEndpoint.openAI,
+      await run(params);
+
+      expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+        'sk-tars',
+        expect.any(Object),
+        EModelEndpoint.openAI,
+      );
+      expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
+      /** The browser still sends the expiry of a key saved before; it no longer matters. */
+      expect(checkUserKeyExpiry).not.toHaveBeenCalled();
     });
-    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-user-key',
-      expect.any(Object),
-      EModelEndpoint.openAI,
+
+    it('throws NO_USER_KEY without a sys_config key, even with a personal key stored', async () => {
+      stubSysConfig({});
+      const params = createParams({ OPENAI_API_KEY: 'user_provided' });
+
+      await expect(run(params)).rejects.toThrow('no_user_key');
+      expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
+    });
+
+    it.each(['user_provided', 'sk-env'])(
+      'never sends the organization key to a user-provided address (env key %s)',
+      async (key) => {
+        stubSysConfig({ KEY_OPEN_AI_API: 'sk-tars' });
+        const params = createParams({
+          OPENAI_API_KEY: key,
+          OPENAI_REVERSE_PROXY: 'user_provided',
+        });
+
+        await expect(run(params)).rejects.toThrow('no_user_key');
+        expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
+        expect(mockGetOpenAIConfig).not.toHaveBeenCalled();
+      },
     );
+
+    it('leaves the personal Azure key alone, with no OpenAI key set', async () => {
+      stubSysConfig({});
+      const params = createParams({
+        OPENAI_API_KEY: 'user_provided',
+        AZURE_API_KEY: 'user_provided',
+      });
+      params.endpoint = EModelEndpoint.azureOpenAI;
+      (params.db.getUserKeyValues as jest.Mock).mockResolvedValue({
+        apiKey: JSON.stringify({ azureOpenAIApiKey: 'az-user-key' }),
+      });
+
+      await run(params);
+
+      expect(params.db.getUserKeyValues).toHaveBeenCalledWith({
+        userId: 'user-1',
+        name: EModelEndpoint.azureOpenAI,
+      });
+      expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+        'az-user-key',
+        expect.any(Object),
+        EModelEndpoint.azureOpenAI,
+      );
+    });
   });
 
-  it('throws when neither a personal key nor a sys_config key exists', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue(undefined);
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow();
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-  });
+  describe('without TARS', () => {
+    it('uses the stored personal key', async () => {
+      const params = createParams({ OPENAI_API_KEY: 'user_provided' });
 
-  it('rethrows non-NO_USER_KEY errors instead of masking them with sys_config', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(
-      new Error(JSON.stringify({ type: 'invalid_user_key' })),
-    );
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow('invalid_user_key');
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-  });
+      await run(params);
 
-  it('ignores an expired personal key when sys_config covers it', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.req as unknown as { body: Record<string, unknown> }).body = { key: '2020-01-01' };
-    mockIsExpiredKeyCoveredByTars.mockResolvedValueOnce(true);
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await initializeOpenAI(params);
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-    expect(params.db.getUserKeyValues).not.toHaveBeenCalled();
-    expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
-      'sk-tars',
-      expect.any(Object),
-      EModelEndpoint.openAI,
-    );
-  });
+      expect(params.db.getUserKeyValues).toHaveBeenCalledWith({
+        userId: 'user-1',
+        name: EModelEndpoint.openAI,
+      });
+      expect(checkUserKeyExpiry).toHaveBeenCalledWith('2099-01-01', EModelEndpoint.openAI);
+      expect(mockGetOpenAIConfig).toHaveBeenCalledWith(
+        'sk-user-key',
+        expect.any(Object),
+        EModelEndpoint.openAI,
+      );
+    });
 
-  it('propagates the expiry error when sys_config does not cover the expired key', async () => {
-    const params = createParams({ OPENAI_API_KEY: 'user_provided' });
-    (params.req as unknown as { body: Record<string, unknown> }).body = { key: '2020-01-01' };
-    mockIsExpiredKeyCoveredByTars.mockRejectedValueOnce(
-      new Error(JSON.stringify({ type: 'expired_user_key' })),
-    );
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow('expired_user_key');
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
-  });
+    it('surfaces a missing personal key', async () => {
+      const params = createParams({ OPENAI_API_KEY: 'user_provided' });
+      (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(
+        new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY })),
+      );
 
-  it('keeps the azureOpenAI flow throwing on a missing personal key', async () => {
-    const params = createParams({ AZURE_API_KEY: 'user_provided' });
-    params.endpoint = EModelEndpoint.azureOpenAI;
-    (params.db.getUserKeyValues as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-tars');
-    try {
-      await expect(initializeOpenAI(params)).rejects.toThrow('no_user_key');
-    } finally {
-      (params as unknown as { _restore: () => void })._restore();
-    }
+      await expect(run(params)).rejects.toThrow('no_user_key');
+    });
   });
 });

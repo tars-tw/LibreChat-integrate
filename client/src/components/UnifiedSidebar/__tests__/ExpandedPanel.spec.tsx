@@ -92,7 +92,7 @@ function renderPanel({
   switchToHistory = true,
   showLabels = false,
   workspace = false,
-  route = '/',
+  route,
 }: {
   expanded?: boolean;
   links?: NavLink[];
@@ -110,7 +110,7 @@ function renderPanel({
   getDefaultStore().set(activePanelAtom, initialPanel);
 
   const result = render(
-    <MemoryRouter initialEntries={[pathname]}>
+    <MemoryRouter initialEntries={[route ?? pathname]}>
       <harness.Wrapper>
         <ActivePanelProvider>
           <ExpandedPanel

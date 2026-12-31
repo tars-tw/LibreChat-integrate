@@ -61,9 +61,15 @@ import {
   mcpConnectResultsAtom,
   mcpServerInitStatesAtom,
 } from '~/store/mcp';
-import { getMCPConnectionView, getMCPConnectKey, reconcileMCPConnectResult } from './connection';
+import {
+  getMCPOwner,
+  getMCPConnectKey,
+  getMCPConnectionView,
+  reconcileMCPConnectResult,
+} from './connection';
 import { getMCPReinitializeErrorMessage, getMCPFailure } from './errors';
 import { compareMCPServerNames } from '~/components/MCP/mcpServerUtils';
+import useLoadFailure, { useStaleFailure } from '../useLoadFailure';
 import { openInNewTab } from '~/utils';
 
 export interface MCPServerDefinition {

@@ -83,8 +83,10 @@ export default function Instructions({
         >
           {localize('com_ui_instructions')}
         </h3>
-        <div className="flex shrink-0 items-center gap-2">
-          <div ref={setActionsContainer} hidden={!isReady || isPromptMode} />
+        <div className="flex shrink-0 items-center gap-2 max-md:contents">
+          <div className="max-md:min-h-11 max-md:min-w-24">
+            <div ref={setActionsContainer} hidden={!isReady || isPromptMode} />
+          </div>
           {(!hideSourceToggle || isPromptMode) && <SourceToggle disabled={!isReady} />}
         </div>
       </div>

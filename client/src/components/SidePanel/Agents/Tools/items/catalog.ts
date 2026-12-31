@@ -5,6 +5,7 @@ import type { MCPServerInfo } from '~/common';
 import { compareMCPServerNames } from '~/components/MCP/mcpServerUtils';
 import { pluginNeedsAuth } from './auth';
 import { isTarsSwitchId } from './tars';
+import { builtinNames } from './names';
 
 /** Maps skill summaries to catalog items, flagging the current user's own skills. */
 export function buildSkillItems(skills: TSkillSummary[], currentUserId?: string): SkillItem[] {
@@ -40,6 +41,10 @@ export interface BuildCatalogInputs {
     agentBuilder: boolean;
     /** `ARTIFACTS.USE`, which the artifact library card needs on top of its capability. */
     artifacts: boolean;
+    /** `SCHEDULES.USE`, which the schedule card needs on top of its capability. */
+    schedules: boolean;
+    /** `AGENT_EVENTS.USE`, which the subscriptions card needs on top of its capability. */
+    events: boolean;
     ragAgent?: boolean;
     sqlAgent?: boolean;
     chartAgent?: boolean;

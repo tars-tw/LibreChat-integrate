@@ -20,6 +20,7 @@ import { getTokenConfigKey, toFreeTokenConfig } from '~/endpoints/custom/initial
 import { getGoogleTokenConfig } from '~/endpoints/google/pricing';
 import { buildTokenConfigMap } from '~/endpoints/pricing';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { isTarsManagedKey } from '~/tars/sysconfig';
 import { resolveGoogleAuth } from './google/auth';
 import { tokenConfigCache } from '~/cache';
 
@@ -131,6 +132,7 @@ export function getGoogleBillingConfig(
     googleUsesVertex: !environment.GOOGLE_KEY?.trim(),
     googleLocation: environment.GOOGLE_LOC,
     ...(environment.GOOGLE_KEY === 'user_provided' &&
+      !isTarsManagedKey(EModelEndpoint.google) &&
       getUserKey && {
         async userUsesVertex(userId: string) {
           let credentials: string;

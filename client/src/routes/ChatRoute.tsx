@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState, useLayoutEffect } from 'react';
-import { useAtom, useAtomValue } from 'jotai';
+import { useCallback, useEffect, useMemo, useState, useLayoutEffect } from 'react';
 import { useToastContext } from '@librechat/client';
 import { useQueryClient } from '@tanstack/react-query';
 import { useAtom, useAtomValue, useStore } from 'jotai';
@@ -66,6 +65,7 @@ import useChatTitle from '~/hooks/Conversations/useChatTitle';
 import { rememberedModel } from '~/utils/buildDefaultConvo';
 import { applyDraftApproval } from '~/utils/draftApproval';
 import { awaitsStartModelAtom } from '~/store/startModel';
+import useResetNewConvo from '~/hooks/useResetNewConvo';
 import useStartModel from '~/hooks/Tars/useStartModel';
 import useMissingHistory from './useMissingHistory';
 import { ToolCallsMapProvider } from '~/Providers';
@@ -365,12 +365,18 @@ export default function ChatRoute() {
    *  Adjusting this may have unintended consequences on the conversation state.
    */
   useEffect(() => {
+    /** Read as the effect runs: a turn on screen keeps a draft whose project no longer matches. */
+    const needsInit =
+      isNewConvo &&
+      (!conversation ||
+        awaitsStartModel ||
+        (isDraftNewConvo && draftProjectMismatch && !holdsTurn()));
     const shouldSetConvo =
       (startupConfig &&
         // So hasAgentAccess has a definitive value in useNewConvo
         roles.loaded &&
         (!hasSetConversation.current ||
-          newConvoNeedsInit ||
+          needsInit ||
           routeState.pending ||
           missingHistory.confirmedMissing)) ??
       false;

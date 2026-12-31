@@ -29,7 +29,7 @@ import type { OnTrashed } from '~/hooks/Files/useDeleteFilesFromTable';
 import type { CaptureAttachments } from '~/hooks/Files/useDraftUndo';
 import type { FileOriginView } from '~/hooks/Files/useFileLibrary';
 import type { RowToggleHandler } from './Columns';
-import { useDeleteFilesFromTable } from '~/hooks/Files';
+import { useDeleteFailure, useDeleteFilesFromTable } from '~/hooks/Files';
 import { useColumns } from './Columns';
 import { Controls } from './Controls';
 import { useLocalize } from '~/hooks';
@@ -732,7 +732,7 @@ export default function DataTable({
           </Button>
         </div>
       )}
-      {hasFailure && <Alert variant="error">{localize('com_ui_delete_partial_failure')}</Alert>}
+      {hasFailure && <Alert variant="error">{describeFailure(lockedFiles)}</Alert>}
       <FilesGrid
         data={data}
         total={total}

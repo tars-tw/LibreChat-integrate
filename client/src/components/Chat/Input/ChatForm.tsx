@@ -55,16 +55,6 @@ import {
   useFocusChatEffect,
   useCodeWorkspace,
 } from '~/hooks';
-import {
-  cn,
-  getModelSpec,
-  hasIncompleteFiles,
-  getComposerDraftId,
-  getPendingDraftId,
-  clearAllDrafts,
-  getFilesDraftCached,
-  isPastedTextFileMarked,
-} from '~/utils';
 import useTokenQuotaGuard, {
   useRefreshQuotaAfterReply,
   TOKEN_PROVIDER_LABELS,
@@ -115,6 +105,7 @@ import Selection from './Composer/Selection';
 import AutoPlayAudio from './AutoPlayAudio';
 import Actions from './Composer/Actions';
 import Disclaimer from '../Disclaimer';
+import SignIn from './Composer/SignIn';
 import Queue from './Composer/Queue';
 import Tray from './Composer/Tray';
 import Bar from './Composer/Bar';
@@ -431,7 +422,6 @@ const ChatForm = memo(function ChatForm({
   const isPasteActionPending = pastedTextEdit.isActionPending;
 
   const { submitMessage, submitPrompt, insertPrompt } = useSubmitMessage();
-  const codeWorkspace = useCodeWorkspace(conversation, addedConvo);
   const projectNotice = useProjectNotice(conversation, addedConvo);
   const workspaceInSession =
     routed &&
@@ -905,6 +895,13 @@ const ChatForm = memo(function ChatForm({
             canRestoreToComposer={canRestoreToComposer}
             onStartNewChat={startQueuedInNewChat}
           />
+          <SignIn
+            index={index}
+            conversation={conversation}
+            chosen={chosenServers}
+            showTools={showTools}
+            onDone={focusTextArea}
+          />
         </>
       }
       contextRail={
@@ -1006,6 +1003,7 @@ const ChatForm = memo(function ChatForm({
         <>
           <DraftHints
             control={methods.control}
+            hasReplies={hasReplies}
             index={index}
             enterToSend={enterToSend}
             isSubmitting={isSubmitting}
@@ -1013,10 +1011,11 @@ const ChatForm = memo(function ChatForm({
             canControlGeneration={steering.canControlGeneration}
             duringRunAction={steering.effectiveAction}
             /* A staged reasoning choice forces the message to queue, and the
-           send-now chord then queues too; do not advertise it. */
+             send-now chord then queues too; do not advertise it. */
             canSteer={steering.canSteer && steering.pendingReasoningOverride == null}
             answerModeActive={answerMode.active}
             uploadingCount={uploadingCount}
+            awaitingWorkspace={awaitingWorkspace}
             idleActions={idleActions}
           />
           <Disclaimer />

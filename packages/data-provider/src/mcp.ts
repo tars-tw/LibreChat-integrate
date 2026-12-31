@@ -160,6 +160,14 @@ const OAuthOptionsBaseSchema = z.object({
    */
   skip_offline_access_consent_prompt: z.boolean().optional(),
   /**
+   * With `protocol: auto`, a sign-in is refused if its provider cannot be confirmed: its metadata
+   * names another issuer that does not list the same addresses, or the callback does not name the
+   * expected one. `true` excepts a server whose provider the admin trusts. Default: `false`.
+   *
+   * Only for `librechat.yaml` and the admin's configuration; rejected from user-managed servers.
+   */
+  skip_issuer_check: z.boolean().optional(),
+  /**
    * OIDC issuer the ID Token must come from. Set together with `oidc_jwks_uri`, it makes the
    * flow a validating OIDC client: the authorization request carries a `nonce`, and a sign-in
    * or refresh whose ID Token fails validation stores nothing. Requires pre-configured
@@ -220,6 +228,7 @@ const UserOAuthOptionsSchema = OAuthOptionsBaseSchema.omit({
     forward_audience_on_refresh: z.never().optional(),
     send_resource_parameter: z.never().optional(),
     skip_offline_access_consent_prompt: z.never().optional(),
+    skip_issuer_check: z.never().optional(),
     oidc_issuer: z.never().optional(),
     oidc_jwks_uri: z.never().optional(),
   })
@@ -244,6 +253,8 @@ const OboOptionsSchema = z.object({
  */
 const MCP_TITLE_ALLOWED_CHARS = '\\p{L}\\p{N}\\p{M} ._-';
 export const MCP_TITLE_PATTERN = new RegExp(`^[${MCP_TITLE_ALLOWED_CHARS}]+$`, 'u');
+/** Upstream's name for the title pattern; its own callers keep validating against the one definition. */
+export const MCP_SERVER_TITLE_PATTERN = MCP_TITLE_PATTERN;
 const MCP_TITLE_DISALLOWED_CHARS = new RegExp(`[^${MCP_TITLE_ALLOWED_CHARS}]+`, 'gu');
 export const MCP_TITLE_INVALID_MESSAGE =
   'Title can only contain letters, numbers, spaces, dots, hyphens, and underscores';
@@ -373,9 +384,30 @@ const BaseOptionsSchema = z.object({
   /** How long (ms) a request waits for an answer. A progress report starts it again. Default: 60_000. */
   timeout: z.number().int().nonnegative().optional(),
   /**
-   * Upper bound (ms) on a whole tool call. `timeout` restarts on every progress notification the
-   * server sends, so a server that keeps reporting progress (langflow_tars, by default) is held
-   * only by this. Unset: no bound.
+   * How long (ms) one tool call may take in total while the server keeps reporting progress.
+   * A value below `timeout` counts as `timeout`. Default: 600_000 (10 min).
+   */
+  maxTimeout: z
+    .number()
+    .int()
+    .positive()
+    .max(24 * 60 * 60_000)
+    .optional(),
+  /**
+   * With `protocol: auto`, a server may answer a tool call with "send it again", without a question
+   * for the person. All of it counts towards `maxTimeout`.
+   */
+  resend: z
+    .object({
+      /** How often one answer to a call is followed this way. `0` never sends it again. */
+      max: z.number().int().nonnegative().max(1_000).default(DEFAULT_MCP_RESENDS),
+      /** How long (ms) to wait before each time. */
+      delay: z.number().int().min(100).max(60_000).default(DEFAULT_MCP_RESEND_DELAY_MS),
+    })
+    .optional(),
+  /**
+   * Earlier name of `maxTimeout`, kept so existing configuration keeps its bound: it applies when
+   * `maxTimeout` is unset. Prefer `maxTimeout`.
    */
   maxTotalTimeout: z.number().int().positive().optional(),
   /** Timeout (ms) for the long-lived SSE GET stream body before undici aborts it. Default: 300_000 (5 min). */
@@ -765,6 +797,8 @@ const omitServerManagedFields = <T extends z.ZodObject<z.ZodRawShape>>(schema: T
     startup: true,
     protocol: true,
     timeout: true,
+    maxTimeout: true,
+    resend: true,
     maxTotalTimeout: true,
     sseReadTimeout: true,
     initTimeout: true,

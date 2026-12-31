@@ -740,14 +740,6 @@ export const DEFAULT_LONG_FILES_PAGE_CHARS = 20_000;
 /** Default time one `read_attachment_text` keyword search may take. */
 export const DEFAULT_LONG_FILES_SEARCH_TIMEOUT_MS = 5000;
 
-const agentsFileConfig = {
-  fileLimit: 10,
-  fileSizeLimit: defaultSizeLimit,
-  totalSizeLimit: defaultSizeLimit,
-  supportedMimeTypes,
-  disabled: false,
-};
-
 /** Default limits for server-side PPTX EMF/WMF metafile SVG conversion. */
 export const DEFAULT_PPTX_METAFILE_LIMITS = {
   maxEntries: 64,
@@ -997,13 +989,16 @@ export const imageGenerationConfigSchema = z
   })
   .superRefine((value, ctx) => {
     if (value.keepOriginal === true && value.watermark?.enabled === true) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['watermark', 'enabled'],
-        params: { reason: 'watermark_conflicts_with_keep_original' },
-        message:
-          'fileConfig.imageGeneration.keepOriginal cannot be enabled together with watermark.enabled because watermarking re-encodes the image and drops signed provenance metadata (such as C2PA).',
-      });
+      // An override can supply either side. Validation attributes only paths it wrote.
+      for (const path of [['keepOriginal'], ['watermark', 'enabled']]) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path,
+          params: { reason: 'watermark_conflicts_with_keep_original' },
+          message:
+            'fileConfig.imageGeneration.keepOriginal cannot be enabled together with watermark.enabled because watermarking re-encodes the image and drops signed provenance metadata (such as C2PA).',
+        });
+      }
     }
   });
 

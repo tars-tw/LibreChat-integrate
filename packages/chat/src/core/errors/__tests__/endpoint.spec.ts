@@ -45,6 +45,14 @@ describe('isUserProvidedEndpointConfig', () => {
     expect(isUserProvidedEndpointConfig(cfg({ userProvideURL: true }))).toBe(true);
   });
 
+  it('returns false where only an administrator sets the key, even while none is set', () => {
+    expect(
+      isUserProvidedEndpointConfig(
+        cfg({ userProvide: true, userProvideURL: true, adminManagedKey: true }),
+      ),
+    ).toBe(false);
+  });
+
   it('returns false when no credential is user-provided', () => {
     expect(isUserProvidedEndpointConfig(cfg())).toBe(false);
   });

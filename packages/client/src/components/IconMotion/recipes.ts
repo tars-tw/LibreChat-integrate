@@ -173,32 +173,10 @@ export const recipes: Readonly<Record<string, readonly Part[]>> = {
   ],
   'arrow-right-to-line': [pulse(p(1, 2), 'scaleX(0.8)', '3px 12px')],
   search: [pulse(':scope > *', 'rotate(11deg)', '20px 20px')],
-  store: [pulse(p(3), 'scaleX(0.56)', '9px 22px')],
-  'messages-square': [
-    pulse(p(1), 'scale(1.14)', '2px 15px', [0, 0.72]),
-    pulse(p(2), 'scale(1.14)', '22px 22px', [0.28, 1]),
-  ],
-  folders: [pulse(p(1), 'skewX(-7deg) scaleY(0.86)', '6px 17px')],
-  shapes: [
-    pulse(p(2), 'translateY(-2px)', undefined, [0, 0.65]),
-    pulse(p(1), 'translateY(-2px)', undefined, [0.18, 0.83]),
-    pulse(p(3), 'translateY(-2px)', undefined, [0.35, 1]),
-  ],
-  bot: [pulse(p(5, 6), 'scaleY(0.16)', '12px 14px', [0.12, 0.84])],
-  blocks: [
-    pulse(p(2), 'translateY(3px)', undefined, [0, 0.8]),
-    pulse(p(1), 'scaleY(0.92)', '10px 22px', [0.24, 1]),
-  ],
   paperclip: [pulse(':scope > path', 'translate(-0.8px, 0.8px) rotate(-12deg)')],
   // Only the hands turn, around the centre of the clock face.
   'calendar-clock': [pulse(p(1), 'rotate(60deg)', '16px 16px')],
-  brain: [pulse(':scope > path', 'scale(1.08)', center)],
-  workflow: [
-    pulse(p(1), 'scale(1.25)', '7px 7px', [0, 0.7]),
-    pulse(p(3), 'scale(1.25)', '17px 17px', [0.3, 1]),
-  ],
-  'book-open': [pulse(':scope > path', 'rotate(-8deg)', '12px 21px')],
-  bookmark: [pulse(p(1), 'scaleY(0.84)', '12px 3px')],
+  brain: [pulse(':scope > path', 'scale(1.08)', '12px 12px')],
   // Move the middle slider with both halves of its track anchored to the outer edges.
   'sliders-horizontal': [
     pulse(p(3), 'scaleX(0.67)', '21px 12px'),

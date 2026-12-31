@@ -1150,7 +1150,15 @@ export function createFileMethods(mongoose: typeof import('mongoose')): ReturnTy
       return tagged.slice(0, limit + 1);
     };
 
-    const [rows, total, facetRows, hiddenIntermediate] = await Promise.all([
+    // Facets cover the full library, independent of filters and the page cursor.
+    const countWithFacets =
+      includeTotal &&
+      includeFacets &&
+      !search &&
+      !source &&
+      !context &&
+      library.clauses.length === 0;
+    const [rows, filteredTotal, facetRows, hiddenIntermediate] = await Promise.all([
       fetchRows(),
       includeTotal && !countWithFacets
         ? File.countDocuments(baseFilter)

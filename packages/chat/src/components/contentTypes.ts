@@ -60,6 +60,12 @@ export type ContentPartsSlots = {
    */
   renderWorkspaceChanges?: (changes: WorkspaceChangeAttachment[]) => ReactNode;
   /**
+   * Draws a row under the latest reply once it has settled, from its parts as they are stored.
+   * It is called while rendering and is not a component: return an element for anything that
+   * holds state.
+   */
+  renderAfter?: (props: { content: ContentPartsProps['content']; messageId: string }) => ReactNode;
+  /**
    * Draws a host's own note on what the reply was given to remember with, beside the package's
    * memory rows (pwc_tars's recalled memories). Without it nothing is drawn there.
    */

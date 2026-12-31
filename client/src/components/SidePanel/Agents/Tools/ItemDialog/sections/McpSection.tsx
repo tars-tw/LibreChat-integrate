@@ -498,9 +498,11 @@ export default function McpSection({ item, agentId }: Props) {
    * connect directly. `autoOpenOAuth=false` shows the link in the server's dialog
    * (continue / copy / QR) instead of the browser silently opening a tab. */
   const handleConnect = async (e: MouseEvent) => {
+    const current = (getValues('tools') ?? []) as string[];
     /** A Workflow project drops its connection when Langflow changes its flows; reconnecting one
      *  the agent already carries keeps the tools the user picked. */
-    setAutoSelectPending(!(isWorkflowServer && formTools.includes(serverToken)));
+    const keepsWorkflowPicks = isWorkflowServer && current.includes(serverToken);
+    setAutoSelectPending(!hasServerToolChoice(current) && !keepsWorkflowPicks);
     if (statusIconProps != null && statusIconProps.hasCustomUserVars) {
       /** A stale deferred flag from an earlier attempt must not fire the
        * auto-attach effect while the config dialog is open — only this

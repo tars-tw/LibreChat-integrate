@@ -39,9 +39,11 @@ export interface AgentToolLoad
   agent: Pick<
     LoadToolsInput,
     | 'tools'
+    | 'actions'
     | 'model'
     | 'provider'
     | 'tool_options'
+    | 'secret_tools'
     | 'repositoryInstructions'
     | 'tars_knowledge_bases'
   > & { id: string };
@@ -156,9 +158,11 @@ export function createToolLoader(
     const agent = {
       id: agentId,
       tools,
+      actions,
       provider,
       model,
       tool_options,
+      secret_tools,
       repositoryInstructions,
       tars_knowledge_bases,
     };

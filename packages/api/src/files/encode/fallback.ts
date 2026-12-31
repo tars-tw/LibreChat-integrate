@@ -10,7 +10,7 @@ import {
 import type { TurnDeliveryFile } from 'librechat-data-provider';
 import type { Providers } from '@librechat/agents';
 import type { DocumentResult, StrategyFunctions, OpenAITextDocumentBlock } from '~/types';
-import type { MissingAttachmentHandler } from './utils';
+import type { MissingAttachmentHandler, SentAttachmentHandler } from './utils';
 import type { TextCaller } from '~/files/context';
 import type { DocumentInputFile } from './input';
 import type { TurnCaller } from '~/agents/scope';
@@ -47,6 +47,7 @@ interface DocumentParams {
 /** What the native document path takes per call and this one honors alike. */
 interface FallbackParams extends DocumentParams {
   onMissingFile?: MissingAttachmentHandler;
+  onSentFile?: SentAttachmentHandler;
   inlineContent?: ReadonlyMap<DocumentInputFile, string>;
   requireAll?: boolean;
   signal?: AbortSignal;
@@ -345,6 +346,7 @@ export async function encodeDocumentsWithTextFallback(
     }
     if (block) {
       result.documents.push(block);
+      params.onSentFile?.(file);
       result.files.push({
         file_id: file.file_id,
         temp_file_id: file.temp_file_id,

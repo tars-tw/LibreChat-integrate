@@ -190,7 +190,7 @@ export default function FilePreviewDialog({
     shareId,
     sharedProjectId,
   );
-  const downloadFilename = getDownloadFilename(fileName, fileId, fileSource);
+  const downloadFilename = getDownloadFilename(fileName, fileId, fileSource, fileType);
   const serverText = showServerPreview ? (extractedPreview?.text ?? null) : null;
   const isHtmlPreview = serverText != null && extractedPreview?.textFormat === 'html';
   const previewText = isHtmlPreview ? null : serverText;

@@ -28,6 +28,7 @@ const {
 } = require('~/server/middleware');
 const { checkPeoplePickerAccess } = require('~/server/middleware/checkPeoplePickerAccess');
 const projectSharing = require('~/server/services/Projects/sharing');
+const slackSharing = require('~/server/services/SlackBotSharing');
 const tarsAgentShare = require('~/server/services/tarsAgentShare');
 const tarsSharing = require('~/server/services/tarsSharing');
 const db = require('~/models');

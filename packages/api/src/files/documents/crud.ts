@@ -7,6 +7,7 @@ import {
   presentationMimeTypes,
 } from 'librechat-data-provider';
 import type { SpreadsheetParsing } from 'librechat-data-provider';
+import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import type { MistralOCRUploadResult } from '~/types';
 import type { TurnCaller } from '~/agents/scope';
 import { spreadsheetToText } from './spreadsheet';
@@ -19,12 +20,14 @@ import { docxToText } from './docx';
 
 /** The fields of an upload that parsing needs. */
 export type DocumentFile = Pick<Express.Multer.File, 'path' | 'mimetype' | 'originalname'> &
-  Partial<Pick<Express.Multer.File, 'size'>>;
+  Partial<Pick<Express.Multer.File, 'size' | 'buffer'>>;
+
+type FileParseFn = (file: DocumentFile) => Promise<string>;
 
 /** Reads a PDF into text, or gives undefined to have its text layer read locally. Never throws. */
 export type PdfReader = (buffer: Buffer, filename: string) => Promise<string | undefined>;
 
-const DOCUMENT_PARSER_MAX_FILE_SIZE = 15 * megabyte;
+export const DOCUMENT_PARSER_MAX_FILE_SIZE: number = 15 * megabyte;
 const ODF_MAX_DECOMPRESSED_SIZE = 50 * megabyte;
 const ODP_MIME_TYPE = 'application/vnd.oasis.opendocument.presentation';
 
@@ -39,7 +42,7 @@ export async function parseDocument({
   req,
   readPdf,
 }: {
-  file: Express.Multer.File;
+  file: DocumentFile;
   req?: Pick<TurnCaller, 'config'>;
   /** Reads a PDF elsewhere first; when it gives no text, the PDF's text layer is read here. */
   readPdf?: PdfReader;
@@ -97,7 +100,7 @@ export function canParseDocumentMimeType(mimetype: string): boolean {
 }
 
 /** The upload's bytes: in memory when given to {@link parseDocumentBuffer}, else read from disk. */
-function readUpload(file: Express.Multer.File): Promise<Buffer> {
+function readUpload(file: DocumentFile): Promise<Buffer> {
   return file.buffer ? Promise.resolve(file.buffer) : fs.promises.readFile(file.path);
 }
 
@@ -107,7 +110,8 @@ function getParserForMimeType(
   configured?: Partial<SpreadsheetParsing>,
   readPdf?: PdfReader,
 ): FileParseFn | undefined {
-  if (mimetype === 'application/pdf') {
+  const normalized = mimetype.split(';', 1)[0].trim().toLowerCase();
+  if (normalized === 'application/pdf') {
     return async (file) => {
       const buffer = await readUpload(file);
       const read = await readPdf?.(buffer, file.originalname);
@@ -126,20 +130,43 @@ function getParserForMimeType(
   if (normalized === 'application/vnd.oasis.opendocument.text') {
     return odtToText;
   }
-  if (mimetype === 'application/msword') {
+  if (normalized === 'application/msword') {
     return async (file) => wordBinaryToText(await readUpload(file));
   }
-  if (mimetype === ODP_MIME_TYPE) {
+  if (normalized === ODP_MIME_TYPE) {
     return odpToText;
   }
-  if (presentationMimeTypes.test(mimetype)) {
+  if (presentationMimeTypes.test(normalized)) {
     return (file) => pptxToText(file.buffer ?? file.path);
   }
   return undefined;
 }
 
+/** Parses PDF, returns the text of each page. */
+export async function readPdfPages(filePath: string): Promise<string[]> {
+  // Imported inline so that Jest can test other routes without failing due to loading ESM
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+
+  const data = new Uint8Array(await fs.promises.readFile(filePath));
+  const pdf = await getDocument({ data }).promise;
+
+  const pages: string[] = [];
+  for (let i = 1; i <= pdf.numPages; i++) {
+    const page = await pdf.getPage(i);
+    const textContent = await page.getTextContent();
+    pages.push(
+      textContent.items
+        .filter((item): item is TextItem => !('type' in item))
+        .map((item) => item.str)
+        .join(' '),
+    );
+  }
+
+  return pages;
+}
+
 /** Parses Word document, returns text inside, with each table as CSV rows. */
-async function wordDocToText(file: Express.Multer.File): Promise<string> {
+async function wordDocToText(file: DocumentFile): Promise<string> {
   const buffer = await readUpload(file);
   /* Reject zip-bomb DOCX before mammoth's internal extractor runs.
    * mammoth has no decompressed-size cap of its own; without this, a
@@ -150,7 +177,7 @@ async function wordDocToText(file: Express.Multer.File): Promise<string> {
 }
 
 /** Parses a spreadsheet already in memory; uploads on disk go through {@link spreadsheetToText}. */
-async function excelSheetToText(file: Express.Multer.File): Promise<string> {
+async function excelSheetToText(file: DocumentFile): Promise<string> {
   // xlsx CDN build (0.20.x) does not bind fs internally when dynamically imported;
   // readFile() fails with "Cannot access file". read() takes a pre-loaded Buffer instead.
   const { read, utils } = await import('xlsx');
@@ -174,7 +201,7 @@ async function excelSheetToText(file: Express.Multer.File): Promise<string> {
 }
 
 /** Parses OpenDocument Text (.odt), returns text inside, with each table as CSV rows. */
-async function odtToText(file: Express.Multer.File): Promise<string> {
+async function odtToText(file: DocumentFile): Promise<string> {
   return contentToText(await extractOdfContentXml(file.buffer ?? file.path));
 }
 
@@ -182,7 +209,7 @@ async function odtToText(file: Express.Multer.File): Promise<string> {
  * Parses OpenDocument Presentation (.odp), one block per `<draw:page>` in deck order, matching
  * the `.pptx` output: speaker notes and shape alt text are left out, as are slides without text.
  */
-async function odpToText(file: Express.Multer.File): Promise<string> {
+async function odpToText(file: DocumentFile): Promise<string> {
   const xml = await extractOdfContentXml(file.buffer ?? file.path);
   const pages = xml.matchAll(/<draw:page(?:\s[^>]*[^/])?>([\s\S]*?)<\/draw:page>/g);
   const slides: string[] = [];

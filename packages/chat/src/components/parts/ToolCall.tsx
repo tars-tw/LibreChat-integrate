@@ -490,6 +490,8 @@ export default function ToolCall({
     pluginLabels,
     domain,
     localize,
+    waitingText,
+    declined,
   ]);
 
   /** Model-authored live label, streamed as the first args key (injected by

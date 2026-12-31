@@ -22,4 +22,6 @@ export type { ErrorCardAction } from './ErrorCard';
 export { default as Refresh, HOLD, useRefresh } from './Refresh';
 export { default as OverflowTooltip, isElementOverflowing } from './OverflowTooltip';
 export type { OverflowTooltipProps } from './OverflowTooltip';
+export { default as FilterMenu } from './FilterMenu';
+export type { FilterGroup } from './FilterMenu';
 export { default as Highlight, highlightParts } from './Highlight';

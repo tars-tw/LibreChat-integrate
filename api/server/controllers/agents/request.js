@@ -109,6 +109,7 @@ const {
   createDisconnectSnapshotQueue,
   isTemporaryTurn,
   getPreliminaryResponseMessageId,
+  isAnswerEdit,
   describeCreatedTurn,
 
   admitTurnTitle,
@@ -121,9 +122,13 @@ const {
   isManualFire,
   readEventBinding,
   readChatTurnState,
+  announceTurn,
   updateChatTurnState,
+  admitChatTurn,
   isConcurrencyExempt,
   bindViolationReporter,
+  imageAreaMessageFields,
+  isPausedForApproval,
 } = require('@librechat/api');
 const { disposeClient } = require('~/server/cleanup');
 const {
@@ -3284,12 +3289,16 @@ async function continueRequest({
               reconciliationError,
             );
           }
-          await settleStoppedTurn(settleTriggeredRun, req, {
-            aborted: job.abortController.signal.aborted,
-            current: () => GenerationJobManager.getJob(streamId),
-            conversationId,
-            jobCreatedAt,
-          });
+          await settleUnclaimed(
+            () => finalization.jobLost(),
+            () =>
+              settleStoppedTurn(settleTriggeredRun, req, {
+                aborted: job.abortController.signal.aborted,
+                current: () => GenerationJobManager.getJob(streamId),
+                conversationId,
+                jobCreatedAt,
+              }),
+          );
           /** Stop won the claim and saves the partial response itself; the turn still
            *  happened, so pwc_tars records it. A replacement turn mirrors on its own. */
           if (job.abortController.signal.aborted) {

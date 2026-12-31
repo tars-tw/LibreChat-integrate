@@ -13,16 +13,19 @@ import type { TranslationKeys } from '~/hooks/useLocalize';
 import type { AgentForm, ExtendedFile } from '~/common';
 import type { MemoryChoice } from '../../items/memory';
 import type { BuiltinId } from '../../items/types';
+import Choices, { useToolSecrets } from '~/components/Secrets/Choices';
 import { getMemoryChoice, getMemoryFields } from '../../items/memory';
 import OrchestrationHub from '../../../Advanced/OrchestrationHub';
 import { replaceOtherArtifacts } from '../../items/mutations';
 import { useVerifyAgentToolAuth } from '~/data-provider';
+import CodingSecrets from '~/components/Secrets/Coding';
 import { useAgentNativeWebSearch } from '../../hooks';
 import CodeBackground from '../../../Code/Background';
 import { isTarsSwitchId } from '../../items/tars';
 import CodeSettings from '../../../Code/Settings';
 import SearchAction from '../../../Search/Action';
 import TarsKnowledgeConfig from './TarsKnowledge';
+import AutomationLimits from './AutomationLimits';
 import FileContext from '../../../FileContext';
 import FileSearch from '../../../FileSearch';
 import CodeFiles from '../../../Code/Files';
@@ -210,20 +213,25 @@ function MemoryPlace({ value, onChange }: MemoryPlaceProps) {
   );
 }
 
-function WebSearchConfig() {
+function WebSearchConfig({ agentId, onUse }: { agentId: string; onUse: () => void }) {
   const localize = useLocalize();
   const { data } = useVerifyAgentToolAuth({ toolId: Tools.web_search }, { retry: 1 });
+  /** With a secret of the agent, nobody's own keys are used. */
+  const { isUsed } = useToolSecrets(agentId, Tools.web_search);
   const nativeWebSearch = useAgentNativeWebSearch();
   if (nativeWebSearch) {
     return (
       <p className="text-text-secondary text-sm">{localize('com_ui_web_search_openai_native')}</p>
     );
   }
-  if (data?.missingKeyProvider != null) {
+  if (!isUsed && data?.missingKeyProvider != null) {
     return (
-      <p className="text-status-error text-sm">
-        {localize('com_ui_tools_missing_api_key', { provider: data.missingKeyProvider })}
-      </p>
+      <div className="flex flex-col gap-5">
+        <p className="text-status-error text-sm">
+          {localize('com_ui_tools_missing_api_key', { provider: data.missingKeyProvider })}
+        </p>
+        <Choices agentId={agentId} toolKey={Tools.web_search} onUse={onUse} />
+      </div>
     );
   }
   return (

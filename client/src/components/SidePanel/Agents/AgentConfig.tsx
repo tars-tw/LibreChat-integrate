@@ -20,7 +20,6 @@ import { OverflowTooltip } from '~/components/ui';
 import VersionPanel from './Version/VersionPanel';
 import ToolsSection from './Tools/ToolsSection';
 import { getModelLabel, cn } from '~/utils';
-import { showsLocalTools } from './remote';
 import Instructions from './Instructions';
 import RemoteSelect from './RemoteSelect';
 import FileContext from './FileContext';
@@ -94,7 +93,7 @@ export default function AgentConfig({
   const showStep2 = step1Completed;
   const showStep3 = showStep2 && step2Completed;
 
-  const modelMissing = isSubmitted && !model && remote.unlisted == null;
+  const modelMissing = isSubmitted && !model;
   /** The page's field label shows the error; the side panel only says the field is required. */
   const pageDescription = modelMissing ? 'agent-model-error' : undefined;
   const describedBy = workspace ? pageDescription : 'agent-model-required';
@@ -112,34 +111,38 @@ export default function AgentConfig({
   });
 
   const modelButton = (
-    <button
-      id="provider"
-      type="button"
-      onClick={() => setShowModelModal(true)}
-      aria-labelledby="agent-model-label provider-value"
-      aria-describedby={describedBy}
-      title={modelDisplayName}
-      className={cn(
-        'border-border-control bg-surface-secondary text-text-primary hover:bg-surface-tertiary focus-visible:ring-ring-primary relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2',
-        model != null && model ? 'px-1' : 'px-3',
-      )}
-    >
-      <div className="flex w-full min-w-0 items-center gap-2">
-        {providerValue !== undefined && (
-          <div className="avatar-stroke bg-surface-primary text-text-primary relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full">
-            <ResolvedProviderIcon
-              provider={providerId}
-              imageURL={imageURL}
-              size={16}
-              className="h-2/3 w-2/3"
-            />
+    <OverflowTooltip
+      description={modelDisplayName ?? ''}
+      render={
+        <button
+          id="provider"
+          type="button"
+          onClick={() => setShowModelModal(true)}
+          aria-labelledby="agent-model-label provider-value"
+          aria-describedby={describedBy}
+          className={cn(
+            'border-border-control bg-surface-secondary text-text-primary hover:bg-surface-tertiary focus-visible:ring-focus-control relative flex h-9 w-full min-w-0 items-center overflow-hidden rounded-lg border text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2',
+            model != null && model ? 'px-1' : 'px-3',
+          )}
+        >
+          <div className="flex w-full min-w-0 items-center gap-2">
+            {providerValue && (
+              <div className="avatar-stroke bg-surface-primary text-text-primary relative flex h-6 w-6 shrink-0 items-center justify-center rounded-full">
+                <ResolvedProviderIcon
+                  provider={providerId}
+                  imageURL={imageURL}
+                  size={16}
+                  className="h-2/3 w-2/3"
+                />
+              </div>
+            )}
+            <span id="provider-value" data-overflow-target="" className="truncate">
+              {modelDisplayName || localize('com_ui_select_model')}
+            </span>
           </div>
-        )}
-        <span id="provider-value" className="truncate">
-          {modelDisplayName || localize('com_ui_select_model')}
-        </span>
-      </div>
-    </button>
+        </button>
+      }
+    />
   );
 
   const modelPanel = (

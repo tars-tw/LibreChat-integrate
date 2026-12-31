@@ -58,6 +58,30 @@ describe('scoped default model discovery', () => {
     });
   });
 
+  it.each([
+    ['openAI', 'getOpenAIModels', 'getUserConnection'],
+    ['anthropic', 'getAnthropicModels', 'getUserApiKey'],
+  ] as const)(
+    'offers %s discovery the stored personal key, except under TARS',
+    async (endpoint, source, reader) => {
+      const options = {
+        strictDiscovery: true,
+        credentials: { getUserKey: jest.fn(), getUserKeyValues: jest.fn() },
+      };
+      const deps = loaders();
+      await loadDefaultEndpointModels(req, config, endpoint, options, deps);
+      expect(deps[source].mock.calls[0][0]).toHaveProperty(reader);
+
+      process.env.TARS_AUTH_URL = 'http://tars.test';
+      try {
+        await loadDefaultEndpointModels(req, config, endpoint, options, deps);
+        expect(deps[source].mock.calls[1][0]).not.toHaveProperty(reader);
+      } finally {
+        delete process.env.TARS_AUTH_URL;
+      }
+    },
+  );
+
   it('retains configured Anthropic and Vertex precedence', async () => {
     const deps = loaders();
     const configured = Object.assign({}, config, {

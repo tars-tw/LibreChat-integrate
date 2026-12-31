@@ -81,6 +81,10 @@ function isBuiltinSelected(
       return form.tools.includes(AgentCapabilities.agent_builder);
     case 'artifact_tools':
       return form.tools.includes(AgentCapabilities.artifact_tools);
+    case 'schedule':
+      return form.tools.includes(AgentCapabilities.schedule);
+    case 'subscribe':
+      return form.tools.includes(AgentCapabilities.subscribe);
     case 'rag_agent':
     case 'sql_agent':
     case 'chart_agent':

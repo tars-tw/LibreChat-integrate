@@ -87,6 +87,7 @@ import { readHeaderParameters, toParameterHeaders } from './parameters';
 import { assertToolApprovalTransportEpoch } from '~/tools/approval';
 import { isStdioOptions, readProgramParameters } from './program';
 import { reserveMCPToolsChangedRevision } from './toolsChanged';
+import { RESULTS, NEW_RESULTS, isToolCall } from './requests';
 import { describeDirectToolFiles } from '~/tars/mcp/fields';
 import { DispatchedWebSocketTransport } from './websocket';
 import { isOAuthServer, isToolAllowed } from './utils';
@@ -1292,7 +1293,9 @@ export class MCPConnection extends EventEmitter {
   private isDisposed = false;
   iconPath?: string;
   timeout?: number;
-  maxTotalTimeout?: number;
+  /** Longest time (ms) of one tool call that reports progress; never below `timeout`. */
+  readonly maxTimeout: number;
+  readonly resend: t.MCPOptions['resend'];
   sseReadTimeout?: number;
   url?: string;
 
@@ -1446,7 +1449,13 @@ export class MCPConnection extends EventEmitter {
     this.proxyConfig = getMCPProxyConfig(params.serverConfig);
     this.iconPath = params.serverConfig.iconPath;
     this.timeout = params.serverConfig.timeout;
-    this.maxTotalTimeout = params.serverConfig.maxTotalTimeout;
+    this.maxTimeout = Math.max(
+      params.serverConfig.maxTimeout ??
+        params.serverConfig.maxTotalTimeout ??
+        DEFAULT_MAX_TOOL_TIMEOUT,
+      this.timeout ?? DEFAULT_TIMEOUT,
+    );
+    this.resend = params.serverConfig.resend;
     this.sseReadTimeout = params.serverConfig.sseReadTimeout;
     this.createdAt = Date.now(); // Record creation timestamp for staleness detection
     if (params.oauthTokens) {
@@ -3297,12 +3306,11 @@ export class MCPConnection extends EventEmitter {
           return snapshot(true);
         }
 
+        totalBytes += toolBytes;
+        if (this.sendsParameterHeaders && !this.noteHeaderParameters(tool)) continue;
         /** TARS: says which fields take an attachment; keep as its own statement. */
         const listed = describeDirectToolFiles(tool, this.serverName, this.options.tarsFileFields);
         allTools.push(listed);
-        totalBytes += toolBytes;
-        if (this.sendsParameterHeaders && !this.noteHeaderParameters(tool)) continue;
-        allTools.push(tool);
       }
 
       const { nextCursor } = result;

@@ -375,6 +375,9 @@ export const RESTORE_UNSET_FIELDS = [
   'subagents',
   'memory_scope',
   'memory_access',
+  /** TARS: a version from before the picks restores to none, as it ran. */
+  'tars_knowledge_bases',
+  'tars_source_download',
 ] as const;
 
 export const RESTORE_DEFAULT_FIELDS = {

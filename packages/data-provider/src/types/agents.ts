@@ -14,6 +14,7 @@ import type { FunctionTool, AgentToolOptions, ToolApprovalGrantBinding } from '.
 import type { TTokenUsageEvent, TContextUsageEvent, TPendingSteer } from './runs';
 import type { TTarsAgentKnowledgeBases, TTarsAgentOwnership } from '../tars';
 import type { StatefulCodeEnvironment } from '../stateful-code';
+import type { ToolInputForm, ToolInputAnswer } from '../input';
 import type { DispatchedToolCall } from '../toolDispatch';
 import type { SummaryContentPart } from './content';
 import type { TSkillLearningStamp } from './skills';

@@ -573,6 +573,7 @@ async function deleteOwnerConversationPersistence(
   filter,
   tenantId,
   checkpointer,
+  files,
   noteTarsLinks,
 ) {
   const deletion = await openCheckpointDeletion(userId, tenantId, undefined, checkpointer);
@@ -658,25 +659,27 @@ router.delete('/', configMiddleware, async (req, res) => {
         .cancel({ userId: req.user.id, tenantId, conversationId: filter.conversationId })
         .catch((error) => logger.warn('[DELETE /convos] Failed to cancel pending title', error));
     } else {
-      /** An empty filter deletes every conversation this owner has, so it runs behind
-       * the same admission fence as `DELETE /all` rather than a bare drain. */
-      const deleteEverything = () =>
-        deleteOwnerConversationPersistence(
-          req.user.id,
-          filter,
-          tenantId,
-          checkpointer,
-          tarsLinks.note,
-        );
-      const fencedDeletion = await withAgentOwnerDeletionFence(
-        req.user.id,
-        tenantId,
-        deleteEverything,
-        deleteEverything,
-      );
+      /** An empty filter deletes every conversation this owner has, so it runs the
+       * same fenced owner-wide deletion and cleanup as `DELETE /all`. */
+      const deleted = await deleteAllOwnerConversations(req.user.id, {
+        withFence: (deletion, recover) =>
+          withAgentOwnerDeletionFence(req.user.id, tenantId, deletion, recover),
+        deletePersistence: () =>
+          deleteOwnerConversationPersistence(
+            req.user.id,
+            {},
+            tenantId,
+            checkpointer,
+            files,
+            tarsLinks.note,
+          ),
+        deleteToolCalls: db.deleteToolCalls,
+        deleteAllSharedLinks: deleteAllSharedLinksWithCleanup,
+        settleFiles: (result) => files.settle(result),
+      });
       mirrorDeleteManyToTars(req, tarsLinks.ids());
-      forgetTarsConversations(req, fencedDeletion.result.conversationIds);
-      return res.status(201).json(fencedDeletion.result);
+      forgetTarsConversations(req, deleted.conversationIds);
+      return res.status(201).json(deleted);
     }
     let deletedConversationIds = [
       ...new Set([
@@ -735,7 +738,7 @@ router.delete('/', configMiddleware, async (req, res) => {
     // Best-effort, non-blocking mirror of the deletion into pwc_tars (LibreChat → pwc_tars).
     mirrorDeleteManyToTars(req, tarsLinks.ids());
     forgetTarsConversations(req, deletedConversationIds);
-    res.status(201).json(dbResponse);
+    res.status(201).json(await files.settle(dbResponse));
   } catch (error) {
     logger.error('Error clearing conversations', error);
     res.status(500).send('Error clearing conversations');
@@ -753,24 +756,27 @@ router.delete('/all', configMiddleware, async (req, res) => {
         ? req.user.tenantId
         : undefined;
     const checkpointer = req.config?.endpoints?.[EModelEndpoint.agents]?.checkpointer;
-    /** Fences new child admission for this owner, drains the live ones, and deletes
-     * inside that fence: a child admitted on another replica mid-deletion would
-     * otherwise keep running against conversations that no longer exist. */
-    const deleteEverything = () =>
-      deleteOwnerConversationPersistence(req.user.id, {}, tenantId, checkpointer, tarsLinks.note);
-    const fencedDeletion = await withAgentOwnerDeletionFence(
-      req.user.id,
-      tenantId,
-      deleteEverything,
-      deleteEverything,
-    );
-    const dbResponse = fencedDeletion.result;
-    await db.deleteToolCalls(req.user.id);
-    await deleteAllSharedLinksWithCleanup(req.user.id);
+    const files = openChatFiles(req, db);
+    const deleted = await deleteAllOwnerConversations(req.user.id, {
+      withFence: (deletion, recover) =>
+        withAgentOwnerDeletionFence(req.user.id, tenantId, deletion, recover),
+      deletePersistence: () =>
+        deleteOwnerConversationPersistence(
+          req.user.id,
+          {},
+          tenantId,
+          checkpointer,
+          files,
+          tarsLinks.note,
+        ),
+      deleteToolCalls: db.deleteToolCalls,
+      deleteAllSharedLinks: deleteAllSharedLinksWithCleanup,
+      settleFiles: (result) => files.settle(result),
+    });
     // Best-effort, non-blocking mirror of the clear-all into pwc_tars (LibreChat → pwc_tars).
     mirrorDeleteManyToTars(req, tarsLinks.ids());
-    forgetTarsConversations(req, dbResponse.conversationIds);
-    res.status(201).json(dbResponse);
+    forgetTarsConversations(req, deleted.conversationIds);
+    res.status(201).json(deleted);
   } catch (error) {
     logger.error('Error clearing conversations', error);
     res.status(500).send('Error clearing conversations');

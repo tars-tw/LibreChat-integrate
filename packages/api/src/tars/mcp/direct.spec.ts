@@ -102,7 +102,7 @@ describe('files for a server LibreChat connects to itself', () => {
       mcpRawServerName: 'docs',
       mcpJsonSchema: definition.parameters,
       func: (async (args: Record<string, unknown>) =>
-        live.client.callTool({
+        live['client'].callTool({
           name: 'upload_document',
           arguments: args,
         })) as unknown as TarsMcpFileToolCandidate['func'],

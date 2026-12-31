@@ -88,7 +88,6 @@ export default function EditorDialog({
           className={className}
           /* Long unbroken text in a field must wrap or scroll there, not widen the dialog. */
           mainClassName="min-w-0"
-          footerClassName="sm:justify-between"
           /* Start in the name, the first thing to fill in. Left to itself the dialog focuses
              the first control, which can be an info button that opens its card on focus. */
           onOpenAutoFocus={(event) => {

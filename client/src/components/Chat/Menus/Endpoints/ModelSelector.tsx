@@ -9,9 +9,9 @@ import {
   renderSearchResults,
   renderCustomGroups,
 } from './components';
+import { useAnyFetching, useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import { isModelSelectorResolving, readTriggerWidth, writeTriggerWidth } from './bounds';
 import { useShortcutAriaKey, useShortcutHint } from '~/hooks/useKeyboardShortcuts';
-import { useGetEndpointsQuery, useGetStartupConfig } from '~/data-provider';
 import { useModelSelectorChatContext } from './ModelSelectorChatContext';
 import { useModelSelectorContext } from './ModelSelectorContext';
 import { getSelectedIcon, getDisplayValue } from './utils';

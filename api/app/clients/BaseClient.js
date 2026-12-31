@@ -1709,6 +1709,7 @@ class BaseClient {
         model: this.modelOptions?.model ?? this.model,
         recipients: this.agentConfigs?.values(),
         onMissingFile,
+        onSentFile: noteSentFiles(message),
         contextTokens: this.getFileTextWindow(message),
       },
       getStrategyFunctions,

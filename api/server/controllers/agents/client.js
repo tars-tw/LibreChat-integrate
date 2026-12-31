@@ -265,6 +265,7 @@ const {
   settleAssistantPrefix,
   assistantFailureNotice,
   createRunLoop,
+  createChatRater,
   processAssistantStream,
   isTriggered,
   readEventBinding,

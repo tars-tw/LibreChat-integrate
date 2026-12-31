@@ -23,8 +23,9 @@ import { clearAllComposerContextDrafts, getConversationDraftId } from '~/utils/d
 import { clearLocalStorage, clearComposerDraftStorage } from '~/utils/localStorage';
 import { resetChatFilterSessionAtom } from '~/components/Conversations/chatFilters';
 import { showFilesDialogAtom, filesDialogTriggerAtom } from '~/store/filesDialog';
+import { resetFacetsAtom } from '~/components/Conversations/facets';
+import { cancelAllUploads } from '~/hooks/Files/useFileHandling';
 import { clearFailedUploads } from '~/hooks/Files/failures';
-import { clearLocalStorage } from '~/utils/localStorage';
 import { activeRunFamily } from '~/hooks/SSE/atoms';
 import { resetDraftsAtom } from '~/store/drafts';
 import { resetMCPStateAtom } from '~/store/mcp';
@@ -100,11 +101,6 @@ export default function useClearStates() {
             new Set([getConversationDraftId(0, firstConvoId), getConversationDraftId(0, null)]),
           );
         }
-        clearPendingReasoningOverrides(jotaiStore, keptReasoningKeys);
-        /* Staged quotes and skill picks are keyed by every conversation the
-           composer has visited, not only the panes mounted now: sweep them all
-           so none reaches the next session's composer. */
-        clearPendingComposerContext(jotaiStore, keptContextKeys);
         clearFailedUploads(jotaiStore);
 
         for (const key of keys) {

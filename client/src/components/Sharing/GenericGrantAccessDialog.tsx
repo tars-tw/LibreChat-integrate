@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link, CopyCheck } from 'lucide';
-import { Share2Icon, Users, UserCheck, AlertCircle } from 'lucide-react';
+import { Users, UserCheck, AlertCircle } from 'lucide-react';
 import { AccessRoleIds, ResourceType, SystemRoles } from 'librechat-data-provider';
 import {
   Alert,
@@ -19,6 +19,7 @@ import {
   useToastContext,
 } from '@librechat/client';
 import type { TPrincipal, TTarsMcpShareBlock } from 'librechat-data-provider';
+import type { Audience } from './audience';
 import {
   useResourcePermissionState,
   useCopyToClipboard,
@@ -35,6 +36,8 @@ import { SelectedPrincipalsList } from './PeoplePicker';
 import { useGetStartupConfig } from '~/data-provider';
 import { MenuContainerContext } from './container';
 import McpShareBlocks from './McpShareBlocks';
+import { getAudience } from './audience';
+import Trigger from './Trigger';
 import { cn } from '~/utils';
 
 export default function GenericGrantAccessDialog({
@@ -372,8 +375,7 @@ export default function GenericGrantAccessDialog({
     setShareBlocks([]);
   };
 
-  // On permissions load failure, keep a compact trigger-sized button so the layout holds,
-  // surfacing the error (and a retry on click) through a tooltip.
+  /** Without the permissions the button names no audience: it says so and reads them again. */
   if (permissionsError) {
     return (
       <TooltipAnchor
@@ -477,7 +479,6 @@ export default function GenericGrantAccessDialog({
           </div>
         </OGDialogHeader>
 
-        {/* A scrolling area clips focus rings at its edge: room for them, with nothing moved. */}
         <div
           className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-3 sm:px-6 sm:py-4"
           aria-busy={isLoadingPermissions}
@@ -543,7 +544,7 @@ export default function GenericGrantAccessDialog({
                             <Users className="size-5" aria-hidden="true" />
                           </div>
                           <p className="text-text-primary mt-3 text-sm font-medium">
-                            {localize('com_ui_no_individual_resource_access')}
+                            {alone ?? localize('com_ui_no_individual_resource_access')}
                           </p>
                           <p className="text-text-secondary mt-1 text-xs">
                             {localize('com_ui_search_above_to_add_people')}

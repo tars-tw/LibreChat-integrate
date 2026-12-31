@@ -2009,72 +2009,83 @@ async function loadToolsForExecution({
     started: provisionContext,
     getRoleByName,
     getAppConfig,
-  });
-  Object.assign(
-    codeExecutionContext,
-    resolveRunFileCodeExecutionContext(codeExecutionContext, runFileCodeExecutionContext),
-  );
-  configurable.codeExecutionContext = codeExecutionContext;
-
-  const isPTC =
-    isPTCRequested &&
-    enabledCapabilities.has(AgentCapabilities.programmatic_tools) &&
-    codeExecutionEnabled;
-  const requestedActionToolNames = toolNames.filter((name) => isActionTool(name));
-  const orchestratedActionToolNames =
-    isPTC && toolRegistry
-      ? Array.from(toolRegistry.keys()).filter((name) => isActionTool(name))
-      : [];
-  const preflightActionToolNames = [
-    ...new Set([...requestedActionToolNames, ...orchestratedActionToolNames]),
-  ];
-  const preparedActionSnapshot =
-    agent && actionsEnabled
-      ? await prepareActionSnapshotForTools({
-          agentId: agent.id,
-          toolNames: preflightActionToolNames,
-          filters: req.config?.filters,
-          decrypt: true,
-        })
-      : null;
-
-  logger.debug(
-    `[loadToolsForExecution] isToolSearch: ${isToolSearch}, toolRegistry: ${toolRegistry?.size ?? 'undefined'}`,
-  );
-
-  if (isToolSearch && toolRegistry) {
-    const toolSearchTool = createLocalToolSearch(createToolSearch, {
-      toolRegistry,
-      toolDispatch,
-      req,
-      agentId: agent?.id,
-      conversationId: req?.body?.conversationId,
-    });
-    allLoadedTools.push(toolSearchTool);
-    configurable.toolRegistry = toolRegistry;
-  }
-
-  const canLoadPTC =
-    isPTC &&
-    toolRegistry != null &&
-    (await supportsProgrammaticCodeExecution(
-      codeExecutionContext,
-      req.config?.endpoints?.agents?.statefulCodeSessions?.environments,
-      getAppConfig,
-    ));
-  if (canLoadPTC) {
-    configurable.toolRegistry = toolRegistry;
-    try {
-      /**
-       * LibreChat threads per-request Code API auth through the agents
-       * library so PTC calls share the same managed auth context.
-       */
-      for (const name of ptcToolNames) {
-        const ptcTool = createContextProgrammaticBashTool(
-          () =>
-            codeExecutionAuthHeaders(
-              (bridgeWorkerId) => getCodeApiAuthHeaders(req, bridgeWorkerId),
-              codeExecutionContext,
+    resolveWorkspace: resolveCodeExecutionWorkspaceContext,
+    actionsEnabled,
+    toolRegistry,
+    readCapabilities: () => resolveAgentCapabilities(req, appConfig, agent?.id),
+    readActions: (tools) => loadAgentActionSets({ ...agent, tools }, loadActionSets),
+    domains: {
+      allowedDomains: appConfig?.actions?.allowedDomains,
+      allowedAddresses: appConfig?.actions?.allowedAddresses,
+      domainParser,
+      isActionDomainAllowed,
+    },
+    inspect: (actions) =>
+      prepareStoredActionsForUse({ actions, filters: req.config?.filters, decrypt: true }),
+    getAuthHeaders: (workerId) => getCodeApiAuthHeaders(req, workerId),
+    createSearch: () =>
+      createLocalToolSearch(createToolSearch, {
+        toolRegistry,
+        toolDispatch,
+        req,
+        agentId: agent?.id,
+        conversationId: req?.body?.conversationId,
+      }),
+    createProgrammatic: (authHeaders, context) =>
+      createContextProgrammaticBashTool(authHeaders, context, agent?.git_identity),
+    loadLifecycle: loadWorkspaceLifecycleTools,
+    bindActions: (preparedActionSnapshot) =>
+      bindActionToolsForExecution({
+        req,
+        res,
+        appConfig,
+        streamId,
+        jobCreatedAt,
+        unattended,
+        preparedActionSnapshot,
+      }),
+    createBash: async (authHeaders, context, bash) =>
+      context.environmentType === 'attached'
+        ? createAttachedWorkspaceBashTool({
+            authHeaders,
+            baseUrl: context.baseUrl,
+            workspaceId: context.codeWorkspace.workspaceId,
+            defaultCanExecute: bash.defaultCanExecute,
+            additionalWorkspaces: context.additionalCodeWorkspaces,
+            workspaceInstanceId: context.codeWorkspace.workspaceInstanceId,
+            onLaneGit: await createLaneGitRecorder({
+              ...resolvePullRequestRecording(
+                req.config?.endpoints?.agents?.pullRequests,
+                process.env,
+                req.config?.integrations,
+              ),
+              user: req.user.id,
+              conversationId: conversationId ?? runtimeRequestBody?.conversationId,
+              repo: context.codeWorkspace.environment?.repo,
+              workspace: {
+                environmentId: context.codeWorkspace.environmentId,
+                workspaceId: context.codeWorkspace.workspaceId,
+              },
+              admittedEpoch: req.resolvedConversation?.codeAttachmentEpoch,
+              getConvoLaneContext,
+              reserveConvoLaneGitSeq,
+              setConvoLaneGit,
+            }),
+            linkedWorktrees: context.codeWorkspace.linkedWorktrees,
+            nativeSandbox: context.codeWorkspace.nativeSandbox,
+            detachedCommands: context.codeWorkspace.detachedCommands,
+            sealSecrets: commandSecrets.sealer({
+              agent,
+              config: req.config,
+              userId: req.user.id,
+              context,
+              known: provisionContext?.codeExecutionContext?.commandSecrets,
+            }),
+            environment: context.codeWorkspace.environment,
+            gitIdentity: agent?.git_identity,
+            maxTimeoutMs: resolveAttachedWorkspaceCommandTimeoutMax(
+              context.codeEnvironmentConfigSchema,
+              context.codeWorkspace?.maxCommandTimeoutMs,
             ),
             defaultTimeoutMs: context.codeEnvironmentConfigSchema?.limits?.defaultCommandTimeoutMs,
             maxQueueWaitMs: resolveAttachedWorkspaceQueueWaitMs(

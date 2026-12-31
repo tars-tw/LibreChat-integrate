@@ -16,6 +16,7 @@ import { getGoogleReverseProxyUrl } from '~/endpoints/google/initialize';
 import { getAppConfigOptionsFromUser } from '~/app/service';
 import { getSafeErrorMetadata } from '~/utils/errors';
 import { withTarsVertexModels } from '~/tars/vertex';
+import { isTarsManagedKey } from '~/tars/sysconfig';
 import { isUserProvided } from '~/utils/common';
 import { mergeHeaders } from '~/utils/headers';
 import { configuredModelList } from './models';
@@ -69,7 +70,7 @@ export async function loadDefaultEndpointModels(
   const userId = req.user?.id;
   const { getUserKey, getUserKeyValues } = options?.credentials ?? {};
   const userKey =
-    options?.strictDiscovery && userId
+    options?.strictDiscovery && userId && !isTarsManagedKey(endpoint)
       ? { userId, name: endpoint, activeOnly: true as const }
       : undefined;
   const allHeaders = appConfig.endpoints?.all?.headers;

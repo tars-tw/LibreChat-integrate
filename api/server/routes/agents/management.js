@@ -19,7 +19,7 @@ const {
   ioredisClient,
   mapAgentManagementError,
   restoreTenantContextFromReq,
-  resolveToolRoleGrants,
+  checkToolResourceUploadPermission,
   toUpdatableAgent,
   withTarsAgentPromptCleanup,
 } = require('@librechat/api');

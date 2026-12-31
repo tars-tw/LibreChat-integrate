@@ -18,11 +18,13 @@ import { getBatchActivityLabelPart, getActivityLabelText } from '../../core/part
 import { scheduleMessageContentLayoutReconcile } from '../../react/messages/messageLayout';
 import { FailedRevealContext, useFailedReveal, useFailedRevealTrigger } from './reveal';
 import { hasPendingApprovalInPart, hasPendingAuthInPart } from '../../core/pending';
+import { memberKeys, ReplyContext, useKeptFocus } from '../../react/parts/memory';
 import { getToolDisplayLabel, parseToolName } from '../../core/parts/toolLabels';
 import { getOutcomeStatus, summarizeSpan } from '../../core/parts/outcome';
 import { getSubmittedAskAnswer } from '../../core/parts/questions';
 import { ToolAuthWarning, ToolAuthWarningContext } from './auth';
 import { FOLD_RAIL_CLASSES, ROW_GLYPH_SLOT } from './rows';
+import { useLiveAskPauses } from '../../react/parts/ask';
 import { mapAttachments } from '../../core/attachments';
 import { useMessagePartsHost } from '../../react/host';
 import useServerIcons from '../../react/parts/icons';
@@ -326,7 +328,7 @@ export default function ToolCallGroup({
       notRunCount,
       toolNameSummary,
     };
-  }, [toolMetadata, localize, mcpServerNames, tarsPluginLabels]);
+  }, [toolEntries, localize, mcpServerNames, tarsPluginLabels]);
 
   /** Reasoning interleaved with the tool calls renders inside the body but is
    *  hidden while collapsed. Note it in the header's accessible label so screen
@@ -375,12 +377,12 @@ export default function ToolCallGroup({
     toolEntries[0]?.meta.name != null &&
     parseToolName(toolEntries[0].meta.name, mcpServerNames).friendlyKey === 'com_ui_tool_name_code';
   const singleToolLabel = useMemo(() => {
-    const [tool] = toolMetadata;
+    const tool = toolEntries[0]?.meta;
     const raw =
       tool?.label ??
       getToolDisplayLabel(tool?.name ?? '', localize, mcpServerNames, tarsPluginLabels);
     return raw ? raw.charAt(0).toUpperCase() + raw.slice(1) : '';
-  }, [toolMetadata, localize, mcpServerNames, tarsPluginLabels]);
+  }, [toolEntries, localize, mcpServerNames, tarsPluginLabels]);
 
   const autoExpand = host.useAutoExpandTools();
   /** A labeled activity block is summarized by its header, so it collapses

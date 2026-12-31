@@ -14,6 +14,7 @@ import type { Ref } from 'react';
 import type { SandpackStartupConfig } from '~/utils/artifacts';
 import type { ArtifactFiles } from '~/common';
 import { sharedFiles, buildSandpackOptions } from '~/utils/artifacts';
+import { Away, useAway } from '~/components/Away';
 import { StaticPreview } from './Static';
 
 type PreviewFile = string | { code: string } | undefined;
@@ -111,6 +112,14 @@ export const ArtifactPreview = memo(function ({
 
   if (Object.keys(artifactFiles).length === 0) {
     return null;
+  }
+
+  if (isAway) {
+    return (
+      <div className="flex h-full flex-col">
+        <Away />
+      </div>
+    );
   }
 
   if (template === 'static') {

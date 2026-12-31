@@ -143,21 +143,22 @@ const SearchContent = ({
 
   return (
     <MediaContext.Provider value={media}>
-      <div
-        className={cn(
-          'markdown prose light w-full break-words',
-          message.isCreatedByUser && !enableUserMsgMarkdown && 'whitespace-pre-wrap',
-          'text-text-primary',
-        )}
-        dir="auto"
-      >
-        <MarkdownLite
-          content={
-            message.isCreatedByUser ? message.text || '' : flattenDetails(message.text || '')
-          }
-        />
-      </div>
-      {isContentFilteredMessage(message) && <ContentFilterNotice message={message} />}
+      {(!showUnfinished || text.length > 0) && (
+        <div
+          className={cn(
+            'markdown prose light w-full break-words',
+            message.isCreatedByUser && !enableUserMsgMarkdown && 'whitespace-pre-wrap',
+            'text-text-primary',
+          )}
+          dir="auto"
+        >
+          <MarkdownLite content={message.isCreatedByUser ? text : flattenDetails(text)} />
+        </div>
+      )}
+      {showUnfinished && <UnfinishedMessage message={message} />}
+      {!showUnfinished && isContentFilteredMessage(message) && (
+        <ContentFilterNotice message={message} />
+      )}
     </MediaContext.Provider>
   );
 };

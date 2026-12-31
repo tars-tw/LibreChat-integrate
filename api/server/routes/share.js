@@ -34,6 +34,7 @@ const {
   prepareResultToolCallPreviews,
   createBaseConfigMiddleware,
   createSlotLimiter,
+  createCheckLimiter,
   limiterCache,
   removePorts,
   listSharedWithMe,
@@ -65,7 +66,12 @@ const {
   getSharedLinksByIds,
   findUsers,
 } = db;
-const { slotHandlers, chatArtifacts, chatArtifactHandlers } = require('~/server/services/Exhibits');
+const {
+  slotHandlers,
+  checkHandlers,
+  chatArtifacts,
+  chatArtifactHandlers,
+} = require('~/server/services/Exhibits');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
 const { cleanFileName, getContentDisposition } = require('~/server/utils/files');
 const canAccessSharedLink = require('~/server/middleware/canAccessSharedLink');

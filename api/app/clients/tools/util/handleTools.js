@@ -67,7 +67,6 @@ const {
   createTarsDesignerTool,
   getTarsDesignerRuntime,
   resolveScenarioDesignerConfig,
-  resolveWebSearchSSRFAgents,
   codeExecutionAuthHeaders,
   getCodeFileLocation,
   withRequestCodeInputs,
@@ -132,6 +131,7 @@ const {
   getFormattedMemories,
   recordItemUsage,
   getListAgentsByAccess,
+  findToolSecrets,
 } = require('~/models');
 const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 const { determineFileType } = require('~/server/utils/files');
@@ -256,9 +256,12 @@ const loadTools = async ({
         getDispatcher: getProxyDispatcher,
       }),
     image_gen_oai: async (_toolContextMap, dynamicToolContextMap) => {
+      const authFields = getAuthFields('image_gen_oai');
       const authValues =
         (await loadTarsToolAuthValues('image_gen_oai')) ??
-        (await loadAuthValues({ userId: user, authFields: getAuthFields('image_gen_oai') }));
+        (await credentials.load('image_gen_oai', authFields, () =>
+          loadAuthValues({ userId: user, authFields }),
+        ));
       const imageFiles = options.tool_resources?.[EToolResources.image_edit]?.files ?? [];
       const toolContext = buildImageToolContext({
         imageFiles,
@@ -282,13 +285,12 @@ const loadTools = async ({
       );
     },
     gemini_image_gen: async (_toolContextMap, dynamicToolContextMap) => {
+      const authFields = getAuthFields('gemini_image_gen');
       const authValues =
         (await loadTarsToolAuthValues('gemini_image_gen')) ??
-        (await loadAuthValues({
-          userId: user,
-          authFields: getAuthFields('gemini_image_gen'),
-          throwError: false,
-        }));
+        (await credentials.load('gemini_image_gen', authFields, () =>
+          loadAuthValues({ userId: user, authFields, throwError: false }),
+        ));
       const imageFiles = options.tool_resources?.[EToolResources.image_edit]?.files ?? [];
       const toolContext = buildImageToolContext({
         imageFiles,
@@ -513,10 +515,16 @@ const loadTools = async ({
       };
       continue;
     } else if (tool === Tools.web_search) {
-      const result = await loadTarsWebSearchAuth({
-        userId: user,
-        loadAuthValues,
-        webSearchConfig: webSearch,
+      const load = await createWebSearchLoader({
+        credentials,
+        config: webSearch,
+        callbacks: options?.[Tools.web_search],
+        loadDefault: () =>
+          loadTarsWebSearchAuth({ userId: user, loadAuthValues, webSearchConfig: webSearch }),
+        createTool: (params) => {
+          setWebSearchContext(options.req, toolContextMap, dynamicToolContextMap);
+          return createSearchTool({ ...params, logger });
+        },
       });
       if (load) requestedTools[tool] = load;
       continue;

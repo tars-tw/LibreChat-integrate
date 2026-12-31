@@ -15,6 +15,7 @@ const {
   validateInsightsPermissionUpdates,
   runPermissionUpdate,
   refuseOwnerChange,
+  getDirectoryAuthContext,
   isTarsConfigured,
   searchTarsPrincipals,
   recordTarsAgentAudit,

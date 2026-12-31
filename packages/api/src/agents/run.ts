@@ -2142,24 +2142,32 @@ function resolveSummarizationProvider(
     const rawBaseURL = own ?? customEndpointConfig.baseURL ?? '';
     /**
      * User-provided credentials require an async DB lookup and expiry checks
-     * that are out of scope here. Keep the raw provider so the SDK surfaces
-     * a clear "Unsupported LLM provider" error rather than silently
-     * remapping to `openAI` and routing summaries to the default backend.
-     * Callers wanting user-provided summarization against a non-agent
-     * endpoint must hit the same endpoint as the agent (handled upstream).
+     * that are out of scope here. Summaries are off rather than left to the
+     * SDK, which has clients of its own for some of these names and gives them
+     * a key from the environment. Callers wanting user-provided summarization
+     * must hit the same endpoint as the agent (handled upstream).
      *
      * A pwc_tars local endpoint has no single base URL to resolve statically
      * here — its host is per-model and resolved at agent init. Cross-endpoint
-     * summarization against it is unsupported; keep the raw provider. (The
+     * summarization against it is unsupported, so summaries are off. (The
      * common same-endpoint title/summary case never reaches here — it reuses
      * the agent's client via `isSameEndpointAsAgent` in `shapeSummarizationConfig`.)
      */
-    if (
-      isUserProvided(rawApiKey) ||
-      isUserProvided(rawBaseURL) ||
-      isTarsLocalEndpoint(rawBaseURL)
-    ) {
-      return { provider: rawProvider };
+    if (isUserProvided(rawApiKey) || isUserProvided(rawBaseURL)) {
+      return {
+        ...refuse(
+          'each user enters the API key or address of that endpoint, and a summary needs ones the server sets.',
+        ),
+        provider: rawProvider,
+      };
+    }
+    if (isTarsLocalEndpoint(rawBaseURL)) {
+      return {
+        ...refuse(
+          'the address of a pwc_tars local endpoint is resolved per model, and a summary needs one the server sets.',
+        ),
+        provider: rawProvider,
+      };
     }
     const { allowedAddresses } = appConfig.endpoints ?? {};
     /** An address of the parameters' own is guarded with them (`guardSummarizationOptions`). */

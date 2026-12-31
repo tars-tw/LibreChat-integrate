@@ -57,10 +57,12 @@ const {
   applySdkAgentBindingWrite,
   authorizeAgentTools,
   prepareDuplicateMCP,
-  getSdkAgentWriteErrorStatus,
   sanitizeAzureAgent,
   sanitizeAzureAgents,
   removeStagedUpload,
+  supportsImageArea,
+  settleAll,
+  copySecretsToAgent,
   withTarsSummaryTools,
   forgetTarsAgentPrompts,
   recordTarsAgentAudit,
@@ -416,6 +418,7 @@ const getAgentHandler = async (req, res, expandProperties) => {
         allow_caller_instructions: agent.allow_caller_instructions,
         isPublic: agent.isPublic,
         version: agent.version,
+        imageEdit: supportsImageArea(agent.tools, req.config),
         // The knowledge bases each TARS tool reaches; the chat lists their prompts
         tars_knowledge_bases: agent.tars_knowledge_bases,
         // Whether the chat links this agent's 資料來源 files (參考資料下載)

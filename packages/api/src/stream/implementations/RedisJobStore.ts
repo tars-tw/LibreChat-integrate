@@ -99,6 +99,7 @@ import { CallArgs, writesArgs } from '~/stream/internal/args';
 import { createToolTimingTracker } from '~/agents/toolTiming';
 import { parseRunTrigger } from '~/agents/authority/trigger';
 import { retryRedisFinalization } from '../redisOutage';
+import { parseA2APausedTasks } from '~/agents/a2a/run';
 import { reconnectOnReadonly } from '~/cache/recovery';
 import { stampTarsStepTiming } from '~/tars/trace';
 import { evalScript } from '~/cache/redisScript';

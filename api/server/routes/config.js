@@ -6,8 +6,6 @@ const {
   checkEmailConfig,
   isLangfuseSettingsAvailable,
   getLangfuseSettingsAccess,
-  isLangfuseFanoutEnabled,
-  getBalanceConfig,
   getTarsSsoStatus,
   getTarsSysConfigValue,
   getCloudFrontConfig,
@@ -27,10 +25,9 @@ const {
   resolveMarketplaceStartup,
   resolveAutomationsAvailability,
   resolvePreLoginAppConfig,
-  withSafePolicyLinks,
-  resolveCompactionCapabilities,
-  resolveHandoffCapability,
   resolveBackgroundSignInOffer,
+  buildStartupSettings,
+  stampSettingsRevision,
   isOpenAINativeWebSearchEnabled,
 } = require('@librechat/api');
 const { defaultSocialLogins, nameChangeEnabled } = require('librechat-data-provider');
@@ -254,7 +251,7 @@ router.get('/', async function (req, res) {
 
       /** @type {Partial<TStartupConfig>} */
       const payload = {
-        ...preLoginPayload,
+        ...buildPreLoginPayload(),
         ...(tarsSso ? { tarsSso } : {}),
         ...(tarsVersion ? { tarsVersion } : {}),
         socialLogins: baseConfig?.registration?.socialLogins ?? defaultSocialLogins,
@@ -338,9 +335,6 @@ router.get('/', async function (req, res) {
       ...automations,
       productTracking: req.productTracking,
       rum: getRumConfig(appConfig?.config?.telemetry),
-      clientLimits: getClientLimits(appConfig?.config?.clientLimits),
-      fileUploadSseEnabled: isEnabled(process.env.FILE_UPLOAD_SSE_ENABLED),
-      endpointsDropParamsMap: endpointsDropParamsMap,
       ...(tarsVersion ? { tarsVersion } : {}),
       tarsMemoryEnabled: isTarsMemoryEnabled(appConfig?.config?.tars),
       tarsMessageReplayEnabled: isTarsMessageReplayEnabled(appConfig?.config?.tars),

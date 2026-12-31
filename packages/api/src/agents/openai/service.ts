@@ -14,6 +14,7 @@ import type {
 import type { AssistantConfig } from '../../protection/assistant';
 import type { ServerToolResultFields } from './types';
 import type { DocumentBlock } from '~/types';
+import { hasNothingToSend, invokesSkill, NOTHING_TO_SEND_MESSAGE } from '../remote/empty';
 import { requiresAssistantProtection } from '../../protection/assistant';
 import { describeInvalidCodeDecision } from '~/code/decision';
 import { describeInvalidParameter } from '../remote/ranges';
@@ -202,7 +203,14 @@ export function isChatCompletionValidationFailure(
  */
 export function validateRequest(
   body: unknown,
-  { admitsWorkspaceDecisions = false }: { admitsWorkspaceDecisions?: boolean } = {},
+  {
+    agent,
+    admitsWorkspaceDecisions = false,
+  }: {
+    admitsWorkspaceDecisions?: boolean;
+    /** The agent asked for, which decides what a system message of the caller is. */
+    agent?: Parameters<typeof hasNothingToSend>[1];
+  } = {},
 ): ChatCompletionValidationResult {
   if (!body || typeof body !== 'object') {
     return { valid: false, error: 'Request body is required' };

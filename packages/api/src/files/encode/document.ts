@@ -47,9 +47,11 @@ import {
 } from './utils';
 import { usesDocumentTextFallback, encodeDocumentsWithTextFallback } from './fallback';
 import { isGeneratedFileContext } from '~/files/upload/routing';
+import { usesVertexAI } from '~/endpoints/anthropic/vertex';
 import { configuredRequestBudget } from '~/utils/timeouts';
 import { someReachableAgent } from '~/agents/traversal';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { isProviderEndpoint } from '~/files/route';
 import { DocumentValidationError } from './input';
 import { isBinaryBuffer } from '~/skills/binary';
 import { runGuardedEncode } from './memoryGuard';
@@ -745,6 +747,7 @@ export async function encodeAndFormatDocuments(
     /** The other agents that read the same history: chain, handoff and added conversation. */
     recipients?: Iterable<DocumentRecipient>;
     onMissingFile?: MissingAttachmentHandler;
+    onSentFile?: SentAttachmentHandler;
     /** Request-owned content bypasses storage only for the exact file objects supplied by the caller. */
     inlineContent?: ReadonlyMap<DocumentInputFile, string>;
     /** Remote callers need a request error when any recipient cannot receive a submitted document. */

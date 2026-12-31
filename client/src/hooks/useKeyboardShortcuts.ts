@@ -5,7 +5,12 @@ import { useAtomValue, useSetAtom } from 'jotai';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRecoilState, useRecoilValue, useSetRecoilState } from 'recoil';
 import { reachRow, useIsSubmitting, finishProgressiveRowMounts } from '@librechat/chat/react';
-import { PermissionTypes, Permissions, isForcedTemporaryRetention } from 'librechat-data-provider';
+import {
+  QueryKeys,
+  PermissionTypes,
+  Permissions,
+  isForcedTemporaryRetention,
+} from 'librechat-data-provider';
 import {
   bindingDisplayString,
   bindingFromEvent,
@@ -20,7 +25,6 @@ import type { ShortcutBinding } from '@librechat/chat';
 import type { ShortcutOverride } from '~/store/misc';
 import { findConvoInAllQueries, isTemporaryConversation } from '~/utils';
 import { leaveGuardAtom } from '~/components/Workspace/Page/guard';
-import { mainTextareaId, NotificationSeverity } from '~/common';
 import useSidebarToggle from '~/hooks/Nav/useSidebarToggle';
 import useArchive from '~/hooks/Conversations/useArchive';
 import { showFilesDialogAtom } from '~/store/filesDialog';

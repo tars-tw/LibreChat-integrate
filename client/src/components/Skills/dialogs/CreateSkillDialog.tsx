@@ -220,7 +220,11 @@ export default function CreateSkillDialog({
             render={({ field }) => (
               <div className="flex flex-col gap-1">
                 <div className="flex items-center justify-between">
-                  <Label id="create-skill-description-label" htmlFor="create-skill-description">
+                  <Label
+                    variant="field"
+                    id="create-skill-description-label"
+                    htmlFor="create-skill-description"
+                  >
                     {localize('com_ui_description')}
                   </Label>
                   <Expand

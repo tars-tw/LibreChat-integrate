@@ -10,6 +10,7 @@ import useHeldEscape from '~/hooks/useHeldEscape';
 import { cn, disabledFillClasses } from '~/utils';
 import useTopLayer from '~/hooks/useTopLayer';
 import { focusOutlineRole } from './Focus';
+import { INPUT_VARIANTS } from './Input';
 import { useListEscape } from '~/hooks';
 import EmptyState from './EmptyState';
 import './Dropdown.css';

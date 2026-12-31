@@ -205,24 +205,7 @@ router.post('/', async (req, res) => {
     const message = isTarsFileDecryptionError(error)
       ? error.message
       : resolveUploadErrorMessage(error, 'Error processing file', contentProtectionActive);
-    const userErrorStatusCode = error?.userErrorStatusCode;
-    const errorStatusCode =
-      Number.isInteger(userErrorStatusCode) &&
-      userErrorStatusCode >= 400 &&
-      userErrorStatusCode <= 599
-        ? userErrorStatusCode
-        : 500;
-    if (sseStream) {
-      sseStream.sendError({
-        message,
-        code: errorStatusCode,
-        temp_file_id: metadata.temp_file_id,
-        tool_resource: metadata.tool_resource,
-        display_to_user: true,
-      });
-    } else {
-      res.status(errorStatusCode).json({ message });
-    }
+    sendUploadErrorResponse({ error, res, sseStream, message, metadata });
   } finally {
     try {
       await removeStagedUpload(req.file.path);

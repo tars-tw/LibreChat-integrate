@@ -99,7 +99,6 @@ const {
 const { logViolation } = require('~/cache');
 const { disposeClient } = require('~/server/cleanup');
 const { mirrorResumedTurnToTars } = require('~/server/services/Tars/mirror');
-const { decryptMetadata } = require('~/server/services/ActionService');
 const { checkPermission } = require('~/server/services/PermissionService');
 const {
   getMCPRequestContext,

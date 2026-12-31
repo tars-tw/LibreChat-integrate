@@ -7,7 +7,6 @@ import { claimMicrophone, releaseMicrophone } from './microphone';
 import { useSpeechToTextMutation } from '~/data-provider';
 import { decibelValueAtom } from '~/store/speech';
 import useLocalize from '../useLocalize';
-import { isSilent } from './silence';
 import { logger } from '~/utils';
 import store from '~/store';
 
@@ -218,7 +217,9 @@ const useSpeechToTextExternal = (
           return;
         }
         if (!silent) {
-          transcribe(audioBlob, takeId);
+          /* Soft speech or a noisy room. With nobody known to be there, the words wait in the
+             composer: sent by themselves, a room's noise could keep a conversation going. */
+          transcribe(audioBlob, takeId, !unattended);
           return;
         }
         showToast({ message: localize('com_ui_speech_no_speech'), status: 'warning' });
@@ -296,12 +297,19 @@ const useSpeechToTextExternal = (
       return;
     }
 
+    /** Another field is recording. Its take is not this one's to share or to end. */
+    if (!claimMicrophone(self)) {
+      showToast({ message: localize('com_ui_speech_in_use'), status: 'warning' });
+      return;
+    }
+
     /* The browser can take seconds to answer (a permission prompt, a headset
        switching profile) and nothing is listening yet for a Stop to reach, so a
        second start would open a second capture whose recorder overwrote the
        first and left it running with no way to stop it. Keep the take id the
        caller just moved to, and let the request already open serve it. */
     wantedRef.current = true;
+    unattendedRef.current = unattended;
     if (startingRef.current || mediaRecorderRef.current?.state === 'recording') {
       return;
     }
@@ -349,6 +357,7 @@ const useSpeechToTextExternal = (
         showToast({ message: localize('com_ui_speech_recording_start_error'), status: 'error' });
       }
     } else {
+      releaseMicrophone(self);
       showToast({ message: localize('com_ui_microphone_unavailable'), status: 'error' });
     }
   };

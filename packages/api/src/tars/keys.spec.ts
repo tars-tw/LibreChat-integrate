@@ -3,7 +3,8 @@ jest.mock('@librechat/data-schemas', () => ({
 }));
 
 import type { TPlugin } from 'librechat-data-provider';
-import { withTarsToolKeys, loadTarsToolAuthValues } from './keys';
+import type { Request, Response as ExpressResponse } from 'express';
+import { withTarsToolKeys, loadTarsToolAuthValues, rejectTarsManagedToolKey } from './keys';
 import { invalidateTarsSysConfigCache } from './sysconfig';
 
 const imageTool: TPlugin = {
@@ -154,5 +155,65 @@ describe('loadTarsToolAuthValues', () => {
     delete process.env.TARS_AUTH_URL;
     await expect(loadTarsToolAuthValues('image_gen_oai')).resolves.toBeUndefined();
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+});
+
+describe('rejectTarsManagedToolKey', () => {
+  const run = (body: unknown) => {
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    rejectTarsManagedToolKey({ body } as Request, res as unknown as ExpressResponse, next);
+    return { res, next };
+  };
+  const auth = { IMAGE_GEN_OAI_API_KEY: 'sk-mine' };
+
+  it.each(['image_gen_oai', 'gemini_image_gen'])('refuses a personal key for %s', (pluginKey) => {
+    const { res, next } = run({ pluginKey, action: 'install', auth });
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(next).not.toHaveBeenCalled();
+  });
+
+  it.each(['IMAGE_GEN_OAI_API_KEY', 'GEMINI_API_KEY', 'GOOGLE_KEY', 'GOOGLE_SERVICE_KEY_FILE'])(
+    'refuses %s saved under another tool or none',
+    (field) => {
+      const body = { action: 'install', auth: { WOLFRAM_APP_ID: 'x', [field]: 'sk-mine' } };
+
+      expect(run({ ...body, pluginKey: 'wolfram' }).res.status).toHaveBeenCalledWith(403);
+      expect(run(body).res.status).toHaveBeenCalledWith(403);
+    },
+  );
+
+  it.each([[['mcp_maps']], [{ toString: 'mcp_maps' }], [7]])(
+    'refuses a key saved under the malformed tool name %j',
+    (pluginKey) => {
+      const { res, next } = run({ pluginKey, action: 'install', auth });
+
+      expect(res.status).toHaveBeenCalledWith(403);
+      expect(next).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    [
+      "an MCP server's own variable of the same name",
+      { pluginKey: 'mcp_maps', action: 'install', auth: { GOOGLE_KEY: 'x' } },
+    ],
+    ['another tool', { pluginKey: 'wolfram', action: 'install', auth: { WOLFRAM_APP_ID: 'x' } }],
+    ['an uninstall', { pluginKey: 'image_gen_oai', action: 'uninstall', auth }],
+    ['an install with no key', { pluginKey: 'image_gen_oai', action: 'install', auth: {} }],
+    ['an install with a null auth', { pluginKey: 'image_gen_oai', action: 'install', auth: null }],
+    ['a missing body', undefined],
+  ])('lets %s through', (_, body) => {
+    const { res, next } = run(body);
+
+    expect(next).toHaveBeenCalledTimes(1);
+    expect(res.status).not.toHaveBeenCalled();
+  });
+
+  it('lets a personal key through while pwc_tars is unconfigured', () => {
+    delete process.env.TARS_AUTH_URL;
+
+    expect(run({ pluginKey: 'image_gen_oai', action: 'install', auth }).next).toHaveBeenCalled();
   });
 });

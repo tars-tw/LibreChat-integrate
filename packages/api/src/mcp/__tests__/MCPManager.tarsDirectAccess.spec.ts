@@ -82,7 +82,7 @@ describe('direct TARS MCP entries', () => {
         flowManager: {} as Parameters<MCPManager['callTool']>[0]['flowManager'],
       }),
     ).rejects.toBeInstanceOf(TarsMcpAccessDeniedError);
-    expect(held.client.request).not.toHaveBeenCalled();
+    expect(held['client'].request).not.toHaveBeenCalled();
   });
 
   it('callTool refuses a tool the user switched off before touching the server', async () => {
@@ -117,7 +117,7 @@ describe('direct TARS MCP entries', () => {
         flowManager: {} as Parameters<MCPManager['callTool']>[0]['flowManager'],
       }),
     ).rejects.toThrow('Tool "whoami"');
-    expect(held.client.request).not.toHaveBeenCalled();
+    expect(held['client'].request).not.toHaveBeenCalled();
   });
 
   it('getUserConnection refuses an unassigned user before opening a connection', async () => {
@@ -150,7 +150,7 @@ describe('direct TARS MCP entries', () => {
     const manager = new MCPManager(undefined, undefined, {
       create: jest.fn(() => 'binding'),
       verify: jest.fn(() => true),
-      identify: jest.fn(() => 'server'),
+      identify: jest.fn(() => ['server']),
       readScope: jest.fn(() => undefined),
     });
     const request = jest.fn();

@@ -171,7 +171,7 @@ async function setupChatFiles(options?: Setup) {
 
 const title = () => screen.getByRole('heading', { level: 2 }).textContent;
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
-const searchBox = () => screen.getByRole('textbox', { name: 'Filter files...' });
+const searchBox = () => screen.getByRole('textbox', { name: 'Filter files' });
 /** The names listed, top to bottom, for either list. */
 const names = () =>
   library
@@ -276,7 +276,7 @@ describe('the files panel on a saved chat', () => {
   it('opens the file manager', async () => {
     const { user, atoms } = setup();
 
-    await user.click(button('Manage Files'));
+    await user.click(button('Manage files'));
 
     expect(atoms.get(showFilesDialogAtom)).toBe(true);
   });
@@ -297,7 +297,7 @@ describe('searching the files of a chat', () => {
     await user.click(button('Only this chat (2)'));
 
     await user.type(searchBox(), 'budget');
-    expect(screen.getByRole('status', { name: '' })).toHaveTextContent('No results.');
+    expect(screen.getByRole('status', { name: '' })).toHaveTextContent('No results');
     await user.click(button('See 2 in all files'));
 
     expect(title()).toBe('All files');
@@ -312,7 +312,7 @@ describe('searching the files of a chat', () => {
 
     await user.type(searchBox(), 'no such file');
 
-    expect(screen.getByText('No results.')).toBeInTheDocument();
+    expect(screen.getByText('No results')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /in all files/ })).not.toBeInTheDocument();
   });
 });
@@ -411,7 +411,7 @@ describe('while something is missing', () => {
       .mockResolvedValueOnce(library);
     const { user } = setup({ files: null });
 
-    expect(await screen.findByText('Your files could not be loaded.')).toBeInTheDocument();
+    expect(await screen.findByText('Your files could not be loaded')).toBeInTheDocument();
     await user.click(button('Retry'));
 
     await waitFor(() =>

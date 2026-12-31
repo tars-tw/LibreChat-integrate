@@ -24,6 +24,8 @@ const SHARED = [
   'LIBRECHAT_CODE_API_KEY',
   /** Traces. */
   ...['LANGFUSE_PUBLIC_KEY', 'LANGFUSE_SECRET_KEY'],
+  /** TARS: a run calls pwc_tars as its user and Workflow with the system key. */
+  ...['TARS_JWT_SECRET', 'LANGFLOW_API_KEY', 'TARS_LANGFLOW_SSO_SECRET'],
 ];
 
 /** Read by another program than these two, such as a channel's worker or a trace collector. */

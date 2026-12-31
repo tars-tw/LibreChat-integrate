@@ -212,6 +212,14 @@ export function useAgentItems({
     permissionType: PermissionTypes.ARTIFACTS,
     permission: Permissions.USE,
   });
+  const hasScheduleAccess = useHasAccess({
+    permissionType: PermissionTypes.SCHEDULES,
+    permission: Permissions.USE,
+  });
+  const hasEventAccess = useHasAccess({
+    permissionType: PermissionTypes.AGENT_EVENTS,
+    permission: Permissions.USE,
+  });
   const hasRagAgentAccess = useHasAccess({
     permissionType: PermissionTypes.RAG_AGENT,
     permission: Permissions.USE,
@@ -276,6 +284,8 @@ export function useAgentItems({
           fileSearch: hasFileSearchAccess,
           agentBuilder: hasAgentCreateAccess,
           artifacts: hasArtifactAccess,
+          schedules: hasScheduleAccess,
+          events: hasEventAccess,
           ragAgent: hasRagAgentAccess,
           sqlAgent: hasSqlAgentAccess,
           chartAgent: hasChartAgentAccess,
@@ -299,6 +309,8 @@ export function useAgentItems({
       hasFileSearchAccess,
       hasAgentCreateAccess,
       hasArtifactAccess,
+      hasScheduleAccess,
+      hasEventAccess,
       hasRagAgentAccess,
       hasSqlAgentAccess,
       hasChartAgentAccess,

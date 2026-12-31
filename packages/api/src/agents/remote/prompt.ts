@@ -67,6 +67,8 @@ export interface RemotePromptAgent extends SkillInstructionLocationAgent {
   model_parameters?: { model?: string | null };
   tools?: unknown;
   includeReasoningHistory?: boolean | null;
+  semanticIntentToolNames?: readonly string[];
+  semanticIntentBlockedToolNames?: readonly string[];
   maxContextTokens?: number | null;
   instructions?: string | null;
   additional_instructions?: string | null;

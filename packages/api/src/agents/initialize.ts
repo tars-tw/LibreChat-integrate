@@ -112,6 +112,14 @@ import {
   workspaceFileOperation,
 } from './tools';
 import {
+  getToolName,
+  hasGoogleSearchTool,
+  hasProviderWebSearch,
+  stripWebSearchPlugin,
+  isProviderWebSearchTool,
+  removeDeniedProviderTools,
+} from './search';
+import {
   addTarsToolMemoryContext,
   enforceTarsToolMemoryPolicy,
   primeTarsToolRecommendation,
@@ -183,7 +191,6 @@ import { getPromptTime, isDatedByConversation, isStableContextEnabled } from './
 import { getGoogleInputTokenLimit, getGoogleOutputReserve } from '~/endpoints/google/llm';
 import { createConfiguredContentInspector, inspectContent } from '../protection/runtime';
 import { assertAgentAttachmentLimits, isModelBoundAttachmentFile } from './attachments';
-import { narrowGrantedTools, omittedSignInServers } from '~/agents/authority/execution';
 import { swapNativeWebSearch, locateNativeWebSearch } from '~/endpoints/openai/search';
 import { primeTarsTurnFiles, buildTarsDataFilesContext } from '~/tars/files/turn';
 import { registerAgentBuilderTools, resolveAgentBuilderWrites } from './builder';
@@ -203,6 +210,7 @@ import { prepareQueuedFileSearchContext } from '~/files/rag/queued';
 import { applyIntentLabels, sanitizeIntentLabels } from './intent';
 import { prepareQueuedCodeFileContext } from '~/files/code/queued';
 import { ContextPartKeys, contributeContext } from './systemParts';
+import { filterDirectMcpToolAttachments } from './authorizeTools';
 import { addTarsFailedUploadsContext } from '~/tars/files/failed';
 import { registerArtifactTools } from '~/exhibit/tools/register';
 import { addFileFormatInstructions } from '~/files/code/formats';
@@ -3401,7 +3409,7 @@ export async function initializeAgent(
     agentId: agent.id,
     conversationId,
     toolDefinitions: toolDefinitions ?? [],
-    existingToolOptions: agent.tool_options,
+    existingToolOptions: deferralOptions,
     deferralEnabled,
     recommendation: tarsToolRecommendation,
   });

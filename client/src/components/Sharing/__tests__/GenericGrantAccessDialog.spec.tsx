@@ -217,6 +217,21 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
   });
 
+  it('lets a resource say who has access while no person or group is added', () => {
+    mockUseResourcePermissionState.mockReturnValue(baseState());
+    render(
+      <GenericGrantAccessDialog
+        resourceDbId="agent-db-1"
+        resourceName="Test Agent"
+        resourceType={ResourceType.AGENT}
+        alone="Anyone with the link"
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
+    expect(screen.getByText('Anyone with the link')).toBeInTheDocument();
+    expect(screen.queryByText('com_ui_no_individual_resource_access')).not.toBeInTheDocument();
+  });
+
   it('lists the signed-in owner beside everyone else', () => {
     const owner = { type: 'user', id: 'me', name: 'Me', accessRoleId: 'owner' };
     const dustin = { type: 'user', id: 'u-2', name: 'Dustin Healy', accessRoleId: 'viewer' };
@@ -228,7 +243,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     );
 
     renderDialog();
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
     expect(screen.getByText('Me')).toBeInTheDocument();
     expect(screen.getByText('Dustin Healy')).toBeInTheDocument();
   });
@@ -258,7 +273,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     mockUseShareScopes.mockReturnValue({ ...allScopes(), types: [], canGrant: () => false });
 
     renderDialog();
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.getByText('Team')).toBeInTheDocument();
@@ -293,7 +308,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     mockUseGetStartupConfig.mockReturnValue({ data: { tarsAuth: true } });
 
     renderDialog(undefined, { resourceType });
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
 
     expect(screen.getByTestId('directory-people-picker')).toHaveAttribute(
       'data-select-all',
@@ -305,7 +320,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     mockUseResourcePermissionState.mockReturnValue(baseState());
 
     renderDialog();
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
 
     expect(screen.getByTestId('unified-people-search')).toBeInTheDocument();
     expect(screen.queryByTestId('directory-people-picker')).not.toBeInTheDocument();
@@ -345,7 +360,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
         }),
       );
       renderDialog();
-      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+      fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
       return mutateAsync;
     };
     const saveButton = () => screen.getByRole('button', { name: 'com_ui_save' });
@@ -422,7 +437,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
       );
 
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+      fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
 
       expect(screen.queryByText('com_ui_tars_mcp_share_blocked')).not.toBeInTheDocument();
     });
@@ -494,7 +509,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
 
       fireEvent.click(screen.getByTestId('check-picks'));
       fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+      fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
 
       expect(saveButton()).toBeDisabled();
       expect(mutateAsync).not.toHaveBeenCalled();
@@ -505,7 +520,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     const openDialog = (state: Record<string, unknown> = {}) => {
       mockUseResourcePermissionState.mockReturnValue(baseState(state));
       renderDialog(undefined, { hidePublicSharing: true });
-      fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+      fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
     };
 
     it('is not offered', () => {
@@ -541,7 +556,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
         }),
       );
       render(<GenericGrantAccessDialog resourceDbId="p-1" resourceType={resourceType} />);
-      const trigger = screen.queryByRole('button', { name: 'com_ui_share_var' });
+      const trigger = screen.queryByRole('button', { name: /^com_ui_share_var/ });
       if (trigger) {
         fireEvent.click(trigger);
       }
@@ -586,8 +601,10 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
       expect(screen.queryByRole('button')).not.toBeInTheDocument();
 
       withCount(2);
-      const trigger = screen.getByRole('button', { name: 'com_ui_share_var' });
-      expect(trigger).toHaveTextContent('3');
+      const trigger = screen.getByRole('button', { name: /^com_ui_share_var/ });
+      expect(trigger).toHaveTextContent('com_ui_shared');
+      /** The count takes all users for one, so it cannot tell them from chosen people. */
+      expect(trigger).not.toHaveAccessibleName(/com_ui_share_some/);
       expect(loads()).toBe(false);
       fireEvent.click(trigger);
       expect(loads()).toBe(true);
@@ -595,12 +612,86 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
     });
   });
 
+  const me = { type: 'user', id: 'me', name: 'Me', accessRoleId: 'owner' };
+  const other = { type: 'user', id: 'u-2', name: 'Dustin Healy', accessRoleId: 'owner' };
+  const team = { type: 'group', id: 'g-1', name: 'Team', accessRoleId: 'viewer' };
+
+  it.each([
+    ['the owner alone', [me], false, 'Only you', 'Only you have access'],
+    [
+      'an admin looking at another owner’s item',
+      [other],
+      false,
+      'Only the owner',
+      'Only the owner has access',
+    ],
+    ['a second owner', [other, me], false, 'Shared', 'Shared with specific people or groups'],
+    ['a group', [me, team], false, 'Shared', 'Shared with specific people or groups'],
+    ['all users besides a group', [me, team], true, 'All users', 'Shared with all users'],
+  ])('says on the button who has access: %s', (_case, shares, isPublic, label, detail) => {
+    mockLocalize.mockImplementation((key) => (translationEn as Record<string, string>)[key] ?? key);
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: shares, public: isPublic },
+        currentShares: shares,
+        currentIsPublic: isPublic,
+      }),
+    );
+    renderDialog();
+    expect(screen.getByRole('button', { name: `Share {{0}}: ${detail}` })).toHaveTextContent(
+      new RegExp(`^${label}$`),
+    );
+  });
+
+  it('never calls an artifact private, which may have a public link', () => {
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({
+        permissionsData: { principals: [me], public: false },
+        currentShares: [me],
+      }),
+    );
+    render(<GenericGrantAccessDialog resourceDbId="a-1" resourceType={ResourceType.ARTIFACT} />);
+    expect(screen.getByRole('button', { name: 'com_ui_share_var' })).toHaveTextContent(
+      /^com_ui_share$/,
+    );
+  });
+
+  it('says that a public link opens it, whoever it is shared with', () => {
+    for (const shares of [[me], [me, { ...me, id: 'u-2' }]]) {
+      mockUseResourcePermissionState.mockReturnValue(
+        baseState({
+          permissionsData: { principals: shares, public: false },
+          currentShares: shares,
+        }),
+      );
+      const { unmount } = render(
+        <GenericGrantAccessDialog
+          isLinked
+          resourceDbId="a-1"
+          resourceType={ResourceType.ARTIFACT}
+        />,
+      );
+      expect(
+        screen.getByRole('button', { name: 'com_ui_share_var: com_ui_exhibit_public_mark_info' }),
+      ).toHaveTextContent(/^com_ui_exhibit_public_mark$/);
+      unmount();
+    }
+  });
+
+  it('claims no audience until the permissions are there', () => {
+    mockUseResourcePermissionState.mockReturnValue(
+      baseState({ permissionsData: undefined, isLoadingPermissions: true }),
+    );
+    renderDialog();
+    expect(screen.getByRole('button', { name: 'com_ui_share_var' })).toHaveTextContent(/^$/);
+  });
+
   it('lets nobody change or save anything before the members are there', () => {
     mockUseResourcePermissionState.mockReturnValue(
       baseState({ isLoadingPermissions: true, isPublic: true }),
     );
     renderDialog();
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
     expect(screen.queryByTestId('public-toggle')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeDisabled();
   });
@@ -608,7 +699,7 @@ describe('GenericGrantAccessDialog - permissions load failure', () => {
   it('lets a change to everyone’s access be saved once they are', () => {
     mockUseResourcePermissionState.mockReturnValue(baseState({ isPublic: true }));
     renderDialog();
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_share_var' }));
+    fireEvent.click(screen.getByRole('button', { name: /^com_ui_share_var/ }));
     expect(screen.getByTestId('public-toggle')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'com_ui_save' })).toBeEnabled();
   });

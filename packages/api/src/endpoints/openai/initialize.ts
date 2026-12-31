@@ -23,17 +23,12 @@ import {
   mergeHeaders,
   isUserProvided,
   constructAzureURL,
-  isNoUserKeyError,
   checkUserKeyExpiry,
   getAzureCredentials,
   sanitizeModelName,
 } from '~/utils';
-import {
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
-  isExpiredKeyCoveredByTars,
-} from '~/tars/sysconfig';
 import { getAzureModelConfig, getOpenAIEndpointParameters } from './parameters';
+import { isTarsManagedKey, resolveTarsProviderKey } from '~/tars/sysconfig';
 import { resolveModelTransportTimeouts } from '~/agents/config';
 import { resolveEndpointRuntime } from '~/types';
 import { validateEndpointURL } from '~/auth';
@@ -128,11 +123,11 @@ export async function initializeOpenAI(
   const openAIConfig = appConfig?.endpoints?.[EModelEndpoint.openAI];
   const allConfig = appConfig?.endpoints?.all;
   const { PROXY, AZURE_API_KEY } = process.env;
-  /** sys_config-managed key overrides env unless the admin opted into per-user keys. */
-  const OPENAI_API_KEY = await resolveTarsProviderKey(
-    process.env.OPENAI_API_KEY,
-    EModelEndpoint.openAI,
-  );
+  /** With TARS never the `user_provided` sentinel; Azure has its own key and never waits on it. */
+  const OPENAI_API_KEY =
+    endpoint === EModelEndpoint.openAI
+      ? await resolveTarsProviderKey(process.env.OPENAI_API_KEY, EModelEndpoint.openAI)
+      : process.env.OPENAI_API_KEY;
 
   const { key: expiresAt } = requestBody;
   const modelName = model_parameters?.model as string | undefined;
@@ -159,43 +154,29 @@ export async function initializeOpenAI(
    *  A mapped Azure group has its own key and address, so it never reads one. */
   const usesUserRecord = (userProvidesKey || userProvidesURL) && !mappedAzureConfig;
 
-  /** An expired or missing personal key is tolerated only where a sys_config key can stand in for
-   *  it: the openAI endpoint at an operator-set address. Azure and user-provided-URL flows stay
-   *  strict, so an organization key never goes to an address the user chose. */
-  const tarsKeyMayCover = endpoint === EModelEndpoint.openAI && !userProvidesURL;
-  let expiredKeyCovered = false;
-  if (usesUserRecord && expiresAt) {
-    if (tarsKeyMayCover) {
-      expiredKeyCovered = await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.openAI);
-    } else {
+  let userValues: UserKeyValues | null = null;
+  if (usesUserRecord) {
+    /** Only a user-provided address gets here with TARS: the organization's key must not go to
+     *  one, and the record holding the user's own key is not read. */
+    if (isTarsManagedKey(endpoint)) {
+      throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
+    }
+    if (expiresAt) {
       checkUserKeyExpiry(expiresAt, endpoint);
     }
-  }
-
-  let userValues: UserKeyValues | null = null;
-  if (usesUserRecord && !expiredKeyCovered) {
-    try {
-      userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
-    } catch (error) {
-      if (!tarsKeyMayCover || !isNoUserKeyError(error)) {
-        throw error;
-      }
+    userValues = await db.getUserKeyValues({ userId: user?.id ?? '', name: endpoint });
+    if (!userValues?.apiKey) {
+      throw new Error(
+        JSON.stringify({
+          type: ErrorTypes.NO_USER_KEY,
+        }),
+      );
     }
   }
 
   let apiKey = usesUserRecord
     ? userValues?.apiKey
     : credentials[endpoint as keyof typeof credentials];
-  if (tarsKeyMayCover && userProvidesKey && !apiKey) {
-    apiKey = await getTarsProviderApiKey(EModelEndpoint.openAI);
-  }
-  if (usesUserRecord && !apiKey) {
-    throw new Error(
-      JSON.stringify({
-        type: ErrorTypes.NO_USER_KEY,
-      }),
-    );
-  }
   let baseURL = configuredBaseURL;
   if (mappedAzureConfig) {
     baseURL = mappedAzureConfig.baseURL ?? getSharedAzureBaseURL();

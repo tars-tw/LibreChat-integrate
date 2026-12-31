@@ -176,7 +176,7 @@ export function DetailsPanel({
             </h4>
             <div className="bg-surface-tertiary rounded-md p-3">
               <p className="text-text-primary text-sm leading-relaxed">
-                {prompt || 'No prompt available'}
+                {prompt || localize('com_ui_image_no_prompt')}
               </p>
             </div>
           </div>
@@ -198,13 +198,13 @@ export function DetailsPanel({
                 <span
                   className={`rounded px-2 py-1 text-xs font-medium capitalize ${getQualityStyles(quality || '')}`}
                 >
-                  {quality || 'Standard'}
+                  {quality || localize('com_ui_standard')}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-text-primary text-sm">{localize('com_ui_file_size')}:</span>
                 <span className="text-text-primary text-sm font-medium">
-                  {imageSize || 'Loading...'}
+                  {imageSize || localize('com_ui_loading')}
                 </span>
               </div>
             </div>

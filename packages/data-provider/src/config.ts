@@ -7406,7 +7406,11 @@ const endpointsSchema = z
     [EModelEndpoint.openAI]: openAIEndpointSchema
       .extend({
         addParams: z
-          .object({ prompt_cache_options: openAICacheOptionsSchema.optional() })
+          .object({
+            prompt_cache_options: openAICacheOptionsSchema.optional(),
+            /** Decides the API for every request, for a reverse proxy LibreChat cannot tell apart. */
+            useResponsesApi: z.boolean().optional(),
+          })
           .optional(),
       })
       .optional(),
