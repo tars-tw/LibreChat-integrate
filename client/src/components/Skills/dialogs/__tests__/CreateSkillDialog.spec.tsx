@@ -110,7 +110,16 @@ describe('CreateSkillDialog', () => {
       target: { value: 'Apply the portal skill.' },
     });
 
-    fireEvent.click(screen.getByRole('button', { name: 'com_ui_expand_editor' }));
+    const [expandDescription, expandInstructions] = screen.getAllByRole('button', {
+      name: 'com_ui_expand_editor',
+    });
+    fireEvent.click(expandDescription);
+    const description = await screen.findByRole('textbox', { name: 'Description' });
+    expect(description).toHaveValue('A skill created from Agent Builder');
+    fireEvent.change(description, { target: { value: 'Described in the expanded view.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'com_ui_done' }));
+
+    fireEvent.click(expandInstructions);
     const editor = await screen.findByRole('textbox', { name: 'Instructions' });
     expect(editor).toHaveValue('Apply the portal skill.');
     fireEvent.change(editor, { target: { value: 'Edited in the expanded view.' } });
@@ -123,7 +132,7 @@ describe('CreateSkillDialog', () => {
     await waitFor(() =>
       expect(mockMutate).toHaveBeenCalledWith({
         name: 'portal-skill',
-        description: 'A skill created from Agent Builder',
+        description: 'Described in the expanded view.',
         body: 'Edited in the expanded view.',
       }),
     );

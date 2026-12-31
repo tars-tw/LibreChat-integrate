@@ -7,7 +7,10 @@ import {
 } from 'librechat-data-provider';
 import type { SkillValues } from './values';
 import { FieldLabel } from '~/components/Workspace/Page/Field';
+import Expand, { expandedNoteId } from './Expand';
 import { useLocalize } from '~/hooks';
+
+const EXPANDED_ID = 'skill-description-expanded';
 
 /** The skill's name and the description that tells an agent when to use it. Each message
  *  shares its label's line, so a field never moves when one appears or clears. */
@@ -70,13 +73,43 @@ export default function Fields({ readOnly }: { readOnly: boolean }) {
         }}
         render={({ field }) => (
           <div className="flex min-w-0 flex-col gap-1">
-            <FieldLabel
-              htmlFor="skill-description"
-              label={localize('com_ui_description')}
-              required={true}
-              error={errors.description?.message}
-              errorId="skill-description-error"
-            />
+            {/* The button is taller than the label; the margin keeps the line as high as the
+              name's. */}
+            <div className="-my-1 flex items-center gap-1">
+              <div className="min-w-0 flex-1">
+                <FieldLabel
+                  id="skill-description-label"
+                  htmlFor="skill-description"
+                  label={localize('com_ui_description')}
+                  required={true}
+                  error={errors.description?.message}
+                  errorId="skill-description-error"
+                />
+              </div>
+              <Expand
+                fieldId={EXPANDED_ID}
+                labelId="skill-description-label"
+                label={localize('com_ui_description')}
+                required={true}
+                readOnly={readOnly}
+                error={errors.description?.message}
+                hint={localize('com_ui_skill_description_field_hint')}
+              >
+                <Textarea
+                  id={EXPANDED_ID}
+                  variant="document"
+                  value={field.value}
+                  onChange={field.onChange}
+                  readOnly={readOnly}
+                  placeholder={localize('com_ui_skill_description_placeholder')}
+                  aria-label={localize('com_ui_description')}
+                  aria-required={true}
+                  aria-invalid={errors.description != null}
+                  aria-describedby={expandedNoteId(EXPANDED_ID)}
+                  className="min-h-0 flex-1"
+                />
+              </Expand>
+            </div>
             <Textarea
               {...field}
               id="skill-description"
