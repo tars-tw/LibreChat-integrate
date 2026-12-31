@@ -602,6 +602,17 @@ describe('Error — user key and limits', () => {
     ).not.toBeInTheDocument();
   });
 
+  it.each([
+    [ErrorTypes.NO_USER_KEY, 'com_error_no_user_key_admin'],
+    ['invalid_api_key', 'com_error_invalid_api_key_admin'],
+  ] as const)('never offers a key dialog for %s where only an admin sets the key', (type, copy) => {
+    mockEndpointsData = { openAI: { userProvide: true, adminManagedKey: true } };
+    renderError({ type }, providerMessage);
+
+    expect(screen.getByText(localized(copy, 'OpenAI'))).toBeInTheDocument();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
+
   /** A shared link's viewer has no endpoint configuration, so who owns the key is unknown. */
   it('keeps key copy generic where the endpoint configuration is unavailable', () => {
     mockEndpointsData = undefined;

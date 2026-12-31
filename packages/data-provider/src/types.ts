@@ -868,6 +868,8 @@ export type TConfig = {
   modelLabels?: Record<string, string>;
   /** The server refuses the address an administrator saved, so the endpoint cannot be used. */
   addressBlocked?: boolean;
+  /** Only an administrator can set this endpoint's API key; users are never asked for one. */
+  adminManagedKey?: boolean;
   userProvide?: boolean | null;
   userProvideURL?: boolean | null;
   userProvideAccessKeyId?: boolean;

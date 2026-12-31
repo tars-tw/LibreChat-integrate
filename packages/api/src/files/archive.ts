@@ -20,6 +20,7 @@ import { createSSRFSafeFetchOptions } from '~/auth/agent';
 import { disposeCodeApiUploadSource } from '~/utils/code';
 import { assertPathSegment } from '~/storage/validation';
 import { getSafeErrorMetadata } from '~/utils/errors';
+import { refusesPersonalKey } from '~/tars/sysconfig';
 import { validateEndpointURL } from '~/auth/domain';
 import { constructAzureURL } from '~/utils/azure';
 import { pipeToResponse } from '~/utils/streams';
@@ -322,7 +323,7 @@ export function getArchiveFileKeys(env: NodeJS.ProcessEnv): ArchiveFileKey[] | u
   const keys: ArchiveFileKey[] = [];
   for (const azure of [false, true]) {
     const { name, apiKey, baseURL } = archiveCredentials(env, azure);
-    if (isUserProvided(apiKey) && (!azure || baseURL)) {
+    if (isUserProvided(apiKey) && (!azure || baseURL) && !refusesPersonalKey(name)) {
       keys.push({ name, userProvideURL: isUserProvided(baseURL) });
     }
   }

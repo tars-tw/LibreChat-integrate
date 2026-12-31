@@ -138,6 +138,40 @@ describe('Keys Routes', () => {
       expect(updateUserKey).not.toHaveBeenCalled();
     });
 
+    describe('with TARS', () => {
+      beforeEach(() => {
+        process.env.TARS_AUTH_URL = 'http://tars.test';
+      });
+
+      afterEach(() => {
+        delete process.env.TARS_AUTH_URL;
+      });
+
+      it.each(['openAI', 'anthropic', 'google', 'assistants'])(
+        'refuses a personal %s key',
+        async (name) => {
+          const response = await request(app).put('/api/keys').send({ name, value: 'sk-1' });
+
+          expect(response.status).toBe(403);
+          expect(updateUserKey).not.toHaveBeenCalled();
+        },
+      );
+
+      it('still deletes a key saved earlier', async () => {
+        const response = await request(app).delete('/api/keys/openAI');
+
+        expect(response.status).toBe(204);
+        expect(deleteUserKey).toHaveBeenCalledWith(expect.objectContaining({ name: 'openAI' }));
+      });
+
+      it.each(['azureOpenAI', 'bedrock', 'My Gateway'])('still stores a %s key', async (name) => {
+        const response = await request(app).put('/api/keys').send({ name, value: 'sk-1' });
+
+        expect(response.status).toBe(201);
+        expect(updateUserKey).toHaveBeenCalledTimes(1);
+      });
+    });
+
     it('should return 400 when request body is null', async () => {
       const response = await request(app)
         .put('/api/keys')

@@ -1,7 +1,7 @@
 import { logger } from '@librechat/data-schemas';
-import { EModelEndpoint, extractEnvVariable } from 'librechat-data-provider';
-import { isUserProvided, checkUserKeyExpiry } from '~/utils';
+import { ErrorTypes, EModelEndpoint, extractEnvVariable } from 'librechat-data-provider';
 import { tarsFetch, isTarsConfigured } from './client';
+import { isUserProvided } from '~/utils';
 
 /** A pwc_tars system parameter (系統參數設定). Mirrors `SysConfig.to_dict()`. */
 export interface TarsSysConfig {
@@ -40,6 +40,27 @@ const TARS_PROVIDER_KEY_MAP: Record<TarsKeyedProvider, string> = {
   [EModelEndpoint.anthropic]: 'KEY_ANTHROPIC_API',
   [EModelEndpoint.google]: 'KEY_GEMINI_API',
 };
+
+/** What a refused attempt to save a personal key answers with. */
+export const TARS_MANAGED_KEY_ERROR = 'The API key for this provider is set by an administrator.';
+
+/**
+ * Whether an endpoint's API key belongs to the admins alone (模型金鑰管理): users can neither save
+ * a key of their own for it nor have one saved earlier used. Without TARS nothing is managed.
+ */
+export function isTarsManagedKey(endpoint: string): endpoint is TarsKeyedProvider {
+  return (
+    isTarsConfigured() && Object.prototype.hasOwnProperty.call(TARS_PROVIDER_KEY_MAP, endpoint)
+  );
+}
+
+/** The retired Assistants API, whose saved key is an OpenAI one: it downloads its stored files. */
+const ASSISTANTS_KEY_NAME = 'assistants';
+
+/** Whether `PUT /api/keys` refuses a key under this name, so no form may ask for one. */
+export function refusesPersonalKey(name: string): boolean {
+  return isTarsManagedKey(name) || (isTarsConfigured() && name === ASSISTANTS_KEY_NAME);
+}
 
 /**
  * Every sys_config row, regardless of `is_displayed`. `/api/sys_config/prepare_data`
@@ -83,10 +104,13 @@ export async function updateTarsSysConfig(
   invalidateTarsSysConfigCache();
 }
 
-/** '', whitespace, or 'DEFAULT' (any case) means "unset" by pwc_tars convention. */
+/**
+ * '', whitespace, or 'DEFAULT' (any case) means "unset" by pwc_tars convention. So does the
+ * `user_provided` sentinel: taken as a key, it would send the caller to the user's personal one.
+ */
 function isValidKeyValue(value: string | null): value is string {
   const trimmed = value?.trim();
-  return !!trimmed && trimmed.toUpperCase() !== 'DEFAULT';
+  return !!trimmed && trimmed.toUpperCase() !== 'DEFAULT' && !isUserProvided(trimmed);
 }
 
 async function refreshKeyCache(): Promise<Map<string, string> | null> {
@@ -148,39 +172,23 @@ export async function getTarsProviderApiKey(
 }
 
 /**
- * Expiry guard for personal keys of TARS-keyed providers: returns false while
- * the key is still valid, returns true when it is expired but an active
- * sys_config key covers the provider — the caller must then ignore the
- * personal key so the sys_config fallback applies — and otherwise rethrows
- * the expiry error.
- */
-export async function isExpiredKeyCoveredByTars(
-  expiresAt: string,
-  provider: TarsKeyedProvider,
-): Promise<boolean> {
-  try {
-    checkUserKeyExpiry(expiresAt, provider);
-    return false;
-  } catch (error) {
-    if (await getTarsProviderApiKey(provider)) {
-      return true;
-    }
-    throw error;
-  }
-}
-
-/**
- * Precedence: the `user_provided` env sentinel wins (per-user key flows are
- * never intercepted) > active/valid sys_config value > env value.
+ * Precedence: active/valid sys_config value > env value. With TARS configured the `user_provided`
+ * env sentinel means the key lives in sys_config and nowhere else, so an absent one throws
+ * `NO_USER_KEY` and a personal key is never read. Without TARS the sentinel passes through to
+ * the per-user key flow.
  */
 export async function resolveTarsProviderKey(
   envValue: string | undefined,
   provider: TarsKeyedProvider,
 ): Promise<string | undefined> {
-  if (isUserProvided(envValue)) {
-    return envValue;
+  const managedKey = await getTarsProviderApiKey(provider);
+  if (managedKey) {
+    return managedKey;
   }
-  return (await getTarsProviderApiKey(provider)) ?? envValue;
+  if (isUserProvided(envValue) && isTarsManagedKey(provider)) {
+    throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
+  }
+  return envValue;
 }
 
 /** A `librechat.yaml` value of the form `${tars:KEY}`: read from pwc_tars sys_config, not env. */

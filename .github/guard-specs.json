@@ -123,6 +123,7 @@
     "packages/api/src/shared-links/access.model.test.ts": ["formal/authz/vectors/"],
     "packages/api/src/mcp/files/tool.spec.ts": ["packages/api/src/files/documents/sample.docx"],
     "packages/api/src/tars/failure.spec.ts": ["package-lock.json"],
+    "packages/api/src/tars/readers.spec.ts": ["api/app/", "api/server/", "packages/api/src/"],
     "packages/api/src/tars/toolMemory.wiring.spec.ts": [
       "api/server/routes/tars/index.js",
       "api/server/services/ToolService.js",

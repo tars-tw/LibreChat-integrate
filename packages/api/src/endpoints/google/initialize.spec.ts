@@ -26,7 +26,9 @@ jest.mock('~/utils', () => ({
     mockCheckUserKeyExpiry(expiresAt, endpoint),
 }));
 
-const mockGetTarsProviderApiKey = jest.fn();
+const mockResolveTarsProviderKey = jest.fn((envValue: unknown, provider: unknown) =>
+  jest.requireActual('~/tars/sysconfig').resolveTarsProviderKey(envValue, provider),
+);
 const mockGetTarsVertexServiceKey = jest.fn();
 /**
  * Only the sysconfig and vertex modules: the whole `~/tars` barrel reaches `cacheConfig`, which
@@ -34,7 +36,8 @@ const mockGetTarsVertexServiceKey = jest.fn();
  */
 jest.mock('~/tars/sysconfig', () => ({
   ...jest.requireActual('~/tars/sysconfig'),
-  getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
+  resolveTarsProviderKey: (envValue: unknown, provider: unknown) =>
+    mockResolveTarsProviderKey(envValue, provider),
 }));
 jest.mock('~/tars/vertex', () => ({
   ...jest.requireActual('~/tars/vertex'),
@@ -53,6 +56,7 @@ jest.mock('~/agents/vertex', () => ({
 }));
 
 import { initializeGoogle, resolveGoogleBaseURL, getGoogleReverseProxyUrl } from './initialize';
+import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
 import { resolveConfigHeaders } from '~/utils/headers';
 
 function createDb(): EndpointDbMethods {
@@ -600,98 +604,95 @@ describe('initializeGoogle streamRate resolution', () => {
   });
 });
 
+/** pwc_tars's sys_config listing, holding `rows` as its active parameters. */
+function stubSysConfig(rows: Record<string, string>): void {
+  process.env.TARS_AUTH_URL = 'http://tars.test';
+  invalidateTarsSysConfigCache();
+  const body = Object.entries(rows).map(([key, value]) => ({ key, value, status: 'active' }));
+  jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValue({ status: 200, ok: true, json: async () => body } as Response);
+}
+
+function clearSysConfig(): void {
+  delete process.env.TARS_AUTH_URL;
+  invalidateTarsSysConfigCache();
+  jest.restoreAllMocks();
+}
+
 describe('initializeGoogle – sentinel key chain', () => {
   const originalEnv = process.env;
-  const noUserKeyError = () => new Error(JSON.stringify({ type: 'no_user_key' }));
+
+  const run = async (db: EndpointDbMethods, endpoint: string = EModelEndpoint.google) => {
+    const req = createReq();
+    /** The browser still sends the expiry of a key saved before. */
+    req.body = { key: '2020-01-01' };
+    return initializeGoogle({
+      req,
+      endpoint,
+      model_parameters: { model: 'gemini-2.5-flash' },
+      db,
+    });
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
-    process.env = { ...originalEnv };
-    process.env.GOOGLE_KEY = 'user_provided';
+    process.env = { ...originalEnv, GOOGLE_KEY: 'user_provided' };
   });
 
   afterAll(() => {
     process.env = originalEnv;
   });
 
-  it('prefers the stored personal key without consulting sys_config', async () => {
-    const db = createDb();
-    await initializeGoogle({
-      req: createReq(),
-      endpoint: EModelEndpoint.google,
-      model_parameters: { model: 'gemini-2.5-flash' },
-      db,
+  describe('with TARS', () => {
+    afterEach(clearSysConfig);
+
+    it('uses the sys_config key and never reads the stored personal key', async () => {
+      stubSysConfig({ KEY_GEMINI_API: 'g-tars-key' });
+      const db = createDb();
+
+      await run(db);
+
+      const [credentials] = getGoogleConfigCall();
+      expect(credentials).toEqual({
+        [AuthKeys.GOOGLE_API_KEY]: 'g-tars-key',
+        [AuthKeys.GOOGLE_SERVICE_KEY]: {},
+      });
+      expect(db.getUserKey).not.toHaveBeenCalled();
+      expect(mockCheckUserKeyExpiry).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['no sys_config key', {}],
+      ['the sentinel saved as the sys_config key', { KEY_GEMINI_API: 'user_provided' }],
+    ])('throws NO_USER_KEY with %s, even with a personal key stored', async (_label, rows) => {
+      stubSysConfig(rows);
+      const db = createDb();
+
+      await expect(run(db)).rejects.toThrow('no_user_key');
+      expect(db.getUserKey).not.toHaveBeenCalled();
+    });
+
+    it('never consults sys_config on the vertexai endpoint', async () => {
+      stubSysConfig({ KEY_GEMINI_API: 'g-tars-key' });
+      mockLoadServiceKey.mockResolvedValue(null);
+      const db = createDb();
+
+      await run(db, Providers.VERTEXAI);
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(db.getUserKey).not.toHaveBeenCalled();
+    });
+  });
+
+  it('uses the stored personal key without TARS', async () => {
+    const db = createDb();
+
+    await run(db);
 
     const [credentials] = getGoogleConfigCall();
     expect(credentials).toEqual({ GOOGLE_API_KEY: 'user-google-key' });
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-  });
-
-  it('falls back to the sys_config key when the user has no stored key', async () => {
-    const db = createDb();
-    (db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('g-tars-key');
-
-    await initializeGoogle({
-      req: createReq(),
-      endpoint: EModelEndpoint.google,
-      model_parameters: { model: 'gemini-2.5-flash' },
-      db,
-    });
-
-    const [credentials] = getGoogleConfigCall();
-    expect(credentials).toEqual(
-      expect.objectContaining({ [AuthKeys.GOOGLE_API_KEY]: 'g-tars-key' }),
-    );
-    expect(mockGetTarsProviderApiKey).toHaveBeenCalledWith(EModelEndpoint.google);
-  });
-
-  it('throws NO_USER_KEY when neither a personal key nor a sys_config key exists', async () => {
-    const db = createDb();
-    (db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue(undefined);
-
-    await expect(
-      initializeGoogle({
-        req: createReq(),
-        endpoint: EModelEndpoint.google,
-        model_parameters: { model: 'gemini-2.5-flash' },
-        db,
-      }),
-    ).rejects.toThrow('no_user_key');
-  });
-
-  it('rethrows non-NO_USER_KEY errors instead of masking them with sys_config', async () => {
-    const db = createDb();
-    (db.getUserKey as jest.Mock).mockRejectedValue(
-      new Error(JSON.stringify({ type: 'invalid_user_key' })),
-    );
-    mockGetTarsProviderApiKey.mockResolvedValue('g-tars-key');
-
-    await expect(
-      initializeGoogle({
-        req: createReq(),
-        endpoint: EModelEndpoint.google,
-        model_parameters: { model: 'gemini-2.5-flash' },
-        db,
-      }),
-    ).rejects.toThrow('invalid_user_key');
-  });
-
-  it('never consults sys_config on the vertexai endpoint', async () => {
-    mockLoadServiceKey.mockResolvedValue(null);
-    const db = createDb();
-
-    await initializeGoogle({
-      req: createReq(),
-      endpoint: Providers.VERTEXAI,
-      model_parameters: { model: 'gemini-2.5-flash' },
-      db,
-    });
-
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-    expect(db.getUserKey).not.toHaveBeenCalled();
+    expect(mockCheckUserKeyExpiry).toHaveBeenCalledWith('2020-01-01', EModelEndpoint.google);
   });
 });
 
@@ -869,7 +870,7 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
       modelOptions: { model: 'gemini-3.5-flash', temperature: 0.2 },
     });
     expect(db.getUserKey).not.toHaveBeenCalled();
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
+    expect(mockResolveTarsProviderKey).not.toHaveBeenCalled();
     expect(mockLoadServiceKey).not.toHaveBeenCalled();
   });
 
@@ -921,14 +922,13 @@ describe('initializeGoogle – pwc_tars (enterprise) models on Vertex AI', () =>
   it('ignores a configured GOOGLE_KEY, which is not a Vertex credential', async () => {
     process.env.GOOGLE_KEY = 'real-gemini-api-key';
     mockGetTarsVertexServiceKey.mockResolvedValue(serviceKey);
-    mockGetTarsProviderApiKey.mockResolvedValue('tars-gemini-key');
 
     await initializeModel('gemini-3.5-flash(enterprise)');
 
     const [credentials, options] = getGoogleConfigCall();
     expect(credentials).toEqual({ [AuthKeys.GOOGLE_SERVICE_KEY]: serviceKey });
     expect(options).toMatchObject({ forceVertex: true });
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
+    expect(mockResolveTarsProviderKey).not.toHaveBeenCalled();
   });
 
   it("drops the Gemini API's reverse proxy and auth header, and defaults to the global location", async () => {

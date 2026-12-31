@@ -53,7 +53,7 @@ npm run frontend                           # build 全部 packages + client
 |---|---|---|
 | `LLM_GATEWAY_ALLOW_UNAUTHENTICATED` | `true` | `/api/agents/v1m` gateway 免認證(pwc_tars 反向借模型用)。**僅限封閉內網;對外部署改設 `LLM_GATEWAY_SERVICE_KEY`** |
 | `LLM_GATEWAY_BODY_LIMIT` | `50mb` | 只套用在 `/api/agents/v1m` 的 request body 上限(其餘 API 維持 3mb)。pwc_tars 的 table task 每個批次把整批知識庫文件塞進 prompt,超過 3mb 會被 Express 回 `request entity too large`(gateway 回 500)|
-| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_KEY` | `user_provided` | 哨兵值,`.env` 不放真 key。實際 key 解析鏈:使用者聊天室自設 > pwc_tars sys_config > 提示設 key |
+| `OPENAI_API_KEY` / `ANTHROPIC_API_KEY` / `GOOGLE_KEY` | `user_provided` | 哨兵值,`.env` 不放真 key。實際 key 只由管理員在「模型金鑰管理」設定(pwc_tars sys_config);沒設定時聊天提示請聯絡管理員。若 `.env` 填的是真 key,只在「模型金鑰管理」沒設定時使用。使用者不能自行新增 key,先前儲存的個人 key 也不再使用。`OPENAI_REVERSE_PROXY` 不可設為 `user_provided`:管理員的 key 不會送往使用者自訂的位址,設了之後 OpenAI 一律無法使用 |
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` / `CREDS_KEY` / `CREDS_IV` / `MEILI_MASTER_KEY` | 內建範例值 | ⚠️ 是公開 repo 人人可見的值,**對外/共享環境務必重新產生** |
 | `TARS_LANGFLOW_SSO_SECRET` | 內建預設值(與 pwc_tars `infra/langflow/.env.example` 相同) | Workflow 頁的一次性登入票證與 Langflow 帳號移交呼叫用它簽章,**必須和 Langflow 端(本機為 pwc_tars `infra/langflow/.env`)的同名變數相同**;兩邊都照範例檔複製就一致。要換時兩邊一起換(至少 32 字元)並都重啟。沒設定時 Workflow 頁顯示「Workflow 登入尚未完成設定」(503),兩邊不一致時顯示「登入連結已失效」。從對話執行「Workflow ·」Agent 不需要它 |
 | `SCHEDULES_SINGLE_PROCESS` | `true` | 排程聊天(側欄「排程」)的執行引擎開關,見下方說明。不設且沒有 Redis 時,排程入口仍會出現,但新增/修改排程回 503、排程也不會觸發,後端 log 有 `[schedules] scheduler NOT started` |
@@ -178,7 +178,7 @@ mcpServers:
       x-api-key: '${LANGFLOW_API_KEY}'
       # 把發話者的 LibreChat user id 以 Langflow request-variable header 帶進 flow：
       # Langflow 會把 x-langflow-global-var-* 放進 graph.context.request_variables，
-      # TarsAgent component 讀取後轉發 pwc_tars → LLM gateway 以該使用者身分解析個人 key。
+      # TarsAgent component 讀取後轉發 pwc_tars → LLM gateway 以該使用者身分執行。
       # 這個佔位符同時讓 workflow 的 MCP 連線變成 per-user scoped。
       x-langflow-global-var-librechat_user_id: '{{LIBRECHAT_USER_ID}}'
       # 發話者對應的 pwc_tars 使用者（sys_user.id）；pwc_tars 依此限制可用的知識庫，沒帶就不能用知識庫。
@@ -266,6 +266,7 @@ npm run build
 
 | 日期 | 檔案 | 變更內容 | 相關 commit |
 |---|---|---|---|
+| 2026-12-31 | 資料庫（`.env`、`librechat.yaml` 的設定值無異動） | 使用者不能再自行新增 OpenAI、Anthropic、Google 的 API key，對話與模型清單只使用管理員設定的 key：優先採用「模型金鑰管理」，未設定時才使用 `.env` 中的真實 key。先前儲存的個人 key 不再使用；`PUT /api/keys` 對這三家供應商回 403，`POST /api/user/plugins` 對 OpenAI、Gemini 圖片工具的個人 key 也回 403。下載舊 Assistants 檔案用的個人 OpenAI key（`ASSISTANTS_API_KEY=user_provided`）同樣不能再儲存，先前儲存的仍可用來下載舊檔案。**更新前請先確認**開放使用的供應商都已設定 key，否則原本使用個人 key 的使用者會無法對話。建議一併清除舊的個人 key（刪除後無法復原）：在 MongoDB 執行 `db.getCollection('keys').deleteMany({ name: { $in: ['openAI', 'anthropic', 'google'] } })`。自訂端點、Azure、Bedrock 不受影響。 | `fix/remove-user-provider-keys` |
 | 2026-12-29 | pwc_tars 資料庫、`librechat.yaml`（選用） | 新增工具推薦與個人 SOP（Tool Memory），預設關閉，由管理員在「系統參數設定 → 工具推薦設定」開啟。部署順序：先執行 pwc_tars 的 `backend/sql/3_update_sql/before_20261229/create_tool_memory_tables.sql` 並更新 pwc_tars，再更新 LibreChat。`.env` 須設定 `TARS_JWT_SECRET`。`librechat.yaml` 可用 `tars.toolMemory` 設定預設值（欄位見 `librechat.example.yaml`），pwc_tars `sys_config` 的 `TOOL_MEMORY_*` 有值時以 `sys_config` 為準。上述 SQL 會寫入這些值，因此一般不需要修改 `librechat.yaml`。 | `feat/tool-memory-recommendation` |
 | 2026-12-24 | `librechat.yaml`（選用） | 新增 `fileConfig.extensions`（以副檔名為鍵，`parse` 決定是否先嘗試讀取，`description` 為備註，`instructions` 為給模型的用法提示，使用者開啟「執行程式碼」時會提供給模型；備註與用法提示都會傳送到使用者的瀏覽器，請勿填寫機密資訊）與 `fileConfig.extensionPreviewTokens`（預設 `2000` 個 Token，開啟「執行程式碼」時模型直接看到的檔案開頭長度），用來支援內建格式以外的檔案，例如 `s2p`、`s4p`。兩者都可以不設：管理員可在「系統管理 → 系統參數設定 → 檔案格式」（`/system-config?tab=file-formats`）即時新增、修改與刪除，不需重新啟動，修改會疊在 `librechat.yaml` 之上。使用者附上的這類檔案需要用程式讀取或分析時，系統會自動開啟「執行程式碼」並說明原因；系統未開放、角色沒有 `RUN_CODE` 權限，或 Agent 沒有這項工具時，改為顯示警告。`.env` 無新增值。若要用 Python 套件解析新格式，程式碼執行環境（`code-interpreter-integrate`）要預先安裝對應的套件，例如 `s2p`、`s4p` 需要 `scikit-rf`（code interpreter `2.0.3` 起已預裝）。 | `feat/file-extensions` |
 | 2026-12-23 | `librechat.yaml`（選用） | 附件過長而遭截斷時，模型可用新工具「讀取附件內容」（`read_attachment_text`）分段讀取其餘內容，或以關鍵字搜尋；搜尋時繁體與簡體中文可互相比對。在 `fileConfig.longFiles` 下設定 `pagedRead: true` 即可啟用（預設關閉，須同時設定 `enabled: true`）；單次回傳的字元數上限由 `pageChars` 設定（預設 `20000`，可設 `1000`～`200000`），且不超過模型 context window 的四分之一；單次關鍵字搜尋的時間上限由 `searchTimeoutMs` 設定（預設 `5000` 毫秒，可設 `100`～`30000`），超過時先回傳已找到的結果與續搜位置。須設定 `TARS_AUTH_URL`，使用的模型也須支援工具呼叫：對話中只要附有圖片與試算表以外的檔案，就會帶入這個工具。修改後須重啟後端。**未設定 `pagedRead` 的部署維持原行為**（模型只能讀到檔案開頭保留下來的部分）。`.env` 無異動。 | `feat/paged-file-read-v2` |

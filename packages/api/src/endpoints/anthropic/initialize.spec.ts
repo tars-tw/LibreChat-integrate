@@ -1,14 +1,8 @@
 import { EModelEndpoint } from 'librechat-data-provider';
 import type { AnthropicClientOptions } from '@librechat/agents';
 import type { BaseInitializeParams, ServerRequest } from '~/types';
+import { invalidateTarsSysConfigCache } from '~/tars/sysconfig';
 import { FINE_GRAINED_TOOL_STREAMING_BETA } from './helpers';
-
-const mockGetTarsProviderApiKey = jest.fn();
-jest.mock('~/tars/sysconfig', () => ({
-  ...jest.requireActual('~/tars/sysconfig'),
-  getTarsProviderApiKey: (...args: unknown[]) => mockGetTarsProviderApiKey(...args),
-}));
-
 import { initializeAnthropic } from './initialize';
 
 const getDefaultHeaders = (llmConfig: unknown): Record<string, string> =>
@@ -115,80 +109,83 @@ describe('initializeAnthropic – custom headers', () => {
   });
 });
 
+/** pwc_tars's sys_config listing, holding `rows` as its active parameters. */
+function stubSysConfig(rows: Record<string, string>): void {
+  process.env.TARS_AUTH_URL = 'http://tars.test';
+  invalidateTarsSysConfigCache();
+  const body = Object.entries(rows).map(([key, value]) => ({ key, value, status: 'active' }));
+  jest
+    .spyOn(global, 'fetch')
+    .mockResolvedValue({ status: 200, ok: true, json: async () => body } as Response);
+}
+
+function clearSysConfig(): void {
+  delete process.env.TARS_AUTH_URL;
+  invalidateTarsSysConfigCache();
+  jest.restoreAllMocks();
+}
+
 describe('initializeAnthropic – sentinel key chain', () => {
-  const noUserKeyError = () => new Error(JSON.stringify({ type: 'no_user_key' }));
-
-  afterEach(() => {
-    jest.clearAllMocks();
-  });
-
   const getApiKey = (result: { llmConfig: unknown }): string | undefined =>
     (result.llmConfig as { apiKey?: string }).apiKey;
 
-  it('prefers the stored personal key without consulting sys_config', async () => {
-    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
-    (params.db.getUserKey as jest.Mock).mockResolvedValue('sk-ant-user');
-    try {
-      const result = await initializeAnthropic(params);
-      expect(getApiKey(result)).toBe('sk-ant-user');
-    } finally {
-      restore();
-    }
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-  });
+  const run = async (
+    endpoints: Record<string, unknown> = {},
+    body: Record<string, unknown> = {},
+  ): Promise<{ apiKey: () => Promise<string | undefined>; getUserKey: jest.Mock }> => {
+    const { params, restore } = createParams(endpoints, { ANTHROPIC_API_KEY: 'user_provided' });
+    const getUserKey = params.db.getUserKey as jest.Mock;
+    getUserKey.mockResolvedValue('sk-ant-user');
+    Object.assign((params.req as ServerRequest).body, body);
+    const settled = initializeAnthropic(params).finally(restore);
+    await settled.catch(() => undefined);
+    return { apiKey: async () => getApiKey(await settled), getUserKey };
+  };
 
-  it('falls back to the sys_config key when the user has no stored key', async () => {
-    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
-    (params.db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-ant-tars');
-    try {
-      const result = await initializeAnthropic(params);
-      expect(getApiKey(result)).toBe('sk-ant-tars');
-    } finally {
-      restore();
-    }
-    expect(mockGetTarsProviderApiKey).toHaveBeenCalledWith(EModelEndpoint.anthropic);
-  });
+  describe('with TARS', () => {
+    afterEach(clearSysConfig);
 
-  it('throws NO_USER_KEY when neither a personal key nor a sys_config key exists', async () => {
-    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
-    (params.db.getUserKey as jest.Mock).mockRejectedValue(noUserKeyError());
-    mockGetTarsProviderApiKey.mockResolvedValue(undefined);
-    try {
-      await expect(initializeAnthropic(params)).rejects.toThrow('no_user_key');
-    } finally {
-      restore();
-    }
-  });
+    it('uses the sys_config key and never reads the stored personal key, expired or not', async () => {
+      stubSysConfig({ KEY_ANTHROPIC_API: 'sk-ant-tars' });
+      const { apiKey, getUserKey } = await run({}, { key: '2020-01-01' });
 
-  it('rethrows non-NO_USER_KEY errors instead of masking them with sys_config', async () => {
-    const { params, restore } = createParams({}, { ANTHROPIC_API_KEY: 'user_provided' });
-    (params.db.getUserKey as jest.Mock).mockRejectedValue(
-      new Error(JSON.stringify({ type: 'invalid_user_key' })),
-    );
-    mockGetTarsProviderApiKey.mockResolvedValue('sk-ant-tars');
-    try {
-      await expect(initializeAnthropic(params)).rejects.toThrow('invalid_user_key');
-    } finally {
-      restore();
-    }
-  });
+      await expect(apiKey()).resolves.toBe('sk-ant-tars');
+      expect(getUserKey).not.toHaveBeenCalled();
+    });
 
-  it('never consults sys_config on the Vertex path', async () => {
-    const { params, restore } = createParams(
-      {
+    it.each([
+      ['no sys_config key', {}],
+      ['the sentinel saved as the sys_config key', { KEY_ANTHROPIC_API: 'user_provided' }],
+    ])('throws NO_USER_KEY with %s, even with a personal key stored', async (_label, rows) => {
+      stubSysConfig(rows);
+      const { apiKey, getUserKey } = await run();
+
+      await expect(apiKey()).rejects.toThrow('no_user_key');
+      expect(getUserKey).not.toHaveBeenCalled();
+    });
+
+    it('never consults sys_config on the Vertex path', async () => {
+      stubSysConfig({ KEY_ANTHROPIC_API: 'sk-ant-tars' });
+      const { getUserKey } = await run({
         [EModelEndpoint.anthropic]: {
           vertexConfig: { enabled: true, region: 'us-east5', projectId: 'p1' },
         },
-      },
-      { ANTHROPIC_API_KEY: 'user_provided' },
-    );
-    try {
-      await initializeAnthropic(params).catch(() => undefined);
-    } finally {
-      restore();
-    }
-    expect(mockGetTarsProviderApiKey).not.toHaveBeenCalled();
-    expect(params.db.getUserKey).not.toHaveBeenCalled();
+      });
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(getUserKey).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('without TARS', () => {
+    it('uses the stored personal key', async () => {
+      const { apiKey } = await run({}, { key: '2099-01-01' });
+      await expect(apiKey()).resolves.toBe('sk-ant-user');
+    });
+
+    it('refuses an expired personal key', async () => {
+      const { apiKey } = await run({}, { key: '2020-01-01' });
+      await expect(apiKey()).rejects.toThrow('expired_user_key');
+    });
   });
 });

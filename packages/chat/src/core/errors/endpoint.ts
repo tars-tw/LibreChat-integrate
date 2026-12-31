@@ -20,10 +20,11 @@ import { getProviderName } from './payload';
 
 /**
  * Whether an endpoint config requires a user-provided credential: an API key, a base URL
- * (which is only used with a key of the user's own) or any Bedrock credential field.
+ * (which is only used with a key of the user's own) or any Bedrock credential field. Never one
+ * whose key only an administrator sets, even while none is set.
  */
 export function isUserProvidedEndpointConfig(config?: TConfig | null): boolean {
-  if (!config) {
+  if (!config || config.adminManagedKey === true) {
     return false;
   }
   return (

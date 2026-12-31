@@ -1,17 +1,13 @@
-import { ErrorTypes, EModelEndpoint, AuthKeys } from 'librechat-data-provider';
+import { EModelEndpoint, AuthKeys } from 'librechat-data-provider';
 import type {
   InitializeResultBase,
   AnthropicConfigOptions,
   ProviderInitializeParams,
 } from '~/types';
 import type { AnthropicCredentials, AnthropicVertexCredentials } from '~/types/anthropic';
-import {
-  getTarsProviderApiKey,
-  resolveTarsProviderKey,
-  isExpiredKeyCoveredByTars,
-} from '~/tars/sysconfig';
 import { usesVertexAI, loadAnthropicVertexCredentials, getVertexCredentialOptions } from './vertex';
-import { isNoUserKeyError, mergeHeaders } from '~/utils';
+import { checkUserKeyExpiry, mergeHeaders } from '~/utils';
+import { resolveTarsProviderKey } from '~/tars/sysconfig';
 import { resolveEndpointRuntime } from '~/types';
 import { getLLMConfig } from './llm';
 
@@ -51,41 +47,20 @@ export async function initializeAnthropic(
       };
     }
   } else {
-    /** sys_config-managed key overrides env; the Vertex path never consults pwc_tars. */
+    /** With TARS never the `user_provided` sentinel; the Vertex path never consults pwc_tars. */
     const anthropicKey = await resolveTarsProviderKey(ANTHROPIC_API_KEY, EModelEndpoint.anthropic);
     const isUserProvided = anthropicKey === 'user_provided';
 
-    let anthropicApiKey = isUserProvided ? undefined : anthropicKey;
-    if (isUserProvided) {
-      /** An expired personal key is ignored when an active sys_config key
-       *  covers the provider — the fallback below then supplies it. */
-      const expiredKeyCovered = expiresAt
-        ? await isExpiredKeyCoveredByTars(expiresAt, EModelEndpoint.anthropic)
-        : false;
-      if (!expiredKeyCovered && user?.id) {
-        try {
-          anthropicApiKey = await db.getUserKey({
-            userId: user.id,
-            name: EModelEndpoint.anthropic,
-          });
-        } catch (error) {
-          /** No stored personal key is a soft miss — sys_config may cover it below. */
-          if (!isNoUserKeyError(error)) {
-            throw error;
-          }
-          anthropicApiKey = undefined;
-        }
-      }
-      if (!anthropicApiKey) {
-        anthropicApiKey = await getTarsProviderApiKey(EModelEndpoint.anthropic);
-      }
-      if (!anthropicApiKey) {
-        throw new Error(JSON.stringify({ type: ErrorTypes.NO_USER_KEY }));
-      }
-    }
+    const anthropicApiKey = isUserProvided
+      ? await db.getUserKey({ userId: user?.id ?? '', name: EModelEndpoint.anthropic })
+      : anthropicKey;
 
     if (!anthropicApiKey) {
       throw new Error('Anthropic API key not provided. Please provide it again.');
+    }
+
+    if (expiresAt && isUserProvided) {
+      checkUserKeyExpiry(expiresAt, EModelEndpoint.anthropic);
     }
 
     credentials[AuthKeys.ANTHROPIC_API_KEY] = anthropicApiKey;

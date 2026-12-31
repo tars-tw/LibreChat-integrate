@@ -15,7 +15,8 @@ import {
   resolveTarsProviderKey,
   resolveTarsConfigValue,
   resolveTarsSchemaApiKey,
-  isExpiredKeyCoveredByTars,
+  isTarsManagedKey,
+  refusesPersonalKey,
   invalidateTarsSysConfigCache,
 } from './sysconfig';
 import type { TarsSysConfig } from './sysconfig';
@@ -224,7 +225,43 @@ describe('getTarsProviderApiKey', () => {
 });
 
 describe('resolveTarsProviderKey', () => {
-  it('passes the user_provided sentinel through without consulting pwc_tars', async () => {
+  it('answers the user_provided sentinel with the sys_config key', async () => {
+    jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-tars')]));
+    await expect(resolveTarsProviderKey('user_provided', EModelEndpoint.openAI)).resolves.toBe(
+      'sk-tars',
+    );
+  });
+
+  it('throws NO_USER_KEY for the sentinel when sys_config has no usable key', async () => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, []));
+    await expect(resolveTarsProviderKey('user_provided', EModelEndpoint.openAI)).rejects.toThrow(
+      'no_user_key',
+    );
+  });
+
+  it.each([
+    ['inactive', row('KEY_OPEN_AI_API', 'sk-tars', 'inactive')],
+    ['DEFAULT', row('KEY_OPEN_AI_API', 'DEFAULT')],
+    ['blank', row('KEY_OPEN_AI_API', '  ')],
+    ['the sentinel itself', row('KEY_OPEN_AI_API', ' user_provided ')],
+  ])('throws NO_USER_KEY for the sentinel when the sys_config key is %s', async (_, unusable) => {
+    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, [unusable]));
+    await expect(resolveTarsProviderKey('user_provided', EModelEndpoint.openAI)).rejects.toThrow(
+      'no_user_key',
+    );
+  });
+
+  it('throws NO_USER_KEY for the sentinel, not the network error, when pwc_tars is down', async () => {
+    jest.spyOn(global, 'fetch').mockRejectedValue(new Error('down'));
+    await expect(resolveTarsProviderKey('user_provided', EModelEndpoint.openAI)).rejects.toThrow(
+      'no_user_key',
+    );
+  });
+
+  it('passes the sentinel through without TARS', async () => {
+    delete process.env.TARS_AUTH_URL;
     const fetchMock = jest.spyOn(global, 'fetch');
     await expect(resolveTarsProviderKey('user_provided', EModelEndpoint.openAI)).resolves.toBe(
       'user_provided',
@@ -245,29 +282,40 @@ describe('resolveTarsProviderKey', () => {
   });
 });
 
-describe('isExpiredKeyCoveredByTars', () => {
-  it('returns false for an unexpired key without consulting pwc_tars', async () => {
-    const fetchMock = jest.spyOn(global, 'fetch');
-    await expect(isExpiredKeyCoveredByTars('2099-01-01', EModelEndpoint.openAI)).resolves.toBe(
-      false,
-    );
-    expect(fetchMock).not.toHaveBeenCalled();
+describe('isTarsManagedKey', () => {
+  it.each([
+    [EModelEndpoint.openAI, true],
+    [EModelEndpoint.anthropic, true],
+    [EModelEndpoint.google, true],
+    [EModelEndpoint.azureOpenAI, false],
+    [EModelEndpoint.bedrock, false],
+    ['vLLM', false],
+    ['toString', false],
+  ])('%s: %s', (endpoint, managed) => {
+    expect(isTarsManagedKey(endpoint)).toBe(managed);
   });
 
-  it('returns true for an expired key covered by an active sys_config key', async () => {
-    jest
-      .spyOn(global, 'fetch')
-      .mockResolvedValue(buildResponse(200, [row('KEY_OPEN_AI_API', 'sk-tars')]));
-    await expect(isExpiredKeyCoveredByTars('2020-01-01', EModelEndpoint.openAI)).resolves.toBe(
-      true,
-    );
+  it('manages nothing without TARS', () => {
+    delete process.env.TARS_AUTH_URL;
+    expect(isTarsManagedKey(EModelEndpoint.openAI)).toBe(false);
+  });
+});
+
+describe('refusesPersonalKey', () => {
+  it.each([
+    [EModelEndpoint.openAI, true],
+    ['assistants', true],
+    ['azureAssistants', false],
+    [EModelEndpoint.azureOpenAI, false],
+    ['vLLM', false],
+  ])('%s: %s', (name, refused) => {
+    expect(refusesPersonalKey(name)).toBe(refused);
   });
 
-  it('rethrows the expiry error when sys_config has no usable key', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, []));
-    await expect(isExpiredKeyCoveredByTars('2020-01-01', EModelEndpoint.openAI)).rejects.toThrow(
-      'expired_user_key',
-    );
+  it('refuses nothing without TARS', () => {
+    delete process.env.TARS_AUTH_URL;
+    expect(refusesPersonalKey('assistants')).toBe(false);
+    expect(refusesPersonalKey(EModelEndpoint.openAI)).toBe(false);
   });
 });
 

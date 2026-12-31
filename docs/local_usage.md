@@ -181,7 +181,7 @@ npm run frontend:dev
 
 - **新增 flow 流程**：在 Langflow 建好 flow → 在該 project 的 MCP 設定**打開該 flow 的開關** → 回 LibreChat 打開 Agents 選單，它就在了。**不用跑任何腳本。**
 - **只新增、不刪除**：在 Langflow 停用/改名 flow，舊 agent 不會自動消失，需手動刪。
-- 編排模型預設 `gpt-5.4-mini`（走你自己帳號的 OpenAI key，因為 `OPENAI_API_KEY=user_provided`）。
+- 編排模型預設 `gpt-5.4-mini`（走管理員在「模型金鑰管理」設定的 OpenAI key）。
 
 ### 8.4 可選 env 覆寫（搬機 / 客製，全都有預設、非必填）
 

@@ -21,10 +21,10 @@ import type { GetAppConfigOptions } from '~/app/service';
 import type { TurnCaller } from '~/agents/scope';
 import { loadCustomEndpointsConfig as defaultLoadCustomEndpoints } from '~/endpoints/custom';
 import { ARTIFACT_TOOLS_MARKER, isArtifactToolsConfigured } from '~/exhibit/tools/register';
+import { isTarsManagedKey, getTarsProviderApiKey } from '~/tars/sysconfig';
 import { isCodeEnvironmentSelectionEnabled } from '~/code/protocol';
 import { getServingConfig } from '~/agents/a2a/server/config';
 import { getAppConfigOptionsFromUser } from '~/app/service';
-import { getTarsProviderApiKey } from '~/tars/sysconfig';
 import { getTarsVertexServiceKey } from '~/tars/vertex';
 import { listA2AAgents } from '~/agents/a2a/context';
 import { getResponsesApiRouting } from './responses';
@@ -271,7 +271,8 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
      * (for Google, also the Vertex AI service account its `(enterprise)` models
      * run on) means users need not supply their own — report `userProvide: false` so
      * the client does not lock the chat input. The sysconfig TTL cache bounds
-     * the per-request cost to at most one fetch per TTL window.
+     * the per-request cost to at most one fetch per TTL window. `userProvide: true` then
+     * means the admins have set no key yet, and `adminManagedKey` that users cannot either.
      */
     const tarsKeyedProviders = [
       EModelEndpoint.openAI,
@@ -280,14 +281,19 @@ export function createEndpointsConfigService(deps: EndpointsConfigDeps): {
     ] as const;
     for (const provider of tarsKeyedProviders) {
       const entry = mergedConfig[provider];
-      if (!entry || entry.userProvide !== true) {
+      if (!entry) {
+        continue;
+      }
+      const managed = isTarsManagedKey(provider) ? { ...entry, adminManagedKey: true } : entry;
+      mergedConfig[provider] = managed;
+      if (entry.userProvide !== true) {
         continue;
       }
       const covered =
         (await getTarsProviderApiKey(provider)) ||
         (provider === EModelEndpoint.google && (await getTarsVertexServiceKey()));
       if (covered) {
-        mergedConfig[provider] = { ...entry, userProvide: false };
+        mergedConfig[provider] = { ...managed, userProvide: false };
       }
     }
 
