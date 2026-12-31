@@ -37,6 +37,10 @@ import { supportsProgrammaticCodeExecution } from '~/code/capabilities';
 import { createContextProgrammaticBashTool } from '~/code/command';
 import { sanitizeGeminiSchema } from '~/mcp/zod';
 import { bindServerToolName } from '~/mcp/alias';
+import {
+  extendTarsToolSearchDescription,
+  extendTarsToolSearchSchema,
+} from '~/tars/toolSearchSchema';
 import { capturePersistedToolOptions } from '~/agents/options';
 
 export type { LCTool, LCToolRegistry, AllowedCaller, JsonSchemaType };
@@ -388,12 +392,15 @@ export function agentHasDeferredTools(toolRegistry: LCToolRegistry): boolean {
  */
 export function createToolSearchDefinition(provider?: Providers | string): LCTool {
   const isGoogle = provider === Providers.GOOGLE || provider === Providers.VERTEXAI;
+  const extendedSchema = extendTarsToolSearchSchema(
+    ToolSearchToolDefinition.schema as Record<string, unknown>,
+  );
   const parameters = (isGoogle
-    ? sanitizeGeminiSchema(ToolSearchToolDefinition.schema as Record<string, unknown>)
-    : ToolSearchToolDefinition.schema) as unknown as LCTool['parameters'];
+    ? sanitizeGeminiSchema(extendedSchema)
+    : extendedSchema) as unknown as LCTool['parameters'];
   return {
     name: ToolSearchToolDefinition.name,
-    description: ToolSearchToolDefinition.description,
+    description: extendTarsToolSearchDescription(ToolSearchToolDefinition.description),
     parameters,
   };
 }

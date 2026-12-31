@@ -128,6 +128,11 @@ import type {
   DeadLetterParams,
   DeadLetterPage,
 } from './types/dead';
+import type {
+  TTarsMemory,
+  TTarsToolMemorySettingsPayload,
+  TTarsToolMemorySettingsUpdate,
+} from './tars';
 import type { TFileExtensionList, TSaveFileExtensionsRequest } from './extensions';
 import type { CodeSetupAttempt, CodeSetupApprovalRequest } from './codeSetup';
 import type { PlaygroundChange, PlaygroundState } from './playground';
@@ -139,7 +144,6 @@ import type * as mod from './marketplaceModeration';
 import type * as inst from './marketplaceInstall';
 import type { TFileConfig } from './file-config';
 import type * as l from './marketplaceRead';
-import type { TTarsMemory } from './tars';
 import type * as tl from './types/tools';
 import type * as t from './types';
 import {
@@ -2633,6 +2637,16 @@ export const updateTarsSysConfig = (
   data: t.TTarsSysConfigUpdate,
 ): Promise<{ success: boolean }> => {
   return request.put(endpoints.tarsSysConfigs(), data);
+};
+
+export const getTarsToolMemorySettings = (): Promise<TTarsToolMemorySettingsPayload> => {
+  return request.get(endpoints.tarsToolMemorySettings());
+};
+
+export const updateTarsToolMemorySettings = (
+  data: TTarsToolMemorySettingsUpdate,
+): Promise<TTarsToolMemorySettingsPayload> => {
+  return request.put(endpoints.tarsToolMemorySettings(), data);
 };
 
 export const getTarsFileExtensions = (): Promise<TFileExtensionList> =>

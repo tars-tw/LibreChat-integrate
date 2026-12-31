@@ -831,6 +831,7 @@ export const tarsPrompt = (id: string, query?: { domainId?: string; knowledgeBas
   return qs ? `${BASE_URL}/api/tars/prompts/${id}?${qs}` : `${BASE_URL}/api/tars/prompts/${id}`;
 };
 export const tarsSysConfigs = () => `${BASE_URL}/api/tars/sys-configs`;
+export const tarsToolMemorySettings = () => `${BASE_URL}/api/tars/tool-memory/settings`;
 export const tarsFileExtensions = (extension?: string) =>
   `${BASE_URL}/api/tars/file-extensions${extension ? `/${encodeURIComponent(extension)}` : ''}`;
 

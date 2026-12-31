@@ -20,6 +20,7 @@ import { flattenDetails } from '~/components/Chat/Messages/Content/details';
 import MarkdownLite from '~/components/Chat/Messages/Content/MarkdownLite';
 import { noReplyKey, finishReasonLabel, outcomeTone } from './outcome';
 import TraceCapabilities from './Sections/Capabilities';
+import TraceToolMemory from './Sections/ToolMemory';
 import TraceReferences from './Sections/References';
 import TraceOverview from './Sections/Overview';
 import TraceNotices from './Sections/Notices';
@@ -42,9 +43,12 @@ import TraceChart from './Chart';
 export default function TraceView({
   data,
   feedback,
+  showToolMemory = false,
 }: {
   data: TTarsMessageTrace;
   feedback?: TraceFeedbackData;
+  /** Revealed only after 5 consecutive clicks on the dialog header icon. */
+  showToolMemory?: boolean;
 }) {
   const localize = useLocalize();
   const { SEP } = useSeparators();
@@ -147,6 +151,7 @@ export default function TraceView({
           </div>
         </Section>
         <TraceAgent summary={summary} />
+        {showToolMemory && <TraceToolMemory summary={summary} defaultOpen scrollOnMount />}
         <TraceReferences summary={summary} />
         <TraceModel summary={summary} />
         <TraceFiles summary={summary} />

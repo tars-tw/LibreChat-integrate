@@ -103,6 +103,7 @@ export enum QueryKeys {
   tarsModelPermissions = 'tarsModelPermissions',
   tarsPrompts = 'tarsPrompts',
   tarsSysConfigs = 'tarsSysConfigs',
+  tarsToolMemorySettings = 'tarsToolMemorySettings',
   /** `[key, part, ...args]`; invalidating `[key]` refreshes the whole 通知設定 page. */
   tarsNotifications = 'tarsNotifications',
   tarsFileExtensions = 'tarsFileExtensions',

@@ -148,6 +148,14 @@
     "packages/api/src/shared-links/access.model.test.ts": ["formal/authz/vectors/"],
     "packages/api/src/mcp/files/tool.spec.ts": ["packages/api/src/files/documents/sample.docx"],
     "packages/api/src/tars/failure.spec.ts": ["package-lock.json"],
+    "packages/api/src/tars/toolMemory.wiring.spec.ts": [
+      "api/server/routes/tars/index.js",
+      "api/server/services/ToolService.js",
+      "packages/api/src/agents/initialize.ts",
+      "packages/api/src/agents/turnContext/prepare.ts",
+      "packages/api/src/tars/chat.ts",
+      "packages/api/src/tools/classification.ts"
+    ],
     "packages/client/src/components/AnimatedTabs.spec.tsx": [
       "packages/client/src/components/AnimatedTabs.css"
     ],

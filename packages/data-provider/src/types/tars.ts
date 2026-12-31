@@ -2254,6 +2254,15 @@ export type TTarsTraceRequestBody = {
  * (pwc_tars `agent_core/events.py` `to_trace`), so every field is optional and
  * a row only ever carries the ones its `event_type` defines.
  */
+export type TTarsMatchedSop = {
+  id: string;
+  name?: string | null;
+  description?: string | null;
+  triggers?: string[];
+  tools?: string[];
+  workflow_steps?: string[];
+};
+
 export type TTarsTracePayload = {
   type?: string;
   /**
@@ -2390,6 +2399,30 @@ export type TTarsTracePayload = {
   invoke_ms?: number | null;
   total_ms?: number | null;
   join_ms?: number | null;
+  /** `tool_memory`. */
+  mode?: 'light' | 'filtered' | 'disabled' | 'skipped' | string | null;
+  shadow_mode?: boolean;
+  skipped_reason?: string | null;
+  embedding_profile?: string | null;
+  total_tools?: number | null;
+  bound_tools?: number | null;
+  deferred_tools?: number | null;
+  baseline_schema_tokens?: number | null;
+  bound_schema_tokens?: number | null;
+  injected_context_tokens_est?: number | null;
+  saved_schema_tokens_est?: number | null;
+  matched_sop_ids?: string[];
+  matched_sops?: TTarsMatchedSop[];
+  track_a_tools?: string[];
+  track_b_tools?: string[];
+  intersection_tools?: string[];
+  sop_only_tools?: string[];
+  search_only_tools?: string[];
+  core_tools?: string[];
+  recommended_tools?: string[];
+  tool_search_calls?: number | null;
+  load_all_triggered?: boolean;
+  discovered_tools?: string[];
 };
 
 /** One `message_execution_trace` row, as pwc_tars serves it (`system_prompt` never included). */

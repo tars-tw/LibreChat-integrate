@@ -660,6 +660,92 @@ describe('TraceDialog', () => {
       status: 'error',
     });
   });
+
+  it('reveals and opens Tool Memory only after 5 consecutive clicks on the header icon, and resets on pause or toggle', async () => {
+    const toolMemoryRow = row('r-tm', 'tool_memory', {
+      payload: {
+        mode: 'filtered',
+        total_tools: 60,
+        bound_tools: 10,
+        deferred_tools: 50,
+        baseline_schema_tokens: 8000,
+        bound_schema_tokens: 1500,
+        injected_context_tokens_est: 1000,
+        saved_schema_tokens_est: 5500,
+        matched_sop_ids: ['sop-secret-unlock'],
+        recommended_tools: ['list_issues'],
+      },
+    });
+    mockQuery = {
+      data: { ...data, trace: [...trace, toolMemoryRow] },
+      isLoading: false,
+      isError: false,
+    };
+
+    let now = 10_000;
+    const nowSpy = jest.spyOn(Date, 'now').mockImplementation(() => now);
+    const user = userEvent.setup({ pointerEventsCheck: 0 });
+    const { rerender } = renderDialog();
+    const iconButton = screen.getByRole('button', {
+      name: 'com_ui_tars_audit_trace_dialog_title',
+    });
+
+    try {
+      // Hidden by default and after 4 consecutive clicks.
+      expect(
+        screen.queryByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).not.toBeInTheDocument();
+      for (let i = 0; i < 4; i += 1) {
+        now += 200;
+        await user.click(iconButton);
+      }
+      expect(
+        screen.queryByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).not.toBeInTheDocument();
+
+      // Pausing past the consecutive click window resets the streak, so a 5th click alone does not unlock.
+      now += 2000;
+      await user.click(iconButton);
+      expect(
+        screen.queryByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).not.toBeInTheDocument();
+
+      // 4 more consecutive clicks complete the fresh 5-click streak and immediately expand the section.
+      for (let i = 0; i < 4; i += 1) {
+        now += 200;
+        await user.click(iconButton);
+      }
+      expect(
+        screen.getByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).toBeInTheDocument();
+      expect(screen.getByText('sop-secret-unlock')).toBeInTheDocument();
+
+      // 5 more consecutive clicks hide it again.
+      for (let i = 0; i < 5; i += 1) {
+        now += 200;
+        await user.click(iconButton);
+      }
+      expect(
+        screen.queryByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).not.toBeInTheDocument();
+
+      // Unlock again, then switching messageId resets the panel back to hidden.
+      for (let i = 0; i < 5; i += 1) {
+        now += 200;
+        await user.click(iconButton);
+      }
+      expect(
+        screen.getByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).toBeInTheDocument();
+
+      rerender(<TraceDialog messageId="m-2" onClose={jest.fn()} />);
+      expect(
+        screen.queryByRole('button', { name: /com_ui_tars_audit_trace_tool_memory/ }),
+      ).not.toBeInTheDocument();
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });
 
 /** A trace whose history breaks the summary: it must be a list of messages. */

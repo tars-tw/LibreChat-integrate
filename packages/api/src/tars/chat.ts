@@ -1,9 +1,10 @@
 import { randomUUID } from 'crypto';
 import { logger } from '@librechat/data-schemas';
-import { TARS_MESSAGE_STATUS } from 'librechat-data-provider';
+import { TARS_TRACE_EVENT, TARS_MESSAGE_STATUS } from 'librechat-data-provider';
 import type {
   TEphemeralAgent,
   TReasoningOverride,
+  TTarsToolMemoryConfig,
   TTarsMemoryAssistConfig,
   TTarsAgentKnowledgeBases,
 } from 'librechat-data-provider';
@@ -36,6 +37,7 @@ import {
 } from './trace';
 import { tarsSwitchScope, tarsAgentKnowledgeBasesOf, listTarsScopedKnowledgeBases } from './scope';
 import { isTemporaryChat, getTarsMemoryAudit, scheduleTarsMemoryUpdate } from './memory';
+import { getTarsToolMemoryAudit, scheduleTarsToolMemoryLearn } from './toolMemory';
 import { markTarsMessagesDeleted, markTarsConversationsDeleted } from './deletion';
 import { savedTarsAgentId, takeTarsTurnToolUsage } from './usageReport';
 import { getTarsToolAuditTrace } from './tools/auditTrace';
@@ -55,6 +57,57 @@ export const TARS_TEMPORARY_CHAT_NAME = '臨時對話';
 /** What an untitled conversation is called, here and in the stored conversation. */
 const UNTITLED_CHAT_NAME = 'New Chat';
 
+/**
+ * Extracts completed tool calls and failed tool names from a mirrored execution trace
+ * for Tool Memory SOP distillation.
+ */
+export function extractTarsTraceToolCalls(
+  trace: ReadonlyArray<Record<string, unknown>> | undefined,
+  failedCallIds?: ReadonlySet<string> | null,
+): {
+  toolCalls: Array<{ name: string; ok: boolean }>;
+  failedToolCalls: Array<{ name: string }>;
+} {
+  if (!trace?.length) {
+    return { toolCalls: [], failedToolCalls: [] };
+  }
+  const resultOkById = new Map<string, boolean>();
+  for (const record of trace) {
+    if (!record || typeof record !== 'object') {
+      continue;
+    }
+    if (
+      record.type === TARS_TRACE_EVENT.toolResult &&
+      typeof record.id === 'string' &&
+      typeof record.ok === 'boolean'
+    ) {
+      resultOkById.set(record.id, record.ok);
+    }
+  }
+  const toolCalls: Array<{ name: string; ok: boolean }> = [];
+  const failedToolCalls: Array<{ name: string }> = [];
+  for (const record of trace) {
+    if (!record || typeof record !== 'object') {
+      continue;
+    }
+    if (record.type !== TARS_TRACE_EVENT.toolCall) {
+      continue;
+    }
+    const rawName = textOf(record.name) || textOf(record.tool_name);
+    const name = rawName.trim();
+    if (!name) {
+      continue;
+    }
+    const id = textOf(record.id) || textOf(record.tool_use_id);
+    const ok = !(id && (resultOkById.get(id) === false || failedCallIds?.has(id) === true));
+    toolCalls.push({ name, ok });
+    if (!ok) {
+      failedToolCalls.push({ name });
+    }
+  }
+  return { toolCalls, failedToolCalls };
+}
+
 /** A string field, or '' when the caller handed anything else. */
 const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
@@ -73,6 +126,7 @@ export interface TarsMirrorRequest extends TarsTemporaryTurnFields {
         config?: {
           tars?: {
             memoryAssist?: Partial<TTarsMemoryAssistConfig>;
+            toolMemory?: Partial<TTarsToolMemoryConfig>;
             messageReplay?: { enabled?: boolean };
           };
         };
@@ -608,6 +662,7 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
           usage: turnUsage,
           threadFiles: getTarsTurnFiles(req),
           memoryContext: await getTarsMemoryAudit(req),
+          toolMemory: getTarsToolMemoryAudit(req, agentId),
           knowledgeBases: await listTurnKnowledgeBases(
             tarsId,
             agent,
@@ -668,6 +723,21 @@ export function createTarsChatMirror(deps: TarsChatMirrorDeps) {
           domainId: input.domainId,
           config: req.config?.config?.tars?.memoryAssist,
           getRoleByName: deps.getRoleByName,
+        });
+        const { toolCalls: traceToolCalls, failedToolCalls: traceFailedToolCalls } =
+          extractTarsTraceToolCalls(message.trace, failedToolCalls);
+        await scheduleTarsToolMemoryLearn(req, {
+          agentId,
+          conversationId,
+          messageId: input.messageId,
+          query: textOf(input.query),
+          response: turnFields.response,
+          history,
+          model,
+          domainId: input.domainId,
+          toolCalls: traceToolCalls,
+          failedToolCalls: traceFailedToolCalls,
+          yamlConfig: req.config?.config?.tars?.toolMemory,
         });
       }
     } catch (error) {
