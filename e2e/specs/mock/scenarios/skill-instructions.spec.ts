@@ -11,7 +11,7 @@ test('expanded skill instructions survive Escape and Done @scenario:expanded-ski
 
   const create = page.getByRole('dialog', { name: 'Create skill', exact: true });
   const instructions = create.getByRole('textbox', { name: 'Instructions' });
-  const expand = create.getByRole('button', { name: 'Expand editor' });
+  const expand = create.getByRole('button', { name: 'Expand editor' }).last();
   const editor = page.getByRole('dialog', { name: 'Instructions', exact: true });
   const draft = editor.getByRole('textbox');
 

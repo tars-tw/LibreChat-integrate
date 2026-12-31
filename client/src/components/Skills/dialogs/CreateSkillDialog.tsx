@@ -18,11 +18,14 @@ import {
 } from 'librechat-data-provider';
 import type { TSkill } from 'librechat-data-provider';
 import type { FormEvent } from 'react';
+import Expand, { expandedNoteId } from '~/components/Skills/page/Expand';
 import { useWorkspace } from '~/components/Workspace/presentation';
 import { skillHref } from '~/components/Skills/utils/links';
 import VariableEditor from '~/components/Variables/Editor';
 import { useCreateSkillMutation } from '~/data-provider';
 import { useLocalize } from '~/hooks';
+
+const EXPANDED_DESCRIPTION_ID = 'create-skill-description-expanded';
 
 interface CreateSkillDialogProps {
   isOpen: boolean;
@@ -202,36 +205,66 @@ export default function CreateSkillDialog({
           </div>
 
           {/* Description */}
-          <div className="flex flex-col gap-1">
-            <Label variant="field" htmlFor="create-skill-description">
-              {localize('com_ui_description')}
-            </Label>
-            <Textarea
-              id="create-skill-description"
-              rows={2}
-              placeholder={localize('com_ui_skill_description_placeholder')}
-              aria-invalid={errors.description ? 'true' : 'false'}
-              aria-describedby={errors.description ? 'create-skill-description-error' : undefined}
-              {...register('description', {
-                required: localize('com_ui_skill_description_required'),
-                maxLength: {
-                  value: SKILL_DESCRIPTION_MAX_LENGTH,
-                  message: localize('com_ui_skill_description_too_long', {
-                    0: String(SKILL_DESCRIPTION_MAX_LENGTH),
-                  }),
-                },
-              })}
-            />
-            {errors.description && (
-              <p
-                id="create-skill-description-error"
-                className="text-text-destructive mt-1 text-sm"
-                role="alert"
-              >
-                {errors.description.message}
-              </p>
+          <Controller
+            name="description"
+            control={control}
+            rules={{
+              required: localize('com_ui_skill_description_required'),
+              maxLength: {
+                value: SKILL_DESCRIPTION_MAX_LENGTH,
+                message: localize('com_ui_skill_description_too_long', {
+                  0: String(SKILL_DESCRIPTION_MAX_LENGTH),
+                }),
+              },
+            }}
+            render={({ field }) => (
+              <div className="flex flex-col gap-1">
+                <div className="flex items-center justify-between">
+                  <Label id="create-skill-description-label" htmlFor="create-skill-description">
+                    {localize('com_ui_description')}
+                  </Label>
+                  <Expand
+                    fieldId={EXPANDED_DESCRIPTION_ID}
+                    labelId="create-skill-description-label"
+                    label={localize('com_ui_description')}
+                    error={errors.description?.message}
+                    hint={localize('com_ui_skill_description_field_hint')}
+                  >
+                    <Textarea
+                      id={EXPANDED_DESCRIPTION_ID}
+                      variant="document"
+                      value={field.value}
+                      onChange={field.onChange}
+                      placeholder={localize('com_ui_skill_description_placeholder')}
+                      aria-label={localize('com_ui_description')}
+                      aria-invalid={errors.description != null}
+                      aria-describedby={expandedNoteId(EXPANDED_DESCRIPTION_ID)}
+                      className="min-h-0 flex-1"
+                    />
+                  </Expand>
+                </div>
+                <Textarea
+                  {...field}
+                  id="create-skill-description"
+                  rows={2}
+                  placeholder={localize('com_ui_skill_description_placeholder')}
+                  aria-invalid={errors.description ? 'true' : 'false'}
+                  aria-describedby={
+                    errors.description ? 'create-skill-description-error' : undefined
+                  }
+                />
+                {errors.description && (
+                  <p
+                    id="create-skill-description-error"
+                    className="text-text-destructive mt-1 text-sm"
+                    role="alert"
+                  >
+                    {errors.description.message}
+                  </p>
+                )}
+              </div>
             )}
-          </div>
+          />
 
           <Controller
             name="body"

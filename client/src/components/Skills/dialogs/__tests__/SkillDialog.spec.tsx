@@ -1,6 +1,6 @@
 import { MemoryRouter } from 'react-router-dom';
 import userEvent from '@testing-library/user-event';
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import type { TSkill } from 'librechat-data-provider';
 import SkillDialog from '../SkillDialog';
 
@@ -205,6 +205,83 @@ describe('SkillDialog', () => {
     expect(create).toBeEnabled();
     await userEvent.click(create);
     expect(mockCreate).toHaveBeenCalledTimes(1);
+  });
+
+  it('expands the description into a window that edits the same value and saves nothing', async () => {
+    const { onClose } = mount('abc');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'com_ui_expand_editor',
+        description: /com_ui_description/,
+      }),
+    );
+    const expanded = await screen.findByRole('dialog', { name: 'com_ui_description' });
+    const field = within(expanded).getByRole('textbox');
+    expect(field).toHaveFocus();
+    expect(field).toHaveValue('Drafts release notes.');
+    await userEvent.type(field, ' More.');
+    await userEvent.click(within(expanded).getByRole('button', { name: 'com_ui_done' }));
+    expect(screen.queryByRole('dialog', { name: 'com_ui_description' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/com_ui_description/)).toHaveValue('Drafts release notes. More.');
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('names a description that is too long inside the expanded window', async () => {
+    mount('abc');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'com_ui_expand_editor',
+        description: /com_ui_description/,
+      }),
+    );
+    const expanded = await screen.findByRole('dialog', { name: 'com_ui_description' });
+    fireEvent.change(within(expanded).getByRole('textbox'), {
+      target: { value: 'x'.repeat(1025) },
+    });
+    expect(await within(expanded).findByRole('alert')).toHaveTextContent(
+      'com_ui_skill_description_too_long:1024',
+    );
+  });
+
+  it('expands the instructions with write and preview, and Escape closes only that window', async () => {
+    const { onClose } = mount('abc');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'com_ui_expand_editor',
+        description: 'com_ui_skill_instructions',
+      }),
+    );
+    const expanded = await screen.findByRole('dialog', { name: 'com_ui_skill_instructions' });
+    const field = within(expanded).getByRole('textbox');
+    expect(field).toHaveFocus();
+    await userEvent.type(field, ' and more');
+    await userEvent.click(within(expanded).getByRole('radio', { name: 'com_ui_preview' }));
+    expect(within(expanded).queryByRole('textbox')).not.toBeInTheDocument();
+    expect(within(expanded).getByRole('region', { name: 'com_ui_preview' })).toBeInTheDocument();
+    await userEvent.click(within(expanded).getByRole('radio', { name: 'com_ui_skill_write' }));
+    await userEvent.keyboard('{Escape}');
+    expect(
+      screen.queryByRole('dialog', { name: 'com_ui_skill_instructions' }),
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole('dialog', { name: 'com_ui_skill_edit_title' })).toBeInTheDocument();
+    expect(screen.getByLabelText('com_ui_skill_instructions')).toHaveValue('# Notes and more');
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('expands for reading alone when the skill cannot be edited', async () => {
+    mockCanEdit = false;
+    mount('abc');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: 'com_ui_expand_editor',
+        description: 'com_ui_skill_instructions',
+      }),
+    );
+    const expanded = await screen.findByRole('dialog', { name: 'com_ui_skill_instructions' });
+    expect(within(expanded).getByRole('textbox')).toHaveAttribute('readonly');
+    expect(within(expanded).queryByRole('button', { name: 'com_ui_done' })).not.toBeInTheDocument();
+    expect(within(expanded).getByRole('button', { name: 'com_ui_close' })).toBeInTheDocument();
   });
 
   it('shows an open file in the instructions place', () => {
