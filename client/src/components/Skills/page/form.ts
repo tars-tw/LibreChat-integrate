@@ -11,6 +11,7 @@ import { useShareScopes, useLocalize, useSkillPermissions } from '~/hooks';
 import { useSaveShortcut } from '~/components/Workspace/Page/guard';
 import { rebaseForm } from '~/components/Workspace/Page/rebase';
 import { EMPTY_VALUES, toPayload, toValues } from './values';
+import { useFileGuard } from './draft';
 import { skillError } from './errors';
 
 export const SKILL_FORM_ID = 'skill-form';
@@ -40,6 +41,7 @@ export default function useSkillForm({
 
   const isNew = skill == null;
   const readOnly = !isNew && (!permissions.canEdit || !isUserEditableSkillSource(skill.source));
+  const fileGuard = useFileGuard();
   const file = params.get('file');
   const openFile = file != null && file !== 'SKILL.md' && !isNew ? file : null;
 
@@ -143,14 +145,16 @@ export default function useSkillForm({
     afterSave.current = null;
   });
 
+  /** The form goes first: saving a file moves the skill to a new version, which the form's own
+   *  save would then conflict with. */
   const saveThen = (leave: () => void) => {
-    afterSave.current = leave;
+    afterSave.current = () => fileGuard.saveThen(leave);
     formRef.current?.requestSubmit();
   };
 
   useSaveShortcut(formRef, !readOnly);
 
-  const setFile = (path: string | null) =>
+  const showFile = (path: string | null, replace = false) =>
     setParams(
       (prev) => {
         const next = new URLSearchParams(prev);
@@ -161,8 +165,13 @@ export default function useSkillForm({
         }
         return next;
       },
-      { replace: false },
+      { replace },
     );
+  const setFile = (path: string | null) => {
+    if (path !== openFile) {
+      fileGuard.leave(() => showFile(path));
+    }
+  };
 
   let state: SaveState = 'saved';
   if (readOnly) {
@@ -189,10 +198,16 @@ export default function useSkillForm({
      *  lands, so an edit typed meanwhile would be lost. */
     locked: readOnly || (isNew && create.isLoading),
     openFile,
+    /** Opens a file, or the instructions for null, asking first about unsaved edits. */
     setFile,
+    /** Closes a file that is gone, which leaves nothing to ask about or go back to. */
+    closeFile: () => showFile(null, true),
+    fileGuard,
     name,
     values,
     isDirty,
+    /** Whether anything is unsaved, in the form or in the open file. */
+    unsaved: isDirty || fileGuard.dirty,
     saving,
     failed,
     state,
