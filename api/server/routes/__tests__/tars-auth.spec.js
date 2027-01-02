@@ -32,6 +32,8 @@ jest.mock('@librechat/api', () => {
       fields: () => (req, res, next) => next(),
     }),
     createTarsSourcePermit: () => jest.fn(),
+    /** The schematic (EDA) routes read their handlers off this at load. */
+    createTarsEdaHandlers: () => new Proxy({}, { get: () => (req, res) => res.sendStatus(404) }),
     createTarsReplayHandlers: () => ({
       create: (req, res) => res.sendStatus(404),
       describe: (req, res) => res.sendStatus(404),
