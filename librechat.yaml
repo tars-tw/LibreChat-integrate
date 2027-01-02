@@ -139,6 +139,25 @@ endpoints:
       # supports `stream_options.include_usage`, which this re-enables.
       addParams:
         streamUsage: true
+    # DeepSeek's cloud API, on the key in pwc_tars sys_config KEY_DEEPSEEK_API (模型金鑰管理).
+    #   - Keep `name: 'deepseek'` as is (case-sensitive): pwc_tars routes gateway calls here as
+    #     `deepseek/<model>`, and it is the provider id that turns on DeepSeek's
+    #     reasoning_content replay on tool turns.
+    #   - Each model id is the pwc_tars model_profile.name; the chat picker shows only the
+    #     ones pwc_tars lists for the user.
+    #   - tokenConfig: the built-in table gives `deepseek-flash` 128k; pwc_tars records 1M.
+    #     Rates are 0 because pwc_tars meters usage, not LibreChat.
+    - name: 'deepseek'
+      apiKey: '${tars:KEY_DEEPSEEK_API}'
+      baseURL: 'https://api.deepseek.com/v1'
+      models:
+        default: ['deepseek-flash', 'deepseek-v4-pro']
+      tokenConfig:
+        deepseek-flash: { prompt: 0, completion: 0, context: 1048576 }
+        deepseek-v4-pro: { prompt: 0, completion: 0, context: 1048576 }
+      titleConvo: true
+      titleModel: 'current_model'
+      modelDisplayLabel: 'DeepSeek'
     # Azure OpenAI deployments, beside OpenAI itself. Uncomment for a customer that
     # has one. The key is pwc_tars sys_config KEY_AZURE_OPENAI_API (模型金鑰管理 →
     # Azure OpenAI), read live, so native OpenAI keeps KEY_OPEN_AI_API and both work.
@@ -263,6 +282,16 @@ speech:
       segmentSeconds: 600
 
 mcpServers:
+  # A server of your own whose tool takes a file as text: `tarsFileFields` names the fields that
+  # take an attachment of the chat, as tool -> field path -> base64 | data_uri | none (not a file).
+  # Fields the tool's definition already gives away (format: byte, a name with base64) need none.
+  # documents:
+  #   type: streamable-http
+  #   url: https://mcp.example.com/mcp
+  #   tarsFileFields:
+  #     upload_document:
+  #       document.content: base64
+  #
   # Langflow integration — Langflow flows exposed as callable tools (the "Workflow ·" agents).
   # This entry is a template: at config load LibreChat replaces it with one server per Langflow
   # project holding a published flow (`workflow_<first 8 hex of the project id>`, titled after the
@@ -303,6 +332,41 @@ mcpServers:
 # pwc_tars personal memory (Memory Assist). Every field is optional and defaults to the
 # value shown. Do not also configure the native `memory:` block.
 tars:
+  # 情境設計師 (chat tools menu): interviews the user, probes their knowledge bases, proposes a
+  # saved agent, builds it once the user confirms and runs their test questions against it. A
+  # verification runs one agent turn per test case, without memory or mirror, billed to the user.
+  scenarioDesigner:
+    enabled: true
+    # maxTestCases: 6          # test cases per scenario
+    # maxProbes: 8             # probes per probe call
+    # caseTimeoutMs: 120000    # one test case, then it is stopped and reported as a timeout
+    # maxRevisions: 3          # revisions of one scenario after a failed verification
+    # proposalTtlMs: 3600000   # how long a proposal waits for the user's confirmation
+    # componentsTtlMs: 600000  # how long the Workflow component list read from Langflow is reused
+    # Model parameters every agent the designer builds starts with. Verification runs the built
+    # agent as saved, so this is also what a verification costs. Remove it to leave the provider's
+    # defaults (a Gemini agent then thinks before it answers, which is billed as output).
+    agentModelParameters:
+      thinkingLevel: minimal
+    # Lets the designer build Workflow flows for the user and bind them to the agent, through
+    # Langflow's /api/v1/tars/builder routes (TARS_LANGFLOW_SSO_SECRET signs the calls). Turn it on
+    # only against a Langflow that has those routes: the capability notes then also say that a
+    # scheduled flow reads data as its owner, which is true of that Langflow and not of older ones.
+    # Off, a scenario that needs a flow is reported as something to set up by hand.
+    flows:
+      enabled: true
+      # max: 2                     # flows one scenario may carry
+      # requestTimeoutMs: 60000    # one call to Langflow
+      # registerTimeoutMs: 75000   # wait for a published flow to show up as a tool here
+    # Capability notes of this deployment, on top of the ones the release ships
+    # (packages/api/src/tars/designer/notes.ts). One with a shipped note's id replaces it. Only an
+    # `unsupported` note lets the designer tell a user the platform lacks a feature; what no note
+    # and no catalog entry settles is reported as 需工程師確認.
+    # notes:
+    #   - id: site-outlook            # lowercase letters, digits and dashes
+    #     kind: unsupported           # supported | manual | limit | unsupported
+    #     statement: '這個部署沒有接 Microsoft 365，無法寄送 Outlook 郵件。'
+    #     action: '要寄信請由管理員另外接入郵件系統的 MCP 伺服器。'
   # PDFs parsed for a model that takes documents as text (vLLM) are read by pwc_tars's
   # knowledge-base reader: text layer and tables as a knowledge base reads them, figures and
   # scanned pages by a vision model through the gateway. pwc_tars down or slow → the PDF's text
@@ -324,6 +388,22 @@ tars:
   #     allowedAddresses: ['10.0.0.5:443']       # host:port on a private network links may reach
   #     allowedDomains: []                       # empty = every host; list hosts to narrow it
   #     maxLinks: 5                              # links fetched per tool result (1-20)
+  # An MCP tool with a file field can send a file the user attached to the conversation (never a
+  # file the AI made, nor one from another chat). On by default; pwc_tars must be the version that
+  # knows file fields. Which fields of an external server take a file is set on the MCP page, in
+  # the server's tool list; for a server in this file, with `tarsFileFields` (see mcpServers).
+  # The receiving server has a limit of its own: one built with the Python MCP SDK takes files of
+  # about 3MB until its `max_request_body_size` is raised.
+  # mcpFileInputs:
+  #   enabled: true            # false refuses calls that name a file
+  #   maxBytes: 104857600      # largest file sent to a tool (100MB, also the most allowed)
+  #   maxTotalBytes: 104857600 # one call's files together (100MB, at most 300MB)
+  #   maxFiles: 10             # files one call may send (1-50)
+  # A file that could not be uploaded is named to the model with the user's next message, so its
+  # reply can say why the file is missing. The notice on the page is shown either way.
+  # failedUploads:
+  #   enabled: true            # false leaves it to the notice on the page
+  #   maxFiles: 10             # files named to the model (1-50)
   # 「重現這則訊息」 in 訊息稽核 is shown by default. Uncomment both lines and restart to hide it.
   # messageReplay:
   #   enabled: false

@@ -7,6 +7,7 @@ import type { AddressInfo } from 'net';
 import type { TarsDownloadableFile } from './route';
 import {
   sendTarsFileStream,
+  tarsMcpFileMaxBytes,
   createTarsFileHandler,
   tarsWorkflowServeOptions,
   tarsAttachmentDisposition,
@@ -285,6 +286,47 @@ describe('createTarsFileHandler', () => {
   it('is absent when TARS is not configured', async () => {
     delete process.env.TARS_AUTH_URL;
     expect((await request(app).get(pathFor('sheet-1'))).status).toBe(404);
+  });
+});
+
+describe("an MCP tool's file field", () => {
+  const mcpPathFor = (fileId: string) =>
+    signTarsFileRefs([{ id: fileId, filename: 'x' }], 'user-1', 'mcp')[0].path;
+  const files: Record<string, TarsDownloadableFile> = {
+    's4p-1': { file_id: 's4p-1', filename: 'cable.s4p', bytes: 100 },
+    'big-1': { file_id: 'big-1', filename: 'big.pdf', bytes: 101 },
+    'text-1': { file_id: 'text-1', filename: 'old.pdf', bytes: 10, source: 'text' },
+  };
+  const mcpApp = express();
+  mcpApp.get(
+    '/api/tars/files/:fileId',
+    createTarsFileHandler({
+      findFile: async (fileId) => files[fileId] ?? null,
+      openStream,
+      mcpMaxBytes: () => 100,
+    }),
+  );
+
+  it('takes any type up to the configured size', async () => {
+    expect((await request(mcpApp).get(mcpPathFor('s4p-1'))).status).toBe(200);
+    expect((await request(mcpApp).get(mcpPathFor('big-1'))).status).toBe(413);
+  });
+
+  it('refuses an old upload whose original was never stored', async () => {
+    expect((await request(mcpApp).get(mcpPathFor('text-1'))).status).toBe(404);
+    expect(openStream).not.toHaveBeenCalled();
+  });
+
+  it('keeps its reference apart from the spreadsheet and workflow ones', async () => {
+    const path = mcpPathFor('s4p-1');
+
+    expect((await request(mcpApp).get(path.replace('&s=mcp', ''))).status).toBe(403);
+    expect((await request(mcpApp).get(path.replace('&s=mcp', '&s=workflow'))).status).toBe(403);
+  });
+
+  it('reads the limit from tars.mcpFileInputs, 100MB by default', () => {
+    expect(tarsMcpFileMaxBytes(undefined)).toBe(100 * 1024 * 1024);
+    expect(tarsMcpFileMaxBytes({ maxBytes: 5 })).toBe(5);
   });
 });
 

@@ -190,6 +190,9 @@ export function ModelSelectorContent({
     >
       <Menu
         className="justify-start"
+        /** TARS: below the header button; the default side covers the sidebar next to it. */
+        placement={field ? undefined : 'bottom-start'}
+        overlap={field != null}
         popoverClassName={field?.popoverClassName}
         onOpenChange={activateSelectorCatalogs}
         values={selectedValues}

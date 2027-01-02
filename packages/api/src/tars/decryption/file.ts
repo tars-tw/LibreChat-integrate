@@ -74,13 +74,13 @@ export async function decryptTarsBufferIfNeeded(
  * turn runs for, before their text is read or they are saved. Plaintext comes back unchanged.
  */
 export function createTarsMCPFileDecryptor(
-  ctx: Omit<DecryptContext, 'filename' | 'sourceChannel'>,
+  ctx: Omit<DecryptContext, 'filename' | 'sourceChannel'> & { sourceChannel?: string },
 ): (buffer: Buffer, filename: string) => Promise<Buffer> {
   return async (buffer, filename) => {
     const result = await decryptTarsBufferIfNeeded(buffer, {
       ...ctx,
       filename,
-      sourceChannel: 'librechat_mcp_output',
+      sourceChannel: ctx.sourceChannel ?? 'librechat_mcp_output',
     });
     return result.buffer;
   };

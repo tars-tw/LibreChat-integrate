@@ -22,7 +22,7 @@ import type {
   CodeWorkspaceOperation,
   CodeWorkspaceSelection,
 } from './code/workspace';
-import type { TTarsRagSelection, TTarsReplayMemory } from './types/tars';
+import type { TTarsFailedUpload, TTarsRagSelection, TTarsReplayMemory } from './types/tars';
 import type { BalanceRefillMode, RefillIntervalUnit } from './balance';
 import type { StatefulCodeEnvironment } from './stateful-code';
 import type { A2AAgentOption, Agent } from './types/agents';
@@ -139,6 +139,8 @@ export type TEphemeralAgent = {
   chart_agent?: boolean;
   /** pwc_tars file generation (產生檔案). */
   file_agent?: boolean;
+  /** 情境設計師: equips the tools that design, build and verify a saved agent. */
+  scenario_designer?: boolean;
   /** pwc_tars plugin tools (`tars_tool_sdk`) switched on for this chat, by plugin name. */
   tars_plugins?: string[];
   /** A saved agent's 知識庫檢索 narrowed for this chat; absent = every pick. */
@@ -193,6 +195,8 @@ export type TPayload = Partial<TMessage> &
      * before the LLM turn runs.
      */
     manualSkills?: string[];
+    /** Files the composer could not upload since the last message; see `addTarsFailedUploadsContext`. */
+    tarsFailedUploads?: TTarsFailedUpload[];
     /** Conversation-scoped preference for code tool approval behavior. */
     codeApprovalMode?: CodeApprovalMode;
     /** Immutable conversation choice for attached code execution. */
@@ -278,6 +282,8 @@ export type TSubmission = {
   addedConvo?: TConversation;
   /** Skills the user invoked via the `$` popover for this submission. */
   manualSkills?: string[];
+  /** Files the composer could not upload since the last message. */
+  tarsFailedUploads?: TTarsFailedUpload[];
   /** Conversation-scoped preference for code tool approval behavior. */
   codeApprovalMode?: CodeApprovalMode;
   /** Immutable conversation choice for attached code execution. */

@@ -11,6 +11,7 @@ import {
   ContentTypes,
   isTarsPluginToolName,
   isTarsBuiltinToolName,
+  isTarsDesignerToolName,
   isTarsCapabilityToolName,
 } from 'librechat-data-provider';
 import type {
@@ -27,6 +28,7 @@ import { useChatApprovalHost } from './ApprovalContext';
 import { setAppApprovalHooks } from './Parts/slots';
 import TarsPluginAnswer from './TarsPluginAnswer';
 import TarsCapabilityCall from './TarsTrace';
+import TarsDesignerCall from './TarsDesignerCall';
 import TarsToolCall from './TarsToolCall';
 import SourcedText from './SourcedText';
 import './toolCallSlots';
@@ -53,6 +55,18 @@ const renderDefaultTool: ToolRenderer = (props) => {
     </>
   );
 };
+
+const renderTarsDesigner: ToolRenderer = ({ toolCall, toolCallId, attachments, isSubmitting }) => (
+  <TarsDesignerCall
+    name={toolCall.name}
+    toolCallId={toolCallId}
+    attachments={attachments}
+    initialProgress={toolCall.progress ?? 0.1}
+    isSubmitting={isSubmitting}
+    runStepStatus={toolCall.runStepStatus}
+    runStepDurationMs={toolCall.runStepDurationMs}
+  />
+);
 
 const renderTarsBuiltin: ToolRenderer = ({
   toolCall,
@@ -112,6 +126,9 @@ const matchTool = (toolCall: AgentToolCall): ToolRenderer | undefined => {
   }
   if (isTarsBuiltinToolName(toolCall.name)) {
     return renderTarsBuiltin;
+  }
+  if (isTarsDesignerToolName(toolCall.name)) {
+    return renderTarsDesigner;
   }
   if (isTarsCapabilityToolName(toolCall.name)) {
     return renderTarsCapability;

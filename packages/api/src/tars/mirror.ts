@@ -58,7 +58,7 @@ export interface TarsMessageInput extends Partial<TarsTurnFields> {
 
 /** What LibreChat knows about a finished, stopped or failed turn. */
 export interface TarsTurnSource {
-  response?: Partial<Pick<TMessage, 'text' | 'content'>> | null;
+  response?: Partial<Pick<TMessage, 'text' | 'content' | 'parentMessageId'>> | null;
   files?: Partial<Pick<TFile, 'file_id' | 'filename' | 'type'>>[] | null;
   usage?: UsageMetadata[] | null;
   unfinished?: boolean;

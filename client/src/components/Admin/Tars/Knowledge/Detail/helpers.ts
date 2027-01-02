@@ -136,8 +136,61 @@ export const fileSystemStatusMeta = (
   return enabledStatusMeta(link.status);
 };
 
-/** What pwc_tars converts on the way in; every other file keeps its name. */
-const CONVERTED_EXTENSIONS: Record<string, string> = { doc: 'docx', ppt: 'pdf', pptx: 'pdf' };
+/**
+ * What may be uploaded into a knowledge base: pwc_tars' `SysConst.ALLOWED_EXTENSIONS`
+ * plus `markdown`, sent as `md` ({@link documentUploadForm}). pwc_tars drops any other
+ * file and still answers as if it had taken it, so the forms hold those back.
+ */
+const UPLOAD_EXTENSIONS = [
+  'pdf',
+  'doc',
+  'docx',
+  'ppt',
+  'pptx',
+  'rtf',
+  'xls',
+  'xlsx',
+  'csv',
+  'txt',
+  'md',
+  'markdown',
+  'mdx',
+  'json',
+  'xml',
+  'html',
+  'htm',
+  'mp3',
+  'wav',
+  'm4a',
+  'webm',
+  'aac',
+  'mp4',
+];
+
+/** For a file input's `accept`. It only narrows the picker; {@link unsupportedFiles} decides. */
+export const UPLOAD_ACCEPT = UPLOAD_EXTENSIONS.map((extension) => `.${extension}`).join(',');
+
+export const UPLOAD_TYPES_LABEL = UPLOAD_EXTENSIONS.join(', ');
+
+const extensionOf = (name: string): string =>
+  name.includes('.') ? name.slice(name.lastIndexOf('.') + 1).toLowerCase() : '';
+
+/** The names among `files` of a type that cannot be uploaded, each once. */
+export const unsupportedFiles = (files: string[]): string[] => [
+  ...new Set(files.filter((name) => !UPLOAD_EXTENSIONS.includes(extensionOf(name)))),
+];
+
+/** pwc_tars takes Markdown as `.md` only, so a `.markdown` file goes up under that name. */
+const sentFileName = (name: string): string =>
+  extensionOf(name) === 'markdown' ? `${name.slice(0, name.lastIndexOf('.'))}.md` : name;
+
+/** What a file becomes on the way in; every other file keeps its name. */
+const CONVERTED_EXTENSIONS: Record<string, string> = {
+  doc: 'docx',
+  ppt: 'pdf',
+  pptx: 'pdf',
+  markdown: 'md',
+};
 
 /** The name pwc_tars stores a file under, given its name or its path on the file server. */
 export const storedFileName = (file: string): string => {
@@ -186,6 +239,54 @@ export const clashingUploads = (files: string[]): string[][] => {
     byStoredName.set(stored, [...(byStoredName.get(stored) ?? []), file]);
   });
   return [...byStoredName.values()].filter((group) => group.length > 1);
+};
+
+/** What a file is uploaded with unless the uploader changes it. */
+export const UPLOAD_DEFAULTS = { chunkSize: 300, overlap: 50, processImages: true } as const;
+
+export interface UploadEntry {
+  file: File;
+  chunkSize: number;
+  overlap: number;
+}
+
+export const uploadEntryOf = (file: File): UploadEntry => ({
+  file,
+  chunkSize: UPLOAD_DEFAULTS.chunkSize,
+  overlap: UPLOAD_DEFAULTS.overlap,
+});
+
+/** The multipart form a knowledge base's document upload takes. */
+export const documentUploadForm = (
+  entries: UploadEntry[],
+  {
+    processImages = UPLOAD_DEFAULTS.processImages,
+    levelId,
+    tags,
+  }: { processImages?: boolean; levelId?: string | null; tags?: string } = {},
+): FormData => {
+  const data = new FormData();
+  entries.forEach(({ file }) => data.append('files', file, sentFileName(file.name)));
+  data.append('processImages', String(processImages));
+  if (levelId != null) {
+    data.append('dataSecurityLevelId', levelId);
+  }
+  if (tags) {
+    data.append('tags', tags);
+  }
+  /** pwc_tars converts a file first, then looks its settings up by the name it is stored under. */
+  data.append(
+    'fileSettings',
+    JSON.stringify(
+      Object.fromEntries(
+        entries.map(({ file, chunkSize, overlap }) => [
+          storedFileName(file.name),
+          { chunkSize, overlap },
+        ]),
+      ),
+    ),
+  );
+  return data;
 };
 
 /** Matches the name filter on every tab: case-insensitive, name only. */

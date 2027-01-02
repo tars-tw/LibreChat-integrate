@@ -5927,6 +5927,8 @@ export type TStartupConfig = {
   tarsMemoryEnabled?: boolean;
   /** Whether the message audit offers to replay a message (`tars.messageReplay.enabled`) */
   tarsMessageReplayEnabled?: boolean;
+  /** Whether the chat offers 情境設計師 (`tars.scenarioDesigner.enabled`) */
+  tarsScenarioDesignerEnabled?: boolean;
   /** How often an open memory panel re-reads the list, in ms; `0` turns it off */
   tarsMemoryRefreshMs?: number;
   /** Whether pwc_tars's schematic (EDA) screens serve this deployment */
@@ -9143,6 +9145,7 @@ export enum LocalStorageKeys {
   LAST_RAG_AGENT_TOGGLE_ = 'LAST_RAG_AGENT_TOGGLE_',
   LAST_CHART_AGENT_TOGGLE_ = 'LAST_CHART_AGENT_TOGGLE_',
   LAST_FILE_AGENT_TOGGLE_ = 'LAST_FILE_AGENT_TOGGLE_',
+  LAST_SCENARIO_DESIGNER_TOGGLE_ = 'LAST_SCENARIO_DESIGNER_TOGGLE_',
   /** Last selected pwc_tars plugin tools per conversation ID */
   LAST_TARS_PLUGINS_ = 'LAST_TARS_PLUGINS_',
   /** Pinned pwc_tars plugin tools (shared across conversations) */

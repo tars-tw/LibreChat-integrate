@@ -19,6 +19,7 @@ import type { DownloadValue } from './Download';
 import type { PrincipalLists } from './helpers';
 import {
   useTarsModelOptionsQuery,
+  useUploadTarsSeedFileMutation,
   useUpdateTarsKnowledgeBaseMutation,
   useUploadTarsKnowledgeBaseMutation,
   useTarsKnowledgeBaseChatAssigneesQuery,
@@ -34,10 +35,18 @@ import {
   toPrincipals,
   relayedError,
   withAssigned,
+  relayedStatus,
   userPickerOptions,
   groupPickerOptions,
   DEFAULT_MAX_RETRIEVE,
 } from './helpers';
+import {
+  UPLOAD_ACCEPT,
+  uploadEntryOf,
+  unsupportedFiles,
+  UPLOAD_TYPES_LABEL,
+  documentUploadForm,
+} from './Detail/helpers';
 import {
   downloadValueOf,
   downloadPrincipalsOf,
@@ -86,8 +95,10 @@ const emptyForm: FormState = {
  * Create or edit a knowledge base.
  *
  * Creating goes through pwc_tars' multipart `create_knowledge_base_with_file`
- * even with no file attached: that is the only endpoint that also writes the
- * `sys_rag_model` row a base needs before it can answer anything.
+ * because that is the only endpoint that also writes the `sys_rag_model` row a
+ * base needs before it can answer anything. The seed file is not sent with it:
+ * that endpoint indexes only plain text. It is uploaded once the base exists,
+ * the way the documents tab uploads, and pwc_tars processes it in the background.
  *
  * Editing is a different, narrower endpoint, so the model pickers are shown
  * only when creating — an existing base rebinds its models from the batch
@@ -259,6 +270,7 @@ export default function KnowledgeModal({
     setForm((prev) => ({ ...prev, [key]: value }));
 
   const uploadMutation = useUploadTarsKnowledgeBaseMutation();
+  const seedMutation = useUploadTarsSeedFileMutation();
   const updateMutation = useUpdateTarsKnowledgeBaseMutation();
   const chatMutation = useSaveTarsKnowledgeBaseChatPermissionsMutation();
   const downloadMutation = useSaveTarsKnowledgeBaseDownloadPermissionsMutation();
@@ -270,14 +282,17 @@ export default function KnowledgeModal({
     !Number.isInteger(retrieveCount) ||
     retrieveCount < RETRIEVE_MIN ||
     retrieveCount > RETRIEVE_MAX;
+  const fileUnsupported = file != null && unsupportedFiles([file.name]).length > 0;
   const isSaving =
     uploadMutation.isLoading ||
+    seedMutation.isLoading ||
     updateMutation.isLoading ||
     chatMutation.isLoading ||
     downloadMutation.isLoading;
   const canSave =
     !nameInvalid &&
     !retrieveInvalid &&
+    !fileUnsupported &&
     (isEdit || form.llmModel !== '') &&
     chatStatus !== 'loading' &&
     downloadStatus !== 'loading' &&
@@ -334,6 +349,41 @@ export default function KnowledgeModal({
     }
   };
 
+  /** Uploads the seed file; on failure says so, since the knowledge base itself was created. */
+  const uploadSeedFile = async (knowledgeBaseId: string, seed: File): Promise<boolean> => {
+    let reason: string | undefined;
+    try {
+      const result = await seedMutation.mutateAsync({
+        knowledgeBaseId,
+        data: documentUploadForm([uploadEntryOf(seed)], { tags: form.tags }),
+      });
+      const taken = result.uploaded_files_info;
+      /** pwc_tars skips a type it cannot read and still answers 200, naming no file. */
+      if (!Array.isArray(taken) || taken.length > 0) {
+        return true;
+      }
+      reason = localize('com_error_files_unsupported_type', { 0: seed.name });
+    } catch (error) {
+      /** A 500 carries only the route's English fallback. */
+      reason = relayedStatus(error) === 500 ? undefined : relayedError(error);
+    }
+    showToast({
+      message: localize('com_ui_tars_kb_seed_file_failed', {
+        0: reason ?? localize('com_ui_tars_admin_error'),
+      }),
+      status: 'error',
+    });
+    return false;
+  };
+
+  const saveNewPermissions = async (knowledgeBaseId: string): Promise<boolean> => {
+    if (listSize(chat) > 0 && !(await saveChat(knowledgeBaseId))) {
+      return false;
+    }
+    const inherits = download.mode == null || download.mode === 'inherit';
+    return inherits || saveDownload(knowledgeBaseId);
+  };
+
   const submitEdit = async (id: string) => {
     try {
       await updateMutation.mutateAsync({
@@ -385,9 +435,6 @@ export default function KnowledgeModal({
     data.append('maxRetrieveCount', String(retrieveCount));
     data.append('allowedUserIds', JSON.stringify(manage.users));
     data.append('allowedUserGroupIds', JSON.stringify(manage.groups));
-    if (file != null) {
-      data.append('file', file);
-    }
     let created: Record<string, unknown>;
     try {
       created = await uploadMutation.mutateAsync(data);
@@ -396,18 +443,19 @@ export default function KnowledgeModal({
       return;
     }
     const createdId = created?.knowledge_base_id;
-    /** The base exists either way, so the dialog closes; both can be set again by editing it. */
-    if (chat.users.length + chat.groups.length > 0) {
-      if (typeof createdId !== 'string' || !(await saveChat(createdId))) {
-        onClose();
-        return;
-      }
+    if (typeof createdId !== 'string') {
+      onClose();
+      return;
     }
-    if (download.mode != null && download.mode !== 'inherit') {
-      if (typeof createdId !== 'string' || !(await saveDownload(createdId))) {
-        onClose();
-        return;
-      }
+    /**
+     * The base exists either way, so the dialog closes: the permissions can be set again by
+     * editing it, and the file uploaded again from inside it. Neither failure skips the other.
+     */
+    const permissionsSaved = await saveNewPermissions(createdId);
+    const seeded = file == null || (await uploadSeedFile(createdId, file));
+    if (!permissionsSaved || !seeded) {
+      onClose();
+      return;
     }
     saved();
   };
@@ -572,8 +620,19 @@ export default function KnowledgeModal({
                     <Input
                       id="tars-kb-file"
                       type="file"
+                      accept={UPLOAD_ACCEPT}
+                      aria-invalid={fileUnsupported}
+                      aria-describedby="tars-kb-file-types"
                       onChange={(event) => setFile(event.target.files?.[0] ?? null)}
                     />
+                    {file != null && fileUnsupported && (
+                      <p role="alert" className="text-status-error-strong text-xs break-all">
+                        {localize('com_error_files_unsupported_type', { 0: file.name })}
+                      </p>
+                    )}
+                    <p id="tars-kb-file-types" className="text-text-secondary text-xs">
+                      {localize('com_ui_tars_kb_upload_types', { 0: UPLOAD_TYPES_LABEL })}
+                    </p>
                   </div>
                 </div>
               </>

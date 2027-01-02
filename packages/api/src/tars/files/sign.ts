@@ -6,12 +6,13 @@ export const TARS_FILE_ROUTE = '/api/tars/files';
 /**
  * What a signed reference may fetch: `data` is pwc_tars's spreadsheet tools,
  * `workflow` the attachments a Langflow flow reads, `plugin` the documents a
- * pwc_tars plugin tool asked for (`wants_file_attachment`). The scope is part
- * of the signature, so a spreadsheet reference can never be replayed for a PDF.
+ * pwc_tars plugin tool asked for (`wants_file_attachment`), `mcp` the attachment
+ * an OpenAPI / custom API tool's file field names. The scope is part of the
+ * signature, so a spreadsheet reference can never be replayed for a PDF.
  */
-export type TarsFileScope = 'data' | 'workflow' | 'plugin';
+export type TarsFileScope = 'data' | 'workflow' | 'plugin' | 'mcp';
 
-const SCOPES: readonly TarsFileScope[] = ['data', 'workflow', 'plugin'];
+const SCOPES: readonly TarsFileScope[] = ['data', 'workflow', 'plugin', 'mcp'];
 
 /** The scope a reference's `s` parameter names; null for one this route does not serve. */
 export function toTarsFileScope(value: string): TarsFileScope | null {
@@ -21,10 +22,15 @@ export function toTarsFileScope(value: string): TarsFileScope | null {
   return SCOPES.find((scope) => scope === value) ?? null;
 }
 
-const SIGNATURE_CONTEXTS: Record<TarsFileScope, string> = {
+/** `mcp_grant` signs what travels in a tool call's arguments; it never opens the download route. */
+type SignatureContext = TarsFileScope | 'mcp_grant';
+
+const SIGNATURE_CONTEXTS: Record<SignatureContext, string> = {
   data: 'librechat-tars-data-file',
   workflow: 'librechat-tars-workflow-file',
   plugin: 'librechat-tars-plugin-file',
+  mcp: 'librechat-tars-mcp-file',
+  mcp_grant: 'librechat-tars-mcp-grant',
 };
 /**
  * pwc_tars fetches a file while it binds the tool call, seconds after the
@@ -155,17 +161,19 @@ export function isServableInScope(
   filename: string | null | undefined,
   options?: WorkflowAttachmentOptions,
 ): boolean {
-  if (scope === 'workflow') {
-    return isWorkflowAttachment(filename, options);
+  if (scope === 'mcp') {
+    return true;
   }
   if (scope === 'plugin') {
     return isPluginAttachment(filename);
   }
-  return isTarsSpreadsheet(filename);
+  return scope === 'workflow'
+    ? isWorkflowAttachment(filename, options)
+    : isTarsSpreadsheet(filename);
 }
 
 function sign(
-  scope: TarsFileScope,
+  context: SignatureContext,
   fileId: string,
   userId: string,
   expires: number,
@@ -175,7 +183,7 @@ function sign(
     return null;
   }
   return createHmac('sha256', secret)
-    .update(`${SIGNATURE_CONTEXTS[scope]}:${fileId}:${userId}:${expires}`)
+    .update(`${SIGNATURE_CONTEXTS[context]}:${fileId}:${userId}:${expires}`)
     .digest('base64url');
 }
 
@@ -243,21 +251,57 @@ export function toTarsPluginFileRefsContext(
   return refs.length ? JSON.stringify(refs) : '';
 }
 
-export function verifyTarsFileSignature(
-  { scope = 'data', fileId, userId, expires, signature }: TarsFileSignature,
+/** When a signature stops being valid, and the signature itself. */
+export interface TarsFileGrant {
+  expires: number;
+  signature: string;
+}
+
+/**
+ * Permission for the pwc_tars MCP gateway to hand out this file, or null when `JWT_SECRET` is
+ * unset. It names the file in a tool call's arguments, which only the gateway can turn into a
+ * download reference, so an MCP server that is not the gateway gains nothing from it.
+ */
+export function signTarsFileGrant(
+  fileId: string,
+  userId: string,
   now: number = Date.now(),
+): TarsFileGrant | null {
+  const expires = Math.floor(now / 1000) + REF_TTL_SECONDS;
+  const signature = sign('mcp_grant', fileId, userId, expires);
+  return signature ? { expires, signature } : null;
+}
+
+function verify(
+  context: SignatureContext,
+  { fileId, userId, expires, signature }: Omit<TarsFileSignature, 'scope'>,
+  now: number,
 ): boolean {
   if (!fileId || !userId || !Number.isSafeInteger(expires) || expires * 1000 < now) {
     return false;
   }
-  if (!SCOPES.includes(scope)) {
-    return false;
-  }
-  const expected = sign(scope, fileId, userId, expires);
+  const expected = sign(context, fileId, userId, expires);
   if (!expected || !signature) {
     return false;
   }
   const given = Buffer.from(signature);
   const wanted = Buffer.from(expected);
   return given.length === wanted.length && timingSafeEqual(given, wanted);
+}
+
+export function verifyTarsFileGrant(
+  grant: Omit<TarsFileSignature, 'scope'>,
+  now: number = Date.now(),
+): boolean {
+  return verify('mcp_grant', grant, now);
+}
+
+export function verifyTarsFileSignature(
+  { scope = 'data', ...signature }: TarsFileSignature,
+  now: number = Date.now(),
+): boolean {
+  if (!SCOPES.includes(scope)) {
+    return false;
+  }
+  return verify(scope, signature, now);
 }

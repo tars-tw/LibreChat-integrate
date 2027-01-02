@@ -15,8 +15,8 @@ import {
   useSaveTarsSyncScheduleMutation,
   useDeleteTarsSyncScheduleMutation,
 } from '~/data-provider';
+import { FREQUENCY_UNITS, FREQUENCY_UNIT_LABELS, toScheduleInputValue } from '../helpers';
 import useTarsDropdownSearch from '~/hooks/Tars/useTarsDropdownSearch';
-import { FREQUENCY_UNITS, toScheduleInputValue } from '../helpers';
 import { useLocalize } from '~/hooks';
 
 const errorMessage = (error: unknown): string | undefined =>
@@ -94,7 +94,7 @@ export default function SyncScheduleModal({
 
   const unitOptions = FREQUENCY_UNITS.map((value) => ({
     value,
-    label: localize(`com_ui_tars_sso_unit_${value}`),
+    label: localize(FREQUENCY_UNIT_LABELS[value]),
   }));
 
   return (

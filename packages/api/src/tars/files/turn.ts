@@ -24,8 +24,18 @@ export interface TarsStoredFile {
   file_id: string;
   filename?: string;
   type?: string;
+  /** Stored size. */
+  bytes?: number;
   llmDeliveryPath?: string;
   text?: string;
+}
+
+/** An attachment of the turn. */
+export interface TarsAttachment extends TarsDataFile {
+  /** An image's stored type: LibreChat converts images on upload but keeps the original name. */
+  imageType?: string;
+  /** Stored size, for holding a call to what it may send before anything is read. */
+  bytes?: number;
 }
 
 /** The spreadsheets and text attachments in reach of this turn. */
@@ -40,7 +50,7 @@ export interface TarsTurnFiles {
   /** Attachments kept out of the prompt (`llmDeliveryPath: none` or unset), read by tools if at all. */
   otherFiles: TarsDataFile[];
   /** Every attachment above, the message being answered first, then up the thread. */
-  attachments: TarsDataFile[];
+  attachments: TarsAttachment[];
   /** The ids among `attachments` that came with the message being answered. */
   requestFileIds: string[];
   /**
@@ -146,17 +156,22 @@ export async function resolveTarsTurnFiles(source: TarsTurnFilesSource): Promise
   const providerFiles: TarsDataFile[] = [];
   const imageFiles: TarsDataFile[] = [];
   const otherFiles: TarsDataFile[] = [];
-  const attachments: TarsDataFile[] = [];
+  const attachments: TarsAttachment[] = [];
   for (const fileId of fileIds) {
     const file = byId.get(fileId);
     if (!file) {
       continue;
     }
     const ref = { id: file.file_id, filename: file.filename ?? file.file_id };
-    attachments.push(ref);
+    const imageType = file.type?.startsWith('image/') ? file.type : undefined;
+    attachments.push({
+      ...ref,
+      ...(imageType && { imageType }),
+      ...(file.bytes != null && { bytes: file.bytes }),
+    });
     if (isTarsSpreadsheet(file.filename)) {
       dataFiles.push(ref);
-    } else if (typeof file.type === 'string' && file.type.startsWith('image/')) {
+    } else if (imageType) {
       imageFiles.push(ref);
     } else if (file.llmDeliveryPath === 'text') {
       textFiles.push(ref);

@@ -294,7 +294,13 @@ export default function GenericGrantAccessDialog({
       setHasChanges(false);
     } catch (error) {
       console.error('Error updating permissions:', error);
-      setShareBlocks(mcpShareBlocks(error));
+      const blocks = mcpShareBlocks(error);
+      setShareBlocks(blocks);
+      if (blocks.length > 0) {
+        /** Picks still in the picker join the list, where the refused ones can be taken off. */
+        setAllShares((prev) => [...prev, ...dedupeNewShares(prev, pendingToAdd)]);
+        setHasChanges(true);
+      }
       showToast({
         message: localize(permissionErrorKey(error)),
         status: 'error',
@@ -346,6 +352,24 @@ export default function GenericGrantAccessDialog({
   const visibleShareBlocks = shareBlocks.filter((block) =>
     sharesToSave.some((share) => share.idOnTheSource === block.idOnTheSource),
   );
+
+  /** Drops the refused people who were being added; one already shared with keeps their saved access. */
+  const handleRemoveBlocked = () => {
+    const blocked = new Set(
+      visibleShareBlocks.map((block) => `${block.principal_type}:${block.idOnTheSource}`),
+    );
+    const savedShares = new Map(currentShares.map((share) => [principalKey(share), share]));
+    setAllShares((prev) =>
+      prev.flatMap((share) => {
+        if (!blocked.has(`${share.type}:${share.idOnTheSource}`)) {
+          return [share];
+        }
+        const saved = savedShares.get(principalKey(share));
+        return saved ? [{ ...saved, isExisting: true }] : [];
+      }),
+    );
+    setShareBlocks([]);
+  };
 
   // On permissions load failure, keep a compact trigger-sized button so the layout holds,
   // surfacing the error (and a retry on click) through a tooltip.
@@ -504,6 +528,7 @@ export default function GenericGrantAccessDialog({
                       <DirectoryPeoplePicker
                         onAddPeople={handleAddFromSearch}
                         onPendingChange={setPendingShares}
+                        allowSelectAllUsers={resourceType === ResourceType.AGENT}
                         excludeIds={allShares.map((s) => s.idOnTheSource)}
                       />
                     )}
@@ -524,7 +549,7 @@ export default function GenericGrantAccessDialog({
                     )}
 
                     {visibleShareBlocks.length > 0 && (
-                      <McpShareBlocks blocks={visibleShareBlocks} />
+                      <McpShareBlocks blocks={visibleShareBlocks} onRemove={handleRemoveBlocked} />
                     )}
 
                     {allShares.length === 0 ? (

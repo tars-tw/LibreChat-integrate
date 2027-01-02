@@ -1,7 +1,10 @@
 import { logger } from '@librechat/data-schemas';
 import { TARS_MCP_LEGACY_SERVER_NAME } from 'librechat-data-provider';
 import type { TarsFetchOptions } from '~/tars/client';
+import type { TarsToolFileFields } from './fields';
+import type { TarsMcpFileRef } from './files';
 import { gatewayNameFor, derivedTarsMcpEntryName, fitToolName } from './names';
+import { describeExternalFileFields, describeTarsFileFields } from './fields';
 import { tarsFetch } from '~/tars/client';
 
 /**
@@ -43,6 +46,11 @@ export interface TarsAvailableToolRow {
   tool_name: string;
   description?: string | null;
   input_schema?: Record<string, unknown> | null;
+  /**
+   * `external` tools only: the file fields an admin set. A pwc_tars that cannot send files to
+   * these servers yet leaves it out.
+   */
+  file_fields?: TarsToolFileFields | null;
 }
 
 /** One gateway tool: MCP-facing name plus the pwc_tars coordinates to execute it. */
@@ -52,6 +60,7 @@ export interface TarsMcpToolEntry {
   inputSchema: Record<string, unknown>;
   serverId: string;
   serverName: string;
+  serverType: string;
   toolName: string;
 }
 
@@ -195,13 +204,23 @@ function toInputSchema(
   return { type: 'object', properties: {} };
 }
 
+/** The schema a caller reads, with the fields that take one of its attachments described. */
+function describedSchema({ server_type, input_schema, file_fields }: TarsAvailableToolRow) {
+  const schema = toInputSchema(input_schema);
+  if (server_type !== 'external') {
+    return describeTarsFileFields(schema);
+  }
+  return file_fields ? describeExternalFileFields(schema, file_fields) : schema;
+}
+
 function toToolEntry(name: string, row: TarsAvailableToolRow): TarsMcpToolEntry {
   return {
     name,
     description: row.description || '',
-    inputSchema: toInputSchema(row.input_schema),
+    inputSchema: describedSchema(row),
     serverId: row.server_id,
     serverName: row.server_name,
+    serverType: row.server_type,
     toolName: row.tool_name,
   };
 }
@@ -335,6 +354,7 @@ export async function executeTarsMcpTool(
   name: string,
   toolArguments: Record<string, unknown> | undefined,
   serverId?: string,
+  files: readonly TarsMcpFileRef[] = [],
   context?: { conversationId?: string },
 ): Promise<TarsMcpExecuteResult> {
   const entry = await resolveTarsMcpTool(tarsUserId, name, serverId);
@@ -355,6 +375,14 @@ export async function executeTarsMcpTool(
       ...(context?.conversationId ? { conversation_id: context.conversationId } : {}),
       /** Text files (CSV, attachments) come back as parts too, for `mcpFiles` to save. */
       relay_files: true,
+      /** The attachments the arguments' file fields name, for pwc_tars to download and send. It
+       *  knows the fields of its own tools; an external server's are named for it. */
+      ...(files.length > 0
+        ? {
+            files:
+              entry.serverType === 'external' ? files : files.map(({ fields: _, ...file }) => file),
+          }
+        : {}),
     },
     timeoutMs: executeTimeoutMs(),
     asUser: tarsUserId,

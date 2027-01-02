@@ -1,4 +1,5 @@
 import { Switch } from '@librechat/client';
+import type { ReactNode } from 'react';
 import { useLocalize } from '~/hooks';
 
 /** One tool in an admin server panel, with the switch that turns it on or off. */
@@ -8,12 +9,15 @@ export default function McpToolRow({
   enabled,
   disabled,
   onChange,
+  children,
 }: {
   name: string;
   description?: string | null;
   enabled: boolean;
   disabled: boolean;
   onChange: (checked: boolean) => void;
+  /** Settings of this tool shown under its description. */
+  children?: ReactNode;
 }) {
   const localize = useLocalize();
   return (
@@ -27,6 +31,7 @@ export default function McpToolRow({
             {description}
           </p>
         )}
+        {children}
       </div>
       <Switch
         aria-label={localize('com_ui_tars_mcp_tool_enabled', { name })}

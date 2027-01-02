@@ -45,12 +45,17 @@ const {
   getTarsTurnFiles,
   attachWorkflowFiles,
   attachMCPFileOutputs,
+  attachTarsMcpFileInputs,
+  createTarsAttachmentReader,
   createTarsMCPFileDecryptor,
   resolveLangflowOrigin,
   resolveWorkflowOutputFileFetcher,
   ASK_USER_QUESTION_TOOL_NAME,
   READ_ATTACHMENT_TEXT_TOOL_NAME,
   createRequestReadAttachmentTextTool,
+  createTarsDesignerTool,
+  getTarsDesignerRuntime,
+  resolveScenarioDesignerConfig,
   resolveWebSearchSSRFAgents,
   codeExecutionAuthHeaders,
   getCodeFileLocation,
@@ -71,6 +76,7 @@ const {
   resolveMCPAppsPolicy,
   isTarsPluginToolName,
   isTarsBuiltinToolName,
+  isTarsDesignerToolName,
 } = require('librechat-data-provider');
 const {
   manifestToolMap,
@@ -121,6 +127,7 @@ const { getFileStrategy } = require('~/server/utils/getFileStrategy');
 const { determineFileType } = require('~/server/utils/files');
 const { getRetentionExpiry } = require('~/server/services/Files/retention');
 const { getStrategyFunctions } = require('~/server/services/Files/strategies');
+const { findTarsAttachment, openTarsAttachment } = require('~/server/services/Tars/attachments');
 const { checkPermission, findAccessibleResources } = require('~/server/services/PermissionService');
 const { hasCapability } = require('~/server/middleware/roles/capabilities');
 const { getEndpointModelsConfig } = require('~/server/controllers/ModelController');
@@ -647,6 +654,21 @@ const loadTools = async ({
       requestedTools[tool] = async () =>
         createRequestReadAttachmentTextTool(options.req, agent?.id);
       continue;
+    } else if (isTarsDesignerToolName(tool)) {
+      requestedTools[tool] = async () => {
+        const designer = getTarsDesignerRuntime();
+        return designer
+          ? createTarsDesignerTool({
+              toolName: tool,
+              req: options.req,
+              user: { id: options.req?.user?.id, tarsId: options.req?.user?.tarsId },
+              config: resolveScenarioDesignerConfig(options.req?.config?.config?.tars),
+              deps: designer.deps,
+              mintId: designer.mintId,
+            })
+          : null;
+      };
+      continue;
     } else if (tool === SET_MEMORY_TOOL_NAME || tool === DELETE_MEMORY_TOOL_NAME) {
       requestedTools[tool] = () =>
         buildInlineMemoryTool({
@@ -907,6 +929,21 @@ const loadTools = async ({
     getTurnFiles: () => getTarsTurnFiles(options.req),
     userId: user,
     config: options.req?.config?.config?.tars?.workflowFiles,
+  });
+  /** TARS: gives MCP tools the attachments their file fields name; keep as its own statement. */
+  attachTarsMcpFileInputs(loadedTools, {
+    getTurnFiles: () => getTarsTurnFiles(options.req),
+    userId: user,
+    config: options.req?.config?.config?.tars?.mcpFileInputs,
+    readFile: createTarsAttachmentReader({
+      findFile: findTarsAttachment,
+      openStream: (file) => openTarsAttachment(options.req, file),
+      decrypt: createTarsMCPFileDecryptor({
+        tarsUserId: options.req?.user?.tarsId,
+        configOverride: options.req?.config?.config?.tars?.fileDecryption,
+        sourceChannel: 'tars_mcp_file_input',
+      }),
+    }),
   });
   /** TARS: caps, downloads, reads and saves the files MCP tools return; keep as its own statement. */
   attachMCPFileOutputs(loadedTools, {

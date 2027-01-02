@@ -127,3 +127,48 @@ describe('custom_api tool definitions', () => {
     expect(validateToolDraft(draft, new Set())).toBeNull();
   });
 });
+
+describe('custom_api file fields', () => {
+  const upload = (property: Record<string, unknown> = {}, body: Record<string, unknown> = {}) =>
+    toToolDraft({
+      ...storedTool,
+      request_body: {
+        content_type: 'multipart/form-data',
+        properties: [{ name: 'file', type: 'file', required: true, ...property }],
+        ...body,
+      },
+    });
+
+  it('stores a field of type file as pwc_tars reads it', () => {
+    const draft = upload();
+
+    expect(validateToolDraft(draft, new Set())).toBeNull();
+    expect(toolDraftToStored(draft).request_body).toEqual({
+      content_type: 'multipart/form-data',
+      properties: [{ name: 'file', type: 'file', required: true }],
+    });
+  });
+
+  it('refuses what pwc_tars would: a fixed value, or a wrap key around form files', () => {
+    expect(validateToolDraft(upload({ value: 'x' }), new Set())).toEqual({
+      key: 'com_ui_tars_mcp_body_property_file_value',
+      name: 'file',
+    });
+    expect(validateToolDraft(upload({}, { wrap: 'issue' }), new Set())).toEqual({
+      key: 'com_ui_tars_mcp_body_property_file_wrap',
+      name: 'multipart/form-data',
+    });
+    expect(
+      validateToolDraft(
+        upload({}, { wrap: 'issue', content_type: 'application/x-www-form-urlencoded' }),
+        new Set(),
+      ),
+    ).toEqual({
+      key: 'com_ui_tars_mcp_body_property_file_wrap',
+      name: 'application/x-www-form-urlencoded',
+    });
+    expect(
+      validateToolDraft(upload({}, { wrap: 'issue', content_type: 'application/json' }), new Set()),
+    ).toBeNull();
+  });
+});

@@ -15,10 +15,17 @@ import type {
   TTarsDatasetLimits,
   TTarsDataSecurityLevel,
 } from 'librechat-data-provider';
+import type { UploadEntry } from './helpers';
 import {
   sameNamesIn,
+  UPLOAD_ACCEPT,
+  uploadEntryOf,
   storedFileName,
+  UPLOAD_DEFAULTS,
   clashingUploads,
+  unsupportedFiles,
+  UPLOAD_TYPES_LABEL,
+  documentUploadForm,
   chunkSettingsInvalid,
   documentNamesBySource,
 } from './helpers';
@@ -27,15 +34,6 @@ import { SameNameTag, SameNameNotice } from './SameName';
 import { relayedError } from '../helpers';
 import { LevelSelect } from './Level';
 import { useLocalize } from '~/hooks';
-
-const DEFAULT_CHUNK = 300;
-const DEFAULT_OVERLAP = 50;
-
-interface PerFile {
-  file: File;
-  chunkSize: number;
-  overlap: number;
-}
 
 /**
  * Uploads documents into a knowledge base.
@@ -64,9 +62,10 @@ export default function UploadDialog({
   const { showToast } = useToastContext();
   const fileRef = useRef<HTMLInputElement>(null);
   const levelLabelId = useId();
+  const typesHintId = useId();
 
-  const [files, setFiles] = useState<PerFile[]>([]);
-  const [processImages, setProcessImages] = useState(true);
+  const [files, setFiles] = useState<UploadEntry[]>([]);
+  const [processImages, setProcessImages] = useState<boolean>(UPLOAD_DEFAULTS.processImages);
   const [levelId, setLevelId] = useState<string | null>(null);
 
   const uploadMutation = useUploadTarsDocumentsMutation(knowledgeBaseId, {
@@ -85,11 +84,7 @@ export default function UploadDialog({
     if (selected == null) {
       return;
     }
-    const added = Array.from(selected).map((file) => ({
-      file,
-      chunkSize: DEFAULT_CHUNK,
-      overlap: DEFAULT_OVERLAP,
-    }));
+    const added = Array.from(selected).map(uploadEntryOf);
     setFiles((prev) => [...prev, ...added]);
     /** Clear the input so re-picking the same file still fires a change. */
     if (fileRef.current != null) {
@@ -97,7 +92,7 @@ export default function UploadDialog({
     }
   };
 
-  const setPerFile = (index: number, patch: Partial<PerFile>) =>
+  const setPerFile = (index: number, patch: Partial<UploadEntry>) =>
     setFiles((prev) => prev.map((entry, i) => (i === index ? { ...entry, ...patch } : entry)));
 
   const tooManyFiles = files.length > limits.max_upload_counts;
@@ -123,36 +118,21 @@ export default function UploadDialog({
     [files, grouped],
   );
 
+  const unsupported = useMemo(
+    () => unsupportedFiles(files.map((entry) => entry.file.name)),
+    [files],
+  );
   const clashes = useMemo(() => clashingUploads(files.map((entry) => entry.file.name)), [files]);
 
   const canUpload =
     files.length > 0 &&
     !tooManyFiles &&
+    unsupported.length === 0 &&
     clashes.length === 0 &&
     invalidIndexes.size === 0 &&
     !uploadMutation.isLoading;
 
-  const upload = () => {
-    const data = new FormData();
-    files.forEach((entry) => data.append('files', entry.file));
-    data.append('processImages', String(processImages));
-    if (levelId != null) {
-      data.append('dataSecurityLevelId', levelId);
-    }
-    /** pwc_tars keys the per-file overrides by filename. */
-    data.append(
-      'fileSettings',
-      JSON.stringify(
-        Object.fromEntries(
-          files.map((entry) => [
-            entry.file.name,
-            { chunkSize: entry.chunkSize, overlap: entry.overlap },
-          ]),
-        ),
-      ),
-    );
-    uploadMutation.mutate(data);
-  };
+  const upload = () => uploadMutation.mutate(documentUploadForm(files, { processImages, levelId }));
 
   return (
     <OGDialog open={true} onOpenChange={(open) => !open && !uploadMutation.isLoading && onClose()}>
@@ -173,6 +153,8 @@ export default function UploadDialog({
                 ref={fileRef}
                 type="file"
                 multiple
+                accept={UPLOAD_ACCEPT}
+                aria-describedby={typesHintId}
                 onChange={(event) => addFiles(event.target.files)}
               />
               <p className={`text-xs ${tooManyFiles ? 'text-pwc-danger' : 'text-text-secondary'}`}>
@@ -180,6 +162,9 @@ export default function UploadDialog({
                   0: String(files.length),
                   1: String(limits.max_upload_counts),
                 })}
+              </p>
+              <p id={typesHintId} className="text-text-secondary text-xs">
+                {localize('com_ui_tars_kb_upload_types', { 0: UPLOAD_TYPES_LABEL })}
               </p>
             </div>
 
@@ -208,6 +193,11 @@ export default function UploadDialog({
               </p>
             </div>
 
+            <SameNameNotice
+              variant="error"
+              messageKey="com_ui_tars_kb_upload_unsupported"
+              names={unsupported}
+            />
             <SameNameNotice
               variant="error"
               messageKey="com_ui_tars_kb_upload_clash"

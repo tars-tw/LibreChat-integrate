@@ -60,7 +60,8 @@ const TYPE_LANGFLOW_ROUTE = TARS_TRACE_EVENT.langflowRoute;
 const TYPE_STATUS = TARS_TRACE_EVENT.status;
 const TYPE_REGENERATE_NOT_APPLIED = TARS_TRACE_EVENT.regenerateNotApplied;
 
-/** pwc_tars `SysConst.SUCCESS` / `FAILED` / `INTERRUPTED` (data-provider `TARS_MESSAGE_STATUS`). */
+/** pwc_tars message statuses (data-provider `TARS_MESSAGE_STATUS`). */
+const MESSAGE_STATUS_DELETED = TARS_MESSAGE_STATUS.deleted;
 const MESSAGE_STATUS_SUCCESS = TARS_MESSAGE_STATUS.success;
 const MESSAGE_STATUS_FAILED = TARS_MESSAGE_STATUS.failed;
 const MESSAGE_STATUS_INTERRUPTED = TARS_MESSAGE_STATUS.interrupted;
@@ -502,7 +503,9 @@ export type MessageOutcome = {
  * describe an earlier run, so the marker's own outcome wins — and that attempt
  * never produced the stored answer, even with status SUCCESS. Otherwise
  * message.status is authoritative; "no response means aborted" is only a
- * fallback, and it cannot tell a user stop from a fatal error.
+ * fallback, and it cannot tell a user stop from a fatal error. Deleting a
+ * message overwrites its status, so how a deleted one ended is read from what
+ * the row still holds: an error message is only kept by a turn that fell short.
  */
 export function resolveMessageOutcome(
   trace: TTarsTraceRow[],
@@ -517,6 +520,14 @@ export function resolveMessageOutcome(
         : notAppliedRow.payload?.status,
       errorMessage: notAppliedRow.payload?.error_message,
       isAborted: true,
+    };
+  }
+  if (message.status === MESSAGE_STATUS_DELETED) {
+    return {
+      notAppliedRow: undefined,
+      statusCode: null,
+      errorMessage: message.error_message,
+      isAborted: !!message.error_message || !message.response,
     };
   }
   return {

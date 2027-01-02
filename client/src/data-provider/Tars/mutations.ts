@@ -46,6 +46,7 @@ import type {
   TTarsMcpTool,
   TTarsMcpServer,
   TTarsMcpDirectToolsResponse,
+  TTarsMcpFileFieldsUpdate,
   TTarsMcpSyncResult,
   TTarsMcpToolUpdate,
   TTarsMcpParsedSpec,
@@ -78,7 +79,8 @@ import type {
   TTarsSystemSettings,
   TTarsLdapConfigInput,
   TTarsWhitelistUser,
-  TTarsWhitelistAccountsResponse,
+  TTarsProvisionInput,
+  TTarsProvisionResponse,
   TTarsLdapTreeResponse,
   TTarsAdSyncSummary,
   TTarsSyncScheduleInput,
@@ -749,6 +751,15 @@ export const useUploadTarsKnowledgeBaseMutation = (
   });
 };
 
+const invalidateDocuments = (
+  queryClient: ReturnType<typeof useQueryClient>,
+  knowledgeBaseId: string,
+) => {
+  queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBaseDocuments, knowledgeBaseId]);
+  /** The detail page reads documents from the combined dataset list. */
+  invalidateDatasets(queryClient, knowledgeBaseId);
+};
+
 export const useUploadTarsDocumentsMutation = (
   knowledgeBaseId: string,
   options?: UseMutationOptions<Record<string, unknown>, unknown, FormData>,
@@ -759,12 +770,26 @@ export const useUploadTarsDocumentsMutation = (
     {
       ...options,
       onSuccess: (...args) => {
-        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBaseDocuments, knowledgeBaseId]);
-        /** The detail page reads documents from the combined dataset list. */
-        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBaseDatasets, knowledgeBaseId]);
-        queryClient.invalidateQueries([QueryKeys.tarsKnowledgeBases]);
+        invalidateDocuments(queryClient, knowledgeBaseId);
         options?.onSuccess?.(...args);
       },
+    },
+  );
+};
+
+/** The same upload for a knowledge base being created, whose id is only known once it exists. */
+export const useUploadTarsSeedFileMutation = (): UseMutationResult<
+  Record<string, unknown>,
+  unknown,
+  { knowledgeBaseId: string; data: FormData }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    ({ knowledgeBaseId, data }: { knowledgeBaseId: string; data: FormData }) =>
+      dataService.uploadTarsKnowledgeBaseDocuments(knowledgeBaseId, data),
+    {
+      onSuccess: (_result, { knowledgeBaseId }) =>
+        invalidateDocuments(queryClient, knowledgeBaseId),
     },
   );
 };
@@ -1313,6 +1338,24 @@ export const useUpdateTarsMcpDirectToolsMutation = (
   );
 };
 
+/** Loading until the tools are read again, so the next change starts from what was saved. */
+export const useUpdateTarsMcpFileFieldsMutation = (
+  serverId: string,
+  options?: Pick<UseMutationOptions<{ success: boolean }, unknown>, 'onError'>,
+): UseMutationResult<{ success: boolean }, unknown, TTarsMcpFileFieldsUpdate> => {
+  const queryClient = useQueryClient();
+  return useMutation(
+    (data: TTarsMcpFileFieldsUpdate) => dataService.updateTarsMcpFileFields(serverId, data),
+    {
+      onError: (error) => options?.onError?.(error, undefined, undefined),
+      onSuccess: async () => {
+        invalidateTarsMcp(queryClient);
+        await queryClient.invalidateQueries([QueryKeys.tarsMcpServers, serverId]);
+      },
+    },
+  );
+};
+
 export const useUpdateTarsMcpToolMutation = (
   options?: UseMutationOptions<
     { tool: TTarsMcpTool },
@@ -1432,6 +1475,7 @@ type UserResponse = { user: TTarsUser };
  */
 const invalidateUsers = (queryClient: ReturnType<typeof useQueryClient>) => {
   queryClient.invalidateQueries([QueryKeys.tarsUsers]);
+  queryClient.invalidateQueries([QueryKeys.tarsWhitelistAccounts]);
   queryClient.invalidateQueries([QueryKeys.tarsUserGroups]);
   queryClient.invalidateQueries([QueryKeys.tarsTokenQuotas]);
   invalidateTarsMcpGrants(queryClient);
@@ -1839,10 +1883,12 @@ export const useImportTarsLicenseMutation = (
  * An LDAP change can add, remove or disable pwc_tars accounts and groups, so
  * the user and group listings are refreshed alongside the configurations.
  */
-const invalidateSsoConfigs = (queryClient: ReturnType<typeof useQueryClient>) => {
-  queryClient.invalidateQueries([QueryKeys.tarsSsoConfigs]);
+const invalidateSsoConfigs = (queryClient: ReturnType<typeof useQueryClient>): Promise<void> => {
+  const configs = queryClient.invalidateQueries([QueryKeys.tarsSsoConfigs]);
+  queryClient.invalidateQueries([QueryKeys.tarsWhitelistAccounts]);
   queryClient.invalidateQueries([QueryKeys.tarsUsers]);
   queryClient.invalidateQueries([QueryKeys.tarsUserGroups]);
+  return configs;
 };
 
 export const useCreateTarsSsoConfigMutation = (
@@ -1858,6 +1904,10 @@ export const useCreateTarsSsoConfigMutation = (
   });
 };
 
+/**
+ * Stays loading until the saved configuration has been read back: the whitelist is rewritten
+ * whole, so an edit started from the old one would undo this save.
+ */
 export const useUpdateTarsSsoConfigMutation = (
   options?: UseMutationOptions<
     { success: boolean },
@@ -1871,9 +1921,9 @@ export const useUpdateTarsSsoConfigMutation = (
       dataService.updateTarsSsoConfig(id, data),
     {
       ...options,
-      onSuccess: (...args) => {
-        invalidateSsoConfigs(queryClient);
+      onSuccess: async (...args) => {
         options?.onSuccess?.(...args);
+        await invalidateSsoConfigs(queryClient);
       },
     },
   );
@@ -1934,10 +1984,26 @@ export const useTarsSsoWhitelistMutation = (
   return useMutation((data) => dataService.getTarsSsoWhitelist(data), options);
 };
 
-export const useTarsSsoWhitelistAccountsMutation = (
-  options?: UseMutationOptions<TTarsWhitelistAccountsResponse, unknown, { users: string[] }>,
-): UseMutationResult<TTarsWhitelistAccountsResponse, unknown, { users: string[] }> => {
-  return useMutation((data) => dataService.getTarsSsoWhitelistAccounts(data), options);
+/** Refetches even after a failure: a timed-out request can still finish in pwc_tars. */
+export const useProvisionTarsAdAccountsMutation = (
+  options?: UseMutationOptions<
+    TTarsProvisionResponse,
+    unknown,
+    { id: string; data: TTarsProvisionInput }
+  >,
+): UseMutationResult<
+  TTarsProvisionResponse,
+  unknown,
+  { id: string; data: TTarsProvisionInput }
+> => {
+  const queryClient = useQueryClient();
+  return useMutation(({ id, data }) => dataService.provisionTarsAdAccounts(id, data), {
+    ...options,
+    onSettled: (...args) => {
+      invalidateUsers(queryClient);
+      options?.onSettled?.(...args);
+    },
+  });
 };
 
 export const useImportTarsAdDataMutation = (

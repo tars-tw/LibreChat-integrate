@@ -39,6 +39,7 @@ export default function DocumentDetailsDialog({
         title={localize('com_ui_tars_kb_document_details')}
         className="w-11/12 max-w-lg"
         showCloseButton={true}
+        showCancelButton={false}
         main={
           <div className="border-border-light overflow-hidden rounded-lg border">
             <table className="w-full border-collapse">

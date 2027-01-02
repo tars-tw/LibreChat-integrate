@@ -37,6 +37,7 @@ import {
 import { applyModelSpecPreset, resolveModelSpecForEndpoint } from '~/modelSpecs';
 import { resolveEphemeralInstructions, withoutDisabledCopy } from './load';
 import { resolveMCPClientCapabilityProfile } from '~/mcp/capabilities';
+import { tarsDesignerToolsForToggle } from '~/tars/designer/config';
 import { getLookupConcurrency } from '~/utils/concurrency';
 import { getAgentInferencePolicy } from '~/agents/input';
 import { tarsToolsForToggles } from '~/tars/tools/names';
@@ -403,6 +404,7 @@ export async function loadAddedAgent(
   const tools: string[] = resolveEphemeralTools(ephemeralAgent, modelSpec);
   /** pwc_tars's built-in tools per switch; see `loadEphemeralAgent`. */
   tools.push(...tarsToolsForToggles(ephemeralAgent, appConfig?.endpoints?.agents?.hiddenTools));
+  tools.push(...tarsDesignerToolsForToggle(ephemeralAgent));
   /** pwc_tars plugin tools the user switched on; the brain's allowlist is
    *  enforced downstream in the capability filter (`resolveTarsPluginToolNames`). */
   for (const pluginName of tarsPluginNamesOf(ephemeralAgent?.tars_plugins)) {

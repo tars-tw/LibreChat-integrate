@@ -1,3 +1,4 @@
+import { getDefaultStore } from 'jotai';
 import { renderHook } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { QueryKeys, RetentionMode, EModelEndpoint } from 'librechat-data-provider';
@@ -5,6 +6,7 @@ import type { CodeApprovalModeInputs, CodeWorkspaceInputs } from '@librechat/cha
 import type { TConversation } from 'librechat-data-provider';
 import type { ReactNode } from 'react';
 import { ChatSettingsContext, defaultChatSettings } from '~/Providers/ChatSettingsContext';
+import { noteFailedUploads } from '~/hooks/Files/failures';
 import useTurnServices from '../services';
 
 type ApprovalInputs = Omit<CodeApprovalModeInputs, 'codeEnvironmentMode'>;
@@ -98,6 +100,17 @@ describe('useTurnServices readCodeInputs', () => {
       expect(result.current.readCodeInputs().workspace).toBe(firstWorkspace);
     },
   );
+
+  it("hands a turn the files its conversation's composer could not upload", () => {
+    noteFailedUploads(getDefaultStore(), 'convo-1', [{ name: 'a.pdf', size: 3 }], 'too large');
+    const { result } = renderHook(() => useTurnServices({ index: 0, conversation: null }), {
+      wrapper,
+    });
+
+    expect(result.current.takeFailedUploads?.('convo-1')).toEqual([
+      { name: 'a.pdf', bytes: 3, reason: 'too large' },
+    ]);
+  });
 
   it("keeps the model main chat is compared with out of any other pane's turns", () => {
     /** A comparison agent that has not loaded: main chat waits for it, a side pane does not. */

@@ -1899,14 +1899,15 @@ describe('MCPServersRegistry', () => {
       ['oauthRefreshWaitTimeout', 25000],
       ['oauthPersistenceWaitTimeout', 60000],
       ['oauthRefreshCoordination', true],
+      ['tarsFileFields', { upload: { content: 'base64' } }],
     ] as const)('retains an admin-only %s override', async (field, value) => {
       await registry['cacheConfigsRepo'].add('langfuse-docs', yamlLangfuseConfig);
       const configServers = await registry.ensureConfigServers({
         'langfuse-docs': { ...yamlLangfuseConfig, [field]: value },
       });
-      expect(configServers['langfuse-docs'][field]).toBe(value);
+      expect(configServers['langfuse-docs'][field]).toEqual(value);
       const result = await registry.getAllServerConfigs('user-1', configServers);
-      expect(result['langfuse-docs'][field]).toBe(value);
+      expect(result['langfuse-docs'][field]).toEqual(value);
     });
 
     it('preserves user-DB tier (source: "user") over config-tier overrides', async () => {

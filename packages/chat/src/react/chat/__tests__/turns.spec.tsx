@@ -224,6 +224,22 @@ describe('useTurns', () => {
     stopObserving();
   });
 
+  it('takes the files that could not be uploaded with a new message only', () => {
+    const failure = { name: 'a.pdf', bytes: 5, reason: 'too large' };
+    const takeFailedUploads = jest.fn(() => [failure]);
+    const rerun = setup({ services: createTurnServices({ takeFailedUploads }) });
+    rerun.turns.regenerate({ parentMessageId: 'user-1' });
+    expect(rerun.submission()).not.toBeNull();
+    expect(takeFailedUploads).not.toHaveBeenCalled();
+
+    const chat = setup({ services: createTurnServices({ takeFailedUploads }) });
+    chat.turns.ask({ text: 'Read it' });
+    expect(takeFailedUploads).toHaveBeenCalledWith(conversationId);
+    const submission = chat.submission() as TSubmission;
+    expect(createPayload(submission).payload.tarsFailedUploads).toEqual([failure]);
+    expect(submission.userMessage).not.toHaveProperty('tarsFailedUploads');
+  });
+
   it('refuses a second send inside the same task', () => {
     const chat = setup();
 

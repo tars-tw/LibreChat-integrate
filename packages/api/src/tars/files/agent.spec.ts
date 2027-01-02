@@ -23,6 +23,7 @@ import type { InitializeAgentDbMethods } from '~/agents/initialize';
 import type { ServerRequest } from '~/types';
 import { initializeAgent } from '~/agents/initialize';
 import { READ_ATTACHMENT_TEXT_TOOL_NAME } from '~/files/paged';
+import { describeTarsFileFields } from '~/tars/mcp/fields';
 import { primeResources } from '~/agents/resources';
 import * as paged from '~/files/paged';
 
@@ -132,6 +133,23 @@ describe('generated links reaching the agent', () => {
     expect(result.dynamicToolContextMap?.tars_generated_files).toContain(
       `- file: [report.xlsx](${REPORT})`,
     );
+  });
+});
+
+describe('failed uploads reaching the agent', () => {
+  const body = { tarsFailedUploads: [{ name: 'spec.pdf', bytes: 1024, reason: 'too large' }] };
+
+  it('names them in the per-turn instructions, tools or not', async () => {
+    const result = await initialize({ toolDefinitions: [] }, { body });
+
+    expect(result.dynamicToolContextMap?.tars_failed_uploads).toContain('"spec.pdf"');
+  });
+
+  it('follows librechat.yaml', async () => {
+    const config = { config: { tars: { failedUploads: { enabled: false } } } };
+    const result = await initialize({ toolDefinitions: [] }, { body, config });
+
+    expect(result.dynamicToolContextMap?.tars_failed_uploads).toBeUndefined();
   });
 });
 
@@ -317,5 +335,35 @@ describe('paging a cut attachment', () => {
     expect((await toolsLoaded(pagedConfig, [])).tools ?? []).not.toContain(
       READ_ATTACHMENT_TEXT_TOOL_NAME,
     );
+  });
+});
+
+describe('files for MCP tools', () => {
+  beforeAll(() => {
+    process.env.TARS_AUTH_URL = 'http://tars.invalid';
+  });
+  afterAll(() => {
+    delete process.env.TARS_AUTH_URL;
+  });
+
+  /** Guards `addTarsMcpFilesContext` in `initializeAgent`: without it no prompt names a file_id. */
+  it("lists the message's attachments when a loaded tool takes a file", async () => {
+    const parameters = describeTarsFileFields({
+      type: 'object',
+      properties: { file: { type: 'string', 'x-tars-file': { encoding: 'binary' } } },
+    });
+    const agent = await initialize(
+      { toolDefinitions: [{ name: 'upload_mcp_tars_docs', parameters }] },
+      {
+        thread: [{ messageId: 'a1', parentMessageId: NO_PARENT, files: [{ file_id: 'pdf-1' }] }],
+        db: {
+          getFiles: jest.fn(async (filter: { file_id?: { $in?: string[] } }) =>
+            filter?.file_id?.$in ? [{ file_id: 'pdf-1', filename: 'report.pdf' }] : [],
+          ) as unknown as InitializeAgentDbMethods['getFiles'],
+        },
+      },
+    );
+
+    expect(agent.dynamicToolContextMap?.tars_mcp_files).toContain('- pdf-1: report.pdf');
   });
 });

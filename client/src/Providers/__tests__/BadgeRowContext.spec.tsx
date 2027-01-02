@@ -3,7 +3,7 @@ import { RecoilRoot } from 'recoil';
 import { useForm } from 'react-hook-form';
 import { render, act } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { Tools, EModelEndpoint, LocalStorageKeys } from 'librechat-data-provider';
+import { Tools, Constants, EModelEndpoint, LocalStorageKeys } from 'librechat-data-provider';
 import type { ExtendedFile, ChatFormValues } from '~/common';
 import { getFilesDraft, getComposerDraftId, getAskAnswerDraftId } from '~/utils/drafts';
 import { beginFileSearchUpload, completeFileSearchUpload } from '~/hooks/Files/search';
@@ -438,5 +438,53 @@ describe('BadgeRowProvider — OpenAI native web search', () => {
     const view = renderProvider('convo-native-pin');
 
     expect(view.getValue()?.webSearch.isPinned).toBe(true);
+  });
+});
+
+describe('BadgeRowProvider — 情境設計師 is turned on per chat', () => {
+  afterEach(() => localStorage.clear());
+
+  const designerOf = (view: ReturnType<typeof renderProvider>) =>
+    view.getValue()?.scenarioDesigner.toggleState;
+  const switchOn = (view: ReturnType<typeof renderProvider>) =>
+    act(() => {
+      view.getValue()?.scenarioDesigner.handleChange({ value: true });
+    });
+
+  it('starts a new chat with it off after it was on in the last new chat', () => {
+    const first = renderProvider(Constants.NEW_CONVO);
+    switchOn(first);
+    expect(designerOf(first)).toBe(true);
+    first.unmount();
+
+    const next = renderProvider(Constants.NEW_CONVO);
+    expect(designerOf(next)).toBe(false);
+  });
+
+  it('turns it off for the next new chat once the chat gets its own id', () => {
+    const view = renderProvider(Constants.NEW_CONVO);
+    switchOn(view);
+    view.navigate('convo-designer-sent');
+    view.navigate(Constants.NEW_CONVO);
+
+    expect(designerOf(view)).toBe(false);
+  });
+
+  it('keeps it on in a conversation that turned it on, across a reload', () => {
+    const first = renderProvider('convo-designer-kept');
+    switchOn(first);
+    first.unmount();
+
+    const reloaded = renderProvider('convo-designer-kept');
+    expect(designerOf(reloaded)).toBe(true);
+  });
+
+  it('still carries the other switches into the next new chat', () => {
+    const first = renderProvider(Constants.NEW_CONVO);
+    act(() => first.getValue()?.codeInterpreter.handleChange({ value: true }));
+    first.unmount();
+
+    const next = renderProvider(Constants.NEW_CONVO);
+    expect(next.getValue()?.codeInterpreter.toggleState).toBe(true);
   });
 });

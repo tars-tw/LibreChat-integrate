@@ -19,6 +19,7 @@ import {
   redeliverTarsMirror,
   createTarsChatMirror,
   toTarsResumedTurnMirror,
+  TARS_TEMPORARY_CHAT_NAME,
 } from './chat';
 import { configureTarsOutbox } from './outbox';
 import { recordTarsToolUsage } from './tools/usage';
@@ -46,9 +47,12 @@ function mockTars({ createdId = 'tc-new' }: { createdId?: string | null } = {}) 
 }
 
 const makeDeps = (overrides: Partial<TarsChatMirrorDeps> = {}): TarsChatMirrorDeps => ({
-  getConvo: jest.fn(async () => null),
+  getConvo: jest.fn(async () => ({})),
   saveConvo: jest.fn(async () => ({})),
-  getMessages: jest.fn(async () => []),
+  /** Holds every message it is asked for by id: nothing was deleted. */
+  getMessages: jest.fn(async ({ messageId }) =>
+    (messageId?.$in ?? []).map((id: string) => ({ messageId: id, isCreatedByUser: false })),
+  ) as never,
   ...overrides,
 });
 
@@ -323,35 +327,6 @@ describe('createTarsChatMirror', () => {
     });
     afterEach(() => restoreEnv('TARS_JWT_SECRET', secret));
 
-    /** `saveConvo` answers null when `noUpsert` finds nothing: the user deleted the chat meanwhile. */
-    it('reports only the usage of a conversation deleted before its link is saved', async () => {
-      const tars = mockTars();
-      const deps = makeDeps({ saveConvo: jest.fn(async () => null) });
-      const conversationId = nextConvo();
-
-      await createTarsChatMirror(deps)(makeReq(), {
-        conversationId,
-        existingTarsConversationId: 'tc-old',
-        messageId: 'msg-gone',
-        model: 'gpt-5.4-mini',
-        query: 'q',
-        turn: { ...answer('a'), usage: [{ input_tokens: 100, output_tokens: 20 }] },
-      });
-
-      expect(deps.saveConvo).toHaveBeenCalledTimes(1);
-      expect(tars.paths()).toEqual(['/api/message/record_usage']);
-      expect(tars.posted[0].body).toEqual({
-        ref_type: 'chat',
-        message_id: 'msg-gone',
-        conversation_id: conversationId,
-        model_name: 'gpt-5.4-mini',
-        domain_id: null,
-        prompt_tokens: 100,
-        completion_tokens: 20,
-        request_id: expect.stringMatching(/^[0-9a-f-]{36}$/),
-      });
-    });
-
     it('reports a pwc_tars tool that settles after the turn was mirrored, on its message', async () => {
       const tars = mockTars();
       const req = makeReq();
@@ -523,6 +498,143 @@ describe('createTarsChatMirror', () => {
     });
   });
 
+  describe('what the user deleted while the turn was on its way', () => {
+    const DELETE_ONE = '/api/conversation/delete_conversation/tc-old';
+    const secret = process.env.TARS_JWT_SECRET;
+    beforeEach(() => {
+      process.env.TARS_JWT_SECRET = 'test-secret';
+    });
+    afterEach(() => restoreEnv('TARS_JWT_SECRET', secret));
+
+    const turn = {
+      existingTarsConversationId: 'tc-old',
+      messageId: 'a-1',
+      query: 'q',
+      turn: {
+        response: { text: 'a', parentMessageId: 'q-1' },
+        usage: [{ input_tokens: 100, output_tokens: 20 }],
+      },
+    };
+    const stored = (...rows: Array<[id: string, parent: string]>) =>
+      jest.fn(async () =>
+        rows.map(([messageId, parentMessageId]) => ({ messageId, parentMessageId })),
+      ) as never;
+
+    /** `saveConvo` answers null when `noUpsert` finds nothing: the user deleted the chat meanwhile. */
+    it('records the turn of a deleted conversation as deleted, with its answer and usage', async () => {
+      const tars = mockTars();
+      const deps = makeDeps({ saveConvo: jest.fn(async () => null) });
+
+      await createTarsChatMirror(deps)(makeReq(), { ...turn, conversationId: nextConvo() });
+
+      expect(deps.saveConvo).toHaveBeenCalledTimes(1);
+      expect(tars.paths().map((path) => path.split('?')[0])).toEqual([
+        DELETE_ONE,
+        '/api/message/create_message',
+      ]);
+      expect(tars.message()).toMatchObject({
+        id: 'a-1',
+        conversation_id: 'tc-old',
+        query: 'q',
+        response: 'a',
+        status: TARS_MESSAGE_STATUS.deleted,
+        message_tokens: 100,
+        response_tokens: 20,
+      });
+    });
+
+    it('records it in a new conversation when the first turn never linked one', async () => {
+      const tars = mockTars({ createdId: 'tc-new' });
+
+      await createTarsChatMirror(makeDeps({ saveConvo: jest.fn(async () => null) }))(makeReq(), {
+        ...turn,
+        existingTarsConversationId: null,
+        conversationId: nextConvo(),
+      });
+
+      expect(tars.paths().map((path) => path.split('?')[0])).toEqual([
+        '/api/conversation/create_conversation',
+        '/api/conversation/delete_conversation/tc-new',
+        '/api/message/create_message',
+      ]);
+      expect(tars.message()).toMatchObject({ conversation_id: 'tc-new', status: 0 });
+    });
+
+    it('marks a conversation deleted once its turn has landed', async () => {
+      const tars = mockTars();
+
+      await createTarsChatMirror(makeDeps({ getConvo: jest.fn(async () => null) }))(makeReq(), {
+        ...turn,
+        conversationId: nextConvo(),
+      });
+
+      expect(tars.paths()).toEqual([
+        '/api/message/create_message',
+        '/api/conversation/delete_conversations',
+      ]);
+      expect(tars.posted[1].body).toMatchObject({
+        conversation_ids: ['tc-old'],
+        user_id: 'tars-user',
+      });
+    });
+
+    it.each([
+      ['its answer is gone', stored(['q-1', 'p-0'])],
+      ['its question is gone and the answer moved up', stored(['a-1', 'p-0'])],
+    ])('marks the message deleted when %s', async (_case, getMessages) => {
+      const tars = mockTars();
+
+      await createTarsChatMirror(makeDeps({ getMessages }))(makeReq(), {
+        ...turn,
+        conversationId: nextConvo(),
+      });
+
+      expect(tars.paths()).toEqual([
+        '/api/message/create_message',
+        '/api/message/delete_message/a-1',
+      ]);
+    });
+
+    it.each([
+      ['a turn still there', turn, stored(['q-1', 'p-0'], ['a-1', 'q-1'])],
+      ['an answer whose question was never saved', turn, stored(['a-1', 'q-1'])],
+      [
+        'a stopped reply not saved yet',
+        { ...turn, turn: { ...turn.turn, unfinished: true } },
+        stored(['q-1', 'p-0']),
+      ],
+    ])('leaves %s unmarked', async (_case, input, getMessages) => {
+      const tars = mockTars();
+
+      await createTarsChatMirror(makeDeps({ getMessages }))(makeReq(), {
+        ...input,
+        conversationId: nextConvo(),
+      });
+
+      expect(tars.paths()).toEqual(['/api/message/create_message']);
+    });
+
+    it('keeps the turn when pwc_tars will not rename its deleted conversation', async () => {
+      const tars = mockTars();
+      const answer200 = jest.mocked(global.fetch).getMockImplementation()!;
+      jest
+        .mocked(global.fetch)
+        .mockImplementation(async (url, init) =>
+          String(url).includes('/update_conversation/')
+            ? ({ status: 404, ok: false, json: async () => ({}) } as Response)
+            : answer200(url, init),
+        );
+
+      await createTarsChatMirror(makeDeps({ saveConvo: jest.fn(async () => null) }))(makeReq(), {
+        ...turn,
+        title: 'Titled since',
+        conversationId: nextConvo(),
+      });
+
+      expect(tars.message()).toMatchObject({ id: 'a-1', status: 0 });
+    });
+  });
+
   describe('when pwc_tars cannot take the turn', () => {
     /** pwc_tars as `mockTars` answers it, except that `failing` paths reply with `failure`. */
     function failingTars(failing: string, failure: () => Promise<Response>) {
@@ -650,10 +762,10 @@ describe('createTarsChatMirror', () => {
 
     /**
      * Without the check the link save would bring the conversation back as an empty chat.
-     * The turn's tokens still reach pwc_tars, under the mirror's key: had the first attempt
-     * landed after all, pwc_tars would hold that key and count nothing twice.
+     * Sent under the mirror's own key: had the first attempt landed after all, pwc_tars would
+     * hold that key and count nothing twice.
      */
-    it('drops a kept turn whose conversation was deleted while it waited, but not its usage', async () => {
+    it('records a kept turn whose conversation was deleted while it waited, as deleted', async () => {
       const secret = process.env.TARS_JWT_SECRET;
       process.env.TARS_JWT_SECRET = 'test-secret';
       try {
@@ -670,12 +782,17 @@ describe('createTarsChatMirror', () => {
         const retryDeps = makeDeps({ getConvo: jest.fn(async () => null) });
         await expect(redeliverTarsMirror(retryDeps, kept[0].payload)).resolves.toBe(false);
 
-        expect(tars.paths()).toEqual(['/api/message/record_usage']);
-        expect(tars.posted[0].body).toMatchObject({
-          ref_type: 'chat',
-          message_id: 'msg-1',
-          prompt_tokens: 100,
-          completion_tokens: 20,
+        expect(tars.paths().map((path) => path.split('?')[0])).toEqual([
+          '/api/conversation/create_conversation',
+          '/api/conversation/delete_conversation/tc-new',
+          '/api/message/create_message',
+        ]);
+        expect(tars.message()).toMatchObject({
+          id: 'msg-1',
+          response: 'a',
+          status: TARS_MESSAGE_STATUS.deleted,
+          message_tokens: 100,
+          response_tokens: 20,
           request_id: kept[0].payload.message.requestId,
         });
         expect(retryDeps.saveConvo).not.toHaveBeenCalled();
@@ -894,26 +1011,40 @@ describe('createTarsChatMirror', () => {
       expect(paths()).not.toContain('/api/memory/update');
     });
 
+    it('does not mirror a compaction turn, whose usage is reported instead', async () => {
+      const { paths } = mockTars();
+      await createTarsChatMirror(memoryDeps())(
+        { ...memoryReq(), body: { compact: true } },
+        { conversationId: nextConvo(), query: 'hi', turn: answer('hello') },
+      );
+      expect(paths()).toEqual([]);
+    });
+
+    /** Hidden from the user's own history, not from the audit report. */
     it.each([
-      ['a temporary chat the client flagged', { body: { isTemporary: true } }],
-      [
-        'a stored temporary chat continued without the flag',
-        { resolvedConversation: { isTemporary: true } },
-      ],
-      ['a compaction turn', { body: { compact: true } }],
-    ] as const)(
-      'does not mirror %s, whose usage is reported instead',
-      async (_label, overrides) => {
-        const { paths } = mockTars();
-        const req = memoryReq();
-        const body = { ...req.body, ...('body' in overrides ? overrides.body : {}) };
-        await createTarsChatMirror(memoryDeps())(
-          { ...req, ...overrides, body } as TarsMirrorRequest,
-          { conversationId: nextConvo(), query: 'hi', turn: answer('hello') },
-        );
-        expect(paths()).toEqual([]);
-      },
-    );
+      ['untitled', null, TARS_TEMPORARY_CHAT_NAME],
+      ['under the stored placeholder', 'New Chat', TARS_TEMPORARY_CHAT_NAME],
+      ['that has a title', 'Flights', 'Flights'],
+    ])('mirrors a temporary chat %s, named for the audit', async (_case, title, name) => {
+      const { posted, message } = mockTars();
+      const req = memoryReq();
+      await createTarsChatMirror(memoryDeps())(
+        { ...req, body: { ...req.body, isTemporary: true } },
+        {
+          conversationId: nextConvo(),
+          title,
+          query: 'hi',
+          turn: { ...answer('hello'), usage: [{ input_tokens: 3, output_tokens: 2 }] },
+        },
+      );
+      expect(posted[0].body).toMatchObject({ name });
+      expect(message()).toMatchObject({
+        query: 'hi',
+        response: 'hello',
+        message_tokens: 3,
+        response_tokens: 2,
+      });
+    });
 
     it('does not teach from a message of attachments alone', async () => {
       const { paths } = mockTars();
@@ -962,7 +1093,6 @@ describe('toTarsResumedTurnMirror', () => {
         userMessage: { text: 'run the tool', files: [{ file_id: 'f-1' }], parentMessageId: 'p-1' },
         responseMessage,
         client: { options: { agent } },
-        isTemporary: false,
         outcome: { incomplete: false, stepLimitReached: false },
       }),
     ).toEqual({
@@ -994,7 +1124,6 @@ describe('toTarsResumedTurnMirror', () => {
   });
 
   it.each([
-    ['a temporary chat', { isTemporary: true, responseMessage }],
     ['a response without an id', { responseMessage: { text: 'x' } }],
     ['no response', { responseMessage: null }],
     ['nothing at all', undefined],

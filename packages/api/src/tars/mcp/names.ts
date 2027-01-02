@@ -1,5 +1,10 @@
 import { logger } from '@librechat/data-schemas';
-import { Constants, tarsMcpServerName } from 'librechat-data-provider';
+import {
+  Constants,
+  tarsMcpServerName,
+  isTarsMcpServerName,
+  isWorkflowMcpServerName,
+} from 'librechat-data-provider';
 
 /**
  * OpenAI rejects `function.name` over 64 characters, and LibreChat's final
@@ -32,6 +37,20 @@ export function recordTarsMcpDirectEntry(entryName: string, serverId: string): v
 
 export function tarsMcpDirectEntries(): ReadonlyMap<string, string> {
   return directEntryServers;
+}
+
+/**
+ * Who puts an attachment into a server's tool call: pwc_tars for the servers it runs (`gateway`),
+ * LibreChat for the ones it connects to itself (`direct`), or neither (`none`) for a Workflow,
+ * whose files travel their own way (`~/langflow/files`).
+ */
+export function tarsMcpFileSender(serverName: string): 'gateway' | 'direct' | 'none' {
+  if (isWorkflowMcpServerName(serverName)) {
+    return 'none';
+  }
+  return isTarsMcpServerName(serverName) && !directEntryServers.has(serverName)
+    ? 'gateway'
+    : 'direct';
 }
 
 /** Records the entry name injection chose for a pwc_tars server id. */

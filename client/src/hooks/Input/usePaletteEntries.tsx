@@ -15,6 +15,7 @@ import {
   Settings,
   BarChart3,
   FileOutput,
+  DraftingCompass,
   FolderSearch,
   SquareChevronRight,
 } from 'lucide-react';
@@ -263,6 +264,7 @@ export default function usePaletteEntries({
   });
   const { data: startupConfig } = useGetStartupConfig();
   const tarsEnabled = startupConfig?.tarsAuth === true;
+  const scenarioDesignerEnabled = startupConfig?.tarsScenarioDesignerEnabled === true;
   const { user } = useAuthContext();
   /* Personalization is the user's own opt-out and the backend refuses to
      register the memory tools once it is off, so role access and the global
@@ -345,6 +347,7 @@ export default function usePaletteEntries({
       ragAgent,
       chartAgent,
       fileAgent,
+      scenarioDesigner,
       tarsPlugins,
       tarsMcpTools,
     } = context;
@@ -463,6 +466,13 @@ export default function usePaletteEntries({
         available: canUseFileAgent && fileAgentEnabled && tarsEnabled,
         label: localize('com_ui_tars_file_agent'),
         icon: <FileOutput className="icon-md" aria-hidden="true" />,
+      },
+      {
+        id: 'scenario_designer',
+        toggle: scenarioDesigner,
+        available: scenarioDesignerEnabled && tarsEnabled,
+        label: localize('com_ui_tars_scenario_designer'),
+        icon: <DraftingCompass className="icon-md" aria-hidden="true" />,
       },
     ];
     const hiddenTools = new Set(context.agentsConfig?.hiddenTools);
@@ -870,6 +880,7 @@ export default function usePaletteEntries({
     chartAgentEnabled,
     canUseFileAgent,
     fileAgentEnabled,
+    scenarioDesignerEnabled,
     tarsEnabled,
     tarsAgentKnowledge,
     user?.id,

@@ -3,6 +3,8 @@ export * from './admin';
 export * from './catalog';
 export * from './client';
 export * from './config';
+export * from './fields';
+export * from './files';
 export * from './grant';
 export * from './names';
 export * from './oidc';

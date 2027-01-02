@@ -8,7 +8,6 @@ import { hasRecordedPrimaryUsage, hasRecordedProviderUsage } from '~/agents/usag
 import { isTarsConfigured, tarsFetch } from './client';
 import { withTarsVertexUsageModel } from './vertex';
 import { takeTarsToolUsage } from './tools/usage';
-import { isTemporaryChat } from './memory';
 import { deferTarsWrite } from './outbox';
 import { sumTarsUsage } from './trace';
 
@@ -252,7 +251,6 @@ function turnReport(
  * The `ref_type` of a turn's own usage when no mirrored message carries it; null when one does.
  *
  * - A manual compaction has no query, so it is never mirrored.
- * - A temporary chat is never mirrored, but its tokens are spent all the same.
  * - A turn that paused for human review is not mirrored when it pauses (including an Event Actor
  *   pause whose `stagedApproval` is only promoted to `pendingApproval` after `chatCompletion`),
  *   and its resumed segments run on new clients, so each segment reports its own usage and the
@@ -268,7 +266,7 @@ function unmirroredRefType(
   const eventActorPaused = client.stagedApproval != null && client.eventActorInvocationId != null;
   const pausedSegment =
     client.pendingApproval != null || eventActorPaused || client.tarsResumedSegment === true;
-  return pausedSegment || isTemporaryChat(req) ? 'chat' : null;
+  return pausedSegment ? 'chat' : null;
 }
 
 /**

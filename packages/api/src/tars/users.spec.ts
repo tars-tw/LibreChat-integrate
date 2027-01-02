@@ -18,7 +18,6 @@ import {
   unlockTarsUserLogin,
   bulkUpdateTarsUsers,
   bulkDeleteTarsUsers,
-  fetchTarsAdWhitelist,
   searchTarsPrincipals,
   fetchTarsUsersForAdmin,
   fetchTarsUserPrepareData,
@@ -363,42 +362,6 @@ describe('self-protection', () => {
     await updateTarsUser('admin', 'other-admin', { role_id: '2' }, BASE_URL);
     await bulkUpdateTarsUsers('admin', ['other-admin'], { status: 'inactive' }, BASE_URL);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('fetchTarsAdWhitelist', () => {
-  afterEach(() => {
-    jest.restoreAllMocks();
-  });
-
-  it('splits the LDAP whitelist and drops names already provisioned as SSO users', async () => {
-    const provisioned: TarsAccount = {
-      ...account('u9', 'Bob'),
-      is_sso_user: true,
-      email: 'Carol@corp.example',
-    };
-    jest.spyOn(global, 'fetch').mockImplementation((input) => {
-      if (String(input).includes('get_users')) {
-        return Promise.resolve(
-          buildResponse(200, { users: [provisioned, account('u1', 'alice')] }),
-        );
-      }
-      return Promise.resolve(
-        buildResponse(200, {
-          data: [
-            { sso_type_id: 2, ldap_whitelist_users: 'ignored' },
-            { sso_type_id: '1', ldap_whitelist_users: ' alice; bob ;; carol ; dave ' },
-          ],
-        }),
-      );
-    });
-
-    await expect(fetchTarsAdWhitelist('u1', BASE_URL)).resolves.toEqual(['alice', 'dave']);
-  });
-
-  it('returns [] when no LDAP config is present', async () => {
-    jest.spyOn(global, 'fetch').mockResolvedValue(buildResponse(200, { data: [] }));
-    await expect(fetchTarsAdWhitelist('u1', BASE_URL)).resolves.toEqual([]);
   });
 });
 

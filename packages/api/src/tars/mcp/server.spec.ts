@@ -57,7 +57,7 @@ async function connectClient(
   serverId?: string,
   conversationId?: string,
 ): Promise<Client> {
-  const server = createTarsMcpServer(tarsUserId, serverId, conversationId);
+  const server = createTarsMcpServer(tarsUserId, serverId, undefined, conversationId);
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   const client = new Client({ name: 'spec-client', version: '1.0.0' });

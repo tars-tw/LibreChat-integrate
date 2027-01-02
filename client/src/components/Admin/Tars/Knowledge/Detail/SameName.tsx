@@ -19,8 +19,8 @@ export function SameNameTag({ hintKey }: { hintKey: TranslationKeys }) {
 }
 
 /**
- * What files about to come in share a name with, and what that means: a warning
- * when both copies would be kept, an error when they cannot come in together.
+ * Lists files about to come in that need a word first: a warning when a name is
+ * shared and both copies would be kept, an error when they cannot come in as picked.
  */
 export function SameNameNotice({
   messageKey,

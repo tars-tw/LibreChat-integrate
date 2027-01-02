@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import * as Ariakit from '@ariakit/react';
 import { PrincipalType } from 'librechat-data-provider';
 import { Check, Search, User, Users } from 'lucide-react';
-import { Alert, Button, Chip, Spinner } from '@librechat/client';
+import { Alert, Button, Checkbox, Chip, Spinner } from '@librechat/client';
 import type { TPrincipal, TPrincipalSearchResult } from 'librechat-data-provider';
 import PrincipalAvatar from '~/components/Sharing/PrincipalAvatar';
 import { usePrincipalDirectoryQuery } from '~/data-provider';
@@ -12,6 +12,9 @@ import { cn } from '~/utils';
 /** Rows rendered per column before the viewer narrows the list by typing — enough to
  *  scroll through a typical directory, while an AD import of thousands stays responsive. */
 const SECTION_LIMIT = 200;
+
+/** Tags shown in the field before the rest are summed up as a count. */
+const CHIP_LIMIT = 20;
 
 /** The panel renders in the dialog's flow rather than floating: a floating list is
  *  clipped by the dialog's own scroll area, while an in-flow one grows the dialog. Each
@@ -54,6 +57,8 @@ interface DirectoryPeoplePickerProps {
    * Add button included, stays in view.
    */
   columnHeightClassName?: string;
+  /** Offers a checkbox that picks every user in the directory at once. */
+  allowSelectAllUsers?: boolean;
   className?: string;
 }
 
@@ -68,9 +73,11 @@ export default function DirectoryPeoplePicker({
   excludeIds = [],
   onPendingChange,
   columnHeightClassName = COLUMN_HEIGHT,
+  allowSelectAllUsers = false,
   className,
 }: DirectoryPeoplePickerProps) {
   const localize = useLocalize();
+  const selectAllId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState('');
@@ -110,6 +117,17 @@ export default function DirectoryPeoplePicker({
     }
     return byKey;
   }, [data?.groups, data?.users, excluded]);
+
+  const userKeys = useMemo(
+    () =>
+      [...options].flatMap(([key, principal]) =>
+        principal.type === PrincipalType.USER ? [key] : [],
+      ),
+    [options],
+  );
+  const selectedKeySet = useMemo(() => new Set(selectedKeys), [selectedKeys]);
+  const allUsersSelected = userKeys.length > 0 && userKeys.every((key) => selectedKeySet.has(key));
+  const someUsersSelected = !allUsersSelected && userKeys.some((key) => selectedKeySet.has(key));
 
   /** Keys picked earlier stay only while their principal is still on offer. */
   const selected = useMemo(
@@ -161,6 +179,15 @@ export default function DirectoryPeoplePicker({
     inputRef.current?.focus();
   };
 
+  /** Covers every user on offer, whatever the search shows; picked groups are left alone. */
+  const toggleAllUsers = () => {
+    const users = new Set(userKeys);
+    setSelectedKeys((keys) => {
+      const others = keys.filter((key) => !users.has(key));
+      return allUsersSelected ? others : [...others, ...userKeys];
+    });
+  };
+
   const handleAdd = () => {
     if (selected.length === 0) {
       return;
@@ -197,7 +224,7 @@ export default function DirectoryPeoplePicker({
           )}
           {shown.map((principal) => {
             const key = optionKey(principal);
-            const isChecked = selectedKeys.includes(key);
+            const isChecked = selectedKeySet.has(key);
             return (
               <Ariakit.ComboboxItem
                 key={key}
@@ -276,7 +303,7 @@ export default function DirectoryPeoplePicker({
             ) : (
               <Search className="text-text-secondary size-4 shrink-0" aria-hidden="true" />
             )}
-            {selected.map((principal) => {
+            {selected.slice(0, CHIP_LIMIT).map((principal) => {
               const key = optionKey(principal);
               const isGroup = principal.type === PrincipalType.GROUP;
               return (
@@ -299,6 +326,14 @@ export default function DirectoryPeoplePicker({
                 </Chip>
               );
             })}
+            {selected.length > CHIP_LIMIT && (
+              <span
+                className="text-text-secondary text-xs whitespace-nowrap"
+                data-testid="directory-picker-more-chips"
+              >
+                {localize('com_ui_share_more_selected', { 0: selected.length - CHIP_LIMIT })}
+              </span>
+            )}
             <Ariakit.Combobox
               ref={inputRef}
               autoSelect
@@ -307,7 +342,13 @@ export default function DirectoryPeoplePicker({
                 selected.length === 0 ? localize('com_ui_search_people_placeholder') : undefined
               }
               onKeyDown={(event) => {
-                if (event.key === 'Backspace' && query === '' && selectedKeys.length > 0) {
+                /** Past the tag limit the last pick has no tag, so it would go unseen. */
+                if (
+                  event.key === 'Backspace' &&
+                  query === '' &&
+                  selected.length > 0 &&
+                  selected.length <= CHIP_LIMIT
+                ) {
                   setSelectedKeys((keys) => keys.slice(0, -1));
                 }
                 /** Escape closes the list first, and only an already closed list lets
@@ -337,6 +378,21 @@ export default function DirectoryPeoplePicker({
               : localize('com_ui_add')}
           </Button>
         </div>
+        {allowSelectAllUsers && (
+          <div className="flex items-center gap-2 px-1">
+            <Checkbox
+              id={selectAllId}
+              checked={someUsersSelected ? 'indeterminate' : allUsersSelected}
+              disabled={userKeys.length === 0}
+              onCheckedChange={toggleAllUsers}
+              aria-label={localize('com_ui_share_select_all_users', { 0: userKeys.length })}
+              data-testid="directory-picker-select-all-users"
+            />
+            <label htmlFor={selectAllId} className="text-text-primary cursor-pointer text-sm">
+              {localize('com_ui_share_select_all_users', { 0: userKeys.length })}
+            </label>
+          </div>
+        )}
         {isOpen && (
           <div
             className="border-border-light bg-surface-primary overflow-hidden rounded-xl border shadow-sm"

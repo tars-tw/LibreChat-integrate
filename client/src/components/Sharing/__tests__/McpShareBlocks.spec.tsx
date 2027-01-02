@@ -33,6 +33,7 @@ const renderBlocks = (
           workflow_projects: workflowProjects,
         },
       ]}
+      onRemove={jest.fn()}
     />,
   );
 

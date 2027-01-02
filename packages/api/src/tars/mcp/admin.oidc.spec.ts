@@ -15,6 +15,7 @@ import {
   adminUpdateTarsMcpServer,
   adminListTarsDirectTools,
   adminSetTarsDirectEnabledTools,
+  adminSetTarsMcpFileFields,
 } from './admin';
 import { sealTarsOidcInput } from './oidc';
 
@@ -255,6 +256,145 @@ describe('pwc_tars MCP admin proxy with OIDC servers', () => {
     });
   });
 
+  describe('file fields', () => {
+    const upload = {
+      id: 't1',
+      name: 'upload',
+      is_enabled: true,
+      input_schema: {
+        type: 'object',
+        properties: {
+          content: { type: 'string', description: 'The document' },
+          cover_base64: { type: 'string' },
+        },
+      },
+    };
+    const external = (toolConfig?: Record<string, unknown>) => ({
+      ...bearerRow,
+      tool_config: toolConfig,
+      tools: [upload],
+    });
+
+    it("lists the text fields of an external server's tools with what was set", async () => {
+      stubPwcTars(() => external({ file_fields: { upload: { content: 'data_uri' } } }));
+
+      const server = await adminGetTarsMcpServer('s2');
+
+      expect(server?.tools?.[0]).toEqual({
+        ...upload,
+        file_fields: [
+          { path: 'content', description: 'The document', mode: 'data_uri', takes_file: true },
+          { path: 'cover_base64', mode: 'auto', takes_file: true },
+        ],
+      });
+    });
+
+    it('leaves the tools of an API to what pwc_tars marked', async () => {
+      stubPwcTars(() => ({ ...external(), type: 'openapi' }));
+
+      expect((await adminGetTarsMcpServer('s2'))?.tools).toEqual([upload]);
+    });
+
+    it("lists them from the admin's own connection for a server signed in to with OIDC", async () => {
+      const stored = {
+        ...(await storedRow()),
+        code: 'issues',
+        tool_config: { file_fields: { upload: { content: 'none' } } },
+      };
+      stubPwcTars(() => stored);
+      const load = jest
+        .fn()
+        .mockResolvedValue(
+          new Map([
+            [
+              'tars_issues',
+              { upload_mcp_tars_issues: { function: { parameters: upload.input_schema } } },
+            ],
+          ]),
+        );
+
+      const { tools } = await adminListTarsDirectTools('s1', load);
+
+      expect(tools[0].file_fields?.map(({ path, mode }) => [path, mode])).toEqual([
+        ['content', 'none'],
+        ['cover_base64', 'auto'],
+      ]);
+    });
+
+    it('changes only the fields it is given, and stores no `auto`', async () => {
+      const calls = stubPwcTars(() =>
+        external({
+          enabled_tools: ['x'],
+          file_fields: { upload: { content: 'base64', logo: 'none' }, other: { file: 'base64' } },
+        }),
+      );
+
+      await adminSetTarsMcpFileFields(
+        's2',
+        {
+          tool_name: 'upload',
+          fields: [
+            { path: 'content', mode: 'auto' },
+            { path: 'cover_base64', mode: 'data_uri' },
+          ],
+        },
+        ADMIN,
+      );
+
+      expect(calls[1]).toEqual({
+        path: '/api/mcp/servers/s2',
+        method: 'PUT',
+        body: {
+          tool_config: {
+            enabled_tools: ['x'],
+            file_fields: {
+              upload: { logo: 'none', cover_base64: 'data_uri' },
+              other: { file: 'base64' },
+            },
+          },
+        },
+      });
+    });
+
+    it('drops the tool once none of its fields is set', async () => {
+      const calls = stubPwcTars(() => external({ file_fields: { upload: { content: 'none' } } }));
+
+      await adminSetTarsMcpFileFields(
+        's2',
+        { tool_name: 'upload', fields: [{ path: 'content', mode: 'auto' }] },
+        ADMIN,
+      );
+
+      expect(calls[1].body).toEqual({ tool_config: { file_fields: {} } });
+    });
+
+    it.each([
+      [undefined],
+      [{ tool_name: '', fields: [{ path: 'content', mode: 'base64' }] }],
+      [{ tool_name: 'upload', fields: [] }],
+      [{ tool_name: 'upload', fields: [{ path: 'content', mode: 'hex' }] }],
+      [{ tool_name: 'upload', fields: { content: 'base64' } }],
+    ])('refuses %j', async (input) => {
+      const calls = stubPwcTars(() => external());
+
+      await expect(adminSetTarsMcpFileFields('s2', input, ADMIN)).rejects.toThrow('fields 必須');
+      expect(calls).toEqual([]);
+    });
+
+    it('refuses a server whose file fields pwc_tars reads from its definition', async () => {
+      const calls = stubPwcTars(() => ({ ...external(), type: 'custom_api' }));
+
+      await expect(
+        adminSetTarsMcpFileFields(
+          's2',
+          { tool_name: 'upload', fields: [{ path: 'content', mode: 'base64' }] },
+          ADMIN,
+        ),
+      ).rejects.toThrow('外部 MCP');
+      expect(calls.map(({ method }) => method)).toEqual(['GET']);
+    });
+  });
+
   describe('server-wide tool switches', () => {
     const row = async (toolConfig?: Record<string, unknown>) => ({
       ...(await storedRow()),
@@ -274,8 +414,8 @@ describe('pwc_tars MCP admin proxy with OIDC servers', () => {
 
       await expect(adminListTarsDirectTools('s1', load)).resolves.toEqual({
         tools: [
-          { name: 'whoami', description: 'Who', is_enabled: true },
-          { name: 'health', description: null, is_enabled: false },
+          { name: 'whoami', description: 'Who', is_enabled: true, file_fields: [] },
+          { name: 'health', description: null, is_enabled: false, file_fields: [] },
         ],
         tools_status: 'ok',
       });

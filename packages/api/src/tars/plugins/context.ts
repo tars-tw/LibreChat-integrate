@@ -28,7 +28,7 @@ export interface TarsPluginHistorySource {
   parentMessageId?: string;
   userId?: string;
   getMessages: (
-    filter: { conversationId: string; user: string },
+    filter: { conversationId: string; user: string; messageId?: { $in: string[] } },
     select?: string,
   ) => Promise<StoredMessage[]>;
 }
